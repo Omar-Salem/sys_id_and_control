@@ -56,6 +56,7 @@ private:
   static constexpr uint32_t loopRateHz = 100;
   static constexpr uint32_t loopPeriodUs = timerBaseClockHz / loopRateHz;
   static constexpr uint32_t droppedTickThresholdUs = (loopPeriodUs * 3) / 2;
+  static constexpr uint8_t hardwareTimerIndex = 0;
 
   Actuator& actuator;
   VelocitySensor& velocitySensor;

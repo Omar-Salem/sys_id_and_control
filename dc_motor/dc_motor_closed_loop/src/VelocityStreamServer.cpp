@@ -2,6 +2,18 @@
 
 #include <cstring>
 
+constexpr uint32_t VelocityStreamServer::requestMagic;
+constexpr uint32_t VelocityStreamServer::responseMagic;
+constexpr uint32_t VelocityStreamServer::errorMagic;
+constexpr uint32_t VelocityStreamServer::endianMarker;
+constexpr uint32_t VelocityStreamServer::schemaId;
+constexpr uint16_t VelocityStreamServer::protocolVersion;
+constexpr uint32_t VelocityStreamServer::clientTimeoutMs;
+constexpr size_t VelocityStreamServer::requestHeaderSize;
+constexpr size_t VelocityStreamServer::responseHeaderSize;
+constexpr size_t VelocityStreamServer::runConfigSize;
+constexpr size_t VelocityStreamServer::serializedResultSize;
+
 namespace {
 template <typename T>
 T readValue(const uint8_t* buffer, size_t& offset) {

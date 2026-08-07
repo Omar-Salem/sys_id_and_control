@@ -23,6 +23,7 @@ private:
   static constexpr uint32_t loopRateHz = 100;
   static constexpr uint32_t loopPeriodUs = timerBaseClockHz / loopRateHz;
   static constexpr float secondsPerMicrosecond = 0.000001f;
+  static constexpr uint8_t hardwareTimerIndex = 0;
 
   Actuator& actuator;
   VelocitySensor& velocitySensor;

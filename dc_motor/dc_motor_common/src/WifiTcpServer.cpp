@@ -1,30 +1,87 @@
 #include "WifiTcpServer.h"
 
+namespace {
+bool hasText(const char* value) {
+  return value != nullptr && value[0] != '\0';
+}
+}
+
+WifiTcpServerConfig WifiTcpServer::getDefaultConfig() {
+  WifiTcpServerConfig config;
+  config.ssid = DC_MOTOR_WIFI_SSID;
+  config.password = DC_MOTOR_WIFI_PASSWORD;
+  config.hostname = DC_MOTOR_WIFI_HOSTNAME;
+  config.port = static_cast<uint16_t>(DC_MOTOR_TCP_PORT);
+
+  return config;
+}
+
 void WifiTcpServer::begin(const WifiTcpServerConfig& serverConfig) {
+  begin(serverConfig, 0);
+}
+
+void WifiTcpServer::begin(
+    const WifiTcpServerConfig& serverConfig,
+    uint32_t newConnectionTimeoutMs) {
   server.stop();
   config = serverConfig;
+  connectionStartTimeMs = millis();
+  connectionTimeoutMs = newConnectionTimeoutMs;
+  connectionStarted = false;
   serverStarted = false;
+  wasConnected = false;
+  timeoutReported = false;
 
-  if (config.ssid == nullptr || config.password == nullptr) {
+  if (!hasText(config.ssid)) {
     return;
   }
 
   WiFi.mode(WIFI_STA);
 
-  if (config.hostname != nullptr) {
+  if (hasText(config.hostname)) {
     WiFi.setHostname(config.hostname);
   }
 
-  WiFi.begin(config.ssid, config.password);
-}
-
-void WifiTcpServer::poll() {
-  if (!isConnected() || serverStarted || config.port == 0) {
-    return;
+  if (hasText(config.password)) {
+    WiFi.begin(config.ssid, config.password);
+  } else {
+    WiFi.begin(config.ssid);
   }
 
-  server.begin(config.port);
-  serverStarted = true;
+  connectionStarted = true;
+}
+
+WifiTcpServerEvent WifiTcpServer::poll() {
+  if (isConnected()) {
+    if (!serverStarted && config.port != 0) {
+      server.begin(config.port);
+      serverStarted = true;
+    }
+
+    if (!wasConnected) {
+      wasConnected = true;
+      timeoutReported = false;
+      return WifiTcpServerEvent::connected;
+    }
+
+    return WifiTcpServerEvent::none;
+  }
+
+  if (wasConnected) {
+    stopServer();
+    wasConnected = false;
+    return WifiTcpServerEvent::disconnected;
+  }
+
+  if (connectionStarted &&
+      !timeoutReported &&
+      connectionTimeoutMs > 0 &&
+      millis() - connectionStartTimeMs >= connectionTimeoutMs) {
+    timeoutReported = true;
+    return WifiTcpServerEvent::connectionTimeout;
+  }
+
+  return WifiTcpServerEvent::none;
 }
 
 WiFiClient WifiTcpServer::available() {
@@ -34,9 +91,26 @@ WiFiClient WifiTcpServer::available() {
     return WiFiClient();
   }
 
-  return server.accept();
+  return server.available();
 }
 
 bool WifiTcpServer::isConnected() const {
   return WiFi.status() == WL_CONNECTED;
+}
+
+const char* WifiTcpServer::getHostname() const {
+  return config.hostname;
+}
+
+uint16_t WifiTcpServer::getPort() const {
+  return config.port;
+}
+
+void WifiTcpServer::stopServer() {
+  if (!serverStarted) {
+    return;
+  }
+
+  server.stop();
+  serverStarted = false;
 }

@@ -35,9 +35,12 @@ void ExperimentRunner::begin() {
   activeRunner = this;
   timerSemaphore = xSemaphoreCreateBinary();
   xTaskCreate(runTask, "OpenLoop", 4096, this, 10, nullptr);
-  timer = timerBegin(timerBaseClockHz);
-  timerAttachInterrupt(timer, &onControlTimer);
-  timerAlarm(timer, loopPeriodUs, true, 0);
+  const uint16_t timerDivider =
+    static_cast<uint16_t>(getApbFrequency() / timerBaseClockHz);
+  timer = timerBegin(hardwareTimerIndex, timerDivider, true);
+  timerAttachInterrupt(timer, &onControlTimer, true);
+  timerAlarmWrite(timer, loopPeriodUs, true);
+  timerAlarmEnable(timer);
 }
 
 bool ExperimentRunner::start(

@@ -1,12 +1,20 @@
 #include "Motor.h"
 
 bool Motor::begin() {
-  return ledcAttach(pwmPin, frequency, resolution);
+  const double configuredFrequency =
+    ledcSetup(pwmChannel, frequency, resolution);
+
+  if (configuredFrequency <= 0.0) {
+    return false;
+  }
+
+  ledcAttachPin(pwmPin, pwmChannel);
+  return true;
 }
 
 void Motor::setInput(float input) {
   const float boundedInput = constrain(input, minimumInput, maximumInput);
-  ledcWrite(pwmPin, static_cast<uint32_t>(boundedInput));
+  ledcWrite(pwmChannel, static_cast<uint32_t>(boundedInput));
 }
 
 void Motor::stop() {

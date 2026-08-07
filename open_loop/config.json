@@ -23,6 +23,6 @@
     "runCount": 5
   },
   "closedLoopMCUProject": {
-    "path": "/Users/omar.salem/Documents/dc_motor_closed_loop"
+    "path": "../dc_motor/dc_motor_closed_loop"
   }
 }

@@ -47,3 +47,8 @@ codegen/
 # IDE folders. Directory patterns without a leading slash also match nested paths.
 .idea/
 .vscode/
+
+# PlatformIO build output
+.pio/
+.pioenvs/
+.piolibdeps/

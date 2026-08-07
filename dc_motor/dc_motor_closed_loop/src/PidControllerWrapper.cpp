@@ -1,8 +1,8 @@
 #include "PidControllerWrapper.h"
 
 extern "C" {
-#include "src/generated_pid_controller/pid_controller_codegen_step.h"
-#include "src/generated_pid_controller/pid_controller_codegen_step_initialize.h"
+#include "generated_pid_controller/pid_controller_codegen_step.h"
+#include "generated_pid_controller/pid_controller_codegen_step_initialize.h"
 }
 
 void PidControllerWrapper::reset() {

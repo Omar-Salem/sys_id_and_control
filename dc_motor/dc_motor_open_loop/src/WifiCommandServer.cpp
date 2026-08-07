@@ -2,6 +2,19 @@
 
 #include <cstring>
 
+constexpr uint32_t WifiCommandServer::clientTimeoutMs;
+constexpr uint32_t WifiCommandServer::requestMagic;
+constexpr uint32_t WifiCommandServer::responseMagic;
+constexpr uint16_t WifiCommandServer::protocolVersion;
+constexpr uint16_t WifiCommandServer::supportedCommandSampleBytes;
+constexpr uint32_t WifiCommandServer::endianMarker;
+constexpr uint32_t WifiCommandServer::schemaId;
+constexpr size_t WifiCommandServer::requestHeaderSize;
+constexpr size_t WifiCommandServer::responseHeaderSize;
+constexpr size_t WifiCommandServer::commandIngressBatchCount;
+constexpr size_t WifiCommandServer::resultBatchSampleCount;
+constexpr size_t WifiCommandServer::serializedResultSize;
+
 WifiCommandServer::WifiCommandServer() = default;
 
 bool WifiCommandServer::readExactly(

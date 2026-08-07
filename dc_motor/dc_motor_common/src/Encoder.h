@@ -2,16 +2,13 @@
 
 #include <Arduino.h>
 
-struct VelocityEstimate {
-  float velocityRadPerSec = 0.0f;
-  float positionRad = 0.0f;
-};
+#include "VelocitySensor.h"
 
-class Encoder final {
+class Encoder final : public VelocitySensor {
 public:
   void begin();
-  VelocityEstimate getVelocityEstimate(uint32_t samplePeriodUs);
-  float getAngularVelocity(uint32_t samplePeriodUs);
+  VelocityEstimate getVelocityEstimate(uint32_t samplePeriodUs) override;
+  float getAngularVelocity(uint32_t samplePeriodUs) override;
 
 private:
   static constexpr int pinA = 32;
