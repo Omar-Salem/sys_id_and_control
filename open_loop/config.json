@@ -1,0 +1,28 @@
+{
+  "mcu": {
+    "ip": "192.168.1.100",
+    "port": 4210,
+    "timeoutSeconds": 1,
+    "sampleRateHz": 100
+  },
+  "actuator": {
+    "name": "pwm",
+    "units": "pwm",
+    "dataType": "uint8",
+    "lowerLimit": 0,
+    "upperLimit": 240,
+    "fullScaleLowerLimit": 0,
+    "fullScaleUpperLimit": 255
+  },
+  "output": {
+    "name": "angularVelocity",
+    "units": "rad/s"
+  },
+  "repeatability": {
+    "activeDurationSeconds": 5,
+    "runCount": 5
+  },
+  "closedLoopMCUProject": {
+    "path": "/Users/omar.salem/Documents/dc_motor_closed_loop"
+  }
+}

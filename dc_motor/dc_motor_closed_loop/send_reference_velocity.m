@@ -1,0 +1,353 @@
+clear; clc;close all;
+
+initialReferenceVelocityRadPerSec = 10;
+% Paste the printed deadzone threshold here after profiling, if needed.
+minimumReferenceVelocityRadPerSec = 0;
+maximumReferenceVelocityRadPerSec = max(30, minimumReferenceVelocityRadPerSec + 1);
+referenceVelocityLimitsRadPerSec = ...
+    [minimumReferenceVelocityRadPerSec maximumReferenceVelocityRadPerSec];
+initialReferenceVelocityRadPerSec = max( ...
+    initialReferenceVelocityRadPerSec, ...
+    minimumReferenceVelocityRadPerSec);
+
+mcuIp = "192.168.1.106";
+mcuPort = 4210;
+sampleRateHz = 100;
+referenceCommandDeadbandRadPerSec = 0.01;
+
+headerTimeoutSeconds = 10;
+controlUi = make_reference_control_ui( ...
+    initialReferenceVelocityRadPerSec, ...
+    referenceVelocityLimitsRadPerSec);
+
+client = tcpclient(char(mcuIp), mcuPort, "Timeout", headerTimeoutSeconds);
+requestBytes = build_closed_loop_request( ...
+    single(initialReferenceVelocityRadPerSec));
+
+write(client, requestBytes, "uint8");
+
+responseHeader = read_response_header(client, headerTimeoutSeconds);
+if responseHeader.magic == uint32(hex2dec("434C4531"))
+    error("ClosedLoopClient:ControllerRejectedRun", ...
+        "Closed-loop run rejected by firmware. Status code: %d", ...
+        responseHeader.sampleBytesOrStatus);
+end
+
+validate_response_header(responseHeader);
+
+telemetryUi = make_live_telemetry_ui( ...
+    referenceVelocityLimitsRadPerSec, ...
+    initialReferenceVelocityRadPerSec);
+velocityRadPerSec = read_velocity_response_with_runtime_reference( ...
+    client, ...
+    controlUi, ...
+    telemetryUi, ...
+    sampleRateHz, ...
+    initialReferenceVelocityRadPerSec, ...
+    referenceCommandDeadbandRadPerSec);
+clear client
+
+fprintf("Received %d velocity samples.\n", numel(velocityRadPerSec));
+if ~isempty(velocityRadPerSec)
+    fprintf("Final velocity: %.6g rad/s\n", velocityRadPerSec(end));
+end
+
+function controlUi = make_reference_control_ui(initialReferenceVelocity, referenceLimits)
+controlUi.figure = figure( ...
+    Name="Closed-loop reference control", ...
+    NumberTitle="off", ...
+    MenuBar="none", ...
+    ToolBar="none", ...
+    Position=[200 200 420 130]);
+
+setappdata(controlUi.figure, "stopRequested", false);
+setappdata( ...
+    controlUi.figure, ...
+    "referenceVelocityRadPerSec", ...
+    double(initialReferenceVelocity));
+
+uicontrol( ...
+    Parent=controlUi.figure, ...
+    Style="text", ...
+    String="Reference velocity (rad/s)", ...
+    Position=[20 88 180 22], ...
+    HorizontalAlignment="left");
+
+controlUi.valueLabel = uicontrol( ...
+    Parent=controlUi.figure, ...
+    Style="text", ...
+    String=sprintf("%.2f", initialReferenceVelocity), ...
+    Position=[320 88 80 22], ...
+    HorizontalAlignment="right");
+
+controlFigure = controlUi.figure;
+valueLabel = controlUi.valueLabel;
+controlUi.slider = uicontrol( ...
+    Parent=controlUi.figure, ...
+    Style="slider", ...
+    Min=referenceLimits(1), ...
+    Max=referenceLimits(2), ...
+    Value=initialReferenceVelocity, ...
+    Position=[20 54 380 24], ...
+    Callback=@(source, ~) update_reference_control( ...
+        controlFigure, ...
+        valueLabel, ...
+        source.Value));
+
+controlUi.sliderListener = addlistener( ...
+    controlUi.slider, ...
+    "ContinuousValueChange", ...
+    @(source, ~) update_reference_control( ...
+        controlFigure, ...
+        valueLabel, ...
+        source.Value));
+
+uicontrol( ...
+    Parent=controlUi.figure, ...
+    Style="pushbutton", ...
+    String="Stop", ...
+    Position=[320 14 80 28], ...
+    Callback=@(~, ~) setappdata(controlUi.figure, "stopRequested", true));
+end
+
+function update_reference_control(controlFigure, valueLabel, referenceVelocity)
+if ~isvalid(controlFigure) || ~isvalid(valueLabel)
+    return
+end
+
+setappdata(controlFigure, "referenceVelocityRadPerSec", double(referenceVelocity));
+valueLabel.String = sprintf("%.2f", referenceVelocity);
+end
+
+function telemetryUi = make_live_telemetry_ui(referenceLimits, initialReferenceVelocity)
+telemetryUi.figure = figure( ...
+    Name="Live closed-loop telemetry", ...
+    NumberTitle="off");
+telemetryUi.axes = axes(Parent=telemetryUi.figure);
+telemetryUi.visibleHistorySeconds = 30;
+hold(telemetryUi.axes, "on");
+grid(telemetryUi.axes, "on");
+xlim(telemetryUi.axes, [0 telemetryUi.visibleHistorySeconds]);
+ylim(telemetryUi.axes, referenceLimits + [-1 1]);
+xlabel(telemetryUi.axes, "Time (s)");
+ylabel(telemetryUi.axes, "Velocity (rad/s)");
+title(telemetryUi.axes, "Closed-loop velocity response");
+
+telemetryUi.velocityLine = animatedline( ...
+    telemetryUi.axes, ...
+    Color=[0 0.4470 0.7410], ...
+    LineWidth=1.2);
+telemetryUi.referenceLine = animatedline( ...
+    telemetryUi.axes, ...
+    Color=[0.8500 0.3250 0.0980], ...
+    LineStyle="--", ...
+    LineWidth=1.0);
+addpoints(telemetryUi.referenceLine, 0, initialReferenceVelocity);
+legend( ...
+    telemetryUi.axes, ...
+    ["measured velocity", "reference velocity"], ...
+    Location="best");
+end
+
+function requestBytes = build_closed_loop_request(referenceVelocityRadPerSec)
+requestMagic = uint32(hex2dec("434C5131"));
+protocolVersion = uint16(1);
+runConfigBytes = uint16(4);
+endianMarker = uint32(hex2dec("01020304"));
+schemaId = uint32(hex2dec("434C4431"));
+
+requestBytes = [
+    encode_uint32(requestMagic)
+    encode_uint16(protocolVersion)
+    encode_uint16(runConfigBytes)
+    encode_uint32(0)
+    encode_uint32(endianMarker)
+    encode_uint32(schemaId)
+    encode_single(referenceVelocityRadPerSec)
+];
+end
+
+function header = read_response_header(client, timeoutSeconds)
+headerBytes = read_exactly(client, 20, timeoutSeconds);
+
+offset = 1;
+[header.magic, offset] = decode_uint32(headerBytes, offset);
+[header.version, offset] = decode_uint16(headerBytes, offset);
+[header.sampleBytesOrStatus, offset] = decode_uint16(headerBytes, offset);
+[header.resultSampleCount, offset] = decode_uint32(headerBytes, offset);
+[header.endianMarker, offset] = decode_uint32(headerBytes, offset);
+[header.schemaId, ~] = decode_uint32(headerBytes, offset);
+end
+
+function validate_response_header(header)
+responseMagic = uint32(hex2dec("434C5231"));
+protocolVersion = uint16(1);
+velocitySampleBytes = uint16(4);
+endianMarker = uint32(hex2dec("01020304"));
+schemaId = uint32(hex2dec("434C4431"));
+
+if header.magic ~= responseMagic
+    error("ClosedLoopClient:InvalidResponseMagic", ...
+        "Unexpected response magic: 0x%s", dec2hex(header.magic));
+end
+
+if header.version ~= protocolVersion
+    error("ClosedLoopClient:InvalidProtocolVersion", ...
+        "Unexpected protocol version: %d", header.version);
+end
+
+if header.sampleBytesOrStatus ~= velocitySampleBytes
+    error("ClosedLoopClient:InvalidSampleSize", ...
+        "Unexpected response sample size: %d bytes", header.sampleBytesOrStatus);
+end
+
+if header.endianMarker ~= endianMarker || header.schemaId ~= schemaId
+    error("ClosedLoopClient:InvalidResponseSchema", ...
+        "Unexpected closed-loop response schema.");
+end
+end
+
+function velocityRadPerSec = read_velocity_response_with_runtime_reference( ...
+    client, controlUi, telemetryUi, sampleRateHz, ...
+    lastSentReference, commandDeadband)
+velocityRadPerSec = zeros(4096, 1);
+receivedSampleCount = 0;
+plottedSampleCount = 0;
+startTime = tic;
+
+while true
+    elapsedSeconds = toc(startTime);
+    drawnow;
+
+    if ~isvalid(controlUi.figure) || ...
+            ~isvalid(telemetryUi.figure) || ...
+            getappdata(controlUi.figure, "stopRequested")
+        break
+    end
+
+    currentReference = getappdata(controlUi.figure, "referenceVelocityRadPerSec");
+
+    if abs(currentReference - lastSentReference) >= commandDeadband
+        write(client, encode_single(currentReference), "uint8");
+        addpoints(telemetryUi.referenceLine, elapsedSeconds, lastSentReference);
+        addpoints(telemetryUi.referenceLine, elapsedSeconds, currentReference);
+        lastSentReference = currentReference;
+    end
+
+    availableByteCount = client.NumBytesAvailable;
+
+    if availableByteCount >= 4
+        [velocityRadPerSec, receivedSampleCount] = ...
+            read_available_velocity_samples( ...
+                client, ...
+                velocityRadPerSec, ...
+                receivedSampleCount);
+        plottedSampleCount = update_live_velocity_plot( ...
+            telemetryUi, ...
+            velocityRadPerSec, ...
+            receivedSampleCount, ...
+            plottedSampleCount, ...
+            sampleRateHz, ...
+            lastSentReference);
+        continue
+    end
+
+    pause(0.002);
+end
+
+velocityRadPerSec = velocityRadPerSec(1:receivedSampleCount);
+if isvalid(telemetryUi.figure)
+    addpoints(telemetryUi.referenceLine, toc(startTime), lastSentReference);
+end
+end
+
+function plottedSampleCount = update_live_velocity_plot( ...
+    telemetryUi, velocityRadPerSec, receivedSampleCount, plottedSampleCount, ...
+    sampleRateHz, currentReference)
+if receivedSampleCount <= plottedSampleCount
+    return
+end
+
+newSampleIndices = (plottedSampleCount + 1):receivedSampleCount;
+timeSeconds = (newSampleIndices - 1).' / sampleRateHz;
+newVelocityRadPerSec = velocityRadPerSec(newSampleIndices);
+addpoints(telemetryUi.velocityLine, timeSeconds, newVelocityRadPerSec(:));
+addpoints( ...
+    telemetryUi.referenceLine, ...
+    timeSeconds, ...
+    currentReference * ones(size(timeSeconds)));
+
+latestTimeSeconds = timeSeconds(end);
+if latestTimeSeconds > telemetryUi.visibleHistorySeconds
+    xlim( ...
+        telemetryUi.axes, ...
+        [latestTimeSeconds - telemetryUi.visibleHistorySeconds, latestTimeSeconds]);
+end
+
+plottedSampleCount = receivedSampleCount;
+drawnow limitrate;
+end
+
+function [velocityRadPerSec, receivedSampleCount] = ...
+    read_available_velocity_samples(client, velocityRadPerSec, receivedSampleCount)
+sampleByteCount = 4;
+
+while client.NumBytesAvailable >= sampleByteCount
+    receivedSampleCount = receivedSampleCount + 1;
+
+    if receivedSampleCount > numel(velocityRadPerSec)
+        velocityRadPerSec(2 * numel(velocityRadPerSec), 1) = 0;
+    end
+
+    sampleBytes = uint8(read(client, sampleByteCount, "uint8"));
+    velocityRadPerSec(receivedSampleCount) = ...
+        double(typecast(sampleBytes(:).', "single"));
+end
+end
+
+function bytes = read_exactly(client, byteCount, timeoutSeconds)
+bytes = zeros(byteCount, 1, "uint8");
+receivedByteCount = 0;
+startTime = tic;
+
+while receivedByteCount < byteCount
+    availableByteCount = client.NumBytesAvailable;
+
+    if availableByteCount > 0
+        readByteCount = min(availableByteCount, byteCount - receivedByteCount);
+        chunk = read(client, readByteCount, "uint8");
+        bytes(receivedByteCount + (1:numel(chunk))) = uint8(chunk(:));
+        receivedByteCount = receivedByteCount + numel(chunk);
+        continue
+    end
+
+    if toc(startTime) > timeoutSeconds
+        error("ClosedLoopClient:ReadTimeout", ...
+            "Timed out waiting for %d response bytes.", byteCount);
+    end
+
+    pause(0.005);
+end
+end
+
+function bytes = encode_uint32(value)
+bytes = typecast(uint32(value), "uint8").';
+end
+
+function bytes = encode_uint16(value)
+bytes = typecast(uint16(value), "uint8").';
+end
+
+function bytes = encode_single(value)
+bytes = typecast(single(value), "uint8").';
+end
+
+function [value, nextOffset] = decode_uint32(bytes, offset)
+value = typecast(uint8(bytes(offset:(offset + 3))).', "uint32");
+nextOffset = offset + 4;
+end
+
+function [value, nextOffset] = decode_uint16(bytes, offset)
+value = typecast(uint8(bytes(offset:(offset + 1))).', "uint16");
+nextOffset = offset + 2;
+end
