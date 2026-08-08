@@ -55,3 +55,4 @@ codegen/
 
 # Local firmware secrets
 dc_motor/wifi_credentials.txt
+dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
