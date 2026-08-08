@@ -89,8 +89,6 @@ high_frequency_power_ratios_percent = zeros(dataset_count, 1);
 frequency_checks = strings(dataset_count, 1);
 frequency_diagnoses = strings(dataset_count, 1);
 overall_checks = strings(dataset_count, 1);
-matlab_advice_statuses = strings(dataset_count, 1);
-matlab_advice_texts = strings(dataset_count, 1);
 
 fprintf('\nDataset inputs are detrended before richness checks to remove DC operating offsets.\n');
 
@@ -122,9 +120,6 @@ for dataset_index = 1:dataset_count
     overall_checks(dataset_index) = classify_overall_richness( ...
         matrix_checks(dataset_index), ...
         frequency_checks(dataset_index));
-
-    [matlab_advice_statuses(dataset_index), matlab_advice_texts(dataset_index)] = ...
-        capture_matlab_advice(current_data);
 end
 
 richness_check_table = table( ...
@@ -137,7 +132,6 @@ richness_check_table = table( ...
     high_frequency_power_ratios_percent, ...
     frequency_checks, ...
     overall_checks, ...
-    matlab_advice_statuses, ...
     'VariableNames', { ...
         'Dataset', ...
         'Experiments', ...
@@ -147,19 +141,16 @@ richness_check_table = table( ...
         'MatrixCheck', ...
         'HighFreqPowerRatioPercent', ...
         'FrequencyCheck', ...
-        'OverallCheck', ...
-        'MatlabAdviceStatus'});
+        'OverallCheck'});
 
 richness_diagnosis_table = table( ...
     dataset_names, ...
     matrix_diagnoses, ...
     frequency_diagnoses, ...
-    matlab_advice_texts, ...
     'VariableNames', { ...
         'Dataset', ...
         'MatrixDiagnosis', ...
-        'FrequencyDiagnosis', ...
-        'MatlabAdviceDiagnosis'});
+        'FrequencyDiagnosis'});
 
 fprintf('\n===================================================\n');
 fprintf('    DATASET RICHNESS CHECK SUMMARY                 \n');
@@ -169,12 +160,7 @@ disp(richness_check_table);
 fprintf('\n===================================================\n');
 fprintf('    DATASET RICHNESS DIAGNOSIS SUMMARY             \n');
 fprintf('===================================================\n');
-disp(richness_diagnosis_table(:, 1:3));
-
-print_matlab_advice_reports( ...
-    dataset_names, ...
-    matlab_advice_statuses, ...
-    matlab_advice_texts);
+disp(richness_diagnosis_table);
 
 function [uExperiments, sampleTimeSeconds] = extract_input_experiments(dataSet)
 uData = dataSet.InputData;
@@ -275,43 +261,4 @@ elseif matrixCheck == "MARGINAL" || frequencyCheck == "MARGINAL"
 else
     overallCheck = "PASS";
 end
-end
-
-function [status, diagnosisText] = capture_matlab_advice(currentData)
-try
-    if isempty(currentData.InputData)
-        status = "NO_DATA";
-        diagnosisText = "Dataset has no input samples for MATLAB advice.";
-        return
-    end
-
-    diagnosisText = string(strtrim(evalc("advice(currentData);")));
-    if strlength(diagnosisText) == 0
-        status = "NO_OUTPUT";
-        diagnosisText = "MATLAB advice returned no text.";
-    else
-        status = "CAPTURED";
-    end
-catch adviceException
-    status = "UNAVAILABLE";
-    diagnosisText = "MATLAB advice unavailable: " + string(adviceException.message);
-end
-end
-
-function print_matlab_advice_reports(datasetNames, adviceStatuses, adviceTexts)
-fprintf('\n===================================================\n');
-fprintf('    MATLAB ADVICE / DIAGNOSIS FOR ALL DATASETS      \n');
-fprintf('===================================================\n');
-
-for datasetIndex = 1:numel(datasetNames)
-    fprintf('\n%s [%s]\n', datasetNames(datasetIndex), adviceStatuses(datasetIndex));
-    fprintf('%s\n', char(indent_multiline_text(adviceTexts(datasetIndex), "   ")));
-end
-
-fprintf('===================================================\n');
-end
-
-function indentedText = indent_multiline_text(text, prefix)
-lines = splitlines(string(text));
-indentedText = strjoin(prefix + lines, newline);
 end
