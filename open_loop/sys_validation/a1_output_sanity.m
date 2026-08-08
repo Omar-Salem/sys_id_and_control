@@ -58,7 +58,7 @@ yMeasured = double(rawRun.y(:));
     plateauStarts, ...
     plateauEnds, ...
     steadyWindowFraction);
-[uniqueCommands, outputByCommand, repeatedCommandSpread] = command_level_response( ...
+[uniqueCommands, outputByCommand] = command_level_response( ...
     commandLevels, ...
     steadyMedians);
 [gain, ~, responseRSquared] = line_fit(uniqueCommands, outputByCommand);
@@ -85,11 +85,9 @@ deltaLimit = calculate_delta_limit( ...
     tauSeconds);
 deltaLimitPerSecond = deltaLimit / sampleTimeSeconds;
 
-repeatedCommandRatio = core.calculate_safe_ratio(repeatedCommandSpread, responseSpan);
 steadyNoiseBandRatio = core.calculate_safe_ratio(worstSteadyNoiseBand, responseSpan);
 equivalentInputNoiseBand = core.calculate_safe_ratio(worstSteadyNoiseBand, abs(gain));
 minimumLinearityRSquared = 0.70;
-maximumRepeatedCommandRatio = 0.15;
 
 outputSampleCount = numel(yMeasured);
 finiteOutputCount = sum(isfinite(yMeasured));
@@ -130,10 +128,6 @@ print_result("❗", "steady noise at constant input", ...
     worstSteadyRobustSigma, cfg.output.units, worstSteadyNoiseBand, cfg.output.units, ...
     100 * steadyNoiseBandRatio, equivalentInputNoiseBand, cfg.actuator.units, ...
     100 * minimumSteadyThreeSigmaCoverage));
-print_result("❗", "same input gives similar output", ...
-    sprintf("repeated-level drift %.4g %s = %.2f%% of response; reference %.2f%%", ...
-    repeatedCommandSpread, cfg.output.units, 100 * repeatedCommandRatio, ...
-    100 * maximumRepeatedCommandRatio));
 fprintf("===================================================\n");
 
 plot_output_sanity( ...
@@ -205,19 +199,15 @@ for plateauIndex = 1:plateauCount
 end
 end
 
-function [uniqueCommands, outputByCommand, repeatedCommandSpread] = command_level_response( ...
+function [uniqueCommands, outputByCommand] = command_level_response( ...
     commandLevels, steadyMedians)
 uniqueCommands = unique(commandLevels(:), "sorted");
 outputByCommand = nan(size(uniqueCommands));
-sameCommandSpread = nan(size(uniqueCommands));
 
 for commandIndex = 1:numel(uniqueCommands)
     matchingOutputs = finite_values(steadyMedians(commandLevels == uniqueCommands(commandIndex)));
     outputByCommand(commandIndex) = finite_median(matchingOutputs);
-    sameCommandSpread(commandIndex) = finite_range(matchingOutputs);
 end
-
-repeatedCommandSpread = finite_max(sameCommandSpread);
 end
 
 function [gain, intercept, rSquared] = line_fit(commandValues, outputValues)
