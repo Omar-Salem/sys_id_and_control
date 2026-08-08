@@ -8,7 +8,7 @@
 *.slx.r*
 *.mdl.r*
 *.xml
-!resources/project/**/*.xml
+!**/resources/project/**/*.xml
 
 # Derived content-obscured files
 *.p

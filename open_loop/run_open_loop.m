@@ -1,8 +1,7 @@
 function run_open_loop()
 projectRoot = fileparts(mfilename("fullpath"));
-repoRoot = fileparts(projectRoot);
 stagePaths = [
-    string(fullfile(repoRoot, "a0_system_dynamics.m"))
+    string(fullfile(projectRoot, "a0_system_dynamics.m"))
     string(fullfile(projectRoot, "sys_id", "a1_deadzone.m"))
     string(fullfile(projectRoot, "sys_id", "a2_identification.m"))
     string(fullfile(projectRoot, "sys_id", "a3_data_richness_checks.m"))
