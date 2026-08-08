@@ -4,6 +4,6 @@ set -e
 
 
 echo "Uploading DC motor closed loop..."
-pio run --target upload
+pio run -t upload -t monitor
 
 echo "Upload complete!"
