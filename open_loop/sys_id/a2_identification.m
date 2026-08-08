@@ -2,8 +2,6 @@
 %  SYSTEM IDENTIFICATION PIPELINE
 %  ========================================================================
 
-clearvars -except training validation extrapolation tau bandwidth_hz input_delay estimated_order
-clc; close all;
 
 cfg = core.build_cfg();
 protocol = core.build_firmware_protocol_contract(cfg.actuator);

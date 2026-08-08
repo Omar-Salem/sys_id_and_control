@@ -2,10 +2,6 @@
 %  DATASET RICHNESS DIAGNOSTIC SUITE
 %  ========================================================================
 
-close all;
-clc;
-clearvars -except training validation extrapolation tau bandwidth_hz input_delay estimated_order
-
 
 
 %% ========================================================================

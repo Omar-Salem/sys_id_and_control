@@ -1,7 +1,6 @@
 %% ========================================================================
 %  DC MOTOR STATE-DEPENDENT FRICTION DISCOVERY CANVAS (STICTION VS COULOMB)
 %  ========================================================================
-clc; close all;
 
 cfg = core.build_cfg();
 Ts = 1 / cfg.mcu.sampleRateHz;

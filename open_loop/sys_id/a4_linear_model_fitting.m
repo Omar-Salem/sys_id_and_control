@@ -1,6 +1,3 @@
-close all;
-clearvars -except training validation extrapolation tau bandwidth_hz input_delay estimated_order
-
 minimumSearchOrder = 6;
 maximumSearchOrder = max(minimumSearchOrder, min(8, double(estimated_order) + 5));
 maximumStateSpaceOrder = max(8, maximumSearchOrder);

@@ -1,7 +1,3 @@
-close all;
-
-clearvars -except training validation extrapolation tau bandwidth_hz input_delay estimated_order best_model
-
 cfg = core.build_cfg();
 closed_loop_mcu_project_path = cfg.closedLoopMCUProject.path;
 

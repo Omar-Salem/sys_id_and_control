@@ -1,7 +1,9 @@
 %% ========================================================================
 %  SYSTEM DYNAMICS EXPLORATION (PURE UNFILTERED CURVE FIT)
 %  ========================================================================
-clear; clc; close all;
+clear; 
+clc; 
+close all;
 
 % --- 1. Define Experiment Timeline & Actuator Constraints ---
 cfg = core.build_cfg();
