@@ -1,5 +1,5 @@
 %% ========================================================================
-%  SYSTEM DYNAMICS EXPLORATION (PURE UNFILTERED CURVE FIT)
+%  SYSTEM DYNAMICS EXPLORATION
 %  ========================================================================
 clear; 
 clc; 

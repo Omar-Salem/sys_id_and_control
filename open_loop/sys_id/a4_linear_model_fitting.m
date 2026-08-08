@@ -1,3 +1,7 @@
+%% ========================================================================
+%  LINEAR MODELS
+%  ========================================================================
+
 minimumSearchOrder = 6;
 maximumSearchOrder = max(minimumSearchOrder, min(8, double(estimated_order) + 5));
 maximumStateSpaceOrder = max(8, maximumSearchOrder);

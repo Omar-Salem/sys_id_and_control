@@ -1,3 +1,7 @@
+%% ========================================================================
+%  LINEAR CONTROLLER
+%  ========================================================================
+
 cfg = core.build_cfg();
 closed_loop_mcu_project_path = cfg.closedLoopMCUProject.path;
 
