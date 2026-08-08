@@ -155,16 +155,9 @@ Encoder::PeriodVelocity Encoder::calculatePeriodVelocity(
     return estimate;
   }
 
-  const uint32_t periodUs = maximumUint32(
-    snapshot.lastPulsePeriodUs,
-    pulseAgeUs);
-
-  if (periodUs == 0) {
-    return estimate;
-  }
-
   estimate.velocityRadPerSec =
-    radiansPerCount * microsecondsPerSecond / static_cast<float>(periodUs);
+    radiansPerCount * microsecondsPerSecond /
+    static_cast<float>(snapshot.lastPulsePeriodUs);
   estimate.valid = true;
   estimate.held = pulseAgeUs > snapshot.lastPulsePeriodUs;
 
