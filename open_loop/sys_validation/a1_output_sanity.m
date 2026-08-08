@@ -1,8 +1,7 @@
 %% ========================================================================
 %  OUTPUT SANITY
 %  ========================================================================
-clearvars -except settling_time bandwidth_hz; clc; close all;
-addpath(fileparts(fileparts(mfilename("fullpath"))));
+
 
 cfg = core.build_cfg();
 protocol = core.build_firmware_protocol_contract(cfg.actuator);

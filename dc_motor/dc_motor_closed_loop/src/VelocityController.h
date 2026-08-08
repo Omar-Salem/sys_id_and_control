@@ -6,13 +6,13 @@
 #include "freertos/semphr.h"
 
 #include <Actuator.h>
-#include <VelocitySensor.h>
+#include <Encoder.h>
 
 #include "PidControllerWrapper.h"
 
 class VelocityController final {
 public:
-  VelocityController(Actuator& actuator, VelocitySensor& velocitySensor);
+  VelocityController(Actuator& actuator, Encoder& encoder);
 
   void begin();
   void setReference(float referenceRadPerSec);
@@ -26,7 +26,7 @@ private:
   static constexpr uint8_t hardwareTimerIndex = 0;
 
   Actuator& actuator;
-  VelocitySensor& velocitySensor;
+  Encoder& encoder;
   PidControllerWrapper controller;
 
   hw_timer_t* timer = nullptr;

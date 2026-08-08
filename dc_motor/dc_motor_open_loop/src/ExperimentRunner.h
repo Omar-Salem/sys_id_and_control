@@ -6,7 +6,7 @@
 #include "freertos/semphr.h"
 
 #include <Actuator.h>
-#include <VelocitySensor.h>
+#include <Encoder.h>
 
 #include "ResultSample.h"
 
@@ -17,7 +17,7 @@ public:
   static constexpr size_t commandBufferCapacity = 1024;
   static constexpr size_t resultBufferCapacity = 512;
 
-  ExperimentRunner(Actuator& actuator, VelocitySensor& velocitySensor);
+  ExperimentRunner(Actuator& actuator, Encoder& encoder);
 
   void begin();
   bool start(
@@ -59,7 +59,7 @@ private:
   static constexpr uint8_t hardwareTimerIndex = 0;
 
   Actuator& actuator;
-  VelocitySensor& velocitySensor;
+  Encoder& encoder;
 
   hw_timer_t* timer = nullptr;
   SemaphoreHandle_t timerSemaphore = nullptr;

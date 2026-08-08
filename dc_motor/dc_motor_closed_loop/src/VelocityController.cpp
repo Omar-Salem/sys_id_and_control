@@ -31,9 +31,9 @@ VelocityController* activeController = nullptr;
 
 VelocityController::VelocityController(
     Actuator& actuator,
-    VelocitySensor& velocitySensor)
+    Encoder& encoder)
   : actuator(actuator),
-    velocitySensor(velocitySensor) {}
+    encoder(encoder) {}
 
 void VelocityController::begin() {
   activeController = this;
@@ -99,7 +99,7 @@ void VelocityController::tick() {
   }
 
   const float velocityRadPerSec =
-    velocitySensor.getAngularVelocity(loopPeriodUs);
+    encoder.getAngularVelocity(loopPeriodUs);
   const float controllerOutput = controller.update(
     currentReferenceRadPerSec,
     velocityRadPerSec,

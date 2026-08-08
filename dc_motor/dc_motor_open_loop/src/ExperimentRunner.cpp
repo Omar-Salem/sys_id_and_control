@@ -27,9 +27,9 @@ private:
 
 ExperimentRunner::ExperimentRunner(
     Actuator& actuator,
-    VelocitySensor& velocitySensor)
+    Encoder& encoder)
   : actuator(actuator),
-    velocitySensor(velocitySensor) {}
+    encoder(encoder) {}
 
 void ExperimentRunner::begin() {
   activeRunner = this;
@@ -176,7 +176,7 @@ void ExperimentRunner::tick() {
   }
 
   if (plan.shouldPrimeSensor) {
-    velocitySensor.getVelocityEstimate(loopPeriodUs);
+    encoder.getVelocityEstimate(loopPeriodUs);
   }
 
   if (plan.shouldStoreSample) {
@@ -186,7 +186,7 @@ void ExperimentRunner::tick() {
     }
 
     const VelocityEstimate velocityEstimate =
-      velocitySensor.getVelocityEstimate(
+      encoder.getVelocityEstimate(
         static_cast<uint32_t>(plan.elapsedSinceLastTickUs));
     const Sample sample = {
       static_cast<uint32_t>(nowUs),

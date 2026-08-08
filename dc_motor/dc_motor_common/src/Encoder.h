@@ -2,28 +2,69 @@
 
 #include <Arduino.h>
 
-#include "VelocitySensor.h"
+#include "VelocityEstimate.h"
 
-class Encoder final : public VelocitySensor {
+class Encoder final {
 public:
   void begin();
-  VelocityEstimate getVelocityEstimate(uint32_t samplePeriodUs) override;
-  float getAngularVelocity(uint32_t samplePeriodUs) override;
+  VelocityEstimate getVelocityEstimate(uint32_t samplePeriodUs);
+  float getAngularVelocity(uint32_t samplePeriodUs);
 
 private:
+  struct EncoderSnapshot {
+    int64_t encoderCount = 0;
+    uint32_t lastPulseTimeUs = 0;
+    uint32_t lastPulsePeriodUs = 0;
+    bool hasLastPulseTime = false;
+    bool hasPulsePeriod = false;
+  };
+
+  struct PeriodVelocity {
+    float velocityRadPerSec = 0.0f;
+    bool valid = false;
+    bool held = false;
+  };
+
   static constexpr int pinA = 32;
   static constexpr float radiansPerRevolution = 6.28318530718f;
   static constexpr float countsPerRevolution = 105.6f;
   static constexpr float microsecondsPerSecond = 1000000.0f;
   static constexpr float radiansPerCount =
     radiansPerRevolution / countsPerRevolution;
+  static constexpr uint64_t periodOnlyMaxCount = 4;
+  static constexpr uint64_t countOnlyMinCount = 8;
+  static constexpr uint32_t stalePulsePeriodMultiplier = 4;
+  static constexpr uint32_t minimumStoppedPulseAgeUs = 100000;
 
   volatile int64_t encoderCount = 0;
+  volatile uint32_t lastPulseTimeUs = 0;
+  volatile uint32_t lastPulsePeriodUs = 0;
+  volatile bool hasLastPulseTime = false;
+  volatile bool hasPulsePeriod = false;
   int64_t lastSampleEncoderCount = 0;
 
   portMUX_TYPE encoderStateMux = portMUX_INITIALIZER_UNLOCKED;
 
   static void ARDUINO_ISR_ATTR isrHandler(void* argument);
   void ARDUINO_ISR_ATTR handlePulse();
-  int64_t readEncoderCount();
+  EncoderSnapshot readEncoderSnapshot();
+  VelocityEstimate estimateVelocity(
+    uint32_t nowUs,
+    uint32_t samplePeriodUs,
+    const EncoderSnapshot& snapshot,
+    int64_t deltaCount) const;
+  PeriodVelocity calculatePeriodVelocity(
+    uint32_t nowUs,
+    const EncoderSnapshot& snapshot) const;
+  float calculateCountVelocity(
+    int64_t deltaCount,
+    uint32_t samplePeriodUs) const;
+  float blendVelocity(
+    float periodVelocityRadPerSec,
+    float countVelocityRadPerSec,
+    uint64_t absoluteDeltaCount) const;
+  static uint64_t absoluteCount(int64_t count);
+  static uint32_t elapsedMicros(uint32_t startUs, uint32_t endUs);
+  static uint32_t stalePulseAgeLimitUs(uint32_t pulsePeriodUs);
+  static uint32_t maximumUint32(uint32_t firstValue, uint32_t secondValue);
 };
