@@ -154,9 +154,6 @@ end
 
 [training, validation, extrapolation] = identificationDataSets{:};
 
-save(core.build_project_data_path(), "training", "validation", "extrapolation");
-
-
 %% ========================================================================
 %  VISUALIZATION CANVAS
 %  =======================================================================

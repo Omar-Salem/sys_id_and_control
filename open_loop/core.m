@@ -10,10 +10,6 @@ classdef core
         cfg.closedLoopMCUProject = projectConfig.closedLoopMCUProject;
         end
 
-        function dataPath = build_project_data_path()
-        dataPath = fullfile(fileparts(mfilename('fullpath')), "data.mat");
-        end
-
         function protocol = build_firmware_protocol_contract(actuatorCfg)
         commandDataType = core.canonical_command_data_type(actuatorCfg.dataType);
         commandByteCount = core.command_data_type_byte_count(commandDataType);
