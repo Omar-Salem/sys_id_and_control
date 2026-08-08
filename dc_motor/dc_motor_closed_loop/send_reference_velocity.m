@@ -168,12 +168,17 @@ telemetryUi.velocityLine = animatedline( ...
     telemetryUi.axes, ...
     Color=[0 0.4470 0.7410], ...
     LineWidth=1.2);
-telemetryUi.referenceLine = animatedline( ...
+telemetryUi.referenceLine = plot( ...
     telemetryUi.axes, ...
+    [0 0], ...
+    double([initialReferenceVelocity initialReferenceVelocity]), ...
     Color=[0.8500 0.3250 0.0980], ...
     LineStyle="--", ...
     LineWidth=1.0);
-addpoints(telemetryUi.referenceLine, 0, initialReferenceVelocity);
+telemetryUi.referenceLine.UserData = struct( ...
+    "changeTimes", 0, ...
+    "changeValues", double(initialReferenceVelocity), ...
+    "latestTime", 0);
 legend( ...
     telemetryUi.axes, ...
     ["measured velocity", "reference velocity"], ...
@@ -244,10 +249,8 @@ function velocityRadPerSec = read_velocity_response_with_runtime_reference( ...
 velocityRadPerSec = zeros(4096, 1);
 receivedSampleCount = 0;
 plottedSampleCount = 0;
-startTime = tic;
 
 while true
-    elapsedSeconds = toc(startTime);
     drawnow;
 
     if ~isvalid(controlUi.figure) || ...
@@ -260,8 +263,13 @@ while true
 
     if abs(currentReference - lastSentReference) >= commandDeadband
         write(client, encode_single(currentReference), "uint8");
-        addpoints(telemetryUi.referenceLine, elapsedSeconds, lastSentReference);
-        addpoints(telemetryUi.referenceLine, elapsedSeconds, currentReference);
+        referenceChangeTimeSeconds = ...
+            sample_boundary_time_seconds(receivedSampleCount, sampleRateHz);
+        update_reference_trace( ...
+            telemetryUi.referenceLine, ...
+            referenceChangeTimeSeconds, ...
+            currentReference, ...
+            referenceChangeTimeSeconds);
         lastSentReference = currentReference;
     end
 
@@ -278,8 +286,7 @@ while true
             velocityRadPerSec, ...
             receivedSampleCount, ...
             plottedSampleCount, ...
-            sampleRateHz, ...
-            lastSentReference);
+            sampleRateHz);
         continue
     end
 
@@ -288,13 +295,15 @@ end
 
 velocityRadPerSec = velocityRadPerSec(1:receivedSampleCount);
 if isvalid(telemetryUi.figure)
-    addpoints(telemetryUi.referenceLine, toc(startTime), lastSentReference);
+    latestMeasuredTimeSeconds = ...
+        latest_sample_time_seconds(receivedSampleCount, sampleRateHz);
+    extend_reference_trace(telemetryUi.referenceLine, latestMeasuredTimeSeconds);
 end
 end
 
 function plottedSampleCount = update_live_velocity_plot( ...
     telemetryUi, velocityRadPerSec, receivedSampleCount, plottedSampleCount, ...
-    sampleRateHz, currentReference)
+    sampleRateHz)
 if receivedSampleCount <= plottedSampleCount
     return
 end
@@ -303,12 +312,9 @@ newSampleIndices = (plottedSampleCount + 1):receivedSampleCount;
 timeSeconds = (newSampleIndices - 1).' / sampleRateHz;
 newVelocityRadPerSec = velocityRadPerSec(newSampleIndices);
 addpoints(telemetryUi.velocityLine, timeSeconds, newVelocityRadPerSec(:));
-addpoints( ...
-    telemetryUi.referenceLine, ...
-    timeSeconds, ...
-    currentReference * ones(size(timeSeconds)));
 
 latestTimeSeconds = timeSeconds(end);
+extend_reference_trace(telemetryUi.referenceLine, latestTimeSeconds);
 if latestTimeSeconds > telemetryUi.visibleHistorySeconds
     xlim( ...
         telemetryUi.axes, ...
@@ -317,6 +323,82 @@ end
 
 plottedSampleCount = receivedSampleCount;
 drawnow limitrate;
+end
+
+function update_reference_trace( ...
+    referenceLine, changeTimeSeconds, referenceVelocity, latestTimeSeconds)
+if ~isvalid(referenceLine)
+    return
+end
+
+referenceTrace = referenceLine.UserData;
+changeTimeSeconds = max( ...
+    double(changeTimeSeconds), ...
+    referenceTrace.changeTimes(end));
+referenceVelocity = double(referenceVelocity);
+
+if referenceVelocity ~= referenceTrace.changeValues(end)
+    referenceTrace.changeTimes(end + 1, 1) = changeTimeSeconds;
+    referenceTrace.changeValues(end + 1, 1) = referenceVelocity;
+end
+
+referenceTrace.latestTime = max([ ...
+    referenceTrace.latestTime, ...
+    double(latestTimeSeconds), ...
+    changeTimeSeconds]);
+redraw_reference_trace(referenceLine, referenceTrace);
+end
+
+function extend_reference_trace(referenceLine, latestTimeSeconds)
+if ~isvalid(referenceLine)
+    return
+end
+
+referenceTrace = referenceLine.UserData;
+referenceTrace.latestTime = max( ...
+    referenceTrace.latestTime, ...
+    double(latestTimeSeconds));
+redraw_reference_trace(referenceLine, referenceTrace);
+end
+
+function redraw_reference_trace(referenceLine, referenceTrace)
+changeTimes = double(referenceTrace.changeTimes(:));
+changeValues = double(referenceTrace.changeValues(:));
+latestTime = max(referenceTrace.latestTime, changeTimes(end));
+plotPointCount = 2 * numel(changeTimes);
+plotTimes = zeros(plotPointCount, 1);
+plotValues = zeros(plotPointCount, 1);
+
+plotTimes(1) = changeTimes(1);
+plotValues(1) = changeValues(1);
+writeIndex = 1;
+
+for changeIndex = 2:numel(changeTimes)
+    plotTimes(writeIndex + 1) = changeTimes(changeIndex);
+    plotValues(writeIndex + 1) = changeValues(changeIndex - 1);
+    plotTimes(writeIndex + 2) = changeTimes(changeIndex);
+    plotValues(writeIndex + 2) = changeValues(changeIndex);
+    writeIndex = writeIndex + 2;
+end
+
+plotTimes(end) = latestTime;
+plotValues(end) = changeValues(end);
+referenceLine.XData = plotTimes;
+referenceLine.YData = plotValues;
+referenceLine.UserData = referenceTrace;
+end
+
+function timeSeconds = sample_boundary_time_seconds(sampleCount, sampleRateHz)
+timeSeconds = double(sampleCount) / double(sampleRateHz);
+end
+
+function timeSeconds = latest_sample_time_seconds(sampleCount, sampleRateHz)
+if sampleCount <= 0
+    timeSeconds = 0;
+    return
+end
+
+timeSeconds = (double(sampleCount) - 1) / double(sampleRateHz);
 end
 
 function [velocityRadPerSec, receivedSampleCount] = ...
