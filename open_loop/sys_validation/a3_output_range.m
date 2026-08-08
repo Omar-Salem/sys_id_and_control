@@ -25,7 +25,7 @@ staircase = build_staircase( ...
     runName);
 
 fprintf("\n===================================================\n");
-fprintf("    REAL HARDWARE OUTPUT RANGE ACQUISITION          \n");
+fprintf("    OUTPUT RANGE ACQUISITION                        \n");
 fprintf("===================================================\n");
 fprintf("MCU endpoint              : %s:%d\n", ...
     core.describe_mcu_endpoint(cfg.mcu), ...
@@ -104,7 +104,7 @@ fprintf('===================================================\n\n');
 %% ========================================================================
 %  PHASE 5: VISUAL VERIFICATION CANVAS
 %  ========================================================================
-figure('Name', 'Real Hardware Output Range', 'NumberTitle', 'off');
+figure('Name', 'Output Range', 'NumberTitle', 'off');
 
 subplot(2,1,1);
 yyaxis left;
@@ -113,7 +113,7 @@ ylabel(sprintf('Input (%s)', cfg.actuator.units));
 
 yyaxis right;
 plot(t_total, y_measured, 'b', 'LineWidth', 1.3);
-title('Time Domain Hardware Staircase Sweep');
+title('Time Domain Staircase Sweep');
 xlabel('Time (seconds)');
 ylabel(sprintf('Output (%s)', cfg.output.units));
 grid on;
@@ -125,9 +125,9 @@ plot(discovered_inputs, discovered_outputs, 'r-o', ...
     'MarkerSize', 6);
 yline(maximumPlantOutput, '--k', 'Observed max');
 yline(minimumPlantOutput, '--k', 'Minimum meaningful output');
-title('Static Hardware Characteristic: Command vs Steady-State Output');
-xlabel(sprintf('Actuator Input Command (%s)', cfg.actuator.units));
-ylabel(sprintf('Terminal Steady-State Output (%s)', cfg.output.units));
+title('Static Characteristic: Command vs Steady-State Output');
+xlabel(sprintf('Actuator input command (%s)', cfg.actuator.units));
+ylabel(sprintf('Terminal steady-state output (%s)', cfg.output.units));
 grid on;
 
 function commandLevels = output_range_command_levels(actuatorCfg, commandStepFraction)

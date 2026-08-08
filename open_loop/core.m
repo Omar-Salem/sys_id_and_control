@@ -15,16 +15,16 @@ classdef core
         commandByteCount = core.command_data_type_byte_count(commandDataType);
 
         protocol = struct();
-        protocol.protocolVersion = uint16(197);
+        protocol.protocolVersion = uint16(1);
         protocol.requestMagic = uint32(hex2dec('53595136'));
         protocol.responseMagic = uint32(hex2dec('53595236'));
         protocol.endianMarker = uint32(hex2dec('01020304'));
-        protocol.schemaId = uint32(hex2dec('53594434'));
+        protocol.schemaId = uint32(hex2dec('53594435'));
         protocol.requestHeaderByteCount = 20;
         protocol.responseHeaderByteCount = 20;
         protocol.commandDataType = commandDataType;
         protocol.commandByteCount = commandByteCount;
-        protocol.sampleByteCount = 12 + commandByteCount;
+        protocol.sampleByteCount = 8 + commandByteCount;
         protocol.initialCommandPrimeCount = 128;
         protocol.commandChunkSampleCount = 128;
         protocol.resultReadByteCount = 4096;
@@ -554,7 +554,6 @@ classdef core
         commandFirstByte = 5;
         commandLastByte = commandFirstByte + protocol.commandByteCount - 1;
         yFirstByte = commandLastByte + 1;
-        positionFirstByte = yFirstByte + 4;
 
         rawRun = struct();
         rawRun.t = typecast(reshape(sampleBytes(1:4, :), [], 1), 'uint32');
@@ -564,8 +563,6 @@ classdef core
             protocol.commandDataType);
         rawRun.y = double(typecast(reshape(sampleBytes(yFirstByte:(yFirstByte + 3), :), [], 1), 'single'));
         rawRun.y = rawRun.y(:);
-        rawRun.positionRad = double(typecast(reshape(sampleBytes(positionFirstByte:(positionFirstByte + 3), :), [], 1), 'single'));
-        rawRun.positionRad = rawRun.positionRad(:);
         end
 
         function commandSamples = decode_command_echo_samples(commandBytes, commandDataType)
@@ -595,7 +592,7 @@ classdef core
                 sampleCount);
         end
 
-        channelNames = ["t", "u", "y", "positionRad"];
+        channelNames = ["t", "u", "y"];
         for channelIndex = 1:numel(channelNames)
             channelName = channelNames(channelIndex);
             if numel(rawRun.(channelName)) ~= sampleCount

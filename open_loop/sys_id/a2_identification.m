@@ -6,7 +6,7 @@
 cfg = core.build_cfg();
 protocol = core.build_firmware_protocol_contract(cfg.actuator);
 
-% --- 1. Expected Dynamics (from system dynamics analysis) ---
+% --- 1. Expected Dynamics from system dynamics analysis ---
 % tau
 % bandwidth_hz
 
@@ -17,12 +17,12 @@ experiment_count = 5;
 t_phase = 0:Ts:phase_duration-Ts; 
 N_samples = length(t_phase);
 
-% --- 3. Core Operating Envelope Limits (Safe Cruise Window for Training) ---
-% We avoid the extreme bottom (stiction/dead-zone) and extreme top (saturation)
+% --- 3. Core Operating Envelope Limits ---
+% Keep training away from hard input endpoints where many plants are nonlinear.
 command_span = core.calculate_actuator_command_span(cfg.actuator);
-u_min_op = round(cfg.actuator.lowerLimit + 0.25 * command_span);
-u_max_op = round(cfg.actuator.lowerLimit + 0.85 * command_span);
-u_mid_op = (u_min_op + u_max_op) / 2; % Operational midpoint (Cruise Speed)
+u_min_op = double(cfg.actuator.lowerLimit) + 0.25 * command_span;
+u_max_op = double(cfg.actuator.lowerLimit) + 0.85 * command_span;
+u_mid_op = (u_min_op + u_max_op) / 2;
 
 
 %% ========================================================================
@@ -39,9 +39,9 @@ for experiment_index = 1:experiment_count
     rng(100 + experiment_index); % Seed for training rich layout
     raw_amplitudes_train = u_min_op + (u_max_op - u_min_op) * rand(num_bits_train, 1);
     u_training_raw = repelem(raw_amplitudes_train, samples_per_clock_train);
-
-    % Force integers for the 8-bit PWM microcontroller register
-    u_training{experiment_index} = round(u_training_raw(1:N_samples)');
+    u_training{experiment_index} = core.cast_actuator_command_values( ...
+        cfg.actuator, ...
+        u_training_raw(1:N_samples));
 end
 
 
@@ -58,18 +58,19 @@ u_chirp_raw = chirp(t_phase, f_start_val, phase_duration, f_end_val, 'linear');
 
 % Scale the chirp wave so it oscillates across the operating range
 u_validation_raw = u_mid_op + u_chirp_raw * ((u_max_op - u_min_op) / 2);
-u_validation = repmat({round(u_validation_raw)}, experiment_count, 1);
+u_validation_command = core.cast_actuator_command_values(cfg.actuator, u_validation_raw);
+u_validation = repmat({u_validation_command}, experiment_count, 1);
 
 
 %% ========================================================================
 %  EXPERIMENT 3: EXTRAPOLATION DATA (Controlled Boundary Push)
 %  ========================================================================
-% Objective: Push into the motor's extreme non-linear zones. 
-% Low levels test static friction (stiction). High levels test voltage saturation.
+% Objective: Push outside the normal operating envelope without exceeding
+% configured actuator limits.
 u_min_extra = cfg.actuator.lowerLimit;
 u_max_extra = cfg.actuator.upperLimit;
 
-t_clock_extra = 0.5 * tau; % Slightly slower switching to prevent hardware thrashing
+t_clock_extra = 0.5 * tau;
 samples_per_clock_extra = round(t_clock_extra / Ts);
 num_bits_extra = ceil(N_samples / samples_per_clock_extra);
 
@@ -78,7 +79,9 @@ for experiment_index = 1:experiment_count
     rng(300 + experiment_index);
     raw_amplitudes_extra = u_min_extra + (u_max_extra - u_min_extra) * rand(num_bits_extra, 1);
     u_extrapolation_raw = repelem(raw_amplitudes_extra, samples_per_clock_extra);
-    u_extrapolation{experiment_index} = round(u_extrapolation_raw(1:N_samples)');
+    u_extrapolation{experiment_index} = core.cast_actuator_command_values( ...
+        cfg.actuator, ...
+        u_extrapolation_raw(1:N_samples));
 end
 
 
@@ -165,7 +168,9 @@ for experiment_index = 1:experiment_count
     plot(training_t{experiment_index}, training_y{experiment_index}, 'Color', [0.5 0.5 0.5]);
 end
 yline([u_min_op, u_max_op], '--r', 'Normal Op Bounds');
-title('1. Training Dataset (Richest Asset: Multi-Level APRBS inside Cruise Envelope)'); ylabel('PWM / Velocity'); grid on;
+title('1. Training Dataset: Multi-Level APRBS Inside Operating Envelope');
+ylabel('Input / output');
+grid on;
 
 subplot(3,1,2);
 for experiment_index = 1:experiment_count
@@ -173,13 +178,18 @@ for experiment_index = 1:experiment_count
     plot(validation_t{experiment_index}, validation_y{experiment_index}, 'Color', [0.5 0.5 0.5]);
 end
 yline([u_min_op, u_max_op], '--r', 'Normal Op Bounds');
-title('2. Validation Dataset (Independent Evidence: Swept Chirp inside Cruise Envelope)'); ylabel('PWM / Velocity'); grid on;
+title('2. Validation Dataset: Swept Chirp Inside Operating Envelope');
+ylabel('Input / output');
+grid on;
 
 subplot(3,1,3);
 for experiment_index = 1:experiment_count
     plot(extrapolation_t{experiment_index}, extrapolation_u{experiment_index}, 'm', 'LineWidth', 1.2); hold on;
     plot(extrapolation_t{experiment_index}, extrapolation_y{experiment_index}, 'Color', [0.5 0.5 0.5]);
 end
-yline([u_min_op, u_max_op], '--r', 'Cruise Boundaries');
+yline([u_min_op, u_max_op], '--r', 'Operating Bounds');
 yline([u_min_extra, u_max_extra], ':k', 'Absolute Hardware Limits');
-title('3. Extrapolation Dataset (Stress Test: Low-Stiction & High-Saturation Regions)'); xlabel('Time (seconds)'); ylabel('PWM / Velocity'); grid on;
+title('3. Extrapolation Dataset: Configured Input-Limit Stress Test');
+xlabel('Time (seconds)');
+ylabel('Input / output');
+grid on;

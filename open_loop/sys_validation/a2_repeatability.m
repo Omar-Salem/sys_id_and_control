@@ -141,11 +141,11 @@ fprintf('===================================================\n');
 %% ========================================================================
 %  VISUAL REPEATABILITY ENVELOPE
 %  ========================================================================
-figure('Name', 'Real Hardware Multi-Run Repeatability Map', 'NumberTitle', 'off');
+figure('Name', 'Multi-Run Repeatability Map', 'NumberTitle', 'off');
 
 subplot(2,1,1);
 stairs(tSeconds, uMeasured, 'Color', [0.45 0.45 0.45], 'LineWidth', 1.1);
-title('Repeated Hardware Command');
+title('Repeated Command');
 xlabel('Time (seconds)');
 ylabel(sprintf('Command (%s)', cfg.actuator.units));
 grid on;
