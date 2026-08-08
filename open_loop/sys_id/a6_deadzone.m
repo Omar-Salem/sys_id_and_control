@@ -856,6 +856,9 @@ for valueIndex = 1:numel(values)
     if measurementFound(valueIndex) && is_valid_positive_scalar(values(valueIndex))
         statuses(valueIndex) = "READY";
         diagnoses(valueIndex) = measurementDiagnoses(valueIndex);
+    elseif measurementFound(valueIndex)
+        statuses(valueIndex) = "INCONCLUSIVE";
+        diagnoses(valueIndex) = "Measurement was found but did not produce a positive finite scalar.";
     else
         statuses(valueIndex) = "INCONCLUSIVE";
         diagnoses(valueIndex) = measurementDiagnoses(valueIndex);
