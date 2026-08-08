@@ -191,8 +191,7 @@ void ExperimentRunner::tick() {
     const Sample sample = {
       static_cast<uint32_t>(nowUs),
       plan.sampledCommand,
-      velocityEstimate.velocityRadPerSec,
-      velocityEstimate.positionRad
+      velocityEstimate.velocityRadPerSec
     };
 
     if (!storeSample(plan.generation, sample)) {

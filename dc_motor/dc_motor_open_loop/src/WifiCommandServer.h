@@ -19,7 +19,7 @@ private:
   static constexpr uint32_t clientTimeoutMs = 5000;
   static constexpr uint32_t requestMagic = 0x53595136;
   static constexpr uint32_t responseMagic = 0x53595236;
-  static constexpr uint16_t protocolVersion = 197;
+  static constexpr uint16_t protocolVersion = 1;
   static constexpr uint16_t supportedCommandSampleBytes = sizeof(uint8_t);
   static constexpr uint32_t endianMarker = 0x01020304;
   static constexpr uint32_t schemaId = ResultSample::schemaId;
@@ -32,10 +32,10 @@ private:
 
   static_assert(
     requestHeaderSize == 20,
-    "v197 request header must be exactly 20 bytes");
+    "request header must be exactly 20 bytes");
   static_assert(
     responseHeaderSize == 20,
-    "v197 response header must be exactly 20 bytes");
+    "response header must be exactly 20 bytes");
   static_assert(
     serializedResultSize <= UINT16_MAX,
     "serialized response sample size must fit in response header");

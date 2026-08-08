@@ -213,16 +213,12 @@ size_t WifiCommandServer::serializeResult(
   size_t offset = 0;
 
   offset = encodeUint32(buffer, offset, sample.timestampUs);
-  buffer[offset] = sample.motorCommand;
-  offset += sizeof(sample.motorCommand);
+  buffer[offset] = sample.actuatorCommand;
+  offset += sizeof(sample.actuatorCommand);
 
   uint32_t rawVelocity = 0;
   std::memcpy(&rawVelocity, &sample.velocityRadPerSec, sizeof(rawVelocity));
   offset = encodeUint32(buffer, offset, rawVelocity);
-
-  uint32_t rawPosition = 0;
-  std::memcpy(&rawPosition, &sample.positionRad, sizeof(rawPosition));
-  offset = encodeUint32(buffer, offset, rawPosition);
 
   return offset;
 }
