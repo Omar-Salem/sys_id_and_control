@@ -39,6 +39,15 @@ def get_project_option(name, default_value):
     return str(value).strip()
 
 
+def normalize_hostname(value):
+    hostname = str(value).strip()
+
+    if hostname.lower().endswith(".local"):
+        return hostname[:-len(".local")]
+
+    return hostname
+
+
 def append_define(name, value):
     env.Append(CPPDEFINES=[(name, value)])
 
@@ -64,6 +73,7 @@ password = credentials.get("password", "")
 hostname = credentials.get(
     "hostname",
     get_project_option("custom_wifi_hostname", "dc-motor"))
+hostname = normalize_hostname(hostname)
 tcp_port = credentials.get(
     "port",
     get_project_option("custom_tcp_port", "4210"))

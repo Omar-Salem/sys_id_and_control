@@ -1,5 +1,7 @@
 #include "WifiTcpServer.h"
 
+#include <ESPmDNS.h>
+
 namespace {
 bool hasText(const char* value) {
   return value != nullptr && value[0] != '\0';
@@ -23,12 +25,16 @@ void WifiTcpServer::begin(const WifiTcpServerConfig& serverConfig) {
 void WifiTcpServer::begin(
     const WifiTcpServerConfig& serverConfig,
     uint32_t newConnectionTimeoutMs) {
-  server.stop();
+  stopServer();
+  stopMdns();
+
   config = serverConfig;
   connectionStartTimeMs = millis();
   connectionTimeoutMs = newConnectionTimeoutMs;
   connectionStarted = false;
   serverStarted = false;
+  mdnsStartAttempted = false;
+  mdnsStarted = false;
   wasConnected = false;
   timeoutReported = false;
 
@@ -61,6 +67,10 @@ WifiTcpServerEvent WifiTcpServer::poll() {
       serverStarted = true;
     }
 
+    if (!mdnsStartAttempted) {
+      startMdns();
+    }
+
     if (!wasConnected) {
       wasConnected = true;
       timeoutReported = false;
@@ -72,6 +82,7 @@ WifiTcpServerEvent WifiTcpServer::poll() {
 
   if (wasConnected) {
     stopServer();
+    stopMdns();
     wasConnected = false;
     return WifiTcpServerEvent::disconnected;
   }
@@ -107,6 +118,40 @@ const char* WifiTcpServer::getHostname() const {
 
 uint16_t WifiTcpServer::getPort() const {
   return config.port;
+}
+
+void WifiTcpServer::startMdns() {
+  mdnsStartAttempted = true;
+
+  if (!hasText(config.hostname)) {
+    return;
+  }
+
+  if (!MDNS.begin(config.hostname)) {
+    Serial.print("mDNS start failed for ");
+    Serial.println(config.hostname);
+    return;
+  }
+
+  if (config.port != 0) {
+    MDNS.addService("dc-motor", "tcp", config.port);
+  }
+
+  mdnsStarted = true;
+  Serial.print("mDNS hostname: ");
+  Serial.print(config.hostname);
+  Serial.println(".local");
+}
+
+void WifiTcpServer::stopMdns() {
+  if (!mdnsStarted) {
+    mdnsStartAttempted = false;
+    return;
+  }
+
+  MDNS.end();
+  mdnsStartAttempted = false;
+  mdnsStarted = false;
 }
 
 void WifiTcpServer::stopServer() {

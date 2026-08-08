@@ -10,7 +10,7 @@ initialReferenceVelocityRadPerSec = max( ...
     initialReferenceVelocityRadPerSec, ...
     minimumReferenceVelocityRadPerSec);
 
-mcuIp = "192.168.1.106";
+mcuEndpoints = "dc-motor.local";
 mcuPort = 4210;
 sampleRateHz = 100;
 referenceCommandDeadbandRadPerSec = 0.01;
@@ -20,7 +20,7 @@ controlUi = make_reference_control_ui( ...
     initialReferenceVelocityRadPerSec, ...
     referenceVelocityLimitsRadPerSec);
 
-client = tcpclient(char(mcuIp), mcuPort, "Timeout", headerTimeoutSeconds);
+client = connect_to_mcu(mcuEndpoints, mcuPort, headerTimeoutSeconds);
 requestBytes = build_closed_loop_request( ...
     single(initialReferenceVelocityRadPerSec));
 
@@ -50,6 +50,37 @@ clear client
 fprintf("Received %d velocity samples.\n", numel(velocityRadPerSec));
 if ~isempty(velocityRadPerSec)
     fprintf("Final velocity: %.6g rad/s\n", velocityRadPerSec(end));
+end
+
+function client = connect_to_mcu(endpoints, port, timeoutSeconds)
+endpoints = string(endpoints(:));
+lastConnectionError = [];
+
+for endpointIndex = 1:numel(endpoints)
+    endpoint = strtrim(endpoints(endpointIndex));
+
+    if strlength(endpoint) == 0
+        continue
+    end
+
+    try
+        client = tcpclient( ...
+            char(endpoint), ...
+            double(port), ...
+            "Timeout", ...
+            timeoutSeconds);
+        fprintf("Connected to MCU endpoint %s:%d\n", endpoint, port);
+        return
+    catch connectionError
+        lastConnectionError = connectionError;
+    end
+end
+
+error("ClosedLoopClient:McuConnectionFailed", ...
+    "Could not connect to MCU endpoint(s) %s:%d. Last error: %s", ...
+    strjoin(endpoints, " -> "), ...
+    port, ...
+    lastConnectionError.message);
 end
 
 function controlUi = make_reference_control_ui(initialReferenceVelocity, referenceLimits)

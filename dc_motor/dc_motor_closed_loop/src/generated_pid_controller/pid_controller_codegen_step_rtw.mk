@@ -2,7 +2,7 @@
 ## Makefile generated for component 'pid_controller_codegen_step'. 
 ## 
 ## Makefile     : pid_controller_codegen_step_rtw.mk
-## Generated on : Sun Aug 02 19:55:27 2026
+## Generated on : Sat Aug 08 12:40:11 2026
 ## Final product: ./pid_controller_codegen_step.a
 ## Product type : static-library
 ## 
@@ -22,7 +22,7 @@ MAKEFILE                  = pid_controller_codegen_step_rtw.mk
 MATLAB_ROOT               = /Applications/MATLAB_R2026a.app
 MATLAB_BIN                = /Applications/MATLAB_R2026a.app/bin
 MATLAB_ARCH_BIN           = $(MATLAB_BIN)/maca64
-START_DIR                 = /Users/omar.salem/Documents/dc_motor_closed_loop/src/generated_pid_controller
+START_DIR                 = /Users/omar.salem/Documents/sys_id_and_control/dc_motor/dc_motor_closed_loop/src/generated_pid_controller
 TGT_FCN_LIB               = ISO_C
 SOLVER_OBJ                = 
 CLASSIC_INTERFACE         = 0
@@ -186,7 +186,7 @@ BUILD_TYPE = "Static Library"
 ## INCLUDE PATHS
 ###########################################################################
 
-INCLUDES_BUILDINFO = -I$(START_DIR) -I/Users/omar.salem/MATLAB/Projects/sysId -I$(MATLAB_ROOT)/extern/include
+INCLUDES_BUILDINFO = -I$(START_DIR) -I/Users/omar.salem/Documents/sys_id_and_control/open_loop -I$(MATLAB_ROOT)/extern/include
 
 INCLUDES = $(INCLUDES_BUILDINFO)
 
@@ -434,47 +434,47 @@ $(PRODUCT) : $(OBJS) $(PREBUILT_OBJS)
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.c
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.c
 	$(CC) $(CFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.cpp
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.cpp
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.cc
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.cc
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.CC
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.CC
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.cp
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.cp
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.CPP
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.CPP
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.c++
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.c++
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.C++
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.C++
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.cxx
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.cxx
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.CXX
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.CXX
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 
-%.o : /Users/omar.salem/MATLAB/Projects/sysId/%.C
+%.o : /Users/omar.salem/Documents/sys_id_and_control/open_loop/%.C
 	$(CPP) $(CPPFLAGS) -o "$@" "$<"
 
 

@@ -54,8 +54,12 @@ private:
   uint32_t connectionTimeoutMs = 0;
   bool connectionStarted = false;
   bool serverStarted = false;
+  bool mdnsStartAttempted = false;
+  bool mdnsStarted = false;
   bool wasConnected = false;
   bool timeoutReported = false;
 
+  void startMdns();
+  void stopMdns();
   void stopServer();
 };

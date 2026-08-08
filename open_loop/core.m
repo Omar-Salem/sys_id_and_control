@@ -158,6 +158,10 @@ classdef core
         validMask = isfinite(numerator) & isfinite(denominator) & denominator ~= 0;
         ratio(validMask) = numerator(validMask) ./ denominator(validMask);
         end
+
+        function endpointText = describe_mcu_endpoint(mcu)
+        endpointText = strjoin(core.build_mcu_endpoint_candidates(mcu), " -> ");
+        end
     end
 
     methods (Static, Access = private)
@@ -230,7 +234,7 @@ classdef core
         end
 
         function rawRun = read_hardware_run(mcu, protocol, appliedCommand, runName)
-        tcpClient = tcpclient(mcu.ip, mcu.port, "Timeout", mcu.timeoutSeconds);
+        tcpClient = core.open_mcu_tcp_client(mcu);
 
         try
             appliedCommand = appliedCommand(:);
@@ -281,6 +285,83 @@ classdef core
         end
 
         clear tcpClient
+        end
+
+        function tcpClient = open_mcu_tcp_client(mcu)
+        endpoints = core.build_mcu_endpoint_candidates(mcu);
+        port = double(mcu.port);
+        timeoutSeconds = double(mcu.timeoutSeconds);
+        lastConnectionError = [];
+
+        for endpointIndex = 1:numel(endpoints)
+            endpoint = endpoints(endpointIndex);
+
+            try
+                tcpClient = tcpclient( ...
+                    char(endpoint), ...
+                    port, ...
+                    "Timeout", ...
+                    timeoutSeconds);
+
+                if endpointIndex > 1
+                    fprintf("Connected to MCU endpoint fallback %s:%d\n", ...
+                        endpoint, ...
+                        port);
+                end
+
+                return
+            catch connectionError
+                lastConnectionError = connectionError;
+
+                if endpointIndex < numel(endpoints)
+                    fprintf("MCU endpoint %s:%d unavailable; trying fallback.\n", ...
+                        endpoint, ...
+                        port);
+                end
+            end
+        end
+
+        error("SYSID:McuConnectionFailed", ...
+            "Could not connect to MCU endpoint(s) %s:%d. Last error: %s", ...
+            core.describe_mcu_endpoint(mcu), ...
+            port, ...
+            lastConnectionError.message);
+        end
+
+        function endpoints = build_mcu_endpoint_candidates(mcu)
+        endpoints = strings(0, 1);
+
+        if core.struct_has_member(mcu, "host")
+            endpoints = core.append_nonempty_unique_endpoint(endpoints, mcu.host);
+        end
+
+        if core.struct_has_member(mcu, "hostname")
+            endpoints = core.append_nonempty_unique_endpoint(endpoints, mcu.hostname);
+        end
+
+        if core.struct_has_member(mcu, "ip")
+            endpoints = core.append_nonempty_unique_endpoint(endpoints, mcu.ip);
+        end
+
+        if isempty(endpoints)
+            error("SYSID:MissingMcuEndpoint", ...
+                "MCU config must define mcu.host, mcu.hostname, or mcu.ip.");
+        end
+        end
+
+        function endpoints = append_nonempty_unique_endpoint(endpoints, value)
+        endpoint = string(value);
+        endpoint = strtrim(endpoint);
+
+        if strlength(endpoint) == 0 || any(endpoint == endpoints)
+            return
+        end
+
+        endpoints(end + 1, 1) = endpoint;
+        end
+
+        function tf = struct_has_member(value, fieldName)
+        tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
         end
 
         function write_command_samples(tcpClient, commandSamples, protocol)

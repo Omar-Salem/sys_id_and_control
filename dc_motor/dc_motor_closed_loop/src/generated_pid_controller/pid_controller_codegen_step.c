@@ -30,7 +30,7 @@ float pid_controller_codegen_step(float reference, float velocity)
   if (!isInitialized_pid_controller_codegen_step) {
     pid_controller_codegen_step_initialize();
   }
-  output = (reference - velocity) * 0.021924322F;
+  output = (reference - velocity) * 0.019298615F;
   y = controllerState + output;
   controllerState = output - (-y);
   return fminf(fmaxf(y, 0.0F), 240.0F);
