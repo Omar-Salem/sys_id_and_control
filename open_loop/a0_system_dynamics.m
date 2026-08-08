@@ -17,9 +17,22 @@ N_samples = length(t_total);
 
 u_baseline = cfg.actuator.lowerLimit;
 u_max = cfg.actuator.upperLimit;
+u_delta = u_max - u_baseline;
+
+if u_delta == 0
+    error("SystemDynamics:ZeroInputStep", ...
+        "Actuator lower and upper limits must differ for a step-response experiment.");
+end
+
+input_label = sprintf('%s (%s)', ...
+    char(string(cfg.actuator.name)), ...
+    char(string(cfg.actuator.units)));
+output_label = sprintf('%s (%s)', ...
+    char(string(cfg.output.name)), ...
+    char(string(cfg.output.units)));
 
 %% ========================================================================
-%  PHASE 1: GENERATE THE PHYSICAL PWM STEP SIGNAL
+%  PHASE 1: GENERATE THE PLANT STEP INPUT SIGNAL
 %  ========================================================================
 u_step = ones(size(t_total)) * u_baseline;
 u_step(t_total >= t_step_start) = u_max; 
@@ -39,7 +52,6 @@ t_data = (t_data - t_data(1)) * 1e-6;
 y_data = double(rawRun.y(:));
 
 % 1. Extract structural constants directly from the data limits
-u_delta = u_max - u_baseline;
 idx_pre_step = find(t_data < t_step_start);
 y_initial = mean(y_data(idx_pre_step));
 
@@ -62,9 +74,16 @@ fopdt_model = @(x, t) y_initial + x(1) * u_delta .* ...
 
 % 3. Set mathematical boundaries to prevent unstable solver divergence
 % Bounds format:  [ Gain,  InputDelay,  Tau ]
-% TODO: Allow negative gain bounds for reverse-direction tests.
-lower_bounds = [   0.0,          0.0, 0.001 ];
-upper_bounds = [  10.0,          1.0,  2.000 ];
+observed_output_span = max(y_data) - min(y_data);
+safe_input_span = max(abs(u_delta), eps);
+max_gain_magnitude = max([ ...
+    10.0, ...
+    20 * abs(initial_gain_guess), ...
+    20 * observed_output_span / safe_input_span]);
+max_input_delay = max(Ts, total_duration - t_step_start - Ts);
+max_tau = max(Ts, total_duration);
+lower_bounds = [ -max_gain_magnitude,             0.0,      Ts ];
+upper_bounds = [  max_gain_magnitude, max_input_delay, max_tau ];
 
 % Disable text output flags from the optimization solver loop
 options = optimoptions('lsqcurvefit', 'Display', 'off');
@@ -84,10 +103,10 @@ bandwidth_hz = 1 / (2 * pi * tau);
 %  PHASE 4: PRINT FITTED PARAMS
 %  ========================================================================
 fprintf('\n===================================================\n');
-fprintf('          FITTED MOTOR DYNAMICS PARAMETERS          \n');
-fprintf('              FOPDT FIT TO RAW DATA                 \n');
+fprintf('          FITTED PLANT DYNAMICS PARAMETERS          \n');
+fprintf('          FOPDT FIT TO RAW STEP RESPONSE            \n');
 fprintf('===================================================\n');
-fprintf('DC gain estimate     : %.4f %s per %s\n', ...
+fprintf('Static gain estimate : %.4f %s per %s\n', ...
     gain, cfg.output.units, cfg.actuator.units);
 fprintf('Input delay estimate : %.4f seconds\n', input_delay);
 fprintf('Time constant estimate: %.4f seconds\n', tau);
@@ -98,9 +117,9 @@ fprintf('===================================================\n\n');
 %% ========================================================================
 %  PHASE 5: GRAPHICAL VERIFICATION SHEET
 %  ========================================================================
-figure('Name', 'DC Motor Unfiltered Curve Fit Explorer', 'NumberTitle', 'off');
+figure('Name', 'Unfiltered FOPDT Curve Fit Explorer', 'NumberTitle', 'off');
 
-% Plot your absolute raw hardware data points
+% Plot the absolute raw output data points
 yyaxis left;
 rawOutputLine = plot(t_data, y_data, 'Color', [0.7 0.7 0.7], 'LineWidth', 0.8); hold on;
 
@@ -114,14 +133,14 @@ delayMarker = plot(t_intersection, y_initial, 'ro', 'MarkerFaceColor', 'r', 'Mar
 xline(t_step_start, '--b', 'Step Sent');
 xline(t_intersection, '-k', 'Fitted InputDelay End');
 xline(t_intersection + tau, '--g', 'Fitted Tau Marker');
-ylabel(sprintf('Velocity (%s)', cfg.output.units));
+ylabel(output_label);
 
 yyaxis right;
 inputLine = stairs(t_data, double(rawRun.u(:)), 'b', 'LineWidth', 1.2);
-ylabel(sprintf('Input (%s)', cfg.actuator.units));
+ylabel(input_label);
 
-title('DC Motor FOPDT Parameter Fit');
+title('Plant FOPDT Parameter Fit');
 xlabel('Time (seconds)'); grid on;
 legend([rawOutputLine, fitLine, delayMarker, inputLine], ...
-       'Raw Unfiltered Sensor Data', 'Fitted FOPDT Response', ...
+       'Raw Unfiltered Output Data', 'Fitted FOPDT Response', ...
        'Fitted Delay Start', 'Applied Input', 'Location', 'best');
