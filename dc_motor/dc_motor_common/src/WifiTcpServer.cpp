@@ -33,6 +33,7 @@ void WifiTcpServer::begin(
   timeoutReported = false;
 
   if (!hasText(config.ssid)) {
+    Serial.println("WiFi SSID not configured; set DC_MOTOR_WIFI_SSID.");
     return;
   }
 
@@ -48,6 +49,8 @@ void WifiTcpServer::begin(
     WiFi.begin(config.ssid);
   }
 
+  Serial.print("Connecting to WiFi SSID: ");
+  Serial.println(config.ssid);
   connectionStarted = true;
 }
 

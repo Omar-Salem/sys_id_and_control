@@ -52,3 +52,6 @@ codegen/
 .pio/
 .pioenvs/
 .piolibdeps/
+
+# Local firmware secrets
+dc_motor/wifi_credentials.txt
