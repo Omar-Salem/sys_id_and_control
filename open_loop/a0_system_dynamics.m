@@ -144,3 +144,39 @@ xlabel('Time (seconds)'); grid on;
 legend([rawOutputLine, fitLine, delayMarker, inputLine], ...
        'Raw Unfiltered Output Data', 'Fitted FOPDT Response', ...
        'Fitted Delay Start', 'Applied Input', 'Location', 'best');
+
+%% ========================================================================
+%  PHASE 6: RESIDUAL AND NORMALIZED STEP DIAGNOSTICS
+%  ========================================================================
+y_residual = y_data - y_fit_curve;
+response_scale = max(abs(y_delta), eps);
+normalized_output = (y_data - y_initial) / response_scale;
+normalized_fit = (y_fit_curve - y_initial) / response_scale;
+normalized_input = (double(rawRun.u(:)) - u_baseline) / u_delta;
+
+figure('Name', 'FOPDT Step Response Diagnostics', 'NumberTitle', 'off');
+tiledlayout(3, 1);
+
+nexttile;
+plot(t_data, normalized_output, 'Color', [0.7 0.7 0.7], 'LineWidth', 0.8); hold on;
+plot(t_data, normalized_fit, 'r', 'LineWidth', 2.0);
+stairs(t_data, normalized_input, 'b', 'LineWidth', 1.0);
+xline(t_step_start, '--k', 'Step Sent');
+title('Normalized Step Response');
+ylabel('Normalized value');
+grid on;
+legend('Output', 'FOPDT Fit', 'Input', 'Location', 'best');
+
+nexttile;
+plot(t_data, y_residual, 'k', 'LineWidth', 0.8);
+yline(0, ':');
+title('FOPDT Residual vs Time');
+ylabel(sprintf('Residual (%s)', cfg.output.units));
+grid on;
+
+nexttile;
+histogram(y_residual);
+title('FOPDT Residual Distribution');
+xlabel(sprintf('Residual (%s)', cfg.output.units));
+ylabel('Sample count');
+grid on;

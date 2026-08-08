@@ -58,10 +58,12 @@ candidateRows = sort_candidate_rows(candidateRows);
 bestCandidate = candidateRows(1);
 best_model = bestCandidate.model;
 
+topCandidateCount = min(10, numel(candidateRows));
+print_candidate_table("Top model candidates", candidateRows(1:topCandidateCount));
+print_best_family_summary(candidateRows);
 print_model_summary("Selected model", bestCandidate);
 
-figure(Name="residuals");
-resid(validation, best_model);
+plot_selected_model_diagnostics(best_model, validation);
 
 function candidateRows = make_empty_candidate_rows()
 candidateRows = struct( ...
@@ -119,10 +121,27 @@ end
 
 function print_model_summary(summaryTitle, candidate)
 fprintf("\n%s:\n", char(summaryTitle));
+print_candidate_table_header();
+print_candidate_row(candidate);
+end
+
+function print_candidate_table(summaryTitle, candidates)
+fprintf("\n%s:\n", char(summaryTitle));
+print_candidate_table_header();
+
+for candidateIndex = 1:numel(candidates)
+    print_candidate_row(candidates(candidateIndex));
+end
+end
+
+function print_candidate_table_header()
 fprintf('%28s | %15s | %18s | %14s | %17s | %10s | %10s | %10s\n', ...
     'Candidate', 'Validation Fit', 'Extrapolation Fit', ...
     'Validation Lag', 'Extrapolation Lag', 'AIC', 'BIC', 'Score');
 fprintf('%s\n', repmat('-', 1, 139));
+end
+
+function print_candidate_row(candidate)
 fprintf('%28s | %14.2f%% | %17.2f%% | %14.4f | %17.4f | %10.2f | %10.2f | %10.2f\n', ...
     candidate.name, ...
     candidate.validationFit, ...
@@ -132,6 +151,55 @@ fprintf('%28s | %14.2f%% | %17.2f%% | %14.4f | %17.4f | %10.2f | %10.2f | %10.2f
     candidate.aic, ...
     candidate.bic, ...
     candidate.score);
+end
+
+function print_best_family_summary(candidateRows)
+familyNames = strings(numel(candidateRows), 1);
+
+for candidateIndex = 1:numel(candidateRows)
+    familyNames(candidateIndex) = extract_candidate_family(candidateRows(candidateIndex).name);
+end
+
+uniqueFamilyNames = unique(familyNames, "stable");
+bestFamilyCandidates = repmat(candidateRows(1), numel(uniqueFamilyNames), 1);
+
+for familyIndex = 1:numel(uniqueFamilyNames)
+    matchIndex = find(familyNames == uniqueFamilyNames(familyIndex), 1);
+    bestFamilyCandidates(familyIndex) = candidateRows(matchIndex);
+end
+
+print_candidate_table("Best candidate per model family", bestFamilyCandidates);
+end
+
+function familyName = extract_candidate_family(candidateName)
+nameParts = split(string(candidateName));
+familyName = nameParts(1);
+end
+
+function plot_selected_model_diagnostics(bestModel, validation)
+plantModel = tf(bestModel);
+
+figure(Name="Selected Plant Validation Compare", NumberTitle="off");
+compare(validation, bestModel);
+grid on;
+
+figure(Name="Selected Plant Residuals", NumberTitle="off");
+resid(validation, bestModel);
+
+figure(Name="Selected Plant Bode Plot", NumberTitle="off");
+bode(plantModel);
+grid on;
+title("Selected Plant Bode Plot");
+
+figure(Name="Selected Plant Pole-Zero Map", NumberTitle="off");
+pzmap(plantModel);
+grid on;
+title("Selected Plant Pole-Zero Map");
+
+figure(Name="Selected Plant Nyquist Plot", NumberTitle="off");
+nyquist(plantModel);
+grid on;
+title("Selected Plant Nyquist Plot");
 end
 
 function [fit, worstResidualLag] = evaluate_model(data, model)

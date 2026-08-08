@@ -44,6 +44,8 @@ print_controller_robustness_summary( ...
     disk_metrics, ...
     limits);
 
+plot_controller_design_diagnostics(loop);
+
 if controller_is_deployable
     controller_codegen_path = build_pid_controller_codegen_path(closed_loop_mcu_project_path);
     controller_codegen = make_pid_controller_codegen_data(pidController, cfg);
@@ -62,6 +64,33 @@ limits.minimumPhaseMarginDeg = 45;
 limits.maximumSensitivityPeak = 2.0;
 limits.diskGainMarginDb = 6;
 limits.diskPhaseMarginDeg = 40;
+end
+
+function plot_controller_design_diagnostics(loop)
+closedLoop = feedback(loop, 1);
+sensitivity = feedback(1, loop);
+complementarySensitivity = feedback(loop, 1);
+
+figure(Name="Controller Open-Loop Bode Margin", NumberTitle="off");
+margin(loop);
+grid on;
+title("Controller Open-Loop Bode Margin");
+
+figure(Name="Controller Open-Loop Nyquist Plot", NumberTitle="off");
+nyquist(loop);
+grid on;
+title("Controller Open-Loop Nyquist Plot");
+
+figure(Name="Closed-Loop Step Response", NumberTitle="off");
+step(closedLoop);
+grid on;
+title("Closed-Loop Step Response");
+
+figure(Name="Sensitivity Functions", NumberTitle="off");
+bode(sensitivity, complementarySensitivity);
+grid on;
+title("Sensitivity Functions");
+legend("S = 1/(1+L)", "T = L/(1+L)", "Location", "best");
 end
 
 function print_controller_robustness_summary( ...
