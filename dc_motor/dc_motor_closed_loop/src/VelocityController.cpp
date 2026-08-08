@@ -2,11 +2,29 @@
 
 #include "freertos/task.h"
 
+#ifndef DC_MOTOR_FORWARD_BREAKAWAY_PWM
+#error "DC_MOTOR_FORWARD_BREAKAWAY_PWM must be set from motor_parameters.txt."
+#endif
+
+#ifndef DC_MOTOR_FORWARD_COULOMB_PWM
+#error "DC_MOTOR_FORWARD_COULOMB_PWM must be set from motor_parameters.txt."
+#endif
+
+#ifndef DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC
+#error "DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC must be set from motor_parameters.txt."
+#endif
+
+#ifndef DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC
+#error "DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC must be set from motor_parameters.txt."
+#endif
+
 namespace {
-constexpr float forwardBreakawayPwm = 45.0f;
-constexpr float forwardCoulombPwm = 17.0f;
-constexpr float minimumMeaningfulForwardVelocityRadPerSec = 4.10518f;
-constexpr float stoppedVelocityThresholdRadPerSec = 0.5f;
+constexpr float forwardBreakawayPwm = DC_MOTOR_FORWARD_BREAKAWAY_PWM;
+constexpr float forwardCoulombPwm = DC_MOTOR_FORWARD_COULOMB_PWM;
+constexpr float minimumMeaningfulForwardVelocityRadPerSec =
+  DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC;
+constexpr float stoppedVelocityThresholdRadPerSec =
+  DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC;
 
 VelocityController* activeController = nullptr;
 }

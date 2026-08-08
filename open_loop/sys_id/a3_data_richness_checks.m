@@ -85,97 +85,248 @@ grid on;
 
 
 
- 
 datasets = {training, validation, extrapolation};
-names    = {'Training Data', 'Validation Data', 'Extrapolation Data'};
+dataset_names = ["Training Data"; "Validation Data"; "Extrapolation Data"];
+dataset_count = numel(datasets);
+n_hankel = estimated_order * 2; % Order check requires twice the target pole depth
 
-for idx = 1:numel(datasets)
-    fprintf('\n===================================================\n');
-    fprintf('    AUDITING DATASET [%d/3]: %s \n', idx, names{idx});
-    fprintf('===================================================\n');
-    
-    current_data = detrend(datasets{idx}, 0);
-    fprintf('   Dataset detrended before richness checks to remove DC operating offsets.\n');
-    u_data = current_data.InputData;
-    if iscell(u_data)
-        u_experiments = u_data(:);
+experiment_counts = zeros(dataset_count, 1);
+sample_times_seconds = zeros(dataset_count, 1);
+information_matrix_conditions = zeros(dataset_count, 1);
+matrix_checks = strings(dataset_count, 1);
+matrix_diagnoses = strings(dataset_count, 1);
+high_frequency_power_ratios_percent = zeros(dataset_count, 1);
+frequency_checks = strings(dataset_count, 1);
+frequency_diagnoses = strings(dataset_count, 1);
+overall_checks = strings(dataset_count, 1);
+matlab_advice_statuses = strings(dataset_count, 1);
+matlab_advice_texts = strings(dataset_count, 1);
+
+fprintf('\nDataset inputs are detrended before richness checks to remove DC operating offsets.\n');
+
+for dataset_index = 1:dataset_count
+    current_data = detrend(datasets{dataset_index}, 0);
+    [u_experiments, Ts] = extract_input_experiments(current_data);
+
+    experiment_counts(dataset_index) = numel(u_experiments);
+    sample_times_seconds(dataset_index) = Ts;
+
+    information_matrix_conditions(dataset_index) = ...
+        calculate_information_matrix_condition( ...
+            u_experiments, ...
+            n_hankel, ...
+            dataset_names(dataset_index));
+    [matrix_checks(dataset_index), matrix_diagnoses(dataset_index)] = ...
+        classify_information_matrix_condition( ...
+            information_matrix_conditions(dataset_index));
+
+    high_frequency_power_ratios_percent(dataset_index) = ...
+        calculate_high_frequency_power_ratio_percent( ...
+            u_experiments, ...
+            Ts, ...
+            bandwidth_hz);
+    [frequency_checks(dataset_index), frequency_diagnoses(dataset_index)] = ...
+        classify_high_frequency_power_ratio( ...
+            high_frequency_power_ratios_percent(dataset_index));
+
+    overall_checks(dataset_index) = classify_overall_richness( ...
+        matrix_checks(dataset_index), ...
+        frequency_checks(dataset_index));
+
+    [matlab_advice_statuses(dataset_index), matlab_advice_texts(dataset_index)] = ...
+        capture_matlab_advice(current_data);
+end
+
+richness_check_table = table( ...
+    dataset_names, ...
+    experiment_counts, ...
+    sample_times_seconds, ...
+    repmat(n_hankel, dataset_count, 1), ...
+    information_matrix_conditions, ...
+    matrix_checks, ...
+    high_frequency_power_ratios_percent, ...
+    frequency_checks, ...
+    overall_checks, ...
+    matlab_advice_statuses, ...
+    'VariableNames', { ...
+        'Dataset', ...
+        'Experiments', ...
+        'TsSeconds', ...
+        'HankelRows', ...
+        'MatrixConditionNumber', ...
+        'MatrixCheck', ...
+        'HighFreqPowerRatioPercent', ...
+        'FrequencyCheck', ...
+        'OverallCheck', ...
+        'MatlabAdviceStatus'});
+
+richness_diagnosis_table = table( ...
+    dataset_names, ...
+    matrix_diagnoses, ...
+    frequency_diagnoses, ...
+    matlab_advice_texts, ...
+    'VariableNames', { ...
+        'Dataset', ...
+        'MatrixDiagnosis', ...
+        'FrequencyDiagnosis', ...
+        'MatlabAdviceDiagnosis'});
+
+fprintf('\n===================================================\n');
+fprintf('    DATASET RICHNESS CHECK SUMMARY                 \n');
+fprintf('===================================================\n');
+disp(richness_check_table);
+
+fprintf('\n===================================================\n');
+fprintf('    DATASET RICHNESS DIAGNOSIS SUMMARY             \n');
+fprintf('===================================================\n');
+disp(richness_diagnosis_table(:, 1:3));
+
+print_matlab_advice_reports( ...
+    dataset_names, ...
+    matlab_advice_statuses, ...
+    matlab_advice_texts);
+
+save(core.build_project_data_path(), ...
+    "richness_check_table", ...
+    "richness_diagnosis_table", ...
+    "-append");
+
+function [uExperiments, sampleTimeSeconds] = extract_input_experiments(dataSet)
+uData = dataSet.InputData;
+if iscell(uData)
+    uExperiments = uData(:);
+else
+    uExperiments = {uData};
+end
+
+sampleTimes = dataSet.Ts;
+if iscell(sampleTimes)
+    sampleTimeSeconds = sampleTimes{1};
+else
+    sampleTimeSeconds = sampleTimes(1);
+end
+end
+
+function conditionNumber = calculate_information_matrix_condition( ...
+    uExperiments, ...
+    nHankel, ...
+    datasetName)
+hankelBlocks = cell(numel(uExperiments), 1);
+
+for experimentIndex = 1:numel(uExperiments)
+    u = double(uExperiments{experimentIndex}(:));
+    if numel(u) < nHankel
+        error("SYSID:RichnessExperimentTooShort", ...
+            "%s experiment %.0f has %.0f samples, but n_hankel is %.0f.", ...
+            datasetName, ...
+            experimentIndex, ...
+            numel(u), ...
+            nHankel);
+    end
+
+    hankelBlocks{experimentIndex} = hankel(u(1:nHankel), u(nHankel:end));
+end
+
+informationMatrix = [hankelBlocks{:}];
+conditionNumber = cond(informationMatrix * informationMatrix');
+end
+
+function [check, diagnosis] = classify_information_matrix_condition(conditionNumber)
+if conditionNumber < 1e4
+    check = "PASS";
+    diagnosis = "Highly conditioned; low singularity risk.";
+elseif conditionNumber < 1e7
+    check = "MARGINAL";
+    diagnosis = "Ill-conditioned matrix; expect lower fit accuracy.";
+else
+    check = "FAIL";
+    diagnosis = "Singular information matrix risk; System ID algorithms may break.";
+end
+end
+
+function powerRatioPercent = calculate_high_frequency_power_ratio_percent( ...
+    uExperiments, ...
+    sampleTimeSeconds, ...
+    bandwidthHz)
+corePower = 0;
+highFrequencyPower = 0;
+
+for experimentIndex = 1:numel(uExperiments)
+    u = double(uExperiments{experimentIndex}(:));
+    [powerSpectralDensity, frequencyVector] = ...
+        periodogram(u, [], [], 1 / sampleTimeSeconds);
+
+    coreBandMask = frequencyVector > 0 & frequencyVector <= bandwidthHz;
+    highFrequencyBandMask = ...
+        frequencyVector > bandwidthHz & frequencyVector <= 3 * bandwidthHz;
+
+    corePower = corePower + sum(powerSpectralDensity(coreBandMask));
+    highFrequencyPower = ...
+        highFrequencyPower + sum(powerSpectralDensity(highFrequencyBandMask));
+end
+
+if corePower > 0
+    powerRatioPercent = (highFrequencyPower / corePower) * 100;
+else
+    powerRatioPercent = 0;
+end
+end
+
+function [check, diagnosis] = classify_high_frequency_power_ratio(powerRatioPercent)
+if powerRatioPercent >= 5.0
+    check = "PASS";
+    diagnosis = "Sufficient high-frequency excitation tails.";
+else
+    check = "FAIL";
+    diagnosis = "Input is too sluggish; dynamic high-frequency sweeps are missing.";
+end
+end
+
+function overallCheck = classify_overall_richness(matrixCheck, frequencyCheck)
+if matrixCheck == "FAIL" || frequencyCheck == "FAIL"
+    overallCheck = "FAIL";
+elseif matrixCheck == "MARGINAL" || frequencyCheck == "MARGINAL"
+    overallCheck = "MARGINAL";
+else
+    overallCheck = "PASS";
+end
+end
+
+function [status, diagnosisText] = capture_matlab_advice(currentData)
+try
+    if isempty(currentData.InputData)
+        status = "NO_DATA";
+        diagnosisText = "Dataset has no input samples for MATLAB advice.";
+        return
+    end
+
+    diagnosisText = string(strtrim(evalc("advice(currentData);")));
+    if strlength(diagnosisText) == 0
+        status = "NO_OUTPUT";
+        diagnosisText = "MATLAB advice returned no text.";
     else
-        u_experiments = {u_data};
+        status = "CAPTURED";
     end
+catch adviceException
+    status = "UNAVAILABLE";
+    diagnosisText = "MATLAB advice unavailable: " + string(adviceException.message);
+end
+end
 
-    sample_times = current_data.Ts;
-    if iscell(sample_times)
-        Ts = sample_times{1};
-    else
-        Ts = sample_times(1);
-    end
-    
-    %% --- TEST 1: MATRIX CONDITION / RANK CHECK ---
-    % Evaluates whether the information matrix becomes singular (rank deficient)
-    n_hankel = estimated_order * 2; % Order check requires twice the target pole depth
-    hankel_blocks = cell(numel(u_experiments), 1);
-    for experiment_idx = 1:numel(u_experiments)
-        u = double(u_experiments{experiment_idx}(:));
-        if numel(u) < n_hankel
-            error("SYSID:RichnessExperimentTooShort", ...
-                "%s experiment %.0f has %.0f samples, but n_hankel is %.0f.", ...
-                names{idx}, experiment_idx, numel(u), n_hankel);
-        end
+function print_matlab_advice_reports(datasetNames, adviceStatuses, adviceTexts)
+fprintf('\n===================================================\n');
+fprintf('    MATLAB ADVICE / DIAGNOSIS FOR ALL DATASETS      \n');
+fprintf('===================================================\n');
 
-        hankel_blocks{experiment_idx} = hankel(u(1:n_hankel), u(n_hankel:end));
-    end
+for datasetIndex = 1:numel(datasetNames)
+    fprintf('\n%s [%s]\n', datasetNames(datasetIndex), adviceStatuses(datasetIndex));
+    fprintf('%s\n', char(indent_multiline_text(adviceTexts(datasetIndex), "   ")));
+end
 
-    H = [hankel_blocks{:}];
-    information_matrix_condition = cond(H * H');
-    
-    if information_matrix_condition < 1e4
-        status_matrix = '✅ PASSED (Highly Conditioned / Low Singularity Risk)';
-    elseif information_matrix_condition < 1e7
-        status_matrix = '⚠️ MARGINAL (Ill-Conditioned Matrix. Expect lower fit accuracy)';
-    else
-        status_matrix = '❌ FAILED (Singular Information Matrix. System ID algorithms will break)';
-    end
-    fprintf('1. Matrix Condition Number: %6.1e -> %s\n', information_matrix_condition, status_matrix);
-    
-    
-    %% --- TEST 2: SPECTRAL POWER DENSITY CHECK ---
-    % Evaluates whether input energy maintains power up to and beyond the motor bandwidth
-    power_core = 0;
-    power_high = 0;
-    for experiment_idx = 1:numel(u_experiments)
-        u = double(u_experiments{experiment_idx}(:));
-        [psd, f_vector] = periodogram(u, [], [], 1/Ts);
+fprintf('===================================================\n');
+end
 
-        idx_core_band = find(f_vector > 0 & f_vector <= bandwidth_hz);
-        idx_high_band = find(f_vector > bandwidth_hz & f_vector <= 3 * bandwidth_hz);
-
-        power_core = power_core + sum(psd(idx_core_band));
-        power_high = power_high + sum(psd(idx_high_band));
-    end
-    
-    % Handle potential edge cases where input is flat/DC and powers are zero
-    if power_core > 0
-        power_ratio = (power_high / power_core) * 100;
-    else
-        power_ratio = 0;
-    end
-    
-    if power_ratio >= 5.0
-        status_freq = '✅ PASSED (Sufficient high-frequency excitation tails)';
-    else
-        status_freq = '❌ FAILED (Input is too sluggish. Missing dynamic high-frequency sweeps)';
-    end
-    fprintf('2. High-Freq Power Ratio  : %5.2f%%   -> %s\n', power_ratio, status_freq);
-    
-    
-    %% --- TEST 3: NATIVE SYSTEM IDENTIFICATION TOOLBOX ADVICE ---
-    % Runs MATLAB's built-in background optimization checking algorithm
-    fprintf('3. Native MATLAB Engine Diagnosis:\n');
-    try
-        advice(current_data);
-    catch
-        fprintf('   [System Identification Toolbox not active or object corrupted]\n');
-    end
-    
-    fprintf('---------------------------------------------------\n');
+function indentedText = indent_multiline_text(text, prefix)
+lines = splitlines(string(text));
+indentedText = strjoin(prefix + lines, newline);
 end
