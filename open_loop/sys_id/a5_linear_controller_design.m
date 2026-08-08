@@ -4,82 +4,47 @@
 
 cfg = core.build_cfg();
 closed_loop_mcu_project_path = cfg.closedLoopMCUProject.path;
+limits = make_robustness_limits();
 
-% basic check
-system = tf(best_model);
-if ~isstable(system)
-    warning('❌ unstable model');
-end
-pidController = pidtune(system, 'PIDF');
+plant = tf(best_model);
+plant_is_stable = isstable(plant);
+plant_has_direct_feedthrough = has_direct_feedthrough(plant);
 
+pidController = pidtune(plant, 'PIDF');
+loop = series(pidController, plant);
 
-% robustness check
-loop = pidController * system;
+nominal_metrics = local_loop_metrics(loop);
+nominal_is_robust = loop_metrics_pass(nominal_metrics, limits);
 
+monte_carlo_trial_count = 500;
+plant_gain_tolerance = 0.15;
+monte_carlo_result = evaluate_gain_uncertainty_trials( ...
+    plant, ...
+    pidController, ...
+    limits, ...
+    monte_carlo_trial_count, ...
+    plant_gain_tolerance);
 
-[GM_dB, PM_deg, Ms] = local_loop_metrics(loop);
-is_robust = isstable(feedback(loop, 1)) && GM_dB >= 6 && PM_deg >= 45 && Ms <= 2.0;
+disk_metrics = local_disk_margin_metrics(loop, limits);
 
+plant_is_usable = plant_is_stable && ~plant_has_direct_feedthrough;
+controller_is_deployable = ...
+    plant_is_usable && ...
+    nominal_is_robust && ...
+    monte_carlo_result.failureCount == 0 && ...
+    disk_metrics.isRobust;
 
-if is_robust
-    disp('✅ CONTROLLER IS ROBUST: Ready to deploy on hardware.');
-    fprintf('   Margins: GM = %.1fdB, PM = %.1f°, Ms = %.2f\n', GM_dB, PM_deg, Ms);
-else
-    warning('❌ CONTROLLER IS FRAGILE: High risk of hardware instability!');
-    fprintf('   Current: GM = %.1fdB (Need >=6), PM = %.1f° (Need >=45), Ms = %.2f (Need <=2)\n', GM_dB, PM_deg, Ms);
-end
+print_controller_robustness_summary( ...
+    controller_is_deployable, ...
+    plant_is_stable, ...
+    plant_has_direct_feedthrough, ...
+    nominal_metrics, ...
+    nominal_is_robust, ...
+    monte_carlo_result, ...
+    disk_metrics, ...
+    limits);
 
-
-% monte carlo robustness check
-num_trials = 500;
-failed_trials = 0;
-tolerance = 0.15; % 15% system uncertainty
-
-for i = 1:num_trials
-    random_factor = 1 + (2*rand() - 1) * tolerance;
-    
-    % Perturb the entire transfer function object directly
-    G_random = system * random_factor;
-    
-    % Evaluate loop metrics exactly like before
-    randomLoop = pidController * G_random;
-    [GM_dB, PM_deg, Ms] = local_loop_metrics(randomLoop);
-
-    if ~isstable(feedback(randomLoop, 1)) || GM_dB < 6 || PM_deg < 45 || Ms > 2.0
-        failed_trials = failed_trials + 1;
-    end
-end
-
-if failed_trials == 0
-    fprintf('✅ PASSED: Object-level Monte Carlo passed across all %d trials.\n', num_trials);
-else
-    warning('❌ FAILED: %d out of %d trials violated safety limits.\n', failed_trials, num_trials);
-end
-
-dm = diskmargin(loop);
-
-% 2. Extract the critical robust boundaries
-% dm.GainMargin gives the interval [lower_bound, upper_bound]
-% dm.PhaseMargin gives the maximum allowed phase shift in degrees
-gain_lower_dB = 20 * log10(dm.GainMargin(1));
-gain_upper_dB = 20 * log10(dm.GainMargin(2));
-phase_margin_deg = min(abs(dm.PhaseMargin(:)));
-
-% 3. Programmatic Robustness Condition
-% Pass criteria: Can handle at least -6dB to +6dB gain scale, and 40 degrees of phase shift
-is_disk_robust = (gain_lower_dB <= -6) && (gain_upper_dB >= 6) && (phase_margin_deg >= 40);
-
-if is_disk_robust
-    fprintf('✅ DETERMINISTIC DISK MARGIN PASSED.\n');
-    fprintf('   Simultaneous Safety Envelope: Gain [%.1f, %.1f] dB, Phase ±%.1f°\n', ...
-            gain_lower_dB, gain_upper_dB, phase_margin_deg);
-else
-    warning('❌ DISK MARGIN FAILED: System is highly vulnerable to concurrent variations!');
-    fprintf('   Current Envelope: Gain [%.1f, %.1f] dB, Phase ±%.1f°\n', ...
-            gain_lower_dB, gain_upper_dB, phase_margin_deg);
-end
-
-if is_robust && failed_trials == 0 && is_disk_robust
+if controller_is_deployable
     controller_codegen_path = build_pid_controller_codegen_path(closed_loop_mcu_project_path);
     controller_codegen = make_pid_controller_codegen_data(pidController, cfg);
     run_matlab_pid_controller_codegen(controller_codegen, controller_codegen_path);
@@ -88,44 +53,282 @@ if is_robust && failed_trials == 0 && is_disk_robust
     fprintf("  %s\n", char(controller_codegen_path));
 else
     warning("ControllerCodegen:RobustnessChecksFailed", ...
-        "Skipped PID controller code generation because one or more robustness checks failed.");
+        "Skipped PID controller code generation. See controller robustness summary above.");
 end
 
-function [GM_dB, PM_deg, Ms] = local_loop_metrics(loop)
-stability = feedback(1, loop);
-margins = allmargin(loop);
+function limits = make_robustness_limits()
+limits.minimumGainMarginDb = 6;
+limits.minimumPhaseMarginDeg = 45;
+limits.maximumSensitivityPeak = 2.0;
+limits.diskGainMarginDb = 6;
+limits.diskPhaseMarginDeg = 40;
+end
 
-if isempty(margins.GainMargin)
-    GM_dB = -Inf;
+function print_controller_robustness_summary( ...
+    controllerIsDeployable, ...
+    plantIsStable, ...
+    plantHasDirectFeedthrough, ...
+    nominalMetrics, ...
+    nominalIsRobust, ...
+    monteCarloResult, ...
+    diskMetrics, ...
+    limits)
+fprintf('\n===================================================\n');
+fprintf('    LINEAR CONTROLLER ROBUSTNESS SUMMARY            \n');
+fprintf('===================================================\n');
+fprintf('Status                    : %s\n', status_marker(controllerIsDeployable));
+fprintf('Results:\n');
+
+print_result_line( ...
+    plantIsStable, ...
+    "identified plant is stable", ...
+    "plant stability must hold before controller synthesis is trusted");
+
+print_result_line( ...
+    ~plantHasDirectFeedthrough, ...
+    "identified plant has physical delay", ...
+    build_plant_delay_context(plantHasDirectFeedthrough));
+
+print_result_line( ...
+    nominalIsRobust, ...
+    "nominal loop margins", ...
+    sprintf( ...
+        "closed-loop stable=%s; GM %s (need >= %s), PM %s (need >= %s), Ms %s (need <= %.2f)", ...
+        string(nominalMetrics.closedLoopStable), ...
+        format_db(nominalMetrics.gainMarginDb), ...
+        format_db(limits.minimumGainMarginDb), ...
+        format_degrees(nominalMetrics.phaseMarginDeg), ...
+        format_degrees(limits.minimumPhaseMarginDeg), ...
+        format_unitless(nominalMetrics.sensitivityPeak), ...
+        limits.maximumSensitivityPeak));
+
+print_result_line( ...
+    monteCarloResult.failureCount == 0, ...
+    "gain-uncertainty Monte Carlo", ...
+    sprintf( ...
+        "%.0f/%.0f trials violated +/-%.0f%% plant-gain uncertainty; worst GM %s, worst PM %s, worst Ms %s", ...
+        monteCarloResult.failureCount, ...
+        monteCarloResult.trialCount, ...
+        100 * monteCarloResult.tolerance, ...
+        format_db(monteCarloResult.worstGainMarginDb), ...
+        format_degrees(monteCarloResult.worstPhaseMarginDeg), ...
+        format_unitless(monteCarloResult.worstSensitivityPeak)));
+
+print_result_line( ...
+    diskMetrics.isRobust, ...
+    "deterministic disk margin", ...
+    sprintf( ...
+        "simultaneous gain [%s, %s] and phase +/-%s; need at least [-%s, +%s] and +/-%s", ...
+        format_db(diskMetrics.gainLowerDb), ...
+        format_db(diskMetrics.gainUpperDb), ...
+        format_degrees(diskMetrics.phaseMarginDeg), ...
+        format_db(limits.diskGainMarginDb), ...
+        format_db(limits.diskGainMarginDb), ...
+        format_degrees(limits.diskPhaseMarginDeg)));
+
+fprintf('===================================================\n\n');
+end
+
+function marker = status_marker(checkPassed)
+if checkPassed
+    marker = "✅";
 else
-    gainMargins_dB = abs(20 * log10(margins.GainMargin));
-    gainMargins_dB = gainMargins_dB(~isnan(gainMargins_dB));
-    if isempty(gainMargins_dB)
-        GM_dB = -Inf;
-    else
-        GM_dB = min(gainMargins_dB);
+    marker = "❌";
+end
+end
+
+function print_result_line(checkPassed, checkName, context)
+fprintf("  [%s] %s -- %s\n", ...
+    status_marker(checkPassed), ...
+    char(checkName), ...
+    char(context));
+end
+
+function context = build_plant_delay_context(plantHasDirectFeedthrough)
+if plantHasDirectFeedthrough
+    context = "direct feedthrough detected; rerun model fitting with causal candidates before generating hardware controller code";
+else
+    context = "no direct feedthrough detected in selected plant model";
+end
+end
+
+function metrics = local_loop_metrics(loop)
+closedLoop = feedback(loop, 1);
+sensitivity = feedback(1, loop);
+[gainMargin, phaseMargin] = margin(loop);
+
+metrics = struct();
+metrics.closedLoopStable = isstable(closedLoop);
+metrics.gainMarginDb = gain_margin_to_db(gainMargin);
+metrics.phaseMarginDeg = phase_margin_value(phaseMargin);
+metrics.sensitivityPeak = infinity_norm(sensitivity);
+end
+
+function passes = loop_metrics_pass(metrics, limits)
+passes = ...
+    metrics.closedLoopStable && ...
+    metrics.gainMarginDb >= limits.minimumGainMarginDb && ...
+    metrics.phaseMarginDeg >= limits.minimumPhaseMarginDeg && ...
+    metrics.sensitivityPeak <= limits.maximumSensitivityPeak;
+end
+
+function result = evaluate_gain_uncertainty_trials( ...
+    plant, ...
+    pidController, ...
+    limits, ...
+    trialCount, ...
+    tolerance)
+previousRandomState = rng;
+randomStateCleanup = onCleanup(@() rng(previousRandomState));
+rng(1, "twister");
+
+result = struct();
+result.trialCount = trialCount;
+result.tolerance = tolerance;
+result.failureCount = 0;
+result.worstGainMarginDb = Inf;
+result.worstPhaseMarginDeg = Inf;
+result.worstSensitivityPeak = 0;
+
+for trialIndex = 1:trialCount
+    randomFactor = 1 + (2 * rand() - 1) * tolerance;
+    randomPlant = plant * randomFactor;
+    randomLoop = series(pidController, randomPlant);
+    randomMetrics = local_loop_metrics(randomLoop);
+
+    result.worstGainMarginDb = min( ...
+        result.worstGainMarginDb, ...
+        randomMetrics.gainMarginDb);
+    result.worstPhaseMarginDeg = min( ...
+        result.worstPhaseMarginDeg, ...
+        randomMetrics.phaseMarginDeg);
+    result.worstSensitivityPeak = max( ...
+        result.worstSensitivityPeak, ...
+        randomMetrics.sensitivityPeak);
+
+    if ~loop_metrics_pass(randomMetrics, limits)
+        result.failureCount = result.failureCount + 1;
     end
 end
 
-if isempty(margins.PhaseMargin)
-    PM_deg = -Inf;
-else
-    phaseMargins = margins.PhaseMargin(~isnan(margins.PhaseMargin));
-    if isempty(phaseMargins)
-        PM_deg = -Inf;
-    else
-        PM_deg = min(phaseMargins);
-    end
+clear randomStateCleanup
 end
 
+function metrics = local_disk_margin_metrics(loop, limits)
+diskMargin = diskmargin(loop);
+gainMargins = double(diskMargin.GainMargin(:));
+phaseMargins = abs(double(diskMargin.PhaseMargin(:)));
+
+metrics = struct();
+metrics.gainLowerDb = -Inf;
+metrics.gainUpperDb = -Inf;
+metrics.phaseMarginDeg = -Inf;
+
+if numel(gainMargins) >= 2
+    metrics.gainLowerDb = gain_margin_to_db(gainMargins(1));
+    metrics.gainUpperDb = gain_margin_to_db(gainMargins(2));
+end
+
+validPhaseMargins = phaseMargins(~isnan(phaseMargins));
+if ~isempty(validPhaseMargins)
+    metrics.phaseMarginDeg = min(validPhaseMargins);
+end
+
+metrics.isRobust = ...
+    metrics.gainLowerDb <= -limits.diskGainMarginDb && ...
+    metrics.gainUpperDb >= limits.diskGainMarginDb && ...
+    metrics.phaseMarginDeg >= limits.diskPhaseMarginDeg;
+end
+
+function hasDirectFeedthrough = has_direct_feedthrough(plant)
+[~, ~, ~, directMatrix] = ssdata(ss(plant));
+hasDirectFeedthrough = any(abs(directMatrix(:)) > 1e-9);
+end
+
+function value = gain_margin_to_db(gainMargin)
+if isempty(gainMargin) || ~isscalar(gainMargin) || gainMargin <= 0 || isnan(gainMargin)
+    value = -Inf;
+    return
+end
+
+if isinf(gainMargin)
+    value = Inf;
+    return
+end
+
+value = 20 * log10(gainMargin);
+end
+
+function value = phase_margin_value(phaseMargin)
+if isempty(phaseMargin) || ~isscalar(phaseMargin) || isnan(phaseMargin)
+    value = -Inf;
+    return
+end
+
+value = phaseMargin;
+end
+
+function value = infinity_norm(model)
 try
-    Ms = norm(stability, inf);
+    value = norm(model, inf);
 catch
-    Ms = Inf;
+    value = Inf;
 end
+end
+
+function text = format_db(value)
+if isinf(value)
+    if value > 0
+        text = "Inf dB";
+    else
+        text = "-Inf dB";
+    end
+    return
+end
+
+if isnan(value)
+    text = "NaN dB";
+    return
+end
+
+text = sprintf("%.1f dB", value);
+end
+
+function text = format_degrees(value)
+if isinf(value)
+    if value > 0
+        text = "Inf°";
+    else
+        text = "-Inf°";
+    end
+    return
+end
+
+if isnan(value)
+    text = "NaN°";
+    return
+end
+
+text = sprintf("%.1f°", value);
+end
+
+function text = format_unitless(value)
+if isinf(value)
+    text = "Inf";
+    return
+end
+
+if isnan(value)
+    text = "NaN";
+    return
+end
+
+text = sprintf("%.2f", value);
 end
 
 function codegenPath = build_pid_controller_codegen_path(closedLoopMcuProjectPath)
+closedLoopMcuProjectPath = resolve_closed_loop_project_path(closedLoopMcuProjectPath);
+
 if exist(char(closedLoopMcuProjectPath), 'dir') ~= 7
     error("ControllerCodegen:MissingClosedLoopProject", ...
         "Closed-loop project path does not exist: %s", ...
@@ -136,6 +339,21 @@ codegenPath = fullfile( ...
     closedLoopMcuProjectPath, ...
     "src", ...
     "generated_pid_controller");
+end
+
+function closedLoopMcuProjectPath = resolve_closed_loop_project_path(closedLoopMcuProjectPath)
+closedLoopMcuProjectPath = strtrim(string(closedLoopMcuProjectPath));
+if strlength(closedLoopMcuProjectPath) == 0
+    error("ControllerCodegen:MissingClosedLoopProjectPath", ...
+        "closedLoopMCUProject.path is required to generate PID controller code.");
+end
+
+if startsWith(closedLoopMcuProjectPath, filesep) || contains(closedLoopMcuProjectPath, ":\")
+    return
+end
+
+openLoopRoot = fileparts(fileparts(mfilename("fullpath")));
+closedLoopMcuProjectPath = fullfile(openLoopRoot, closedLoopMcuProjectPath);
 end
 
 function controllerCodegen = make_pid_controller_codegen_data(pidController, cfg)
