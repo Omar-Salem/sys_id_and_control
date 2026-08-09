@@ -3,8 +3,8 @@
 %  ========================================================================
 
 
-cfg = core.build_cfg();
-protocol = core.build_firmware_protocol_contract(cfg.actuator);
+cfg = core.ProjectConfig.build_cfg();
+protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
 sampleRateHz = double(cfg.mcu.sampleRateHz);
 sampleTimeSeconds = 1 / sampleRateHz;
@@ -30,7 +30,7 @@ ascendingInputFractions = (0:inputStepFraction:maximumInputFraction).';
 descendingInputFractions = flipud(ascendingInputFractions(1:end - 1));
 inputFractions = [ascendingInputFractions; descendingInputFractions];
 inputLevels = double(cfg.actuator.lowerLimit) + ...
-    inputFractions * double(core.calculate_actuator_input_span(cfg.actuator));
+    inputFractions * double(core.ActuatorInput.calculate_actuator_input_span(cfg.actuator));
 [appliedInput, inputLevels, plateauStarts, plateauEnds] = build_staircase_input( ...
     cfg.actuator, ...
     inputLevels, ...
@@ -39,7 +39,7 @@ inputLevels = double(cfg.actuator.lowerLimit) + ...
 fprintf("\n===================================================\n");
 fprintf("    OUTPUT SANITY STAIRCASE                         \n");
 fprintf("===================================================\n");
-fprintf("MCU endpoint              : %s:%d\n", core.describe_mcu_endpoint(cfg.mcu), cfg.mcu.port);
+fprintf("MCU endpoint              : %s:%d\n", core.Firmware.describe_mcu_endpoint(cfg.mcu), cfg.mcu.port);
 fprintf("Sample rate               : %.2f Hz\n", sampleRateHz);
 fprintf("Command levels            : %s %s\n", format_number_path(inputLevels), cfg.actuator.units);
 fprintf("Plateau duration          : %.2f s\n", plateauDurationSeconds);
@@ -47,9 +47,9 @@ fprintf("Steady window             : final %.0f%% of each plateau\n", 100 * stea
 fprintf("Dynamics basis            : tau %.4g s, settling %.4g s\n", tauSeconds, settlingTimeSeconds);
 fprintf("===================================================\n\n");
 
-rawRun = core.acquire_raw_run(cfg, protocol, appliedInput, "output sanity staircase");
+rawRun = core.RunAcquisition.acquire_raw_run(cfg, protocol, appliedInput, "output sanity staircase");
 
-tSeconds = core.elapsed_time_seconds(rawRun.t);
+tSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
 uMeasured = double(rawRun.u(:));
 yMeasured = double(rawRun.y(:));
 
@@ -85,8 +85,8 @@ deltaLimit = calculate_delta_limit( ...
     tauSeconds);
 deltaLimitPerSecond = deltaLimit / sampleTimeSeconds;
 
-steadyNoiseBandRatio = core.calculate_safe_ratio(worstSteadyNoiseBand, responseSpan);
-equivalentInputNoiseBand = core.calculate_safe_ratio(worstSteadyNoiseBand, abs(gain));
+steadyNoiseBandRatio = core.RunData.calculate_safe_ratio(worstSteadyNoiseBand, responseSpan);
+equivalentInputNoiseBand = core.RunData.calculate_safe_ratio(worstSteadyNoiseBand, abs(gain));
 minimumLinearityRSquared = 0.70;
 
 outputSampleCount = numel(yMeasured);
@@ -166,10 +166,10 @@ end
 
 function [inputVector, inputLevels, plateauStarts, plateauEnds] = build_staircase_input( ...
     actuatorCfg, inputLevels, plateauSampleCount)
-inputLevels = double(core.cast_actuator_input_values(actuatorCfg, inputLevels(:)));
+inputLevels = double(core.ActuatorInput.cast_actuator_input_values(actuatorCfg, inputLevels(:)));
 levelCount = numel(inputLevels);
 inputVector = repelem(inputLevels, plateauSampleCount);
-inputVector = core.cast_actuator_input_values(actuatorCfg, inputVector);
+inputVector = core.ActuatorInput.cast_actuator_input_values(actuatorCfg, inputVector);
 plateauStarts = ((0:(levelCount - 1)) * plateauSampleCount + 1).';
 plateauEnds = ((1:levelCount) * plateauSampleCount).';
 end

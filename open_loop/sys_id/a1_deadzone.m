@@ -3,8 +3,8 @@
 %  ========================================================================
 addpath(fileparts(fileparts(mfilename("fullpath"))));
 
-cfg = core.build_cfg();
-protocol = core.build_firmware_protocol_contract(cfg.actuator);
+cfg = core.ProjectConfig.build_cfg();
+protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
 sample_rate_hz = double(cfg.mcu.sampleRateHz);
 input_step_fraction = 0.01;
@@ -249,9 +249,9 @@ function summary = acquire_sequence( ...
     run_name)
 input_sequence = input_sequence(:);
 applied_input = repelem(input_sequence, samples_per_level);
-applied_input = core.cast_actuator_input_values(cfg.actuator, applied_input);
-raw_run = core.acquire_raw_run(cfg, protocol, applied_input, run_name);
-core.validate_finite_vector(raw_run.y, "y", run_name);
+applied_input = core.ActuatorInput.cast_actuator_input_values(cfg.actuator, applied_input);
+raw_run = core.RunAcquisition.acquire_raw_run(cfg, protocol, applied_input, run_name);
+core.RunValidator.validate_finite_vector(raw_run.y, "y", run_name);
 
 level_count = numel(input_sequence);
 output = zeros(level_count, 1);
@@ -391,12 +391,12 @@ result = make_result(NaN, NaN, threshold);
 end
 
 function input_levels = build_input_levels(actuator_cfg, input_step_fraction)
-input_span = double(core.calculate_actuator_input_span(actuator_cfg));
+input_span = double(core.ActuatorInput.calculate_actuator_input_span(actuator_cfg));
 input_step = input_step_fraction * input_span;
 raw_levels = double(actuator_cfg.lowerLimit):input_step:double(actuator_cfg.upperLimit);
 raw_levels = [raw_levels, double(actuator_cfg.upperLimit)];
 input_levels = unique( ...
-    core.cast_actuator_input_values(actuator_cfg, raw_levels), ...
+    core.ActuatorInput.cast_actuator_input_values(actuator_cfg, raw_levels), ...
     "stable");
 input_levels = input_levels(:);
 

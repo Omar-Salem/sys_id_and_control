@@ -2,7 +2,7 @@
 %  LINEAR CONTROLLER
 %  ========================================================================
 
-cfg = core.build_cfg();
+cfg = core.ProjectConfig.build_cfg();
 closed_loop_mcu_project_path = cfg.closedLoopMCUProject.path;
 limits = make_robustness_limits();
 

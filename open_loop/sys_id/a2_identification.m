@@ -3,8 +3,8 @@
 %  ========================================================================
 
 
-cfg = core.build_cfg();
-protocol = core.build_firmware_protocol_contract(cfg.actuator);
+cfg = core.ProjectConfig.build_cfg();
+protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
 % --- 1. Expected Dynamics from system dynamics analysis ---
 % tau
@@ -19,7 +19,7 @@ N_samples = length(t_phase);
 
 % --- 3. Core Operating Envelope Limits ---
 % Keep training away from hard input endpoints where many plants are nonlinear.
-input_span = core.calculate_actuator_input_span(cfg.actuator);
+input_span = core.ActuatorInput.calculate_actuator_input_span(cfg.actuator);
 u_min_op = double(cfg.actuator.lowerLimit) + 0.25 * input_span;
 u_max_op = double(cfg.actuator.lowerLimit) + 0.85 * input_span;
 u_mid_op = (u_min_op + u_max_op) / 2;
@@ -39,7 +39,7 @@ for experiment_index = 1:experiment_count
     rng(100 + experiment_index); % Seed for training rich layout
     raw_amplitudes_train = u_min_op + (u_max_op - u_min_op) * rand(num_bits_train, 1);
     u_training_raw = repelem(raw_amplitudes_train, samples_per_clock_train);
-    u_training{experiment_index} = core.cast_actuator_input_values( ...
+    u_training{experiment_index} = core.ActuatorInput.cast_actuator_input_values( ...
         cfg.actuator, ...
         u_training_raw(1:N_samples));
 end
@@ -58,7 +58,7 @@ u_chirp_raw = chirp(t_phase, f_start_val, phase_duration, f_end_val, 'linear');
 
 % Scale the chirp wave so it oscillates across the operating range
 u_validation_raw = u_mid_op + u_chirp_raw * ((u_max_op - u_min_op) / 2);
-u_validation_input = core.cast_actuator_input_values(cfg.actuator, u_validation_raw);
+u_validation_input = core.ActuatorInput.cast_actuator_input_values(cfg.actuator, u_validation_raw);
 u_validation = repmat({u_validation_input}, experiment_count, 1);
 
 
@@ -79,7 +79,7 @@ for experiment_index = 1:experiment_count
     rng(300 + experiment_index);
     raw_amplitudes_extra = u_min_extra + (u_max_extra - u_min_extra) * rand(num_bits_extra, 1);
     u_extrapolation_raw = repelem(raw_amplitudes_extra, samples_per_clock_extra);
-    u_extrapolation{experiment_index} = core.cast_actuator_input_values( ...
+    u_extrapolation{experiment_index} = core.ActuatorInput.cast_actuator_input_values( ...
         cfg.actuator, ...
         u_extrapolation_raw(1:N_samples));
 end
@@ -101,14 +101,14 @@ extrapolation_u = cell(experiment_count, 1);
 extrapolation_t = cell(experiment_count, 1);
 
 for experiment_index = 1:experiment_count
-    trainingRun = core.acquire_validated_run( ...
-        cfg, protocol, core.cast_actuator_input_values(cfg.actuator, u_training{experiment_index}), ...
+    trainingRun = core.RunAcquisition.acquire_validated_run( ...
+        cfg, protocol, core.ActuatorInput.cast_actuator_input_values(cfg.actuator, u_training{experiment_index}), ...
         sprintf("training %02d", experiment_index));
-    validationRun = core.acquire_validated_run( ...
-        cfg, protocol, core.cast_actuator_input_values(cfg.actuator, u_validation{experiment_index}), ...
+    validationRun = core.RunAcquisition.acquire_validated_run( ...
+        cfg, protocol, core.ActuatorInput.cast_actuator_input_values(cfg.actuator, u_validation{experiment_index}), ...
         sprintf("validation %02d", experiment_index));
-    extrapolationRun = core.acquire_validated_run( ...
-        cfg, protocol, core.cast_actuator_input_values(cfg.actuator, u_extrapolation{experiment_index}), ...
+    extrapolationRun = core.RunAcquisition.acquire_validated_run( ...
+        cfg, protocol, core.ActuatorInput.cast_actuator_input_values(cfg.actuator, u_extrapolation{experiment_index}), ...
         sprintf("extrapolation %02d", experiment_index));
 
     training_y{experiment_index} = double(trainingRun.y(:));

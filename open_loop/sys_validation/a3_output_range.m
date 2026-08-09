@@ -4,14 +4,14 @@
 clc; close all;
 addpath(fileparts(fileparts(mfilename("fullpath"))));
 
-cfg = core.build_cfg();
-protocol = core.build_firmware_protocol_contract(cfg.actuator);
+cfg = core.ProjectConfig.build_cfg();
+protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
 sampleRateHz = double(cfg.mcu.sampleRateHz);
 inputStepFraction = 0.01;
 settlingTimeMultiplier = 5;
 steadyWindowFraction = 0.2;
-inputRange = double(core.calculate_actuator_input_span(cfg.actuator));
+inputRange = double(core.ActuatorInput.calculate_actuator_input_span(cfg.actuator));
 inputStep = inputStepFraction * inputRange;
 
 plateauDurationSeconds = settlingTimeMultiplier * double(settling_time);
@@ -28,7 +28,7 @@ fprintf("\n===================================================\n");
 fprintf("    OUTPUT RANGE ACQUISITION                        \n");
 fprintf("===================================================\n");
 fprintf("MCU endpoint              : %s:%d\n", ...
-    core.describe_mcu_endpoint(cfg.mcu), ...
+    core.Firmware.describe_mcu_endpoint(cfg.mcu), ...
     cfg.mcu.port);
 fprintf("Sample rate               : %.2f Hz\n", sampleRateHz);
 fprintf("Command range             : %.2f -> %.2f %s\n", ...
@@ -45,14 +45,14 @@ fprintf("Steady-state window       : final %.1f%% of each plateau\n", ...
     100 * steadyWindowFraction);
 fprintf("===================================================\n\n");
 
-rawRun = core.acquire_raw_run( ...
+rawRun = core.RunAcquisition.acquire_raw_run( ...
     cfg, ...
     protocol, ...
     staircase.inputVector, ...
     runName);
 report_output_sanity_warning(rawRun, runName);
 
-t_total = core.elapsed_time_seconds(rawRun.t);
+t_total = core.RunData.elapsed_time_seconds(rawRun.t);
 u_range_test = double(rawRun.u(:));
 y_measured = double(rawRun.y(:));
 
@@ -131,11 +131,11 @@ ylabel(sprintf('Terminal steady-state output (%s)', cfg.output.units));
 grid on;
 
 function inputLevels = output_range_input_levels(actuatorCfg, inputStepFraction)
-inputSpan = double(core.calculate_actuator_input_span(actuatorCfg));
+inputSpan = double(core.ActuatorInput.calculate_actuator_input_span(actuatorCfg));
 inputStep = double(inputStepFraction) * inputSpan;
 rawInputLevels = double(actuatorCfg.lowerLimit):inputStep:double(actuatorCfg.upperLimit);
 rawInputLevels = [rawInputLevels double(actuatorCfg.upperLimit)];
-inputLevels = core.cast_actuator_input_values(actuatorCfg, rawInputLevels);
+inputLevels = core.ActuatorInput.cast_actuator_input_values(actuatorCfg, rawInputLevels);
 inputLevels = unique(inputLevels(:), "stable");
 end
 
@@ -193,7 +193,7 @@ end
 function report_output_sanity_warning(rawRun, runName)
 try
     outputSpikeAcceptanceMargin = 0.10;
-    core.validate_output_sanity(rawRun, runName, outputSpikeAcceptanceMargin);
+    core.RunValidator.validate_output_sanity(rawRun, runName, outputSpikeAcceptanceMargin);
 catch exception
     warning("OutputRange:OutputSanityWarning", ...
         "Output range run completed, but output sanity reported: %s", ...
