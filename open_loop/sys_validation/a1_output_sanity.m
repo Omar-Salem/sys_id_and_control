@@ -24,16 +24,16 @@ end
 
 plateauDurationSeconds = max([1.0, 1.25 * settlingTimeSeconds, 25 * sampleTimeSeconds]);
 plateauSampleCount = max(8, ceil(plateauDurationSeconds * sampleRateHz));
-maximumCommandFraction = 0.90;
-commandStepFraction = 0.10;
-ascendingCommandFractions = (0:commandStepFraction:maximumCommandFraction).';
-descendingCommandFractions = flipud(ascendingCommandFractions(1:end - 1));
-commandFractions = [ascendingCommandFractions; descendingCommandFractions];
-commandLevels = double(cfg.actuator.lowerLimit) + ...
-    commandFractions * double(core.calculate_actuator_command_span(cfg.actuator));
-[appliedCommand, commandLevels, plateauStarts, plateauEnds] = build_staircase_command( ...
+maximumInputFraction = 0.90;
+inputStepFraction = 0.10;
+ascendingInputFractions = (0:inputStepFraction:maximumInputFraction).';
+descendingInputFractions = flipud(ascendingInputFractions(1:end - 1));
+inputFractions = [ascendingInputFractions; descendingInputFractions];
+inputLevels = double(cfg.actuator.lowerLimit) + ...
+    inputFractions * double(core.calculate_actuator_input_span(cfg.actuator));
+[appliedInput, inputLevels, plateauStarts, plateauEnds] = build_staircase_input( ...
     cfg.actuator, ...
-    commandLevels, ...
+    inputLevels, ...
     plateauSampleCount);
 
 fprintf("\n===================================================\n");
@@ -41,13 +41,13 @@ fprintf("    OUTPUT SANITY STAIRCASE                         \n");
 fprintf("===================================================\n");
 fprintf("MCU endpoint              : %s:%d\n", core.describe_mcu_endpoint(cfg.mcu), cfg.mcu.port);
 fprintf("Sample rate               : %.2f Hz\n", sampleRateHz);
-fprintf("Command levels            : %s %s\n", format_number_path(commandLevels), cfg.actuator.units);
+fprintf("Command levels            : %s %s\n", format_number_path(inputLevels), cfg.actuator.units);
 fprintf("Plateau duration          : %.2f s\n", plateauDurationSeconds);
 fprintf("Steady window             : final %.0f%% of each plateau\n", 100 * steadyWindowFraction);
 fprintf("Dynamics basis            : tau %.4g s, settling %.4g s\n", tauSeconds, settlingTimeSeconds);
 fprintf("===================================================\n\n");
 
-rawRun = core.acquire_raw_run(cfg, protocol, appliedCommand, "output sanity staircase");
+rawRun = core.acquire_raw_run(cfg, protocol, appliedInput, "output sanity staircase");
 
 tSeconds = core.elapsed_time_seconds(rawRun.t);
 uMeasured = double(rawRun.u(:));
@@ -58,13 +58,13 @@ yMeasured = double(rawRun.y(:));
     plateauStarts, ...
     plateauEnds, ...
     steadyWindowFraction);
-[uniqueCommands, outputByCommand] = command_level_response( ...
-    commandLevels, ...
+[uniqueInputs, outputByInput] = input_level_response( ...
+    inputLevels, ...
     steadyMedians);
-[gain, ~, responseRSquared] = line_fit(uniqueCommands, outputByCommand);
+[gain, ~, responseRSquared] = line_fit(uniqueInputs, outputByInput);
 
 finiteOutput = finite_values(yMeasured);
-responseSpan = finite_range(outputByCommand);
+responseSpan = finite_range(outputByInput);
 overallOutputSpan = finite_range(finiteOutput);
 typicalSteadyRobustSigma = finite_median(steadyRobustSigmas);
 worstSteadyRobustSigma = finite_max(steadyRobustSigmas);
@@ -97,7 +97,7 @@ deltaCheckPassed = isfinite(largestDelta) && largestDelta <= deltaLimit;
 proportionalResponse = gain > 0 && ...
     responseRSquared >= minimumLinearityRSquared && ...
     responseSpan > responseFloor && ...
-    all(diff(outputByCommand) >= -monotonicTolerance);
+    all(diff(outputByInput) >= -monotonicTolerance);
 checksPassed = [
     outputFinite
     signalNotStuck
@@ -164,12 +164,12 @@ end
 tauSeconds = max(settlingTimeSeconds / 4, eps);
 end
 
-function [commandVector, commandLevels, plateauStarts, plateauEnds] = build_staircase_command( ...
-    actuatorCfg, commandLevels, plateauSampleCount)
-commandLevels = double(core.cast_actuator_command_values(actuatorCfg, commandLevels(:)));
-levelCount = numel(commandLevels);
-commandVector = repelem(commandLevels, plateauSampleCount);
-commandVector = core.cast_actuator_command_values(actuatorCfg, commandVector);
+function [inputVector, inputLevels, plateauStarts, plateauEnds] = build_staircase_input( ...
+    actuatorCfg, inputLevels, plateauSampleCount)
+inputLevels = double(core.cast_actuator_input_values(actuatorCfg, inputLevels(:)));
+levelCount = numel(inputLevels);
+inputVector = repelem(inputLevels, plateauSampleCount);
+inputVector = core.cast_actuator_input_values(actuatorCfg, inputVector);
 plateauStarts = ((0:(levelCount - 1)) * plateauSampleCount + 1).';
 plateauEnds = ((1:levelCount) * plateauSampleCount).';
 end
@@ -199,20 +199,20 @@ for plateauIndex = 1:plateauCount
 end
 end
 
-function [uniqueCommands, outputByCommand] = command_level_response( ...
-    commandLevels, steadyMedians)
-uniqueCommands = unique(commandLevels(:), "sorted");
-outputByCommand = nan(size(uniqueCommands));
+function [uniqueInputs, outputByInput] = input_level_response( ...
+    inputLevels, steadyMedians)
+uniqueInputs = unique(inputLevels(:), "sorted");
+outputByInput = nan(size(uniqueInputs));
 
-for commandIndex = 1:numel(uniqueCommands)
-    matchingOutputs = finite_values(steadyMedians(commandLevels == uniqueCommands(commandIndex)));
-    outputByCommand(commandIndex) = finite_median(matchingOutputs);
+for inputIndex = 1:numel(uniqueInputs)
+    matchingOutputs = finite_values(steadyMedians(inputLevels == uniqueInputs(inputIndex)));
+    outputByInput(inputIndex) = finite_median(matchingOutputs);
 end
 end
 
-function [gain, intercept, rSquared] = line_fit(commandValues, outputValues)
-validMask = isfinite(commandValues) & isfinite(outputValues);
-x = commandValues(validMask);
+function [gain, intercept, rSquared] = line_fit(inputValues, outputValues)
+validMask = isfinite(inputValues) & isfinite(outputValues);
+x = inputValues(validMask);
 y = outputValues(validMask);
 
 if numel(x) < 2 || finite_range(x) <= 0

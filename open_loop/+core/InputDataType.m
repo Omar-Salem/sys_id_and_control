@@ -1,23 +1,23 @@
-classdef CommandDataType
+classdef InputDataType
     methods (Static)
-        function commandDataType = canonical_command_data_type(commandDataType)
-        commandDataType = lower(string(commandDataType));
+        function inputDataType = canonical_input_data_type(inputDataType)
+        inputDataType = lower(string(inputDataType));
 
-        switch commandDataType
+        switch inputDataType
             case {"uint8", "uint16", "uint32", "int8", "int16", "int32", "single", "double"}
                 return
             case {"float", "float32"}
-                commandDataType = "single";
+                inputDataType = "single";
                 return
         end
 
-        error("SYSID:UnsupportedCommandDataType", ...
-            "Unsupported command data type '%s'.", ...
-            commandDataType);
+        error("SYSID:UnsupportedInputDataType", ...
+            "Unsupported input data type '%s'.", ...
+            inputDataType);
         end
 
-        function byteCount = command_data_type_byte_count(commandDataType)
-        switch string(commandDataType)
+        function byteCount = input_data_type_byte_count(inputDataType)
+        switch string(inputDataType)
             case {"uint8", "int8"}
                 byteCount = 1;
             case {"uint16", "int16"}

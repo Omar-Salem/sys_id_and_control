@@ -8,17 +8,17 @@ classdef core
         protocol = core.Firmware.build_firmware_protocol_contract(actuatorCfg);
         end
 
-        function rawRun = acquire_raw_run(cfg, protocol, appliedCommand, runName)
-        rawRun = core.Firmware.read_hardware_run(cfg.mcu, protocol, appliedCommand, runName);
+        function rawRun = acquire_raw_run(cfg, protocol, appliedInput, runName)
+        rawRun = core.Firmware.read_hardware_run(cfg.mcu, protocol, appliedInput, runName);
         core.validate_acquisition( ...
             rawRun, ...
-            appliedCommand, ...
+            appliedInput, ...
             cfg.mcu.sampleRateHz, ...
             runName);
         rawRun.acquisitionAttemptCount = 1;
         end
 
-        function rawRun = acquire_validated_run(cfg, protocol, appliedCommand, runName)
+        function rawRun = acquire_validated_run(cfg, protocol, appliedInput, runName)
         outputSpikeAcceptanceMargin = 0.10;
         maximumAttemptCount = 3;
 
@@ -26,7 +26,7 @@ classdef core
             rawRun = core.acquire_raw_run( ...
                 cfg, ...
                 protocol, ...
-                appliedCommand, ...
+                appliedInput, ...
                 runName);
 
             try
@@ -73,12 +73,12 @@ classdef core
         tSeconds = (tRaw - tRaw(1)) * 1e-6;
         end
 
-        function commandSpan = calculate_actuator_command_span(actuatorCfg)
-        commandSpan = core.ActuatorCommand.calculate_actuator_command_span(actuatorCfg);
+        function inputSpan = calculate_actuator_input_span(actuatorCfg)
+        inputSpan = core.ActuatorInput.calculate_actuator_input_span(actuatorCfg);
         end
 
-        function commandValues = cast_actuator_command_values(actuatorCfg, commandValues)
-        commandValues = core.ActuatorCommand.cast_actuator_command_values(actuatorCfg, commandValues);
+        function inputValues = cast_actuator_input_values(actuatorCfg, inputValues)
+        inputValues = core.ActuatorInput.cast_actuator_input_values(actuatorCfg, inputValues);
         end
 
         function validate_finite_vector(values, fieldName, runName)
@@ -114,11 +114,11 @@ classdef core
     end
 
     methods (Static, Access = private)
-        function validate_acquisition(rawRun, appliedCommand, sampleRateHz, runName)
-        sampleCount = numel(appliedCommand);
+        function validate_acquisition(rawRun, appliedInput, sampleRateHz, runName)
+        sampleCount = numel(appliedInput);
         if sampleCount < 2
             error("SYSID:TooFewSamples", ...
-                "Run '%s' has %.0f applied-command samples. At least 2 samples are required.", ...
+                "Run '%s' has %.0f applied-input samples. At least 2 samples are required.", ...
                 runName, ...
                 sampleCount);
         end
@@ -128,7 +128,7 @@ classdef core
             channelName = channelNames(channelIndex);
             if numel(rawRun.(channelName)) ~= sampleCount
                 error("SYSID:RunLengthMismatch", ...
-                    "Run '%s' has %.0f applied-command samples and %.0f %s samples.", ...
+                    "Run '%s' has %.0f applied-input samples and %.0f %s samples.", ...
                     runName, ...
                     sampleCount, ...
                     numel(rawRun.(channelName)), ...
@@ -136,25 +136,25 @@ classdef core
             end
         end
 
-        core.validate_command_echo(rawRun.u(:), appliedCommand(:), runName);
+        core.validate_command_echo(rawRun.u(:), appliedInput(:), runName);
         core.validate_timestamps(rawRun.t(:), sampleRateHz, runName);
         end
 
-        function validate_command_echo(returnedCommand, appliedCommand, runName)
-        if numel(returnedCommand) ~= numel(appliedCommand)
+        function validate_command_echo(returnedCommand, appliedInput, runName)
+        if numel(returnedCommand) ~= numel(appliedInput)
             error("SYSID:CommandEchoLengthMismatch", ...
-                "Run '%s' returned %.0f command samples but applied command has %.0f.", ...
+                "Run '%s' returned %.0f command samples but applied input has %.0f.", ...
                 runName, ...
                 numel(returnedCommand), ...
-                numel(appliedCommand));
+                numel(appliedInput));
         end
 
-        if isequal(double(returnedCommand), double(appliedCommand))
+        if isequal(double(returnedCommand), double(appliedInput))
             return
         end
 
         error("SYSID:CommandEchoMismatch", ...
-            "Run '%s' command echo does not match the applied command vector.", ...
+            "Run '%s' command echo does not match the applied input vector.", ...
             runName);
         end
 

@@ -7,7 +7,7 @@ cfg = core.build_cfg();
 protocol = core.build_firmware_protocol_contract(cfg.actuator);
 
 sample_rate_hz = double(cfg.mcu.sampleRateHz);
-command_step_fraction = 0.01;
+input_step_fraction = 0.01;
 repeat_count = 5;
 confirmation_count = 3;
 
@@ -22,9 +22,9 @@ if settle_sample_count < 1 || measure_sample_count < 2
         measure_sample_count);
 end
 
-command_levels = build_command_levels(cfg.actuator, command_step_fraction);
-command_increment = min(abs(diff(double(command_levels))));
-one_step_output = abs(double(gain)) * command_increment;
+input_levels = build_input_levels(cfg.actuator, input_step_fraction);
+input_increment = min(abs(diff(double(input_levels))));
+one_step_output = abs(double(gain)) * input_increment;
 response_direction = sign(double(gain));
 
 if response_direction == 0 || ~isfinite(response_direction)
@@ -36,7 +36,7 @@ search_chunk_count = max( ...
     confirmation_count, ...
     2 * confirmation_count);
 noise_sigma_multiplier = comparison_sigma_multiplier( ...
-    repeat_count * numel(command_levels) * 2);
+    repeat_count * numel(input_levels) * 2);
 
 fprintf('\n===================================================\n');
 fprintf('    DEADZONE STAIRCASE DISCOVERY                    \n');
@@ -46,7 +46,7 @@ fprintf('Command range              : %.0f -> %.0f %s\n', ...
     double(cfg.actuator.upperLimit), ...
     cfg.actuator.units);
 fprintf('Command step               : %.2f%% of range\n', ...
-    100 * command_step_fraction);
+    100 * input_step_fraction);
 fprintf('Repeats                    : %.0f\n', repeat_count);
 fprintf('Confirming levels          : %.0f\n', confirmation_count);
 fprintf('Search chunk               : %.0f levels\n', search_chunk_count);
@@ -67,7 +67,7 @@ for run_index = 1:repeat_count
     [~, results(run_index)] = run_deadzone_sweep( ...
         cfg, ...
         protocol, ...
-        command_levels, ...
+        input_levels, ...
         samples_per_level, ...
         measure_sample_count, ...
         response_direction, ...
@@ -164,22 +164,22 @@ else
 end
 
 function [summary, result] = run_deadzone_sweep( ...
-    cfg, protocol, command_levels, samples_per_level, measure_sample_count, ...
+    cfg, protocol, input_levels, samples_per_level, measure_sample_count, ...
     response_direction, one_step_output, noise_sigma_multiplier, ...
     confirmation_count, search_chunk_count, run_index)
-level_count = numel(command_levels);
+level_count = numel(input_levels);
 peak_index = min(level_count, 1 + search_chunk_count);
 
 while true
     search_summary = acquire_sequence( ...
         cfg, ...
         protocol, ...
-        command_levels(1:peak_index), ...
+        input_levels(1:peak_index), ...
         samples_per_level, ...
         measure_sample_count, ...
         sprintf("deadzone search %.0f peak %.0f", ...
             run_index, ...
-            double(command_levels(peak_index))));
+            double(input_levels(peak_index))));
     threshold = movement_threshold( ...
         search_summary.Samples{1}, ...
         one_step_output, ...
@@ -202,14 +202,14 @@ if ~isfinite(breakaway_index)
     summary = search_summary;
     summary.UpCount = peak_index;
     summary.DownCount = 0;
-    result = make_result(run_index, command_levels(peak_index), threshold);
+    result = make_result(run_index, input_levels(peak_index), threshold);
     return
 end
 
 peak_index = min(level_count, breakaway_index + confirmation_count);
 
 while true
-    levels = command_levels(1:peak_index);
+    levels = input_levels(1:peak_index);
     summary = acquire_sequence( ...
         cfg, ...
         protocol, ...
@@ -218,7 +218,7 @@ while true
         measure_sample_count, ...
         sprintf("deadzone final %.0f peak %.0f", ...
             run_index, ...
-            double(command_levels(peak_index))));
+            double(input_levels(peak_index))));
     summary.UpCount = peak_index;
     summary.DownCount = peak_index;
     threshold = movement_threshold( ...
@@ -245,15 +245,15 @@ end
 end
 
 function summary = acquire_sequence( ...
-    cfg, protocol, command_sequence, samples_per_level, measure_sample_count, ...
+    cfg, protocol, input_sequence, samples_per_level, measure_sample_count, ...
     run_name)
-command_sequence = command_sequence(:);
-applied_command = repelem(command_sequence, samples_per_level);
-applied_command = core.cast_actuator_command_values(cfg.actuator, applied_command);
-raw_run = core.acquire_raw_run(cfg, protocol, applied_command, run_name);
+input_sequence = input_sequence(:);
+applied_input = repelem(input_sequence, samples_per_level);
+applied_input = core.cast_actuator_input_values(cfg.actuator, applied_input);
+raw_run = core.acquire_raw_run(cfg, protocol, applied_input, run_name);
 core.validate_finite_vector(raw_run.y, "y", run_name);
 
-level_count = numel(command_sequence);
+level_count = numel(input_sequence);
 output = zeros(level_count, 1);
 samples = cell(level_count, 1);
 y = double(raw_run.y(:));
@@ -267,7 +267,7 @@ for level_index = 1:level_count
 end
 
 summary = struct();
-summary.Command = double(command_sequence);
+summary.Input = double(input_sequence);
 summary.Output = output;
 summary.Samples = samples;
 summary.RawRun = raw_run;
@@ -279,8 +279,8 @@ function result = analyze_final_sweep( ...
     summary, run_index, threshold, response_direction, confirmation_count)
 up_index = 1:summary.UpCount;
 down_index = (summary.UpCount + 1):(summary.UpCount + summary.DownCount);
-up_command = summary.Command(up_index);
-down_command = summary.Command(down_index);
+up_input = summary.Input(up_index);
+down_input = summary.Input(down_index);
 up_output = summary.Output(up_index);
 down_output = summary.Output(down_index);
 
@@ -303,7 +303,7 @@ hold_pwm = NaN;
 dropout_pwm = NaN;
 
 if isfinite(breakaway_index)
-    breakaway_pwm = up_command(breakaway_index);
+    breakaway_pwm = up_input(breakaway_index);
 end
 
 if isfinite(first_down_moving)
@@ -315,13 +315,13 @@ if isfinite(first_down_moving)
         dropout_index = first_down_moving + stopped_after_moving - 1;
         hold_index = dropout_index - 1;
         if hold_index >= first_down_moving
-            hold_pwm = down_command(hold_index);
-            dropout_pwm = down_command(dropout_index);
+            hold_pwm = down_input(hold_index);
+            dropout_pwm = down_input(dropout_index);
         end
     end
 end
 
-result = make_result(run_index, max(up_command), threshold);
+result = make_result(run_index, max(up_input), threshold);
 result.UpBreakawayPwm = breakaway_pwm;
 result.DownHoldPwm = hold_pwm;
 result.DownDropoutPwm = dropout_pwm;
@@ -390,17 +390,17 @@ threshold = struct( ...
 result = make_result(NaN, NaN, threshold);
 end
 
-function command_levels = build_command_levels(actuator_cfg, command_step_fraction)
-command_span = double(core.calculate_actuator_command_span(actuator_cfg));
-command_step = command_step_fraction * command_span;
-raw_levels = double(actuator_cfg.lowerLimit):command_step:double(actuator_cfg.upperLimit);
+function input_levels = build_input_levels(actuator_cfg, input_step_fraction)
+input_span = double(core.calculate_actuator_input_span(actuator_cfg));
+input_step = input_step_fraction * input_span;
+raw_levels = double(actuator_cfg.lowerLimit):input_step:double(actuator_cfg.upperLimit);
 raw_levels = [raw_levels, double(actuator_cfg.upperLimit)];
-command_levels = unique( ...
-    core.cast_actuator_command_values(actuator_cfg, raw_levels), ...
+input_levels = unique( ...
+    core.cast_actuator_input_values(actuator_cfg, raw_levels), ...
     "stable");
-command_levels = command_levels(:);
+input_levels = input_levels(:);
 
-if numel(command_levels) < 2
+if numel(input_levels) < 2
     error("Deadzone:InsufficientCommandLevels", ...
         "Deadzone discovery requires at least two command levels.");
 end

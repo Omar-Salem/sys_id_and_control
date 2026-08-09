@@ -1,0 +1,66 @@
+classdef ActuatorInput
+    methods (Static)
+        function inputSpan = calculate_actuator_input_span(actuatorCfg)
+        inputSpan = actuatorCfg.upperLimit - actuatorCfg.lowerLimit;
+        end
+
+        function inputValues = cast_actuator_input_values(actuatorCfg, inputValues)
+        inputDataType = core.InputDataType.canonical_input_data_type(actuatorCfg.dataType);
+        inputValues = double(inputValues(:));
+
+        if any(~isfinite(inputValues))
+            error("SYSID:InvalidInputValue", ...
+                "Input values must be finite before casting to the firmware command data type.");
+        end
+
+        switch inputDataType
+            case "uint8"
+                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, 0, double(intmax('uint8')), "uint8");
+            case "uint16"
+                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, 0, double(intmax('uint16')), "uint16");
+            case "uint32"
+                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, 0, double(intmax('uint32')), "uint32");
+            case "int8"
+                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, double(intmin('int8')), double(intmax('int8')), "int8");
+            case "int16"
+                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, double(intmin('int16')), double(intmax('int16')), "int16");
+            case "int32"
+                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, double(intmin('int32')), double(intmax('int32')), "int32");
+            case "single"
+                inputValues = single(inputValues);
+            case "double"
+                inputValues = double(inputValues);
+        end
+        end
+    end
+
+    methods (Static, Access = private)
+        function inputValues = cast_integer_input_values( ...
+            inputValues, lowerLimit, upperLimit, inputDataType)
+        inputValues = round(inputValues);
+
+        if any(inputValues < lowerLimit) || any(inputValues > upperLimit)
+            error("SYSID:InputValueOutsideWireType", ...
+                "Input values %.2f -> %.2f cannot be represented as %s.", ...
+                min(inputValues), ...
+                max(inputValues), ...
+                inputDataType);
+        end
+
+        switch inputDataType
+            case "uint8"
+                inputValues = uint8(inputValues);
+            case "uint16"
+                inputValues = uint16(inputValues);
+            case "uint32"
+                inputValues = uint32(inputValues);
+            case "int8"
+                inputValues = int8(inputValues);
+            case "int16"
+                inputValues = int16(inputValues);
+            case "int32"
+                inputValues = int32(inputValues);
+        end
+        end
+    end
+end

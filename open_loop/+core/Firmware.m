@@ -1,8 +1,8 @@
 classdef Firmware
     methods (Static)
         function protocol = build_firmware_protocol_contract(actuatorCfg)
-        commandDataType = core.CommandDataType.canonical_command_data_type(actuatorCfg.dataType);
-        commandByteCount = core.CommandDataType.command_data_type_byte_count(commandDataType);
+        inputDataType = core.InputDataType.canonical_input_data_type(actuatorCfg.dataType);
+        inputByteCount = core.InputDataType.input_data_type_byte_count(inputDataType);
 
         protocol = struct();
         protocol.protocolVersion = uint16(1);
@@ -12,9 +12,9 @@ classdef Firmware
         protocol.schemaId = uint32(hex2dec('53594435'));
         protocol.requestHeaderByteCount = 20;
         protocol.responseHeaderByteCount = 20;
-        protocol.commandDataType = commandDataType;
-        protocol.commandByteCount = commandByteCount;
-        protocol.sampleByteCount = 8 + commandByteCount;
+        protocol.commandDataType = inputDataType;
+        protocol.commandByteCount = inputByteCount;
+        protocol.sampleByteCount = 8 + inputByteCount;
         protocol.initialCommandPrimeCount = 128;
         protocol.commandChunkSampleCount = 128;
         protocol.resultReadByteCount = 4096;

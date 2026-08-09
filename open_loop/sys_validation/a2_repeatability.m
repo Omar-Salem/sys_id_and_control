@@ -16,18 +16,18 @@ excitationBandwidthHz = double(bandwidth_hz);
 
 cooldownSecondsBetweenRuns = resetDurationSeconds;
 activeTimeSeconds = (0:Ts:(activeDurationSeconds - Ts)).';
-activeCommand = build_repeatability_command( ...
+activeInput = build_repeatability_input( ...
     cfg.actuator, ...
     activeTimeSeconds, ...
     excitationBandwidthHz, ...
     sampleRateHz);
 resetSampleCount = max(1, round(resetDurationSeconds * sampleRateHz));
-resetCommand = core.cast_actuator_command_values( ...
+resetInput = core.cast_actuator_input_values( ...
     cfg.actuator, ...
     repmat(cfg.actuator.lowerLimit, resetSampleCount, 1));
-appliedCommand = [resetCommand; activeCommand; resetCommand];
-analysisIndices = (resetSampleCount + 1):(resetSampleCount + numel(activeCommand));
-activeSampleCount = numel(activeCommand);
+appliedInput = [resetInput; activeInput; resetInput];
+analysisIndices = (resetSampleCount + 1):(resetSampleCount + numel(activeInput));
+activeSampleCount = numel(activeInput);
 
 fprintf('\n===================================================\n');
 fprintf('    REPEATABILITY AUDIT                            \n');
@@ -37,8 +37,8 @@ fprintf('MCU endpoint              : %s:%d\n', ...
     cfg.mcu.port);
 fprintf('Sample rate               : %.2f Hz\n', sampleRateHz);
 fprintf('Command range             : %.2f -> %.2f %s\n', ...
-    double(min(activeCommand)), ...
-    double(max(activeCommand)), ...
+    double(min(activeInput)), ...
+    double(max(activeInput)), ...
     cfg.actuator.units);
 fprintf('Run count                 : %.0f\n', repeatabilityRunCount);
 fprintf('Active samples per run    : %.0f\n', activeSampleCount);
@@ -63,7 +63,7 @@ for runIndex = 1:repeatabilityRunCount
     rawRun = core.acquire_raw_run( ...
         cfg, ...
         protocol, ...
-        appliedCommand, ...
+        appliedInput, ...
         runName);
     analysisRun = slice_raw_run_samples(rawRun, analysisIndices);
 
@@ -164,11 +164,11 @@ ylabel(sprintf('Output (%s)', cfg.output.units));
 legend('Location', 'best');
 grid on;
 
-function appliedCommand = build_repeatability_command(actuatorCfg, tSeconds, usefulBandwidthHz, sampleRateHz)
-commandLower = double(actuatorCfg.lowerLimit);
-commandUpper = double(actuatorCfg.upperLimit);
-commandCenter = 0.5 * (commandLower + commandUpper);
-commandAmplitude = 0.5 * (commandUpper - commandLower);
+function appliedInput = build_repeatability_input(actuatorCfg, tSeconds, usefulBandwidthHz, sampleRateHz)
+inputLower = double(actuatorCfg.lowerLimit);
+inputUpper = double(actuatorCfg.upperLimit);
+inputCenter = 0.5 * (inputLower + inputUpper);
+inputAmplitude = 0.5 * (inputUpper - inputLower);
 firstFrequencyHz = min(max(0.10, 0.25 * usefulBandwidthHz), 0.20 * sampleRateHz);
 secondFrequencyHz = min(max(0.25, 0.70 * usefulBandwidthHz), 0.35 * sampleRateHz);
 shape = 0.65 * sin(2 * pi * firstFrequencyHz * tSeconds) + ...
@@ -182,9 +182,9 @@ if ~isfinite(shapeSpan) || shapeSpan <= 0
 end
 
 shape = 2 * (shape - shapeMinimum) / shapeSpan - 1;
-rawCommand = commandCenter + commandAmplitude * shape;
-rawCommand = min(max(rawCommand, commandLower), commandUpper);
-appliedCommand = core.cast_actuator_command_values(actuatorCfg, rawCommand);
+rawInput = inputCenter + inputAmplitude * shape;
+rawInput = min(max(rawInput, inputLower), inputUpper);
+appliedInput = core.cast_actuator_input_values(actuatorCfg, rawInput);
 end
 
 function slicedRun = slice_raw_run_samples(rawRun, sampleIndices)

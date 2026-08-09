@@ -8,18 +8,18 @@ cfg = core.build_cfg();
 protocol = core.build_firmware_protocol_contract(cfg.actuator);
 
 sampleRateHz = double(cfg.mcu.sampleRateHz);
-commandStepFraction = 0.01;
+inputStepFraction = 0.01;
 settlingTimeMultiplier = 5;
 steadyWindowFraction = 0.2;
-inputRange = double(core.calculate_actuator_command_span(cfg.actuator));
-commandStep = commandStepFraction * inputRange;
+inputRange = double(core.calculate_actuator_input_span(cfg.actuator));
+inputStep = inputStepFraction * inputRange;
 
 plateauDurationSeconds = settlingTimeMultiplier * double(settling_time);
-commandLevels = output_range_command_levels(cfg.actuator, commandStepFraction);
+inputLevels = output_range_input_levels(cfg.actuator, inputStepFraction);
 
 runName = "output range staircase";
 staircase = build_staircase( ...
-    commandLevels, ...
+    inputLevels, ...
     plateauDurationSeconds, ...
     sampleRateHz, ...
     runName);
@@ -32,14 +32,14 @@ fprintf("MCU endpoint              : %s:%d\n", ...
     cfg.mcu.port);
 fprintf("Sample rate               : %.2f Hz\n", sampleRateHz);
 fprintf("Command range             : %.2f -> %.2f %s\n", ...
-    double(commandLevels(1)), ...
-    double(commandLevels(end)), ...
+    double(inputLevels(1)), ...
+    double(inputLevels(end)), ...
     cfg.actuator.units);
 fprintf("Command step              : %.2f %s (%.2f%% of input range)\n", ...
-    commandStep, ...
+    inputStep, ...
     cfg.actuator.units, ...
-    100 * commandStepFraction);
-fprintf("Command level count       : %.0f\n", numel(commandLevels));
+    100 * inputStepFraction);
+fprintf("Command level count       : %.0f\n", numel(inputLevels));
 fprintf("Plateau duration          : %.2f s\n", plateauDurationSeconds);
 fprintf("Steady-state window       : final %.1f%% of each plateau\n", ...
     100 * steadyWindowFraction);
@@ -48,7 +48,7 @@ fprintf("===================================================\n\n");
 rawRun = core.acquire_raw_run( ...
     cfg, ...
     protocol, ...
-    staircase.commandVector, ...
+    staircase.inputVector, ...
     runName);
 report_output_sanity_warning(rawRun, runName);
 
@@ -59,18 +59,18 @@ y_measured = double(rawRun.y(:));
 %% ========================================================================
 %  PHASE 3: PLANT OUTPUT RANGE EXTRACTION
 %  ========================================================================
-discovered_inputs = zeros(numel(commandLevels), 1);
-discovered_outputs = zeros(numel(commandLevels), 1);
+discovered_inputs = zeros(numel(inputLevels), 1);
+discovered_outputs = zeros(numel(inputLevels), 1);
 
-for commandIndex = 1:numel(commandLevels)
-    steadyIndices = steady_indices_for_command_segment( ...
+for inputIndex = 1:numel(inputLevels)
+    steadyIndices = steady_indices_for_input_segment( ...
         staircase, ...
-        commandIndex, ...
+        inputIndex, ...
         steadyWindowFraction);
     steadyOutput = y_measured(steadyIndices);
 
-    discovered_inputs(commandIndex) = double(staircase.commandValues(commandIndex));
-    discovered_outputs(commandIndex) = median(steadyOutput);
+    discovered_inputs(inputIndex) = double(staircase.inputValues(inputIndex));
+    discovered_outputs(inputIndex) = median(steadyOutput);
 end
 
 [inactiveBaselineOutput, minimumMeaningfulOutput] = output_range_minimum_meaningful_output( ...
@@ -130,18 +130,18 @@ xlabel(sprintf('Actuator input command (%s)', cfg.actuator.units));
 ylabel(sprintf('Terminal steady-state output (%s)', cfg.output.units));
 grid on;
 
-function commandLevels = output_range_command_levels(actuatorCfg, commandStepFraction)
-commandSpan = double(core.calculate_actuator_command_span(actuatorCfg));
-commandStep = double(commandStepFraction) * commandSpan;
-rawCommandLevels = double(actuatorCfg.lowerLimit):commandStep:double(actuatorCfg.upperLimit);
-rawCommandLevels = [rawCommandLevels double(actuatorCfg.upperLimit)];
-commandLevels = core.cast_actuator_command_values(actuatorCfg, rawCommandLevels);
-commandLevels = unique(commandLevels(:), "stable");
+function inputLevels = output_range_input_levels(actuatorCfg, inputStepFraction)
+inputSpan = double(core.calculate_actuator_input_span(actuatorCfg));
+inputStep = double(inputStepFraction) * inputSpan;
+rawInputLevels = double(actuatorCfg.lowerLimit):inputStep:double(actuatorCfg.upperLimit);
+rawInputLevels = [rawInputLevels double(actuatorCfg.upperLimit)];
+inputLevels = core.cast_actuator_input_values(actuatorCfg, rawInputLevels);
+inputLevels = unique(inputLevels(:), "stable");
 end
 
-function staircase = build_staircase(commandLevels, levelDurationsSeconds, sampleRateHz, staircaseName)
-commandLevels = commandLevels(:);
-levelCount = numel(commandLevels);
+function staircase = build_staircase(inputLevels, levelDurationsSeconds, sampleRateHz, staircaseName)
+inputLevels = inputLevels(:);
+levelCount = numel(inputLevels);
 
 if levelCount < 1
     error("OutputRange:EmptyStaircase", ...
@@ -171,23 +171,23 @@ samplesPerLevel = ceil(levelDurationsSeconds * sampleRateHz);
 levelEndIndices = cumsum(samplesPerLevel);
 levelStartIndices = levelEndIndices - samplesPerLevel + 1;
 sampleCount = sum(samplesPerLevel);
-commandVector = zeros(sampleCount, 1, class(commandLevels));
+inputVector = zeros(sampleCount, 1, class(inputLevels));
 writeIndex = 1;
 
 for levelIndex = 1:levelCount
     levelSampleCount = samplesPerLevel(levelIndex);
-    commandVector(writeIndex:(writeIndex + levelSampleCount - 1)) = ...
-        commandLevels(levelIndex);
+    inputVector(writeIndex:(writeIndex + levelSampleCount - 1)) = ...
+        inputLevels(levelIndex);
     writeIndex = writeIndex + levelSampleCount;
 end
 
 staircase = struct();
 staircase.name = string(staircaseName);
-staircase.commandVector = commandVector;
-staircase.commandValues = commandLevels;
-staircase.samplesPerCommand = samplesPerLevel;
-staircase.commandStartIndices = levelStartIndices;
-staircase.commandEndIndices = levelEndIndices;
+staircase.inputVector = inputVector;
+staircase.inputValues = inputLevels;
+staircase.samplesPerInput = samplesPerLevel;
+staircase.inputStartIndices = levelStartIndices;
+staircase.inputEndIndices = levelEndIndices;
 end
 
 function report_output_sanity_warning(rawRun, runName)
@@ -203,7 +203,7 @@ end
 
 function [inactiveBaselineOutput, minimumMeaningfulOutput] = output_range_minimum_meaningful_output( ...
     yMeasured, staircase, steadyWindowFraction)
-inactiveSteadyIndices = steady_indices_for_command_segment( ...
+inactiveSteadyIndices = steady_indices_for_input_segment( ...
     staircase, ...
     1, ...
     steadyWindowFraction);
@@ -215,11 +215,11 @@ minimumDetectableOutputChange = calculate_minimum_detectable_output_change( ...
 minimumMeaningfulOutput = inactiveBaselineOutput + minimumDetectableOutputChange;
 end
 
-function steadyIndices = steady_indices_for_command_segment( ...
-    staircase, commandIndex, steadyWindowFraction)
-segmentSampleCount = staircase.samplesPerCommand(commandIndex);
-segmentStartIndex = staircase.commandStartIndices(commandIndex);
-segmentEndIndex = staircase.commandEndIndices(commandIndex);
+function steadyIndices = steady_indices_for_input_segment( ...
+    staircase, inputIndex, steadyWindowFraction)
+segmentSampleCount = staircase.samplesPerInput(inputIndex);
+segmentStartIndex = staircase.inputStartIndices(inputIndex);
+segmentEndIndex = staircase.inputEndIndices(inputIndex);
 steadySampleCount = max(2, round(segmentSampleCount * steadyWindowFraction));
 steadyStartIndex = max(1, segmentSampleCount - steadySampleCount + 1);
 steadyIndices = (segmentStartIndex + steadyStartIndex - 1):segmentEndIndex;
