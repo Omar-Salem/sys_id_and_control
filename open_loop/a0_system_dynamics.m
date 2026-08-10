@@ -15,6 +15,8 @@ t_step_start = 1.0;     % baseline window before step
 t_total = 0:Ts:total_duration-Ts;
 N_samples = length(t_total);
 
+% TODO: Make the step baseline an explicit rest-command config value. The
+% actuator lower limit is not necessarily the physical rest command.
 u_baseline = cfg.actuator.lowerLimit;
 u_max = cfg.actuator.upperLimit;
 u_delta = u_max - u_baseline;
@@ -96,6 +98,18 @@ options = optimoptions('lsqcurvefit', 'Display', 'off');
 gain = fitted_parameters(1);
 input_delay = fitted_parameters(2);
 tau = fitted_parameters(3);
+y_fit_curve = fopdt_model(fitted_parameters, t_data);
+fit_quality = validate_fopdt_tau_fit( ...
+    t_data, ...
+    y_data, ...
+    y_fit_curve, ...
+    idx_pre_step, ...
+    y_delta, ...
+    input_delay, ...
+    tau, ...
+    Ts, ...
+    t_step_start, ...
+    total_duration);
 settling_time = input_delay + 4 * tau;
 bandwidth_hz = 1 / (2 * pi * tau);
 
@@ -112,6 +126,10 @@ fprintf('Input delay estimate : %.4f seconds\n', input_delay);
 fprintf('Time constant estimate: %.4f seconds\n', tau);
 fprintf('Settling time estimate: %.4f seconds (delay + 4*tau)\n', settling_time);
 fprintf('Bandwidth estimate   : %.2f Hz\n', bandwidth_hz);
+fprintf('Fit R-squared        : %.3f\n', fit_quality.RSquared);
+fprintf('Fit normalized RMSE  : %.3f of step response\n', fit_quality.NormalizedRmse);
+fprintf('Response/noise ratio : %.2fx\n', fit_quality.ResponseSnr);
+fprintf('Captured tau coverage: %.2f time constants\n', fit_quality.TauCoverage);
 fprintf('===================================================\n\n');
 
 %% ========================================================================
@@ -124,7 +142,6 @@ yyaxis left;
 rawOutputLine = plot(t_data, y_data, 'Color', [0.7 0.7 0.7], 'LineWidth', 0.8); hold on;
 
 % Plot the fitted model path through the noise cloud
-y_fit_curve = fopdt_model(fitted_parameters, t_data);
 fitLine = plot(t_data, y_fit_curve, 'r', 'LineWidth', 2.5);
 
 % Plot fitted timeline landmarks
@@ -180,3 +197,101 @@ title('FOPDT Residual Distribution');
 xlabel(sprintf('Residual (%s)', cfg.output.units));
 ylabel('Sample count');
 grid on;
+
+function fitQuality = validate_fopdt_tau_fit( ...
+    tData, yData, yFit, preStepIndices, yDelta, inputDelay, tau, Ts, ...
+    stepStartTime, totalDuration)
+minimumTauSamples = 3;
+minimumResponseSnr = 5;
+minimumRSquared = 0.70;
+maximumNormalizedRmse = 0.35;
+minimumTauCoverage = 2.5;
+
+if isempty(preStepIndices)
+    error("SystemDynamics:MissingBaselineWindow", ...
+        "Step response fit needs at least one pre-step baseline sample.");
+end
+
+if any(~isfinite([inputDelay, tau])) || tau <= 0 || inputDelay < 0
+    error("SystemDynamics:InvalidFittedDynamics", ...
+        "Fitted input delay and tau must be finite positive dynamics.");
+end
+
+finiteMask = isfinite(tData(:)) & isfinite(yData(:)) & isfinite(yFit(:));
+if nnz(finiteMask) < 3
+    error("SystemDynamics:InvalidFitData", ...
+        "FOPDT fit quality needs at least three finite samples.");
+end
+
+yDataFinite = yData(finiteMask);
+yFitFinite = yFit(finiteMask);
+residual = yDataFinite - yFitFinite;
+responseMagnitude = abs(double(yDelta));
+preStepNoiseSigma = robust_sigma(yData(preStepIndices));
+responseSnr = responseMagnitude / max(preStepNoiseSigma, eps);
+rmse = sqrt(mean(residual .^ 2));
+normalizedRmse = rmse / max(responseMagnitude, eps);
+totalSumSquares = sum((yDataFinite - mean(yDataFinite)) .^ 2);
+residualSumSquares = sum(residual .^ 2);
+rSquared = 1 - residualSumSquares / max(totalSumSquares, eps);
+tauSampleCount = tau / Ts;
+availableResponseTime = totalDuration - stepStartTime - inputDelay;
+tauCoverage = availableResponseTime / tau;
+
+fitQuality = struct( ...
+    "RSquared", rSquared, ...
+    "NormalizedRmse", normalizedRmse, ...
+    "ResponseSnr", responseSnr, ...
+    "TauSampleCount", tauSampleCount, ...
+    "TauCoverage", tauCoverage);
+
+if responseMagnitude <= eps
+    error("SystemDynamics:StepResponseTooSmall", ...
+        "Step response is too small to estimate tau. Check actuator baseline/max or increase excitation.");
+end
+
+if responseSnr < minimumResponseSnr
+    error("SystemDynamics:StepResponseTooNoisy", ...
+        "Step response/noise ratio is %.2fx; need at least %.2fx for a trustworthy tau.", ...
+        responseSnr, ...
+        minimumResponseSnr);
+end
+
+if tauSampleCount < minimumTauSamples
+    error("SystemDynamics:TauUnderSampled", ...
+        "Fitted tau spans %.2f samples; need at least %.2f samples. Increase sample rate or treat this fit as unresolved.", ...
+        tauSampleCount, ...
+        minimumTauSamples);
+end
+
+if tauCoverage < minimumTauCoverage
+    error("SystemDynamics:TauWindowTooShort", ...
+        "Post-delay data covers %.2f fitted time constants; need at least %.2f. Increase total_duration and rerun a0.", ...
+        tauCoverage, ...
+        minimumTauCoverage);
+end
+
+if rSquared < minimumRSquared || normalizedRmse > maximumNormalizedRmse
+    error("SystemDynamics:PoorFopdtFit", ...
+        "FOPDT fit quality is insufficient for tau: R^2 %.3f, normalized RMSE %.3f. Inspect the step response before continuing.", ...
+        rSquared, ...
+        normalizedRmse);
+end
+end
+
+function sigma = robust_sigma(values)
+values = double(values(:));
+values = values(isfinite(values));
+
+if numel(values) < 2
+    sigma = 0;
+    return
+end
+
+medianValue = median(values);
+sigma = 1.4826 * median(abs(values - medianValue));
+
+if sigma <= eps
+    sigma = std(values, 0);
+end
+end

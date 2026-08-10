@@ -50,17 +50,17 @@
 %     encoder/velocity estimator, not plant performance.
 
 clear; clc;
+addpath(fileparts(fileparts(mfilename("fullpath"))));
 
 %% =========================
 % USER CONFIG
 % =========================
+projectCfg = core.ProjectConfig.build_cfg();
 cfg = struct();
 cfg.version = "validate_encoder_velocity_estimator_v010_mt_method_audit_bulk_tcp";
 
-% Required TCP config supplied by user.
-cfg.mcu.ip = "192.168.1.100";
-cfg.mcu.port = 4210;
-cfg.mcu.timeoutSeconds = 20;
+% Shared target config comes from open_loop/config.json.
+cfg.mcu = projectCfg.mcu;
 cfg.mcu.timeoutMarginPercent = 10;
 cfg.mcu.maxAcquisitionSamples = 1400;
 
@@ -69,19 +69,22 @@ cfg.encoder.countsPerMechanicalRev = 105.6;
 
 % Acquisition/command config. Keep this aligned with the master script style.
 cfg.source.mode = "tcp";
-cfg.actuator.commandDataType = "uint8";
-cfg.actuator.commandLowerLimit = 0;
-cfg.actuator.commandUpperLimit = 255;
-cfg.acquisition.sampleRateHz = 100;
+cfg.actuator.commandDataType = projectCfg.actuator.dataType;
+cfg.actuator.commandLowerLimit = projectCfg.actuator.lowerLimit;
+cfg.actuator.commandUpperLimit = projectCfg.actuator.upperLimit;
+cfg.acquisition.sampleRateHz = projectCfg.mcu.sampleRateHz;
 cfg.acquisition.expectedSampleTimeSeconds = 1 / cfg.acquisition.sampleRateHz;
 
 % Default command levels used by the generated validation experiments.
 % Adjust these if your driver/motor uses a narrower safe command envelope.
-cfg.command.inactive = 0;
-cfg.command.low = 45;
-cfg.command.mid = 120;
-cfg.command.high = 200;
-cfg.command.max = 220;
+commandLowerLimit = double(cfg.actuator.commandLowerLimit);
+commandUpperLimit = double(cfg.actuator.commandUpperLimit);
+commandSpan = commandUpperLimit - commandLowerLimit;
+cfg.command.inactive = commandLowerLimit;
+cfg.command.low = commandLowerLimit + 0.20 * commandSpan;
+cfg.command.mid = commandLowerLimit + 0.50 * commandSpan;
+cfg.command.high = commandLowerLimit + 0.80 * commandSpan;
+cfg.command.max = commandLowerLimit + 0.92 * commandSpan;
 
 % The script generates multiple experiments automatically. No manual command
 % vector is required. Leave this empty unless you want to append one custom
@@ -188,7 +191,7 @@ fprintf('\n============================================================\n');
 fprintf('ENCODER VELOCITY ESTIMATOR FULL VALIDATION\n');
 fprintf('============================================================\n');
 fprintf('version: %s\n', cfg.version);
-fprintf('target:  %s:%d\n', char(cfg.mcu.ip), cfg.mcu.port);
+fprintf('target:  %s:%d\n', char(core.Firmware.describe_mcu_endpoint(cfg.mcu)), cfg.mcu.port);
 fprintf('counts per mechanical rev: %.12g\n', cfg.encoder.countsPerMechanicalRev);
 fprintf('sample rate: %.6g Hz\n', cfg.acquisition.sampleRateHz);
 thresholds = method_region_thresholds(cfg);
@@ -216,7 +219,7 @@ initialExperiments = build_initial_encoder_velocity_experiments(cfg);
 fprintf('\nInitial experiment plan\n');
 print_experiment_plan(initialExperiments, cfg);
 [allResults, allData, experimentSummaries] = run_experiment_batch(initialExperiments, cfg, allResults, allData, experimentSummaries, 1);
-experiments = [experiments, initialExperiments]; %#ok<AGROW>
+experiments = [experiments, initialExperiments];
 
 scoutData = allData(strcmp(string(allData.experimentName), "activation_scout"), :);
 scoutExperiment = initialExperiments(strcmp(string({initialExperiments.name}), "activation_scout"));
@@ -229,7 +232,7 @@ dynamicExperiments = build_adaptive_encoder_velocity_experiments(cfg, scoutSumma
 fprintf('\nAdaptive experiment plan\n');
 print_experiment_plan(dynamicExperiments, cfg);
 [allResults, allData, experimentSummaries] = run_experiment_batch(dynamicExperiments, cfg, allResults, allData, experimentSummaries, numel(initialExperiments) + 1);
-experiments = [experiments, dynamicExperiments]; %#ok<AGROW>
+experiments = [experiments, dynamicExperiments];
 
 %% =========================
 % FINAL REPORT
@@ -301,7 +304,7 @@ function codes = velocity_method_known_codes(cfg)
 end
 
 function validate_config(cfg)
-    requiredMcuFields = ["ip", "port", "timeoutSeconds", "timeoutMarginPercent", "maxAcquisitionSamples"];
+    requiredMcuFields = ["port", "timeoutSeconds", "timeoutMarginPercent", "maxAcquisitionSamples"];
     for i = 1:numel(requiredMcuFields)
         f = requiredMcuFields(i);
         if ~struct_has_member(cfg.mcu, f)
@@ -309,8 +312,9 @@ function validate_config(cfg)
         end
     end
 
-    if strlength(string(cfg.mcu.ip)) == 0
-        error('EncoderVelocityValidation:InvalidIp', 'cfg.mcu.ip must be a non-empty string.');
+    if isempty(mcu_endpoint_candidates(cfg.mcu))
+        error('EncoderVelocityValidation:MissingEndpoint', ...
+            'cfg.mcu must define mcu.host, mcu.hostname, or mcu.ip.');
     end
     if ~isfinite(double(cfg.mcu.port)) || double(cfg.mcu.port) <= 0
         error('EncoderVelocityValidation:InvalidPort', 'cfg.mcu.port must be a positive port number.');
@@ -332,6 +336,12 @@ function validate_config(cfg)
     if ~isfinite(cfg.acquisition.sampleRateHz) || cfg.acquisition.sampleRateHz <= 0
         error('EncoderVelocityValidation:InvalidSampleRate', 'cfg.acquisition.sampleRateHz must be positive.');
     end
+    if ~isfinite(double(cfg.actuator.commandLowerLimit)) || ...
+            ~isfinite(double(cfg.actuator.commandUpperLimit)) || ...
+            double(cfg.actuator.commandUpperLimit) <= double(cfg.actuator.commandLowerLimit)
+        error('EncoderVelocityValidation:InvalidCommandLimits', ...
+            'Command upper limit must be finite and greater than the lower limit.');
+    end
     validate_command_datatype(cfg.actuator.commandDataType);
     if ~host_is_little_endian()
         error('EncoderVelocityValidation:HostEndianUnsupported', ...
@@ -351,6 +361,68 @@ function tf = struct_has_member(value, fieldName)
     end
 
     tf = any(strcmp(fieldnames(value), char(fieldName)));
+end
+
+function endpoints = mcu_endpoint_candidates(mcu)
+    endpoints = strings(0, 1);
+
+    if struct_has_member(mcu, "host")
+        endpoints = append_nonempty_unique_endpoint(endpoints, mcu.host);
+    end
+
+    if struct_has_member(mcu, "hostname")
+        endpoints = append_nonempty_unique_endpoint(endpoints, mcu.hostname);
+    end
+
+    if struct_has_member(mcu, "ip")
+        endpoints = append_nonempty_unique_endpoint(endpoints, mcu.ip);
+    end
+end
+
+function endpoints = append_nonempty_unique_endpoint(endpoints, value)
+    endpoint = strtrim(string(value));
+
+    if strlength(endpoint) == 0 || any(endpoint == endpoints)
+        return
+    end
+
+    endpoints(end + 1, 1) = endpoint;
+end
+
+function client = open_mcu_tcp_client(mcu, timeoutSeconds)
+    endpoints = mcu_endpoint_candidates(mcu);
+    port = double(mcu.port);
+    lastConnectionError = [];
+
+    for endpointIndex = 1:numel(endpoints)
+        endpoint = endpoints(endpointIndex);
+
+        try
+            client = tcpclient( ...
+                char(endpoint), ...
+                port, ...
+                'Timeout', ...
+                timeoutSeconds);
+
+            if endpointIndex > 1
+                fprintf('  connected to MCU endpoint fallback %s:%d\n', endpoint, port);
+            end
+
+            return
+        catch connectionError
+            lastConnectionError = connectionError;
+
+            if endpointIndex < numel(endpoints)
+                fprintf('  MCU endpoint %s:%d unavailable; trying fallback.\n', endpoint, port);
+            end
+        end
+    end
+
+    error('EncoderVelocityValidation:McuConnectionFailed', ...
+        'Could not connect to MCU endpoint(s) %s:%d. Last error: %s', ...
+        strjoin(endpoints, ' -> '), ...
+        port, ...
+        lastConnectionError.message);
 end
 
 function experiments = build_initial_encoder_velocity_experiments(cfg)
@@ -470,7 +542,7 @@ function [v, metadata] = build_activation_scout_command(cfg)
         segmentEnd(end+1,1) = endIdx; %#ok<AGROW>
         segmentLevel(end+1,1) = levels(i); %#ok<AGROW>
     end
-    raw = [raw; hold_command(u0, restSamples, cfg)]; %#ok<AGROW>
+    raw = [raw; hold_command(u0, restSamples, cfg)];
 
     v = cast_command_vector(raw, cfg);
     metadata = struct();
@@ -711,8 +783,8 @@ function T = acquire_encoder_velocity_table_tcp(cfg, experiment)
 
     fprintf('  TCP transaction timeout: %.3f s\n', timeoutSeconds);
 
-    client = tcpclient(char(cfg.mcu.ip), double(cfg.mcu.port), 'Timeout', timeoutSeconds);
-    cleanupClient = onCleanup(@() clear('client')); %#ok<NASGU>
+    client = open_mcu_tcp_client(cfg.mcu, timeoutSeconds);
+    cleanupClient = onCleanup(@() clear('client'));
 
     write_v196_request_header(client, cfg, n);
     write_command_vector(client, commandVector, cfg.actuator.commandDataType);
@@ -1128,7 +1200,7 @@ function velocity = compute_count_derived_velocity(data, cfg)
         abs(data.deltaCount) >= cfg.policy.minReliableDeltaCounts;
 end
 
-function results = validate_velocity_finiteness(data, cfg, experiment, results)
+function results = validate_velocity_finiteness(data, ~, experiment, results)
     validRows = data.estimatorValid;
     bad = validRows & ~isfinite(data.velocity);
     ok = ~any(bad);
@@ -1240,7 +1312,7 @@ function results = validate_velocity_samplewise(data, velocity, cfg, experiment,
         "reported velocity compared with one-sample count-derived velocity on reliable-count samples");
 end
 
-function results = validate_integral_consistency(data, velocity, cfg, experiment, results)
+function results = validate_integral_consistency(data, ~, cfg, experiment, results)
     % Whole-experiment net displacement can cancel out on up/down commands, so keep
     % the net check as diagnostic and add a non-overlapping windowed integral check.
     valid = data.estimatorValid & isfinite(data.velocity) & isfinite(data.dtSeconds) & data.dtSeconds > 0;
@@ -1295,7 +1367,7 @@ function results = validate_integral_consistency(data, velocity, cfg, experiment
         sprintf('windowed velocity integral should match encoder displacement; windows tested=%d, window=%.3g s', windowCount, cfg.policy.integralWindowSeconds));
 end
 
-function results = validate_velocity_sign(data, velocity, cfg, experiment, results)
+function results = validate_velocity_sign(data, ~, cfg, experiment, results)
     mask = data.estimatorValid & abs(data.deltaCount) >= cfg.policy.minReliableDeltaCounts & abs(data.velocity) > 0;
     if nnz(mask) < 5
         results = add_result(results, experiment, "velocity_sign_matches_count_direction", "diagnostic", true, nnz(mask), 5, ...
@@ -1401,7 +1473,7 @@ function results = estimate_estimator_lag(data, velocity, cfg, experiment, resul
         sprintf('best lag by count-derived velocity correlation; corr=%.4g', bestCorr));
 end
 
-function results = validate_experiment_coverage(data, velocity, cfg, experiment, results)
+function results = validate_experiment_coverage(data, ~, cfg, experiment, results)
     mode = "diagnostic";
     if struct_has_member(experiment, "metadata") && ...
             struct_has_member(experiment.metadata, "coverageMode")
@@ -1605,7 +1677,7 @@ function print_final_summary(experimentSummaries, allResults)
 end
 
 function write_full_validation_report(cfg, experimentSummaries, allResults, allData)
-    timestamp = datestr(now, 'yyyymmdd_HHMMSS');
+    timestamp = string(datetime("now", "Format", "yyyyMMdd_HHmmss"));
     base = string(sprintf('%s_%s', cfg.report.outputPrefix, timestamp));
     writetable(experimentSummaries, base + "_experiment_summary.csv");
     writetable(allResults, base + "_check_results.csv");
@@ -1616,10 +1688,10 @@ function write_full_validation_report(cfg, experimentSummaries, allResults, allD
         warning('EncoderVelocityValidation:ReportOpenFailed', 'Could not open text report for writing.');
         return;
     end
-    cleanupFile = onCleanup(@() fclose(fid)); %#ok<NASGU>
+    cleanupFile = onCleanup(@() fclose(fid));
     fprintf(fid, 'Encoder velocity estimator validation report\n');
     fprintf(fid, 'version: %s\n', cfg.version);
-    fprintf(fid, 'target: %s:%d\n', char(cfg.mcu.ip), cfg.mcu.port);
+    fprintf(fid, 'target: %s:%d\n', char(core.Firmware.describe_mcu_endpoint(cfg.mcu)), cfg.mcu.port);
     fprintf(fid, 'countsPerMechanicalRev: %.12g\n\n', cfg.encoder.countsPerMechanicalRev);
     for i = 1:height(experimentSummaries)
         fprintf(fid, '%s: hard=%d, diagnostic=%d, samples=%d, validFraction=%.4g\n', ...

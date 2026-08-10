@@ -27,6 +27,24 @@ constexpr float stoppedVelocityThresholdRadPerSec =
   DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC;
 
 VelocityController* activeController = nullptr;
+
+class CriticalSection final {
+public:
+  explicit CriticalSection(portMUX_TYPE& newMux)
+    : mux(&newMux) {
+    portENTER_CRITICAL(mux);
+  }
+
+  ~CriticalSection() {
+    portEXIT_CRITICAL(mux);
+  }
+
+  CriticalSection(const CriticalSection&) = delete;
+  CriticalSection& operator=(const CriticalSection&) = delete;
+
+private:
+  portMUX_TYPE* const mux;
+};
 }
 
 VelocityController::VelocityController(
@@ -48,17 +66,19 @@ void VelocityController::begin() {
 }
 
 void VelocityController::setReference(float newReferenceRadPerSec) {
+  CriticalSection lock(stateMux);
   const bool starting = referenceRadPerSec == 0.0f &&
     newReferenceRadPerSec != 0.0f;
 
   if (starting) {
-    controller.reset();
+    resetControllerOnNextTick = true;
   }
 
   referenceRadPerSec = newReferenceRadPerSec;
 }
 
 float VelocityController::readVelocity() {
+  CriticalSection lock(stateMux);
   return latestVelocityRadPerSec;
 }
 
@@ -91,21 +111,26 @@ void VelocityController::controlTask() {
 }
 
 void VelocityController::tick() {
-  const float currentReferenceRadPerSec = referenceRadPerSec;
+  const ControlStateSnapshot controlState = readControlStateForTick();
+  const float velocityRadPerSec =
+    encoder.getAngularVelocity(loopPeriodUs);
 
-  if (currentReferenceRadPerSec == 0.0f) {
+  if (controlState.referenceRadPerSec == 0.0f) {
     actuator.setInput(0.0f);
+    writeLatestVelocity(velocityRadPerSec);
     return;
   }
 
-  const float velocityRadPerSec =
-    encoder.getAngularVelocity(loopPeriodUs);
+  if (controlState.shouldResetController) {
+    controller.reset();
+  }
+
   const float controllerOutput = controller.update(
-    currentReferenceRadPerSec,
+    controlState.referenceRadPerSec,
     velocityRadPerSec,
     static_cast<float>(loopPeriodUs) * secondsPerMicrosecond);
   const float compensatedMotorOutput = applyForwardFrictionCompensation(
-    currentReferenceRadPerSec,
+    controlState.referenceRadPerSec,
     velocityRadPerSec,
     controllerOutput);
 
@@ -114,8 +139,25 @@ void VelocityController::tick() {
     PidControllerWrapper::minimumActuatorInput,
     PidControllerWrapper::maximumActuatorInput);
 
-  latestVelocityRadPerSec = velocityRadPerSec;
+  writeLatestVelocity(velocityRadPerSec);
   actuator.setInput(motorOutput);
+}
+
+VelocityController::ControlStateSnapshot
+VelocityController::readControlStateForTick() {
+  ControlStateSnapshot snapshot;
+  CriticalSection lock(stateMux);
+
+  snapshot.referenceRadPerSec = referenceRadPerSec;
+  snapshot.shouldResetController = resetControllerOnNextTick;
+  resetControllerOnNextTick = false;
+
+  return snapshot;
+}
+
+void VelocityController::writeLatestVelocity(float velocityRadPerSec) {
+  CriticalSection lock(stateMux);
+  latestVelocityRadPerSec = velocityRadPerSec;
 }
 
 float VelocityController::applyForwardFrictionCompensation(

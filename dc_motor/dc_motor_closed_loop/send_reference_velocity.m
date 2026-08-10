@@ -1,5 +1,9 @@
  % clear; clc;close all;
 
+repoRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
+addpath(fullfile(repoRoot, "open_loop"));
+cfg = core.ProjectConfig.build_cfg();
+
 initialReferenceVelocityRadPerSec = 10;
 % Paste the printed deadzone threshold here after profiling, if needed.
 minimumReferenceVelocityRadPerSec = 0;
@@ -10,12 +14,12 @@ initialReferenceVelocityRadPerSec = max( ...
     initialReferenceVelocityRadPerSec, ...
     minimumReferenceVelocityRadPerSec);
 
-mcuEndpoints = "dc-motor.local";
-mcuPort = 4210;
-sampleRateHz = 100;
+mcuEndpoints = build_mcu_endpoint_list(cfg.mcu);
+mcuPort = cfg.mcu.port;
+sampleRateHz = double(cfg.mcu.sampleRateHz);
 referenceCommandDeadbandRadPerSec = 0.01;
 
-headerTimeoutSeconds = 10;
+headerTimeoutSeconds = max(10, double(cfg.mcu.timeoutSeconds));
 controlUi = make_reference_control_ui( ...
     initialReferenceVelocityRadPerSec, ...
     referenceVelocityLimitsRadPerSec);
@@ -81,6 +85,41 @@ error("ClosedLoopClient:McuConnectionFailed", ...
     strjoin(endpoints, " -> "), ...
     port, ...
     lastConnectionError.message);
+end
+
+function endpoints = build_mcu_endpoint_list(mcu)
+endpoints = strings(0, 1);
+
+if struct_has_member(mcu, "host")
+    endpoints = append_nonempty_unique_endpoint(endpoints, mcu.host);
+end
+
+if struct_has_member(mcu, "hostname")
+    endpoints = append_nonempty_unique_endpoint(endpoints, mcu.hostname);
+end
+
+if struct_has_member(mcu, "ip")
+    endpoints = append_nonempty_unique_endpoint(endpoints, mcu.ip);
+end
+
+if isempty(endpoints)
+    error("ClosedLoopClient:MissingMcuEndpoint", ...
+        "MCU config must define mcu.host, mcu.hostname, or mcu.ip.");
+end
+end
+
+function endpoints = append_nonempty_unique_endpoint(endpoints, value)
+endpoint = strtrim(string(value));
+
+if strlength(endpoint) == 0 || any(endpoint == endpoints)
+    return
+end
+
+endpoints(end + 1, 1) = endpoint;
+end
+
+function tf = struct_has_member(value, fieldName)
+tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
 end
 
 function controlUi = make_reference_control_ui(initialReferenceVelocity, referenceLimits)

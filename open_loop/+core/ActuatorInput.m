@@ -31,10 +31,27 @@ classdef ActuatorInput
             case "double"
                 inputValues = double(inputValues);
         end
+
+        core.ActuatorInput.enforce_configured_input_range(actuatorCfg, inputValues);
         end
     end
 
     methods (Static, Access = private)
+        function enforce_configured_input_range(actuatorCfg, inputValues)
+        lowerLimit = double(actuatorCfg.lowerLimit);
+        upperLimit = double(actuatorCfg.upperLimit);
+        numericInputValues = double(inputValues(:));
+
+        if any(numericInputValues < lowerLimit) || any(numericInputValues > upperLimit)
+            error("SYSID:InputValueOutsideConfiguredRange", ...
+                "Input values %.2f -> %.2f exceed configured actuator limits %.2f -> %.2f.", ...
+                min(numericInputValues), ...
+                max(numericInputValues), ...
+                lowerLimit, ...
+                upperLimit);
+        end
+        end
+
         function inputValues = cast_integer_input_values( ...
             inputValues, lowerLimit, upperLimit, inputDataType)
         inputValues = round(inputValues);

@@ -10,6 +10,10 @@
 
 #include "PidControllerWrapper.h"
 
+#ifndef DC_MOTOR_CONTROL_LOOP_RATE_HZ
+#error "DC_MOTOR_CONTROL_LOOP_RATE_HZ must be set from open_loop/config.json."
+#endif
+
 class VelocityController final {
 public:
   VelocityController(Actuator& actuator, Encoder& encoder);
@@ -20,7 +24,7 @@ public:
 
 private:
   static constexpr uint32_t timerBaseClockHz = 1000000;
-  static constexpr uint32_t loopRateHz = 100;
+  static constexpr uint32_t loopRateHz = DC_MOTOR_CONTROL_LOOP_RATE_HZ;
   static constexpr uint32_t loopPeriodUs = timerBaseClockHz / loopRateHz;
   static constexpr float secondsPerMicrosecond = 0.000001f;
   static constexpr uint8_t hardwareTimerIndex = 0;
@@ -31,15 +35,24 @@ private:
 
   hw_timer_t* timer = nullptr;
   SemaphoreHandle_t timerSemaphore = nullptr;
+  portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
 
-  volatile float referenceRadPerSec = 0.0f;
-  volatile float latestVelocityRadPerSec = 0.0f;
+  float referenceRadPerSec = 0.0f;
+  float latestVelocityRadPerSec = 0.0f;
+  bool resetControllerOnNextTick = false;
+
+  struct ControlStateSnapshot {
+    float referenceRadPerSec = 0.0f;
+    bool shouldResetController = false;
+  };
 
   static void ARDUINO_ISR_ATTR onControlTimer();
   static void runTask(void* context);
 
   void controlTask();
   void tick();
+  ControlStateSnapshot readControlStateForTick();
+  void writeLatestVelocity(float velocityRadPerSec);
   float applyForwardFrictionCompensation(
     float referenceRadPerSec,
     float velocityRadPerSec,

@@ -10,6 +10,10 @@
 
 #include "ResultSample.h"
 
+#ifndef DC_MOTOR_CONTROL_LOOP_RATE_HZ
+#error "DC_MOTOR_CONTROL_LOOP_RATE_HZ must be set from open_loop/config.json."
+#endif
+
 class ExperimentRunner final {
 public:
   using Sample = ResultSample;
@@ -53,7 +57,7 @@ private:
   };
 
   static constexpr uint32_t timerBaseClockHz = 1000000;
-  static constexpr uint32_t loopRateHz = 100;
+  static constexpr uint32_t loopRateHz = DC_MOTOR_CONTROL_LOOP_RATE_HZ;
   static constexpr uint32_t loopPeriodUs = timerBaseClockHz / loopRateHz;
   static constexpr uint32_t droppedTickThresholdUs = (loopPeriodUs * 3) / 2;
   static constexpr uint8_t hardwareTimerIndex = 0;

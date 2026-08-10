@@ -16,6 +16,7 @@ phase_duration = 10;    % Duration of each individual experiment phase (seconds)
 experiment_count = 5;
 t_phase = 0:Ts:phase_duration-Ts; 
 N_samples = length(t_phase);
+validate_identification_dynamics(tau, bandwidth_hz, Ts);
 
 % --- 3. Core Operating Envelope Limits ---
 % Keep training away from hard input endpoints where many plants are nonlinear.
@@ -31,7 +32,7 @@ u_mid_op = (u_min_op + u_max_op) / 2;
 % Objective: Maximum information density. Captures variations in both 
 % amplitude limits and switching frequencies within the safe cruise window.
 t_clock_train = 0.3 * tau;                
-samples_per_clock_train = round(t_clock_train / Ts); 
+samples_per_clock_train = clock_sample_count(t_clock_train, Ts, "training APRBS");
 num_bits_train = ceil(N_samples / samples_per_clock_train);
 
 u_training = cell(experiment_count, 1);
@@ -71,7 +72,7 @@ u_min_extra = cfg.actuator.lowerLimit;
 u_max_extra = cfg.actuator.upperLimit;
 
 t_clock_extra = 0.5 * tau;
-samples_per_clock_extra = round(t_clock_extra / Ts);
+samples_per_clock_extra = clock_sample_count(t_clock_extra, Ts, "extrapolation APRBS");
 num_bits_extra = ceil(N_samples / samples_per_clock_extra);
 
 u_extrapolation = cell(experiment_count, 1);
@@ -193,3 +194,41 @@ title('3. Extrapolation Dataset: Configured Input-Limit Stress Test');
 xlabel('Time (seconds)');
 ylabel('Input / output');
 grid on;
+
+function validate_identification_dynamics(tau, bandwidthHz, sampleTimeSeconds)
+minimumTauSamples = 3;
+
+if ~isfinite(double(tau)) || double(tau) <= 0
+    error("Identification:InvalidTau", ...
+        "Fitted tau must be finite and positive before generating identification experiments.");
+end
+
+if ~isfinite(double(bandwidthHz)) || double(bandwidthHz) <= 0
+    error("Identification:InvalidBandwidth", ...
+        "Fitted bandwidth_hz must be finite and positive before generating identification experiments.");
+end
+
+if double(tau) / double(sampleTimeSeconds) < minimumTauSamples
+    error("Identification:TauUnderSampled", ...
+        "Fitted tau spans %.2f samples; need at least %.2f. Rerun a0 at a higher sample rate or inspect the fit.", ...
+        double(tau) / double(sampleTimeSeconds), ...
+        minimumTauSamples);
+end
+end
+
+function sampleCount = clock_sample_count(clockSeconds, sampleTimeSeconds, clockName)
+if ~isfinite(double(clockSeconds)) || double(clockSeconds) <= 0
+    error("Identification:InvalidClockDuration", ...
+        "%s clock duration must be finite and positive.", ...
+        clockName);
+end
+
+sampleCount = round(double(clockSeconds) / double(sampleTimeSeconds));
+if sampleCount < 1
+    error("Identification:ClockUnderSampled", ...
+        "%s clock duration %.6g s is shorter than one sample %.6g s.", ...
+        clockName, ...
+        clockSeconds, ...
+        sampleTimeSeconds);
+end
+end

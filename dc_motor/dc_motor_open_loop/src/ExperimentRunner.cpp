@@ -71,7 +71,6 @@ bool ExperimentRunner::start(
     }
   }
 
-  actuator.setInput(0.0f);
   return true;
 }
 

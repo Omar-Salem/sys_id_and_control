@@ -448,18 +448,9 @@ end
 controllerCodegen = struct();
 controllerCodegen.numerator = single(numerator ./ normalization);
 controllerCodegen.denominator = single(denominator ./ normalization);
-controllerCodegen.minimumOutput = single(cfg.actuator.lowerLimit);
-controllerCodegen.maximumOutput = single(cfg.actuator.upperLimit);
 controllerCodegen.sampleTimeSeconds = single(sampleTimeSeconds);
 
-validate_finite_scalar(controllerCodegen.minimumOutput, "minimum output");
-validate_finite_scalar(controllerCodegen.maximumOutput, "maximum output");
 validate_finite_scalar(controllerCodegen.sampleTimeSeconds, "sample time");
-
-if controllerCodegen.maximumOutput <= controllerCodegen.minimumOutput
-    error("ControllerCodegen:InvalidOutputLimits", ...
-        "Controller output maximum must be greater than minimum.");
-end
 end
 
 function discreteController = make_discrete_controller(pidController, sampleTimeSeconds)
@@ -533,9 +524,7 @@ codegen( ...
     single(0), ...
     single(0), ...
     coder.Constant(controllerCodegen.numerator), ...
-    coder.Constant(controllerCodegen.denominator), ...
-    coder.Constant(controllerCodegen.minimumOutput), ...
-    coder.Constant(controllerCodegen.maximumOutput) ...
+    coder.Constant(controllerCodegen.denominator) ...
     }, ...
     "-d", ...
     char(codegenPath));
@@ -560,7 +549,7 @@ end
 cleanup = onCleanup(@() fclose(fileId));
 sourceLines = [
     "function output = pid_controller_codegen_step( ..."
-    "    reference, velocity, numerator, denominator, minimumOutput, maximumOutput)"
+    "    reference, velocity, numerator, denominator)"
     "%#codegen"
     "errorSignal = reference - velocity;"
     ""
@@ -576,7 +565,7 @@ sourceLines = [
     "    errorSignal, ..."
     "    controllerState);"
     ""
-    "output = min(max(rawOutput, minimumOutput), maximumOutput);"
+    "output = rawOutput;"
     "end"
     ];
 
