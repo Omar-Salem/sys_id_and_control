@@ -1,9 +1,6 @@
 %% ========================================================================
 %  REPEATABILITY AUDIT
 %  ========================================================================
-clearvars -except settling_time bandwidth_hz; clc; close all;
-addpath(fileparts(fileparts(mfilename("fullpath"))));
-
 cfg = core.ProjectConfig.build_cfg();
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
@@ -84,7 +81,8 @@ uMeasured = double(analysisRuns{1}.u(:));
 %  REPEATABILITY METRICS
 %  ========================================================================
 ensembleCenter = median(yMatrix, 2);
-yStdProfile = std(yMatrix, 0, 2);
+% Calculate Median Absolute Deviation for each time step, scaled to match sigma
+yStdProfile = 1.4826 * mad(yMatrix, 1, 2); 
 residualMatrix = yMatrix - ensembleCenter;
 worstCaseDeviations = max(abs(residualMatrix), [], 2);
 [peakDeviation, peakDeviationIndex] = max(worstCaseDeviations);
