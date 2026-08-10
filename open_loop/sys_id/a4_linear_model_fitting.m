@@ -11,7 +11,7 @@ inputDelayCandidates = minimumInputDelaySamples:maximumInputDelaySamples;
 
 candidateRows = make_empty_candidate_rows();
 
-fprintf("Searching transfer-function models...\n");
+fprintf("Searching transfer-function models");
 for poleCount = 1:maximumSearchOrder
     for zeroCount = 0:poleCount
         for inputDelay = inputDelayCandidates
@@ -25,9 +25,11 @@ for poleCount = 1:maximumSearchOrder
                 extrapolation);
         end
     end
+    fprintf(".");
 end
+fprintf("\n");
 
-fprintf("Searching ARX models...\n");
+fprintf("Searching ARX models");
 for na = 1:maximumSearchOrder
     for nb = 1:maximumSearchOrder
         for nk = inputDelayCandidates
@@ -40,9 +42,11 @@ for na = 1:maximumSearchOrder
                 extrapolation);
         end
     end
+    fprintf(".");
 end
+fprintf("\n");
 
-fprintf("Searching state-space models...\n");
+fprintf("Searching state-space models");
 ssOptions = ssestOptions("Display", "off", "EnforceStability", true);
 for modelOrder = 1:maximumStateSpaceOrder
     candidateName = sprintf("ssest order=%d", modelOrder);
@@ -52,8 +56,9 @@ for modelOrder = 1:maximumStateSpaceOrder
         @() ssest(training, modelOrder, "Feedthrough", false, ssOptions), ...
         validation, ...
         extrapolation);
+    fprintf(".");
 end
-
+fprintf("\n");
 candidateRows = sort_candidate_rows(candidateRows);
 bestCandidate = candidateRows(1);
 best_model = bestCandidate.model;

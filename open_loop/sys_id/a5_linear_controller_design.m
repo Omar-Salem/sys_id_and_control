@@ -2,19 +2,24 @@
 %  LINEAR CONTROLLER
 %  ========================================================================
 
+fprintf("Designing linear controller");
 cfg = core.ProjectConfig.build_cfg();
 closed_loop_mcu_project_path = cfg.closedLoopMCUProject.path;
 limits = make_robustness_limits();
+fprintf(".");
 
 plant = tf(best_model);
 plant_is_stable = isstable(plant);
 plant_has_direct_feedthrough = has_direct_feedthrough(plant);
+fprintf(".");
 
 pidController = pidtune(plant, 'PIDF');
 loop = series(pidController, plant);
+fprintf(".");
 
 nominal_metrics = local_loop_metrics(loop);
 nominal_is_robust = loop_metrics_pass(nominal_metrics, limits);
+fprintf(".");
 
 monte_carlo_trial_count = 500;
 plant_gain_tolerance = 0.15;
@@ -24,8 +29,10 @@ monte_carlo_result = evaluate_gain_uncertainty_trials( ...
     limits, ...
     monte_carlo_trial_count, ...
     plant_gain_tolerance);
+fprintf(".");
 
 disk_metrics = local_disk_margin_metrics(loop, limits);
+fprintf(".\n");
 
 plant_is_usable = plant_is_stable && ~plant_has_direct_feedthrough;
 controller_is_deployable = ...
@@ -47,9 +54,13 @@ print_controller_robustness_summary( ...
 plot_controller_design_diagnostics(loop);
 
 if controller_is_deployable
+    fprintf("Generating controller code");
     controller_codegen_path = build_pid_controller_codegen_path(closed_loop_mcu_project_path);
+    fprintf(".");
     controller_codegen = make_pid_controller_codegen_data(pidController, cfg);
+    fprintf(".");
     run_matlab_pid_controller_codegen(controller_codegen, controller_codegen_path);
+    fprintf(".\n");
 
     fprintf("Generated MATLAB Coder PID controller C sources in:\n");
     fprintf("  %s\n", char(controller_codegen_path));
