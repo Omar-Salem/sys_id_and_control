@@ -1,8 +1,6 @@
 %% ========================================================================
 %  OUTPUT RANGE MAPPER
 %  ========================================================================
-clc; close all;
-addpath(fileparts(fileparts(mfilename("fullpath"))));
 
 cfg = core.ProjectConfig.build_cfg();
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
