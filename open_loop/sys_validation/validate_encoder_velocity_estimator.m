@@ -240,7 +240,7 @@ fprintf('============================================================\n');
 print_final_summary(experimentSummaries, allResults);
 
 if cfg.report.writeFiles
-    write_full_validation_report(cfg, experiments, experimentSummaries, allResults, allData);
+    write_full_validation_report(cfg, experimentSummaries, allResults, allData);
 end
 
 hardFailures = allResults(strcmp(allResults.severity, "hard") & strcmp(allResults.status, "FAIL"), :);
@@ -1604,13 +1604,12 @@ function print_final_summary(experimentSummaries, allResults)
     end
 end
 
-function write_full_validation_report(cfg, experiments, experimentSummaries, allResults, allData)
+function write_full_validation_report(cfg, experimentSummaries, allResults, allData)
     timestamp = datestr(now, 'yyyymmdd_HHMMSS');
     base = string(sprintf('%s_%s', cfg.report.outputPrefix, timestamp));
     writetable(experimentSummaries, base + "_experiment_summary.csv");
     writetable(allResults, base + "_check_results.csv");
     writetable(allData, base + "_samples.csv");
-    save(base + "_workspace.mat", 'cfg', 'experiments', 'experimentSummaries', 'allResults', 'allData');
 
     fid = fopen(base + "_summary.txt", 'w');
     if fid < 0
