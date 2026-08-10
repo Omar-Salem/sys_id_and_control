@@ -64,11 +64,7 @@ print_controller_robustness_summary( ...
     disk_metrics, ...
     limits);
 
-fprintf("Controller diagnostics: plotting figures...\n");
-plot_controller_design_diagnostics(loop);
-
 if controller_is_deployable
-    fprintf("Controller codegen: building output data...\n");
     controller_codegen_path = build_pid_controller_codegen_path(closed_loop_mcu_project_path);
     controller_codegen = make_pid_controller_codegen_data(pidController, cfg);
     fprintf("Controller codegen: running MATLAB Coder...\n");
@@ -80,6 +76,11 @@ else
     warning("ControllerCodegen:RobustnessChecksFailed", ...
         "Skipped PID controller code generation. See controller robustness summary above.");
 end
+
+
+
+fprintf("Controller diagnostics: plotting figures...\n");
+plot_controller_design_diagnostics(loop);
 
 function limits = make_robustness_limits()
 limits.minimumGainMarginDb = 6;
