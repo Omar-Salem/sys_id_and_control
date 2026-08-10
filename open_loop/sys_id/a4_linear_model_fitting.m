@@ -182,6 +182,7 @@ familyName = nameParts(1);
 end
 
 function plot_selected_model_diagnostics(bestModel, validation)
+fprintf("Selected model diagnostics: plotting figures...\n");
 plantModel = tf(bestModel);
 
 figure(Name="Selected Plant Validation Compare", NumberTitle="off");

@@ -2,37 +2,50 @@
 %  LINEAR CONTROLLER
 %  ========================================================================
 
-fprintf("Designing linear controller");
+fprintf("Controller robustness: loading configuration...\n");
 cfg = core.ProjectConfig.build_cfg();
 closed_loop_mcu_project_path = cfg.closedLoopMCUProject.path;
 limits = make_robustness_limits();
-fprintf(".");
 
+fprintf("Controller robustness: checking plant structure...\n");
 plant = tf(best_model);
 plant_is_stable = isstable(plant);
 plant_has_direct_feedthrough = has_direct_feedthrough(plant);
-fprintf(".");
+fprintf("  plant stable=%s, direct feedthrough=%s\n", ...
+    string(plant_is_stable), ...
+    string(plant_has_direct_feedthrough));
 
+fprintf("Controller robustness: tuning PIDF controller...\n");
 pidController = pidtune(plant, 'PIDF');
 loop = series(pidController, plant);
-fprintf(".");
 
+fprintf("Controller robustness: checking nominal margins...\n");
 nominal_metrics = local_loop_metrics(loop);
 nominal_is_robust = loop_metrics_pass(nominal_metrics, limits);
-fprintf(".");
+fprintf("  closed-loop stable=%s, GM=%s, PM=%s, Ms=%s\n", ...
+    string(nominal_metrics.closedLoopStable), ...
+    format_db(nominal_metrics.gainMarginDb), ...
+    format_degrees(nominal_metrics.phaseMarginDeg), ...
+    format_unitless(nominal_metrics.sensitivityPeak));
 
 monte_carlo_trial_count = 500;
 plant_gain_tolerance = 0.15;
+fprintf("Controller robustness: Monte Carlo gain uncertainty %.0f trials (+/-%.0f%%)\n", ...
+    monte_carlo_trial_count, ...
+    100 * plant_gain_tolerance);
 monte_carlo_result = evaluate_gain_uncertainty_trials( ...
     plant, ...
     pidController, ...
     limits, ...
     monte_carlo_trial_count, ...
     plant_gain_tolerance);
-fprintf(".");
 
+fprintf("Controller robustness: checking disk margins...\n");
 disk_metrics = local_disk_margin_metrics(loop, limits);
-fprintf(".\n");
+fprintf("  disk gain=[%s, %s], phase=+/-%s\n", ...
+    format_db(disk_metrics.gainLowerDb), ...
+    format_db(disk_metrics.gainUpperDb), ...
+    format_degrees(disk_metrics.phaseMarginDeg));
 
 plant_is_usable = plant_is_stable && ~plant_has_direct_feedthrough;
 controller_is_deployable = ...
@@ -51,16 +64,15 @@ print_controller_robustness_summary( ...
     disk_metrics, ...
     limits);
 
+fprintf("Controller diagnostics: plotting figures...\n");
 plot_controller_design_diagnostics(loop);
 
 if controller_is_deployable
-    fprintf("Generating controller code");
+    fprintf("Controller codegen: building output data...\n");
     controller_codegen_path = build_pid_controller_codegen_path(closed_loop_mcu_project_path);
-    fprintf(".");
     controller_codegen = make_pid_controller_codegen_data(pidController, cfg);
-    fprintf(".");
+    fprintf("Controller codegen: running MATLAB Coder...\n");
     run_matlab_pid_controller_codegen(controller_codegen, controller_codegen_path);
-    fprintf(".\n");
 
     fprintf("Generated MATLAB Coder PID controller C sources in:\n");
     fprintf("  %s\n", char(controller_codegen_path));
@@ -221,6 +233,7 @@ function result = evaluate_gain_uncertainty_trials( ...
 previousRandomState = rng;
 randomStateCleanup = onCleanup(@() rng(previousRandomState));
 rng(1, "twister");
+progressPrintInterval = max(1, floor(trialCount / 5));
 
 result = struct();
 result.trialCount = trialCount;
@@ -248,6 +261,15 @@ for trialIndex = 1:trialCount
 
     if ~loop_metrics_pass(randomMetrics, limits)
         result.failureCount = result.failureCount + 1;
+    end
+
+    if trialIndex == 1 || ...
+            mod(trialIndex, progressPrintInterval) == 0 || ...
+            trialIndex == trialCount
+        fprintf("  Monte Carlo %.0f/%.0f, failures %.0f\n", ...
+            trialIndex, ...
+            trialCount, ...
+            result.failureCount);
     end
 end
 
