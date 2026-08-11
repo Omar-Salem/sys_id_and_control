@@ -20,7 +20,10 @@ systemDynamics = run_system_dynamics(cfg, protocol);
 %% Stage 2: validate output signal sanity against a monotonic staircase.
 outputSanity = run_output_sanity(cfg, protocol, systemDynamics);
 
-%% Stage 3: map output range across the DC motor actuator envelope.
+%% Stage 3: audit repeatability under the DC motor dynamic validation command.
+repeatability = run_repeatability(cfg, protocol, systemDynamics);
+
+%% Stage 4: map output range across the DC motor actuator envelope.
 outputRange = run_output_range(cfg, protocol, systemDynamics);
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
@@ -37,6 +40,16 @@ outputSanityAnalysis = OutputSanityAnalysis( ...
     systemDynamics, ...
     expectedResponseDirection);
 outputSanity = outputSanityAnalysis.run();
+end
+
+function repeatability = run_repeatability(cfg, protocol, systemDynamics)
+repeatabilityPolicy = DcMotorRepeatabilityPolicy();
+repeatabilityAnalysis = RepeatabilityAnalysis( ...
+    repeatabilityPolicy, ...
+    cfg, ...
+    protocol, ...
+    systemDynamics);
+repeatability = repeatabilityAnalysis.run();
 end
 
 function outputRange = run_output_range(cfg, protocol, systemDynamics)
