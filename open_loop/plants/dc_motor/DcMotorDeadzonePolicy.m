@@ -1,27 +1,18 @@
 classdef DcMotorDeadzonePolicy < DeadzonePolicy
     methods
-        function profile = discovery_profile(~, cfg, systemDynamics)
+        function profile = discovery_profile(~, cfg)
         inputStepFraction = 0.01;
         repeatCount = 5;
         confirmationCount = 3;
         inputLevels = DcMotorDeadzonePolicy.build_input_levels( ...
             cfg.actuator, ...
             inputStepFraction);
-        inputIncrement = min(abs(diff(double(inputLevels))));
-        responseDirection = sign(systemDynamics.Gain);
-
-        if responseDirection == 0 || ~isfinite(responseDirection)
-            error("Deadzone:InvalidPlantGain", ...
-                "Fitted plant gain must be finite and nonzero.");
-        end
 
         profile = struct( ...
             "InputLevels", inputLevels, ...
             "CommandStepDescription", sprintf("%.2f%% of range", 100 * inputStepFraction), ...
             "RepeatCount", repeatCount, ...
-            "ConfirmationCount", confirmationCount, ...
-            "OneStepOutput", abs(systemDynamics.Gain) * inputIncrement, ...
-            "ResponseDirection", responseDirection);
+            "ConfirmationCount", confirmationCount);
         end
 
         function handle_result(~, cfg, result)
