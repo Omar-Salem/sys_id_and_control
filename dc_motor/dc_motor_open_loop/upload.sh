@@ -1,9 +1,23 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-set -e
+set -euo pipefail
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mode="${1:-ota}"
 
-echo "Uploading DC motor open loop..."
-pio run -t upload -t monitor
+case "$mode" in
+  ota)
+    echo "Uploading DC motor open loop over OTA..."
+    pio run -d "$script_dir" -e esp32dev_ota -t upload
+    ;;
+  usb | serial)
+    echo "Uploading DC motor open loop over USB..."
+    pio run -d "$script_dir" -e esp32dev -t upload -t monitor
+    ;;
+  *)
+    echo "Usage: $0 [ota|usb]" >&2
+    exit 2
+    ;;
+esac
 
 echo "Upload complete!"

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <ArduinoOTA.h>
 #include <WiFi.h>
 
 #ifndef AEROPENDULUM_WIFI_SSID
@@ -55,9 +56,14 @@ private:
   bool serverStarted = false;
   bool mdnsStartAttempted = false;
   bool mdnsStarted = false;
+  bool otaStartAttempted = false;
+  bool otaStarted = false;
   bool wasConnected = false;
   bool timeoutReported = false;
 
+  void handleOta();
+  void startOta();
+  void stopOta();
   void startMdns();
   void stopMdns();
   void stopServer();

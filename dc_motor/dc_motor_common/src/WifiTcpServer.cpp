@@ -31,6 +31,8 @@ void WifiTcpServer::begin(
   serverStarted = false;
   mdnsStartAttempted = false;
   mdnsStarted = false;
+  otaStartAttempted = false;
+  otaStarted = false;
   wasConnected = false;
   timeoutReported = false;
 
@@ -61,6 +63,12 @@ WifiTcpServerEvent WifiTcpServer::poll() {
       startMdns();
     }
 
+    if (!otaStartAttempted) {
+      startOta();
+    }
+
+    handleOta();
+
     if (!wasConnected) {
       wasConnected = true;
       timeoutReported = false;
@@ -73,6 +81,7 @@ WifiTcpServerEvent WifiTcpServer::poll() {
   if (wasConnected) {
     stopServer();
     stopMdns();
+    stopOta();
     wasConnected = false;
     return WifiTcpServerEvent::disconnected;
   }
@@ -108,6 +117,55 @@ const char* WifiTcpServer::getHostname() const {
 
 uint16_t WifiTcpServer::getPort() const {
   return config.port;
+}
+
+void WifiTcpServer::handleOta() {
+  if (!otaStarted) {
+    return;
+  }
+
+  ArduinoOTA.handle();
+}
+
+void WifiTcpServer::startOta() {
+  otaStartAttempted = true;
+
+  if (!hasText(config.hostname)) {
+    Serial.println("OTA hostname not configured.");
+    return;
+  }
+
+  ArduinoOTA.setHostname(config.hostname);
+  ArduinoOTA.setMdnsEnabled(false);
+  ArduinoOTA.onStart([]() {
+    Serial.println("OTA update starting");
+  });
+  ArduinoOTA.onEnd([]() {
+    Serial.println("OTA update complete");
+  });
+  ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+    Serial.printf("OTA progress: %u%%\r", (progress * 100u) / total);
+  });
+  ArduinoOTA.onError([](ota_error_t error) {
+    Serial.printf("OTA error: %u\n", static_cast<unsigned int>(error));
+  });
+  ArduinoOTA.begin();
+
+  otaStarted = true;
+  Serial.print("OTA upload hostname: ");
+  Serial.print(config.hostname);
+  Serial.println(".local");
+}
+
+void WifiTcpServer::stopOta() {
+  if (!otaStarted) {
+    otaStartAttempted = false;
+    return;
+  }
+
+  ArduinoOTA.end();
+  otaStartAttempted = false;
+  otaStarted = false;
 }
 
 void WifiTcpServer::startMdns() {
