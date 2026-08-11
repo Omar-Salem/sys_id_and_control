@@ -2,7 +2,7 @@
 %  DATASET RICHNESS VALIDATION
 %  ========================================================================
 
-dynamicsBandwidthHz = double(systemDynamics.BandwidthHz);
+dynamicsBandwidthHz = systemDynamics.BandwidthHz;
 
 %% ========================================================================
 %  DETERMINISTIC HANKEL SINGULAR VALUE ORDER DISCOVERY

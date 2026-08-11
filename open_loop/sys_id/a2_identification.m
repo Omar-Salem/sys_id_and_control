@@ -4,8 +4,8 @@
 
 
 % --- 1. Expected dynamics from system dynamics analysis ---
-dynamicsTauSeconds = double(systemDynamics.Tau);
-dynamicsBandwidthHz = double(systemDynamics.BandwidthHz);
+dynamicsTauSeconds = systemDynamics.Tau;
+dynamicsBandwidthHz = systemDynamics.BandwidthHz;
 
 % --- 2. Data Acquisition Timing ---
 Ts = 1 / cfg.mcu.sampleRateHz;

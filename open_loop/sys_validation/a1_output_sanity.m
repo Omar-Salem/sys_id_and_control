@@ -3,10 +3,8 @@
 %  ========================================================================
 
 
-settlingTimeSeconds = double(systemDynamics.SettlingTime);
-bandwidthHz = double(systemDynamics.BandwidthHz);
-validate_positive_scalar(settlingTimeSeconds, "systemDynamics.SettlingTime");
-validate_positive_scalar(bandwidthHz, "systemDynamics.BandwidthHz");
+settlingTimeSeconds = systemDynamics.SettlingTime;
+bandwidthHz = systemDynamics.BandwidthHz;
 tauSeconds = 1 / (2 * pi * bandwidthHz);
 
 sampleRateHz = double(cfg.mcu.sampleRateHz);
@@ -135,14 +133,6 @@ plot_output_sanity( ...
 if ~allChecksPassed
     error("OutputSanity:ChecksFailed", ...
         "Output sanity failed. See summary above.");
-end
-
-function validate_positive_scalar(value, valueName)
-if ~isscalar(value) || ~isfinite(value) || value <= 0
-    error("OutputSanity:InvalidDynamics", ...
-        "%s must be a positive finite scalar.", ...
-        valueName);
-end
 end
 
 function [inputVector, inputLevels, plateauStarts, plateauEnds] = build_staircase_input( ...

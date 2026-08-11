@@ -9,8 +9,8 @@ repeat_count = 5;
 confirmation_count = 3;
 
 settle_sample_count = ceil( ...
-    double(systemDynamics.InputDelay + 4 * systemDynamics.Tau) * sample_rate_hz);
-measure_sample_count = ceil(double(4 * systemDynamics.Tau) * sample_rate_hz);
+    (systemDynamics.InputDelay + 4 * systemDynamics.Tau) * sample_rate_hz);
+measure_sample_count = ceil(4 * systemDynamics.Tau * sample_rate_hz);
 samples_per_level = settle_sample_count + measure_sample_count;
 
 if settle_sample_count < 1 || measure_sample_count < 2
@@ -22,8 +22,8 @@ end
 
 input_levels = build_input_levels(cfg.actuator, input_step_fraction);
 input_increment = min(abs(diff(double(input_levels))));
-one_step_output = abs(double(systemDynamics.Gain)) * input_increment;
-response_direction = sign(double(systemDynamics.Gain));
+one_step_output = abs(systemDynamics.Gain) * input_increment;
+response_direction = sign(systemDynamics.Gain);
 
 if response_direction == 0 || ~isfinite(response_direction)
     error("Deadzone:InvalidPlantGain", ...

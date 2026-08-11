@@ -20,7 +20,6 @@ sampleRateHz = double(cfg.mcu.sampleRateHz);
 referenceCommandDeadbandRadPerSec = 0.01;
 
 headerTimeoutSeconds = double(cfg.mcu.timeoutSeconds);
-validate_positive_scalar(headerTimeoutSeconds, "cfg.mcu.timeoutSeconds");
 controlUi = make_reference_control_ui( ...
     initialReferenceVelocityRadPerSec, ...
     referenceVelocityLimitsRadPerSec);
@@ -102,14 +101,6 @@ if ~isscalar(initialReferenceVelocity) || ~isfinite(initialReferenceVelocity) ||
         initialReferenceVelocity > referenceLimits(2)
     error("ClosedLoopClient:InvalidInitialReference", ...
         "Initial reference velocity must be finite and inside the configured limits.");
-end
-end
-
-function validate_positive_scalar(value, valueName)
-if ~isscalar(value) || ~isfinite(value) || value <= 0
-    error("ClosedLoopClient:InvalidPositiveScalar", ...
-        "%s must be a positive finite scalar.", ...
-        valueName);
 end
 end
 

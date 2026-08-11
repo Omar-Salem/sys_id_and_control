@@ -9,7 +9,7 @@ steadyWindowFraction = 0.2;
 inputRange = double(core.ActuatorInput.calculate_actuator_input_span(cfg.actuator));
 inputStep = inputStepFraction * inputRange;
 
-plateauDurationSeconds = settlingTimeMultiplier * double(systemDynamics.SettlingTime);
+plateauDurationSeconds = settlingTimeMultiplier * systemDynamics.SettlingTime;
 inputLevels = output_range_input_levels(cfg.actuator, inputStepFraction);
 
 runName = "output range staircase";
