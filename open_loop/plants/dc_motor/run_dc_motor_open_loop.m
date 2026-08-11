@@ -34,17 +34,31 @@ candidateRows = modelFit.Candidates;
 bestCandidate = modelFit.BestCandidate;
 best_model = modelFit.BestModel;
 
-%% Stage 6: synthesize and check the PIDF controller.
-controllerDesign = run_controller_design(cfg, modelFit);
-pidController = controllerDesign.PidController;
-loop = controllerDesign.Loop;
-nominal_metrics = controllerDesign.NominalMetrics;
-nominal_is_robust = controllerDesign.NominalIsRobust;
-monte_carlo_result = controllerDesign.MonteCarloResult;
-disk_metrics = controllerDesign.DiskMetrics;
-controller_is_deployable = controllerDesign.ControllerIsDeployable;
-controller_codegen_path = controllerDesign.ControllerCodegenPath;
-controller_codegen = controllerDesign.ControllerCodegen;
+%% Stage 6: tune the linear PIDF controller.
+controller = run_linear_controller_tuning(modelFit);
+plant = controller.Plant;
+pidController = controller.PidController;
+loop = controller.Loop;
+
+%% Stage 7: check whether the linear controller is deployable.
+controllerRobustness = run_linear_controller_robustness(cfg, controller);
+plant_is_stable = controllerRobustness.PlantIsStable;
+plant_has_direct_feedthrough = controllerRobustness.PlantHasDirectFeedthrough;
+nominal_metrics = controllerRobustness.NominalMetrics;
+nominal_is_robust = controllerRobustness.NominalIsRobust;
+monte_carlo_result = controllerRobustness.MonteCarloResult;
+disk_metrics = controllerRobustness.DiskMetrics;
+controller_is_deployable = controllerRobustness.ControllerIsDeployable;
+
+%% Stage 8: generate firmware controller code only after robustness passes.
+if ~controllerRobustness.ControllerIsDeployable
+    error("ControllerCodegen:RobustnessChecksFailed", ...
+        "Refusing to generate PID controller code. See controller robustness summary above.");
+end
+
+controllerCodegen = run_pid_controller_codegen(cfg, controller);
+controller_codegen_path = controllerCodegen.Path;
+controller_codegen = controllerCodegen.Data;
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
@@ -78,7 +92,17 @@ modelFitter = LinearModelFitter();
 modelFit = modelFitter.run(identification, richness);
 end
 
-function controllerDesign = run_controller_design(cfg, modelFit)
-controllerDesigner = LinearControllerDesigner();
-controllerDesign = controllerDesigner.run(cfg, modelFit);
+function controller = run_linear_controller_tuning(modelFit)
+controllerTuner = LinearControllerTuner();
+controller = controllerTuner.run(modelFit);
+end
+
+function controllerRobustness = run_linear_controller_robustness(cfg, controller)
+robustnessChecker = LinearControllerRobustnessChecker();
+controllerRobustness = robustnessChecker.run(controller, cfg.controller.robustness);
+end
+
+function controllerCodegen = run_pid_controller_codegen(cfg, controller)
+controllerCodeGenerator = PidControllerCodeGenerator();
+controllerCodegen = controllerCodeGenerator.run(cfg, controller);
 end

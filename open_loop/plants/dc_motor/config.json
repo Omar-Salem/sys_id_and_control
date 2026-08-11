@@ -24,6 +24,18 @@
       "isolatedSpikeJumpFloorComment": "6.60 rad/s is about 10% above one encoder-count velocity quantum at 100 Hz: 2*pi/105.6 counts_per_rev * 100 Hz = 5.95 rad/s."
     }
   },
+  "controller": {
+    "robustness": {
+      "minimumGainMarginDb": 6,
+      "minimumPhaseMarginDeg": 45,
+      "maximumSensitivityPeak": 2.0,
+      "diskGainMarginDb": 6,
+      "diskPhaseMarginDeg": 40,
+      "monteCarloTrialCount": 500,
+      "plantGainTolerance": 0.15,
+      "directFeedthroughTolerance": 1.0e-9
+    }
+  },
   "closedLoopMCUProject": {
     "path": "../dc_motor/dc_motor_closed_loop"
   }
