@@ -20,7 +20,8 @@
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,
-      "isolatedSpikeJumpFloor": 6.60
+      "isolatedSpikeJumpFloor": 6.60,
+      "isolatedSpikeJumpFloorComment": "6.60 rad/s is about 10% above one encoder-count velocity quantum at 100 Hz: 2*pi/105.6 counts_per_rev * 100 Hz = 5.95 rad/s."
     }
   },
   "repeatability": {
