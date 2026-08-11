@@ -1,17 +1,21 @@
 classdef LinearControllerTuner
     methods
-        function result = run(obj, modelFit)
+        function result = run(obj, modelFit, systemDynamics, tuning)
         fprintf("Linear controller tuning: loading selected plant...\n");
         plant = tf(modelFit.BestModel);
+        tuningTarget = obj.make_tuning_target(systemDynamics, tuning);
 
-        fprintf("Linear controller tuning: tuning PIDF controller...\n");
-        pidController = pidtune(plant, "PIDF");
+        fprintf("Linear controller tuning: target crossover %.2f rad/s (%.2f Hz)\n", ...
+            tuningTarget.CrossoverRadPerSecond, ...
+            tuningTarget.BandwidthHz);
+        pidController = pidtune(plant, "PIDF", tuningTarget.CrossoverRadPerSecond);
         loop = series(pidController, plant);
 
         result = struct( ...
             "Plant", plant, ...
             "PidController", pidController, ...
-            "Loop", loop);
+            "Loop", loop, ...
+            "TuningTarget", tuningTarget);
 
         fprintf("Linear controller tuning: plotting diagnostics...\n");
         obj.plot_controller_diagnostics(loop);
@@ -19,6 +23,17 @@ classdef LinearControllerTuner
     end
 
     methods (Access = private)
+        function tuningTarget = make_tuning_target(~, systemDynamics, tuning)
+        tuningTarget = struct( ...
+            "PlantBandwidthHz", systemDynamics.BandwidthHz, ...
+            "BandwidthRatio", tuning.closedLoopBandwidthToPlantBandwidthRatio, ...
+            "BandwidthHz", ...
+            systemDynamics.BandwidthHz * tuning.closedLoopBandwidthToPlantBandwidthRatio, ...
+            "CrossoverRadPerSecond", ...
+            2 * pi * systemDynamics.BandwidthHz * ...
+            tuning.closedLoopBandwidthToPlantBandwidthRatio);
+        end
+
         function plot_controller_diagnostics(~, loop)
         closedLoop = feedback(loop, 1);
         sensitivity = feedback(1, loop);

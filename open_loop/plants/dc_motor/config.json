@@ -25,15 +25,26 @@
     }
   },
   "controller": {
-    "robustness": {
+    "tuning": {
+      "closedLoopBandwidthToPlantBandwidthRatio": 0.50,
+      "closedLoopBandwidthToPlantBandwidthRatioComment": "The PIDF target crossover is derived from systemDynamics.BandwidthHz. 0.50 keeps the closed-loop target below the fitted open-loop bandwidth instead of tuning from an absolute magic frequency."
+    },
+    "robustnessRequirements": {
+      "requirementsComment": "These are deployment pass/fail requirements, not values fitted from system dynamics. System dynamics sets the tuning target; fitted model-family spread sets plant gain uncertainty; these margins define what the tuned loop must tolerate before firmware code generation.",
       "minimumGainMarginDb": 6,
+      "minimumGainMarginDbComment": "6 dB is the classical SISO gain-margin requirement used here: roughly a factor-of-two gain error before nominal instability.",
       "minimumPhaseMarginDeg": 45,
+      "minimumPhaseMarginDegComment": "45 deg is the minimum nominal phase-margin requirement used here for a damped PID loop with reasonable delay tolerance.",
       "maximumSensitivityPeak": 2.0,
+      "maximumSensitivityPeakComment": "Ms <= 2 caps peak closed-loop sensitivity at about 6 dB, limiting disturbance and model-error amplification.",
       "diskGainMarginDb": 6,
+      "diskGainMarginDbComment": "Disk gain margin is a simultaneous gain/phase robustness requirement; use the same 6 dB gain reserve as the classical margin check.",
       "diskPhaseMarginDeg": 40,
+      "diskPhaseMarginDegComment": "40 deg disk phase margin is the simultaneous gain/phase reserve required before code generation.",
       "monteCarloTrialCount": 500,
-      "plantGainTolerance": 0.15,
-      "directFeedthroughTolerance": 1.0e-9
+      "monteCarloTrialCountComment": "Number of deterministic gain-uncertainty trials used to screen the plant gain tolerance derived from fitted model-family spread.",
+      "directFeedthroughTolerance": 1.0e-9,
+      "directFeedthroughToleranceComment": "Numerical zero threshold for the identified model D term; direct feedthrough is rejected before firmware code generation."
     }
   },
   "closedLoopMCUProject": {
