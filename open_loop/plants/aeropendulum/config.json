@@ -24,9 +24,7 @@
       "horizonAngleRad": -0.0873,
       "horizonAngleRadComment": "-0.0873 rad is -5 degrees, the horizon threshold used as the safety trigger.",
       "maximumTriggerStd": 20,
-      "maximumTriggerStdComment": "One 20 us calibration step; larger spread means horizon trigger detection is not repeatable at command resolution.",
-      "stepSafetyMargin": 40,
-      "stepSafetyMarginComment": "Two 20 us calibration steps below the mean horizon trigger command."
+      "maximumTriggerStdComment": "One 20 us calibration step; larger spread means horizon trigger detection is not repeatable at command resolution."
     }
   },
   "output": {
