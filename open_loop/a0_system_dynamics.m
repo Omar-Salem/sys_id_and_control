@@ -66,39 +66,46 @@ initial_gain_guess = y_delta / u_delta;
 initial_delay_guess = 0.05; % Guessing 50ms of dead time
 initial_tau_guess = 0.2;     % Guessing 200ms time constant
 
-% Pack initial guesses: [Gain, InputDelay, Tau]
-initial_guesses = [initial_gain_guess, initial_delay_guess, initial_tau_guess];
-
 % 2. Define the analytical First-Order Plus Dead-Time (FOPDT) curve equation
-% x(1) = Gain (K), x(2) = InputDelay (L), x(3) = Time Constant (Tau)
-fopdt_model = @(x, t) y_initial + x(1) * u_delta .* ...
-    (1 - exp(-max(0, t - t_step_start - x(2)) / x(3)));
+% x(1) = Gain (K), x(2) = InputDelay (L), x(3) = constrained Tau fraction.
+fit_limits = make_fopdt_fit_limits(Ts, total_duration, t_step_start);
+fopdt_model = @(x, t) constrained_fopdt_model( ...
+    x, ...
+    t, ...
+    y_initial, ...
+    u_delta, ...
+    t_step_start, ...
+    fit_limits);
 
 % 3. Set mathematical boundaries to prevent unstable solver divergence
-% Bounds format:  [ Gain,  InputDelay,  Tau ]
+% Bounds format:  [ Gain,  InputDelay,  TauFraction ]
 observed_output_span = max(y_data) - min(y_data);
 safe_input_span = max(abs(u_delta), eps);
 max_gain_magnitude = max([ ...
     10.0, ...
     20 * abs(initial_gain_guess), ...
     20 * observed_output_span / safe_input_span]);
-max_input_delay = max(Ts, total_duration - t_step_start - Ts);
-max_tau = max(Ts, total_duration);
-lower_bounds = [ -max_gain_magnitude,             0.0,      Ts ];
-upper_bounds = [  max_gain_magnitude, max_input_delay, max_tau ];
+initial_guesses = constrained_fopdt_initial_guess( ...
+    initial_gain_guess, ...
+    initial_delay_guess, ...
+    initial_tau_guess, ...
+    fit_limits);
+lower_bounds = [ -max_gain_magnitude, 0.0, 0.0 ];
+upper_bounds = [  max_gain_magnitude, fit_limits.MaximumInputDelay, 1.0 ];
 
 % Disable text output flags from the optimization solver loop
 options = optimoptions('lsqcurvefit', 'Display', 'off');
 
 % 4. Execute the optimization fit solver directly against the raw noise vectors
-[fitted_parameters, ~] = lsqcurvefit(fopdt_model, initial_guesses, ...
+[fitted_fit_variables, ~] = lsqcurvefit(fopdt_model, initial_guesses, ...
     t_data, y_data, lower_bounds, upper_bounds, options);
 
 % Unpack the fitted parameters
-gain = fitted_parameters(1);
-input_delay = fitted_parameters(2);
-tau = fitted_parameters(3);
-y_fit_curve = fopdt_model(fitted_parameters, t_data);
+fitted_parameters = constrained_fopdt_parameters(fitted_fit_variables, fit_limits);
+gain = fitted_parameters.Gain;
+input_delay = fitted_parameters.InputDelay;
+tau = fitted_parameters.Tau;
+y_fit_curve = fopdt_model(fitted_fit_variables, t_data);
 fit_quality = validate_fopdt_tau_fit( ...
     t_data, ...
     y_data, ...
@@ -109,7 +116,8 @@ fit_quality = validate_fopdt_tau_fit( ...
     tau, ...
     Ts, ...
     t_step_start, ...
-    total_duration);
+    total_duration, ...
+    fit_limits);
 settling_time = input_delay + 4 * tau;
 bandwidth_hz = 1 / (2 * pi * tau);
 
@@ -130,6 +138,8 @@ fprintf('Fit R-squared        : %.3f\n', fit_quality.RSquared);
 fprintf('Fit normalized RMSE  : %.3f of step response\n', fit_quality.NormalizedRmse);
 fprintf('Response/noise ratio : %.2fx\n', fit_quality.ResponseSnr);
 fprintf('Captured tau coverage: %.2f time constants\n', fit_quality.TauCoverage);
+fprintf('FOPDT fit constraints: tau >= %.4f s, delay <= %.4f s\n', ...
+    fit_limits.MinimumTau, fit_limits.MaximumInputDelay);
 fprintf('===================================================\n\n');
 
 %% ========================================================================
@@ -198,14 +208,82 @@ xlabel(sprintf('Residual (%s)', cfg.output.units));
 ylabel('Sample count');
 grid on;
 
+function limits = make_fopdt_fit_limits(Ts, totalDuration, stepStartTime)
+minimumTauSamples = 3;
+minimumTauCoverage = 2.5;
+responseWindow = totalDuration - stepStartTime;
+minimumTau = minimumTauSamples * Ts;
+maximumInputDelay = responseWindow - minimumTauCoverage * minimumTau;
+
+if ~isfinite(responseWindow) || responseWindow <= 0
+    error("SystemDynamics:InvalidStepWindow", ...
+        "Step start time must leave a positive post-step response window.");
+end
+
+if maximumInputDelay <= 0
+    error("SystemDynamics:StepWindowTooShort", ...
+        "Post-step response window %.4f s is too short to fit tau with %.1f samples and %.1f time constants of coverage.", ...
+        responseWindow, ...
+        minimumTauSamples, ...
+        minimumTauCoverage);
+end
+
+limits = struct( ...
+    "MinimumTauSamples", minimumTauSamples, ...
+    "MinimumTauCoverage", minimumTauCoverage, ...
+    "MinimumTau", minimumTau, ...
+    "ResponseWindow", responseWindow, ...
+    "MaximumInputDelay", maximumInputDelay);
+end
+
+function fitVariables = constrained_fopdt_initial_guess( ...
+    gainGuess, delayGuess, tauGuess, limits)
+delayGuess = min(max(double(delayGuess), 0), limits.MaximumInputDelay);
+tauMaximum = maximum_tau_for_delay(delayGuess, limits);
+tauGuess = min(max(double(tauGuess), limits.MinimumTau), tauMaximum);
+tauSpan = tauMaximum - limits.MinimumTau;
+
+if tauSpan <= eps
+    tauFraction = 0;
+else
+    tauFraction = (tauGuess - limits.MinimumTau) / tauSpan;
+end
+
+fitVariables = [gainGuess, delayGuess, tauFraction];
+end
+
+function yFit = constrained_fopdt_model( ...
+    fitVariables, t, yInitial, uDelta, stepStartTime, limits)
+parameters = constrained_fopdt_parameters(fitVariables, limits);
+yFit = yInitial + parameters.Gain * uDelta .* ...
+    (1 - exp(-max(0, t - stepStartTime - parameters.InputDelay) / parameters.Tau));
+end
+
+function parameters = constrained_fopdt_parameters(fitVariables, limits)
+gain = fitVariables(1);
+inputDelay = min(max(fitVariables(2), 0), limits.MaximumInputDelay);
+tauFraction = min(max(fitVariables(3), 0), 1);
+tauMaximum = maximum_tau_for_delay(inputDelay, limits);
+tau = limits.MinimumTau + tauFraction * (tauMaximum - limits.MinimumTau);
+
+parameters = struct( ...
+    "Gain", gain, ...
+    "InputDelay", inputDelay, ...
+    "Tau", tau);
+end
+
+function tauMaximum = maximum_tau_for_delay(inputDelay, limits)
+remainingResponseWindow = limits.ResponseWindow - inputDelay;
+tauMaximum = remainingResponseWindow / limits.MinimumTauCoverage;
+tauMaximum = max(limits.MinimumTau, tauMaximum);
+end
+
 function fitQuality = validate_fopdt_tau_fit( ...
     tData, yData, yFit, preStepIndices, yDelta, inputDelay, tau, Ts, ...
-    stepStartTime, totalDuration)
-minimumTauSamples = 3;
+    stepStartTime, totalDuration, fitLimits)
 minimumResponseSnr = 5;
 minimumRSquared = 0.70;
 maximumNormalizedRmse = 0.35;
-minimumTauCoverage = 2.5;
 
 if isempty(preStepIndices)
     error("SystemDynamics:MissingBaselineWindow", ...
@@ -257,18 +335,18 @@ if responseSnr < minimumResponseSnr
         minimumResponseSnr);
 end
 
-if tauSampleCount < minimumTauSamples
+if tauSampleCount < fitLimits.MinimumTauSamples
     error("SystemDynamics:TauUnderSampled", ...
         "Fitted tau spans %.2f samples; need at least %.2f samples. Increase sample rate or treat this fit as unresolved.", ...
         tauSampleCount, ...
-        minimumTauSamples);
+        fitLimits.MinimumTauSamples);
 end
 
-if tauCoverage < minimumTauCoverage
+if tauCoverage < fitLimits.MinimumTauCoverage
     error("SystemDynamics:TauWindowTooShort", ...
         "Post-delay data covers %.2f fitted time constants; need at least %.2f. Increase total_duration and rerun a0.", ...
         tauCoverage, ...
-        minimumTauCoverage);
+        fitLimits.MinimumTauCoverage);
 end
 
 if rSquared < minimumRSquared || normalizedRmse > maximumNormalizedRmse
