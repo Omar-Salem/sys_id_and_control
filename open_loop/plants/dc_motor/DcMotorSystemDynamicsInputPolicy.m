@@ -4,10 +4,8 @@ classdef DcMotorSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
         baselineCommand = cfg.actuator.lowerLimit;
         end
 
-        function [stepCommand, stepMetadata] = step_command(~, cfg, ~, ~, ~)
+        function stepCommand = step_command(~, cfg, ~, ~)
         stepCommand = cfg.actuator.upperLimit;
-        stepMetadata = struct( ...
-            "Method", "actuator upper limit");
         end
     end
 end

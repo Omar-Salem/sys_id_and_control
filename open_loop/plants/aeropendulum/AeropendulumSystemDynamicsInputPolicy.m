@@ -4,13 +4,9 @@ classdef AeropendulumSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
         baselineCommand = cfg.actuator.lowerLimit;
         end
 
-        function [stepCommand, stepMetadata] = step_command(~, ...
-                cfg, protocol, baselineCommand, inputContext)
+        function stepCommand = step_command(~, cfg, protocol, baselineCommand)
         calibrator = AeropendulumHorizonCalibrator(cfg, protocol);
-        stepMetadata = calibrator.run( ...
-            baselineCommand, ...
-            inputContext.StepDurationSeconds);
-        stepCommand = stepMetadata.StepCommand;
+        stepCommand = calibrator.run(baselineCommand);
         end
     end
 end
