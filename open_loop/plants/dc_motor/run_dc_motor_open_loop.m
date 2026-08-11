@@ -28,6 +28,24 @@ estimated_order = richness.EstimatedOrder;
 richness_check_table = richness.CheckTable;
 richness_diagnosis_table = richness.DiagnosisTable;
 
+%% Stage 5: fit and rank linear model candidates.
+modelFit = run_model_fitting(identification, richness);
+candidateRows = modelFit.Candidates;
+bestCandidate = modelFit.BestCandidate;
+best_model = modelFit.BestModel;
+
+%% Stage 6: synthesize and check the PIDF controller.
+controllerDesign = run_controller_design(cfg, modelFit);
+pidController = controllerDesign.PidController;
+loop = controllerDesign.Loop;
+nominal_metrics = controllerDesign.NominalMetrics;
+nominal_is_robust = controllerDesign.NominalIsRobust;
+monte_carlo_result = controllerDesign.MonteCarloResult;
+disk_metrics = controllerDesign.DiskMetrics;
+controller_is_deployable = controllerDesign.ControllerIsDeployable;
+controller_codegen_path = controllerDesign.ControllerCodegenPath;
+controller_codegen = controllerDesign.ControllerCodegen;
+
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
@@ -53,4 +71,14 @@ end
 function richness = run_data_richness(identification, systemDynamics)
 richnessAnalysis = DataRichnessAnalysis();
 richness = richnessAnalysis.run(identification, systemDynamics);
+end
+
+function modelFit = run_model_fitting(identification, richness)
+modelFitter = LinearModelFitter();
+modelFit = modelFitter.run(identification, richness);
+end
+
+function controllerDesign = run_controller_design(cfg, modelFit)
+controllerDesigner = LinearControllerDesigner();
+controllerDesign = controllerDesigner.run(cfg, modelFit);
 end
