@@ -9,9 +9,27 @@ configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+
+systemDynamics = run_system_dynamics(cfg, protocol);
+deadzone = run_deadzone(cfg, protocol, systemDynamics);
+identification = run_identification(cfg, protocol, systemDynamics);
+training = identification.Training;
+validation = identification.Validation;
+extrapolation = identification.Extrapolation;
+
+function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
 systemDynamics = systemDynamicsAnalysis.run();
+end
+
+function deadzone = run_deadzone(cfg, protocol, systemDynamics)
+deadzonePolicy = DcMotorDeadzonePolicy();
+deadzoneAnalysis = DeadzoneAnalysis(deadzonePolicy, cfg, protocol, systemDynamics);
+deadzone = deadzoneAnalysis.run();
+end
+
+function identification = run_identification(cfg, protocol, systemDynamics)
 identificationPolicy = DcMotorIdentificationPolicy();
 identificationAnalysis = IdentificationAnalysis( ...
     identificationPolicy, ...
@@ -19,6 +37,4 @@ identificationAnalysis = IdentificationAnalysis( ...
     protocol, ...
     systemDynamics);
 identification = identificationAnalysis.run();
-training = identification.Training;
-validation = identification.Validation;
-extrapolation = identification.Extrapolation;
+end
