@@ -15,15 +15,14 @@ t_step_start = 1.0;     % baseline window before step
 t_total = 0:Ts:total_duration-Ts;
 N_samples = length(t_total);
 
-% TODO: Make the step baseline an explicit rest-command config value. The
-% actuator lower limit is not necessarily the physical rest command.
-u_baseline = cfg.actuator.lowerLimit;
-u_max = cfg.actuator.upperLimit;
-u_delta = u_max - u_baseline;
+input_policy = DcMotorSystemDynamicsInputPolicy();
+u_baseline = input_policy.baseline_command(cfg);
+u_step_target = input_policy.step_command(cfg, u_baseline);
+u_delta = u_step_target - u_baseline;
 
 if u_delta == 0
     error("SystemDynamics:ZeroInputStep", ...
-        "Actuator lower and upper limits must differ for a step-response experiment.");
+        "System dynamics baseline and step commands must differ.");
 end
 
 input_label = sprintf('%s (%s)', ...
@@ -37,7 +36,7 @@ output_label = sprintf('%s (%s)', ...
 %  PHASE 1: GENERATE THE PLANT STEP INPUT SIGNAL
 %  ========================================================================
 u_step = ones(size(t_total)) * u_baseline;
-u_step(t_total >= t_step_start) = u_max; 
+u_step(t_total >= t_step_start) = u_step_target;
 appliedInput = core.ActuatorInput.cast_actuator_input_values(cfg.actuator, u_step);
 
 %% ========================================================================
