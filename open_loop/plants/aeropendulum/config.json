@@ -10,12 +10,30 @@
     "units": "us",
     "dataType": "uint16",
     "lowerLimit": 1000,
-    "upperLimit": 1500,
+    "upperLimit": 2000,
     "fullScaleLowerLimit": 1000,
     "fullScaleUpperLimit": 2000
   },
+  "systemDynamicsInput": {
+    "preStepDurationSeconds": 1.0,
+    "stepDurationSeconds": 3.0,
+    "stepIncrement": 20,
+    "calibrationRunCount": 5,
+    "horizonAngleRad": -0.0873,
+    "horizonAngleRadComment": "-0.0873 rad is -5 degrees, the horizon threshold used as the safety trigger.",
+    "maximumTriggerStd": 20,
+    "maximumTriggerStdComment": "One 20 us calibration step; larger spread means horizon trigger detection is not repeatable at command resolution.",
+    "stepSafetyMargin": 40,
+    "stepSafetyMarginComment": "Two 20 us calibration steps below the mean horizon trigger command."
+  },
   "output": {
     "name": "pitchAngle",
-    "units": "rad"
+    "units": "rad",
+    "sanity": {
+      "maximumAcquisitionAttemptCount": 3,
+      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeJumpFloor": 0.0873,
+      "isolatedSpikeJumpFloorComment": "0.0873 rad is 5 degrees, matching the horizon threshold magnitude."
+    }
   }
 }

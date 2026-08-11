@@ -14,6 +14,11 @@
     "fullScaleLowerLimit": 0,
     "fullScaleUpperLimit": 255
   },
+  "systemDynamicsInput": {
+    "preStepDurationSeconds": 1.0,
+    "stepDurationSeconds": 5.0,
+    "stepDurationSecondsComment": "Preserves the previous SystemDynamicsAnalysis timing: 1 s baseline followed by 5 s at the step command."
+  },
   "output": {
     "name": "angularVelocity",
     "units": "rad/s",

@@ -5,17 +5,7 @@ classdef ProjectConfig
             configPath
         end
 
-        projectConfig = core.ProjectConfig.load_project_config(configPath);
-        configFolder = fileparts(string(configPath));
-        projectConfig.closedLoopMCUProject.path = fullfile( ...
-            configFolder, ...
-            projectConfig.closedLoopMCUProject.path);
-        cfg = struct();
-        cfg.mcu = projectConfig.mcu;
-        cfg.actuator = projectConfig.actuator;
-        cfg.output = projectConfig.output;
-        cfg.controller = projectConfig.controller;
-        cfg.closedLoopMCUProject = projectConfig.closedLoopMCUProject;
+        cfg = core.ProjectConfig.load_project_config(configPath);
         end
     end
 
