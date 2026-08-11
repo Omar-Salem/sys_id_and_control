@@ -1,6 +1,8 @@
 classdef SystemDynamicsAnalysis
     properties (Access = private)
         InputPolicy
+        Config
+        Protocol
         TotalDuration = 6.0
         StepStartTime = 1.0
         InitialDelayGuess = 0.05
@@ -8,13 +10,21 @@ classdef SystemDynamicsAnalysis
     end
 
     methods
-        function obj = SystemDynamicsAnalysis(inputPolicy)
+        function obj = SystemDynamicsAnalysis(inputPolicy, cfg, protocol)
+        arguments
+            inputPolicy
+            cfg
+            protocol
+        end
+
         obj.InputPolicy = inputPolicy;
+        obj.Config = cfg;
+        obj.Protocol = protocol;
         end
 
         function result = run(obj)
-        cfg = core.ProjectConfig.build_cfg();
-        protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+        cfg = obj.Config;
+        protocol = obj.Protocol;
         sampleTimeSeconds = 1 / double(cfg.mcu.sampleRateHz);
         timeVector = 0:sampleTimeSeconds:(obj.TotalDuration - sampleTimeSeconds);
 
@@ -31,8 +41,6 @@ classdef SystemDynamicsAnalysis
         fitResult = obj.fit_fopdt(fitData, commandDelta, sampleTimeSeconds);
 
         result = obj.build_result( ...
-            cfg, ...
-            protocol, ...
             rawRun, ...
             appliedInput, ...
             baselineCommand, ...
@@ -43,9 +51,9 @@ classdef SystemDynamicsAnalysis
             fitData, ...
             fitResult);
 
-        obj.print_fit_summary(result);
-        obj.plot_fit(result);
-        obj.plot_diagnostics(result);
+        obj.print_fit_summary(cfg, result);
+        obj.plot_fit(cfg, result);
+        obj.plot_diagnostics(cfg, result);
         end
     end
 
@@ -147,15 +155,13 @@ classdef SystemDynamicsAnalysis
             "FitLimits", fitLimits);
         end
 
-        function result = build_result(obj, cfg, protocol, rawRun, appliedInput, ...
+        function result = build_result(obj, rawRun, appliedInput, ...
                 baselineCommand, stepCommand, commandDelta, sampleTimeSeconds, ...
                 timeVector, fitData, fitResult)
         normalizedInput = (double(rawRun.u(:)) - baselineCommand) / commandDelta;
         responseScale = max(abs(fitData.YDelta), eps);
 
         result = struct( ...
-            "Config", cfg, ...
-            "Protocol", protocol, ...
             "RawRun", rawRun, ...
             "AppliedInput", appliedInput, ...
             "NominalTimeSeconds", timeVector(:), ...
@@ -184,9 +190,7 @@ classdef SystemDynamicsAnalysis
             "FitLimits", fitResult.FitLimits);
         end
 
-        function print_fit_summary(~, result)
-        cfg = result.Config;
-
+        function print_fit_summary(~, cfg, result)
         fprintf('\n===================================================\n');
         fprintf('          FITTED PLANT DYNAMICS PARAMETERS          \n');
         fprintf('          FOPDT FIT TO RAW STEP RESPONSE            \n');
@@ -208,7 +212,7 @@ classdef SystemDynamicsAnalysis
         fprintf('===================================================\n\n');
         end
 
-        function plot_fit(obj, result)
+        function plot_fit(obj, cfg, result)
         figure('Name', 'Unfiltered FOPDT Curve Fit Explorer', 'NumberTitle', 'off');
 
         yyaxis left;
@@ -234,7 +238,7 @@ classdef SystemDynamicsAnalysis
         xline(result.StepStartTime, '--b', 'Step Sent');
         xline(tIntersection, '-k', 'Fitted InputDelay End');
         xline(tIntersection + result.Tau, '--g', 'Fitted Tau Marker');
-        ylabel(obj.output_label(result.Config));
+        ylabel(obj.output_label(cfg));
 
         yyaxis right;
         inputLine = stairs( ...
@@ -243,7 +247,7 @@ classdef SystemDynamicsAnalysis
             'b', ...
             'LineWidth', ...
             1.2);
-        ylabel(obj.input_label(result.Config));
+        ylabel(obj.input_label(cfg));
 
         title('Plant FOPDT Parameter Fit');
         xlabel('Time (seconds)');
@@ -257,7 +261,7 @@ classdef SystemDynamicsAnalysis
             'best');
         end
 
-        function plot_diagnostics(~, result)
+        function plot_diagnostics(~, cfg, result)
         figure('Name', 'FOPDT Step Response Diagnostics', 'NumberTitle', 'off');
         tiledlayout(3, 1);
 
@@ -282,13 +286,13 @@ classdef SystemDynamicsAnalysis
         plot(result.TimeSeconds, result.YResidual, 'k', 'LineWidth', 0.8);
         yline(0, ':');
         title('FOPDT Residual vs Time');
-        ylabel(sprintf('Residual (%s)', char(string(result.Config.output.units))));
+        ylabel(sprintf('Residual (%s)', char(string(cfg.output.units))));
         grid on;
 
         nexttile;
         histogram(result.YResidual);
         title('FOPDT Residual Distribution');
-        xlabel(sprintf('Residual (%s)', char(string(result.Config.output.units))));
+        xlabel(sprintf('Residual (%s)', char(string(cfg.output.units))));
         ylabel('Sample count');
         grid on;
         end

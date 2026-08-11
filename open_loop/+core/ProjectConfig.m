@@ -1,7 +1,11 @@
 classdef ProjectConfig
     methods (Static)
-        function cfg = build_cfg()
-        projectConfig = core.ProjectConfig.load_project_config();
+        function cfg = build_cfg(configPath)
+        arguments
+            configPath
+        end
+
+        projectConfig = core.ProjectConfig.load_project_config(configPath);
         cfg = struct();
         cfg.mcu = projectConfig.mcu;
         cfg.actuator = projectConfig.actuator;
@@ -12,8 +16,9 @@ classdef ProjectConfig
     end
 
     methods (Static, Access = private)
-        function projectConfig = load_project_config()
-        configPath = fullfile(fileparts(fileparts(mfilename('fullpath'))), "config.json");
+        function projectConfig = load_project_config(configPath)
+        configPath = string(configPath);
+
         if ~isfile(configPath)
             error("SYSID:MissingConfigFile", ...
                 "SysID config file not found: %s.", ...

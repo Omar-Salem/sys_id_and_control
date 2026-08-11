@@ -2,29 +2,30 @@
 
 repoRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 addpath(fullfile(repoRoot, "open_loop"));
-cfg = core.ProjectConfig.build_cfg();
+configPath = fullfile(repoRoot, "open_loop", "plants", "dc_motor", "config.json");
+cfg = core.ProjectConfig.build_cfg(configPath);
 
 initialReferenceVelocityRadPerSec = 10;
 % Paste the printed deadzone threshold here after profiling, if needed.
 minimumReferenceVelocityRadPerSec = 0;
-maximumReferenceVelocityRadPerSec = max(30, minimumReferenceVelocityRadPerSec + 1);
+maximumReferenceVelocityRadPerSec = 30;
 referenceVelocityLimitsRadPerSec = ...
     [minimumReferenceVelocityRadPerSec maximumReferenceVelocityRadPerSec];
-initialReferenceVelocityRadPerSec = max( ...
+validate_reference_limits( ...
     initialReferenceVelocityRadPerSec, ...
-    minimumReferenceVelocityRadPerSec);
-
-mcuEndpoints = build_mcu_endpoint_list(cfg.mcu);
+    referenceVelocityLimitsRadPerSec);
+mcuHost = read_required_mcu_host(cfg.mcu);
 mcuPort = cfg.mcu.port;
 sampleRateHz = double(cfg.mcu.sampleRateHz);
 referenceCommandDeadbandRadPerSec = 0.01;
 
-headerTimeoutSeconds = max(10, double(cfg.mcu.timeoutSeconds));
+headerTimeoutSeconds = double(cfg.mcu.timeoutSeconds);
+validate_positive_scalar(headerTimeoutSeconds, "cfg.mcu.timeoutSeconds");
 controlUi = make_reference_control_ui( ...
     initialReferenceVelocityRadPerSec, ...
     referenceVelocityLimitsRadPerSec);
 
-client = connect_to_mcu(mcuEndpoints, mcuPort, headerTimeoutSeconds);
+client = connect_to_mcu(mcuHost, mcuPort, headerTimeoutSeconds);
 requestBytes = build_closed_loop_request( ...
     single(initialReferenceVelocityRadPerSec));
 
@@ -56,70 +57,60 @@ if ~isempty(velocityRadPerSec)
     fprintf("Final velocity: %.6g rad/s\n", velocityRadPerSec(end));
 end
 
-function client = connect_to_mcu(endpoints, port, timeoutSeconds)
-endpoints = string(endpoints(:));
-lastConnectionError = [];
+function client = connect_to_mcu(endpoint, port, timeoutSeconds)
+endpoint = strtrim(string(endpoint));
 
-for endpointIndex = 1:numel(endpoints)
-    endpoint = strtrim(endpoints(endpointIndex));
-
-    if strlength(endpoint) == 0
-        continue
-    end
-
-    try
-        client = tcpclient( ...
-            char(endpoint), ...
-            double(port), ...
-            "Timeout", ...
-            timeoutSeconds);
-        fprintf("Connected to MCU endpoint %s:%d\n", endpoint, port);
-        return
-    catch connectionError
-        lastConnectionError = connectionError;
-    end
+try
+    client = tcpclient( ...
+        char(endpoint), ...
+        double(port), ...
+        "Timeout", ...
+        timeoutSeconds);
+    fprintf("Connected to MCU endpoint %s:%d\n", endpoint, port);
+catch connectionError
+    error("ClosedLoopClient:McuConnectionFailed", ...
+        "Could not connect to MCU endpoint %s:%d. Last error: %s", ...
+        endpoint, ...
+        port, ...
+        connectionError.message);
+end
 end
 
-error("ClosedLoopClient:McuConnectionFailed", ...
-    "Could not connect to MCU endpoint(s) %s:%d. Last error: %s", ...
-    strjoin(endpoints, " -> "), ...
-    port, ...
-    lastConnectionError.message);
-end
-
-function endpoints = build_mcu_endpoint_list(mcu)
-endpoints = strings(0, 1);
-
-if struct_has_member(mcu, "host")
-    endpoints = append_nonempty_unique_endpoint(endpoints, mcu.host);
-end
-
-if struct_has_member(mcu, "hostname")
-    endpoints = append_nonempty_unique_endpoint(endpoints, mcu.hostname);
-end
-
-if struct_has_member(mcu, "ip")
-    endpoints = append_nonempty_unique_endpoint(endpoints, mcu.ip);
-end
-
-if isempty(endpoints)
+function endpoint = read_required_mcu_host(mcu)
+if ~any(strcmp(fieldnames(mcu), "host"))
     error("ClosedLoopClient:MissingMcuEndpoint", ...
-        "MCU config must define mcu.host, mcu.hostname, or mcu.ip.");
+        "MCU config must define mcu.host.");
+end
+
+endpoint = strtrim(string(mcu.host));
+
+if strlength(endpoint) == 0
+    error("ClosedLoopClient:MissingMcuEndpoint", ...
+        "MCU config must define a nonempty mcu.host.");
 end
 end
 
-function endpoints = append_nonempty_unique_endpoint(endpoints, value)
-endpoint = strtrim(string(value));
-
-if strlength(endpoint) == 0 || any(endpoint == endpoints)
-    return
+function validate_reference_limits(initialReferenceVelocity, referenceLimits)
+if numel(referenceLimits) ~= 2 || any(~isfinite(referenceLimits)) || ...
+        referenceLimits(2) <= referenceLimits(1)
+    error("ClosedLoopClient:InvalidReferenceLimits", ...
+        "Reference velocity limits must be finite increasing values.");
 end
 
-endpoints(end + 1, 1) = endpoint;
+if ~isscalar(initialReferenceVelocity) || ~isfinite(initialReferenceVelocity) || ...
+        initialReferenceVelocity < referenceLimits(1) || ...
+        initialReferenceVelocity > referenceLimits(2)
+    error("ClosedLoopClient:InvalidInitialReference", ...
+        "Initial reference velocity must be finite and inside the configured limits.");
+end
 end
 
-function tf = struct_has_member(value, fieldName)
-tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
+function validate_positive_scalar(value, valueName)
+if ~isscalar(value) || ~isfinite(value) || value <= 0
+    error("ClosedLoopClient:InvalidPositiveScalar", ...
+        "%s must be a positive finite scalar.", ...
+        valueName);
+end
 end
 
 function controlUi = make_reference_control_ui(initialReferenceVelocity, referenceLimits)

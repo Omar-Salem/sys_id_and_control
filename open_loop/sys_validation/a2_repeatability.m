@@ -1,15 +1,12 @@
 %% ========================================================================
 %  REPEATABILITY AUDIT
 %  ========================================================================
-cfg = core.ProjectConfig.build_cfg();
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
-
 sampleRateHz = double(cfg.mcu.sampleRateHz);
 Ts = 1 / sampleRateHz;
 activeDurationSeconds = double(cfg.repeatability.activeDurationSeconds);
 repeatabilityRunCount = double(cfg.repeatability.runCount);
-resetDurationSeconds = double(settling_time);
-excitationBandwidthHz = double(bandwidth_hz);
+resetDurationSeconds = double(systemDynamics.SettlingTime);
+excitationBandwidthHz = double(systemDynamics.BandwidthHz);
 
 cooldownSecondsBetweenRuns = resetDurationSeconds;
 activeTimeSeconds = (0:Ts:(activeDurationSeconds - Ts)).';

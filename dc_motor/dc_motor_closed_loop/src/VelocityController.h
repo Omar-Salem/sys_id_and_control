@@ -11,7 +11,7 @@
 #include "PidControllerWrapper.h"
 
 #ifndef DC_MOTOR_CONTROL_LOOP_RATE_HZ
-#error "DC_MOTOR_CONTROL_LOOP_RATE_HZ must be set from open_loop/config.json."
+#error "DC_MOTOR_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
 #endif
 
 class VelocityController final {

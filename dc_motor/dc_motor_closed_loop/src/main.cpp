@@ -33,7 +33,7 @@ void setup() {
   velocityController.begin();
 
   velocityStreamServer.begin(
-    WifiTcpServer::getDefaultConfig(),
+    WifiTcpServer::buildConfigFromDefines(),
     WIFI_CONNECT_TIMEOUT_MS,
     velocityController);
 }

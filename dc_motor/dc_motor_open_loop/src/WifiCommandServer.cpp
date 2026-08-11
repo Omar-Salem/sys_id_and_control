@@ -15,7 +15,7 @@ constexpr size_t WifiCommandServer::commandIngressBatchCount;
 constexpr size_t WifiCommandServer::resultBatchSampleCount;
 constexpr size_t WifiCommandServer::serializedResultSize;
 
-WifiCommandServer::WifiCommandServer() = default;
+WifiCommandServer::WifiCommandServer() {}
 
 bool WifiCommandServer::readExactly(
     WiFiClient& client,

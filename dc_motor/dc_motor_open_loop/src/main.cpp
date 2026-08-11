@@ -33,7 +33,7 @@ void setup() {
   experimentRunner.begin();
 
   commandServer.begin(
-    WifiTcpServer::getDefaultConfig(),
+    WifiTcpServer::buildConfigFromDefines(),
     WIFI_CONNECT_TIMEOUT_MS,
     experimentRunner);
 }

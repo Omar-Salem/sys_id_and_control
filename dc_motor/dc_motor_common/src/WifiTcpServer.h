@@ -4,19 +4,19 @@
 #include <WiFi.h>
 
 #ifndef DC_MOTOR_WIFI_SSID
-#define DC_MOTOR_WIFI_SSID ""
+#error "DC_MOTOR_WIFI_SSID must be set from wifi_credentials.txt."
 #endif
 
 #ifndef DC_MOTOR_WIFI_PASSWORD
-#define DC_MOTOR_WIFI_PASSWORD ""
+#error "DC_MOTOR_WIFI_PASSWORD must be set from wifi_credentials.txt."
 #endif
 
 #ifndef DC_MOTOR_WIFI_HOSTNAME
-#define DC_MOTOR_WIFI_HOSTNAME "dc-motor"
+#error "DC_MOTOR_WIFI_HOSTNAME must be set from the active plant PlatformIO config."
 #endif
 
 #ifndef DC_MOTOR_TCP_PORT
-#define DC_MOTOR_TCP_PORT 4210
+#error "DC_MOTOR_TCP_PORT must be set from the active plant PlatformIO config."
 #endif
 
 struct WifiTcpServerConfig {
@@ -35,9 +35,8 @@ enum class WifiTcpServerEvent : uint8_t {
 
 class WifiTcpServer final {
 public:
-  static WifiTcpServerConfig getDefaultConfig();
+  static WifiTcpServerConfig buildConfigFromDefines();
 
-  void begin(const WifiTcpServerConfig& serverConfig);
   void begin(
     const WifiTcpServerConfig& serverConfig,
     uint32_t connectionTimeoutMs);

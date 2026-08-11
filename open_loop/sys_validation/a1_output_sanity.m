@@ -3,24 +3,15 @@
 %  ========================================================================
 
 
-cfg = core.ProjectConfig.build_cfg();
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+settlingTimeSeconds = double(systemDynamics.SettlingTime);
+bandwidthHz = double(systemDynamics.BandwidthHz);
+validate_positive_scalar(settlingTimeSeconds, "systemDynamics.SettlingTime");
+validate_positive_scalar(bandwidthHz, "systemDynamics.BandwidthHz");
+tauSeconds = 1 / (2 * pi * bandwidthHz);
 
 sampleRateHz = double(cfg.mcu.sampleRateHz);
 sampleTimeSeconds = 1 / sampleRateHz;
 steadyWindowFraction = 0.30;
-
-if exist("settling_time", "var") == 1
-    settlingTimeSeconds = positive_scalar_or_default(double(settling_time), 1.0);
-else
-    settlingTimeSeconds = 1.0;
-end
-
-if exist("bandwidth_hz", "var") == 1
-    tauSeconds = tau_from_bandwidth_or_settling(double(bandwidth_hz), settlingTimeSeconds);
-else
-    tauSeconds = tau_from_bandwidth_or_settling(nan, settlingTimeSeconds);
-end
 
 plateauDurationSeconds = max([1.0, 1.25 * settlingTimeSeconds, 25 * sampleTimeSeconds]);
 plateauSampleCount = max(8, ceil(plateauDurationSeconds * sampleRateHz));
@@ -146,22 +137,12 @@ if ~allChecksPassed
         "Output sanity failed. See summary above.");
 end
 
-function value = positive_scalar_or_default(candidateValue, defaultValue)
-if isscalar(candidateValue) && isfinite(candidateValue) && candidateValue > 0
-    value = candidateValue;
-    return
+function validate_positive_scalar(value, valueName)
+if ~isscalar(value) || ~isfinite(value) || value <= 0
+    error("OutputSanity:InvalidDynamics", ...
+        "%s must be a positive finite scalar.", ...
+        valueName);
 end
-
-value = defaultValue;
-end
-
-function tauSeconds = tau_from_bandwidth_or_settling(bandwidthHz, settlingTimeSeconds)
-if isscalar(bandwidthHz) && isfinite(bandwidthHz) && bandwidthHz > 0
-    tauSeconds = 1 / (2 * pi * bandwidthHz);
-    return
-end
-
-tauSeconds = max(settlingTimeSeconds / 4, eps);
 end
 
 function [inputVector, inputLevels, plateauStarts, plateauEnds] = build_staircase_input( ...

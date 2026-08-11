@@ -2,9 +2,6 @@
 %  OUTPUT RANGE MAPPER
 %  ========================================================================
 
-cfg = core.ProjectConfig.build_cfg();
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
-
 sampleRateHz = double(cfg.mcu.sampleRateHz);
 inputStepFraction = 0.01;
 settlingTimeMultiplier = 5;
@@ -12,7 +9,7 @@ steadyWindowFraction = 0.2;
 inputRange = double(core.ActuatorInput.calculate_actuator_input_span(cfg.actuator));
 inputStep = inputStepFraction * inputRange;
 
-plateauDurationSeconds = settlingTimeMultiplier * double(settling_time);
+plateauDurationSeconds = settlingTimeMultiplier * double(systemDynamics.SettlingTime);
 inputLevels = output_range_input_levels(cfg.actuator, inputStepFraction);
 
 runName = "output range staircase";

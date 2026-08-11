@@ -3,12 +3,9 @@
 %  ========================================================================
 
 
-cfg = core.ProjectConfig.build_cfg();
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
-
-% --- 1. Expected Dynamics from system dynamics analysis ---
-% tau
-% bandwidth_hz
+% --- 1. Expected dynamics from system dynamics analysis ---
+dynamicsTauSeconds = double(systemDynamics.Tau);
+dynamicsBandwidthHz = double(systemDynamics.BandwidthHz);
 
 % --- 2. Data Acquisition Timing ---
 Ts = 1 / cfg.mcu.sampleRateHz;
@@ -16,7 +13,7 @@ phase_duration = 10;    % Duration of each individual experiment phase (seconds)
 experiment_count = 5;
 t_phase = 0:Ts:phase_duration-Ts; 
 N_samples = length(t_phase);
-validate_identification_dynamics(tau, bandwidth_hz, Ts);
+validate_identification_dynamics(dynamicsTauSeconds, dynamicsBandwidthHz, Ts);
 
 % --- 3. Core Operating Envelope Limits ---
 % Keep training away from hard input endpoints where many plants are nonlinear.
@@ -31,7 +28,7 @@ u_mid_op = (u_min_op + u_max_op) / 2;
 %  ========================================================================
 % Objective: Maximum information density. Captures variations in both 
 % amplitude limits and switching frequencies within the safe cruise window.
-t_clock_train = 0.3 * tau;                
+t_clock_train = 0.3 * dynamicsTauSeconds;
 samples_per_clock_train = clock_sample_count(t_clock_train, Ts, "training APRBS");
 num_bits_train = ceil(N_samples / samples_per_clock_train);
 
@@ -51,8 +48,8 @@ end
 %  ========================================================================
 % Objective: Test the model inside the same operating envelope, but with
 % continuous trajectories and sweeping frequencies instead of sharp steps.
-f_start_val = 0.1 * bandwidth_hz;       
-f_end_val   = 3.0 * bandwidth_hz;       
+f_start_val = 0.1 * dynamicsBandwidthHz;
+f_end_val = 3.0 * dynamicsBandwidthHz;
 
 % Continuous sine wave sweeping from low to high frequency
 u_chirp_raw = chirp(t_phase, f_start_val, phase_duration, f_end_val, 'linear');
@@ -71,7 +68,7 @@ u_validation = repmat({u_validation_input}, experiment_count, 1);
 u_min_extra = cfg.actuator.lowerLimit;
 u_max_extra = cfg.actuator.upperLimit;
 
-t_clock_extra = 0.5 * tau;
+t_clock_extra = 0.5 * dynamicsTauSeconds;
 samples_per_clock_extra = clock_sample_count(t_clock_extra, Ts, "extrapolation APRBS");
 num_bits_extra = ceil(N_samples / samples_per_clock_extra);
 
@@ -195,23 +192,23 @@ xlabel('Time (seconds)');
 ylabel('Input / output');
 grid on;
 
-function validate_identification_dynamics(tau, bandwidthHz, sampleTimeSeconds)
+function validate_identification_dynamics(tauSeconds, bandwidthHz, sampleTimeSeconds)
 minimumTauSamples = 3;
 
-if ~isfinite(double(tau)) || double(tau) <= 0
+if ~isfinite(double(tauSeconds)) || double(tauSeconds) <= 0
     error("Identification:InvalidTau", ...
         "Fitted tau must be finite and positive before generating identification experiments.");
 end
 
 if ~isfinite(double(bandwidthHz)) || double(bandwidthHz) <= 0
     error("Identification:InvalidBandwidth", ...
-        "Fitted bandwidth_hz must be finite and positive before generating identification experiments.");
+        "Fitted system dynamics bandwidth must be finite and positive before generating identification experiments.");
 end
 
-if double(tau) / double(sampleTimeSeconds) < minimumTauSamples
+if double(tauSeconds) / double(sampleTimeSeconds) < minimumTauSamples
     error("Identification:TauUnderSampled", ...
-        "Fitted tau spans %.2f samples; need at least %.2f. Rerun a0 at a higher sample rate or inspect the fit.", ...
-        double(tau) / double(sampleTimeSeconds), ...
+        "Fitted tau spans %.2f samples; need at least %.2f. Rerun system dynamics at a higher sample rate or inspect the fit.", ...
+        double(tauSeconds) / double(sampleTimeSeconds), ...
         minimumTauSamples);
 end
 end

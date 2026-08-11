@@ -50,16 +50,18 @@
 %     encoder/velocity estimator, not plant performance.
 
 clear; clc;
-addpath(fileparts(fileparts(mfilename("fullpath"))));
+openLoopRoot = fileparts(fileparts(mfilename("fullpath")));
+addpath(openLoopRoot);
 
 %% =========================
 % USER CONFIG
 % =========================
-projectCfg = core.ProjectConfig.build_cfg();
+configPath = fullfile(openLoopRoot, "plants", "dc_motor", "config.json");
+projectCfg = core.ProjectConfig.build_cfg(configPath);
 cfg = struct();
 cfg.version = "validate_encoder_velocity_estimator_v010_mt_method_audit_bulk_tcp";
 
-% Shared target config comes from open_loop/config.json.
+% Shared target config comes from the active plant config.
 cfg.mcu = projectCfg.mcu;
 cfg.mcu.timeoutMarginPercent = 10;
 cfg.mcu.maxAcquisitionSamples = 1400;
@@ -75,7 +77,7 @@ cfg.actuator.commandUpperLimit = projectCfg.actuator.upperLimit;
 cfg.acquisition.sampleRateHz = projectCfg.mcu.sampleRateHz;
 cfg.acquisition.expectedSampleTimeSeconds = 1 / cfg.acquisition.sampleRateHz;
 
-% Default command levels used by the generated validation experiments.
+% Command levels used by the generated validation experiments.
 % Adjust these if your driver/motor uses a narrower safe command envelope.
 commandLowerLimit = double(cfg.actuator.commandLowerLimit);
 commandUpperLimit = double(cfg.actuator.commandUpperLimit);
@@ -113,7 +115,7 @@ cfg.tcp.packetFields = struct( ...
         'int32', 'single', 'uint8', ...
         'uint8', 'uint32'});
 
-% Optional sign convention. Use +1 normally. Use -1 if positive count change
+% Sign convention. Use +1 normally. Use -1 if positive count change
 % corresponds to negative firmware velocity.
 cfg.encoder.velocitySign = +1;
 
@@ -312,10 +314,7 @@ function validate_config(cfg)
         end
     end
 
-    if isempty(mcu_endpoint_candidates(cfg.mcu))
-        error('EncoderVelocityValidation:MissingEndpoint', ...
-            'cfg.mcu must define mcu.host, mcu.hostname, or mcu.ip.');
-    end
+    read_required_mcu_host(cfg.mcu);
     if ~isfinite(double(cfg.mcu.port)) || double(cfg.mcu.port) <= 0
         error('EncoderVelocityValidation:InvalidPort', 'cfg.mcu.port must be a positive port number.');
     end
@@ -363,66 +362,37 @@ function tf = struct_has_member(value, fieldName)
     tf = any(strcmp(fieldnames(value), char(fieldName)));
 end
 
-function endpoints = mcu_endpoint_candidates(mcu)
-    endpoints = strings(0, 1);
-
-    if struct_has_member(mcu, "host")
-        endpoints = append_nonempty_unique_endpoint(endpoints, mcu.host);
-    end
-
-    if struct_has_member(mcu, "hostname")
-        endpoints = append_nonempty_unique_endpoint(endpoints, mcu.hostname);
-    end
-
-    if struct_has_member(mcu, "ip")
-        endpoints = append_nonempty_unique_endpoint(endpoints, mcu.ip);
-    end
-end
-
-function endpoints = append_nonempty_unique_endpoint(endpoints, value)
-    endpoint = strtrim(string(value));
-
-    if strlength(endpoint) == 0 || any(endpoint == endpoints)
-        return
-    end
-
-    endpoints(end + 1, 1) = endpoint;
-end
-
 function client = open_mcu_tcp_client(mcu, timeoutSeconds)
-    endpoints = mcu_endpoint_candidates(mcu);
+    endpoint = read_required_mcu_host(mcu);
     port = double(mcu.port);
-    lastConnectionError = [];
 
-    for endpointIndex = 1:numel(endpoints)
-        endpoint = endpoints(endpointIndex);
+    try
+        client = tcpclient( ...
+            char(endpoint), ...
+            port, ...
+            'Timeout', ...
+            timeoutSeconds);
+    catch connectionError
+        error('EncoderVelocityValidation:McuConnectionFailed', ...
+            'Could not connect to MCU endpoint %s:%d. Last error: %s', ...
+            endpoint, ...
+            port, ...
+            connectionError.message);
+    end
+end
 
-        try
-            client = tcpclient( ...
-                char(endpoint), ...
-                port, ...
-                'Timeout', ...
-                timeoutSeconds);
-
-            if endpointIndex > 1
-                fprintf('  connected to MCU endpoint fallback %s:%d\n', endpoint, port);
-            end
-
-            return
-        catch connectionError
-            lastConnectionError = connectionError;
-
-            if endpointIndex < numel(endpoints)
-                fprintf('  MCU endpoint %s:%d unavailable; trying fallback.\n', endpoint, port);
-            end
-        end
+function endpoint = read_required_mcu_host(mcu)
+    if ~struct_has_member(mcu, "host")
+        error('EncoderVelocityValidation:MissingEndpoint', ...
+            'cfg.mcu must define mcu.host.');
     end
 
-    error('EncoderVelocityValidation:McuConnectionFailed', ...
-        'Could not connect to MCU endpoint(s) %s:%d. Last error: %s', ...
-        strjoin(endpoints, ' -> '), ...
-        port, ...
-        lastConnectionError.message);
+    endpoint = strtrim(string(mcu.host));
+
+    if strlength(endpoint) == 0
+        error('EncoderVelocityValidation:MissingEndpoint', ...
+            'cfg.mcu must define a nonempty mcu.host.');
+    end
 end
 
 function experiments = build_initial_encoder_velocity_experiments(cfg)
@@ -898,7 +868,15 @@ end
 function timeoutSeconds = transaction_timeout_seconds(sampleCount, cfg)
     nominalSeconds = sampleCount / cfg.acquisition.sampleRateHz;
     marginMultiplier = 1 + double(cfg.mcu.timeoutMarginPercent) / 100;
-    timeoutSeconds = max(double(cfg.mcu.timeoutSeconds), nominalSeconds * marginMultiplier + 2.0);
+    requiredTimeoutSeconds = nominalSeconds * marginMultiplier + 2.0;
+    timeoutSeconds = double(cfg.mcu.timeoutSeconds);
+
+    if timeoutSeconds < requiredTimeoutSeconds
+        error('EncoderVelocityValidation:TimeoutTooShort', ...
+            'cfg.mcu.timeoutSeconds %.3f is shorter than required transaction timeout %.3f.', ...
+            timeoutSeconds, ...
+            requiredTimeoutSeconds);
+    end
 end
 
 function write_uint32_le(client, value)

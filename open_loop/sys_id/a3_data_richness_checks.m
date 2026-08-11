@@ -2,7 +2,7 @@
 %  DATASET RICHNESS VALIDATION
 %  ========================================================================
 
-
+dynamicsBandwidthHz = double(systemDynamics.BandwidthHz);
 
 %% ========================================================================
 %  DETERMINISTIC HANKEL SINGULAR VALUE ORDER DISCOVERY
@@ -112,7 +112,7 @@ for dataset_index = 1:dataset_count
         calculate_high_frequency_power_ratio_percent( ...
             u_experiments, ...
             Ts, ...
-            bandwidth_hz);
+            dynamicsBandwidthHz);
     [frequency_checks(dataset_index), frequency_diagnoses(dataset_index)] = ...
         classify_high_frequency_power_ratio( ...
             high_frequency_power_ratios_percent(dataset_index));

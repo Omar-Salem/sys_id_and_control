@@ -6,8 +6,11 @@ Import("env")
 
 
 def get_required_project_option(name):
-    value = str(env.GetProjectOption(name, "")).strip()
+    value = env.GetProjectOption(name)
+    if value is None:
+        raise ValueError(f"PlatformIO option {name} is required")
 
+    value = str(value).strip()
     if not value:
         raise ValueError(f"PlatformIO option {name} is required")
 
@@ -28,7 +31,10 @@ def read_actuator_limits(config_path):
         raise ValueError(f"Actuator config file is required: {config_path}")
 
     project_config = json.loads(config_path.read_text())
-    actuator_config = project_config.get("actuator")
+    try:
+        actuator_config = project_config["actuator"]
+    except KeyError as error:
+        raise ValueError(f"{config_path}: missing actuator config object") from error
 
     if not isinstance(actuator_config, dict):
         raise ValueError(f"{config_path}: missing actuator config object")
@@ -51,7 +57,10 @@ def read_actuator_limits(config_path):
 
 def read_sample_rate_hz(config_path):
     project_config = json.loads(config_path.read_text())
-    mcu_config = project_config.get("mcu")
+    try:
+        mcu_config = project_config["mcu"]
+    except KeyError as error:
+        raise ValueError(f"{config_path}: missing mcu config object") from error
 
     if not isinstance(mcu_config, dict):
         raise ValueError(f"{config_path}: missing mcu config object")

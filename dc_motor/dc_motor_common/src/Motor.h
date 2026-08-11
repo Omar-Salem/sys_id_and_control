@@ -5,11 +5,11 @@
 #include "Actuator.h"
 
 #ifndef DC_MOTOR_ACTUATOR_INPUT_LOWER_LIMIT
-#error "DC_MOTOR_ACTUATOR_INPUT_LOWER_LIMIT must be set from open_loop/config.json."
+#error "DC_MOTOR_ACTUATOR_INPUT_LOWER_LIMIT must be set from the active plant config."
 #endif
 
 #ifndef DC_MOTOR_ACTUATOR_INPUT_UPPER_LIMIT
-#error "DC_MOTOR_ACTUATOR_INPUT_UPPER_LIMIT must be set from open_loop/config.json."
+#error "DC_MOTOR_ACTUATOR_INPUT_UPPER_LIMIT must be set from the active plant config."
 #endif
 
 class Motor final : public Actuator {

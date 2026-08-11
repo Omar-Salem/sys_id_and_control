@@ -15,8 +15,11 @@ REQUIRED_KEYS = {
 
 
 def get_required_project_option(name):
-    value = str(env.GetProjectOption(name, "")).strip()
+    value = env.GetProjectOption(name)
+    if value is None:
+        raise ValueError(f"PlatformIO option {name} is required")
 
+    value = str(value).strip()
     if not value:
         raise ValueError(f"PlatformIO option {name} is required")
 

@@ -3,7 +3,6 @@
 %  ========================================================================
 
 fprintf("Controller robustness: loading configuration...\n");
-cfg = core.ProjectConfig.build_cfg();
 closed_loop_mcu_project_path = cfg.closedLoopMCUProject.path;
 limits = make_robustness_limits();
 
