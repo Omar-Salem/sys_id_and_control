@@ -190,7 +190,7 @@ classdef SystemDynamicsAnalysis
             "FitLimits", fitResult.FitLimits);
         end
 
-        function print_fit_summary(~, cfg, result)
+        function print_fit_summary(obj, cfg, result)
         fprintf('\n===================================================\n');
         fprintf('          FITTED PLANT DYNAMICS PARAMETERS          \n');
         fprintf('          FOPDT FIT TO RAW STEP RESPONSE            \n');
@@ -205,11 +205,24 @@ classdef SystemDynamicsAnalysis
         fprintf('Bandwidth estimate   : %.2f Hz\n', result.BandwidthHz);
         fprintf('Fit R-squared        : %.3f\n', result.FitQuality.RSquared);
         fprintf('Fit normalized RMSE  : %.3f of step response\n', result.FitQuality.NormalizedRmse);
-        fprintf('Response/noise ratio : %.2fx\n', result.FitQuality.ResponseSnr);
+        fprintf('Pre-step noise sigma : %.4g %s\n', ...
+            result.FitQuality.PreStepNoiseSigma, ...
+            char(string(cfg.output.units)));
+        fprintf('Response/noise ratio : %s\n', ...
+            obj.format_response_snr(result.FitQuality.ResponseSnr));
         fprintf('Captured tau coverage: %.2f time constants\n', result.FitQuality.TauCoverage);
         fprintf('FOPDT fit constraints: tau >= %.4f s, delay <= %.4f s\n', ...
             result.FitLimits.MinimumTau, result.FitLimits.MaximumInputDelay);
         fprintf('===================================================\n\n');
+        end
+
+        function text = format_response_snr(~, responseSnr)
+        if isinf(responseSnr)
+            text = "Inf (no measured pre-step noise)";
+            return
+        end
+
+        text = sprintf("%.2fx", responseSnr);
         end
 
         function plot_fit(obj, cfg, result)
@@ -403,7 +416,11 @@ classdef SystemDynamicsAnalysis
         residual = yDataFinite - yFitFinite;
         responseMagnitude = abs(double(fitData.YDelta));
         preStepNoiseSigma = obj.robust_sigma(fitData.Output(fitData.PreStepIndices));
-        responseSnr = responseMagnitude / max(preStepNoiseSigma, eps);
+        if preStepNoiseSigma == 0
+            responseSnr = Inf;
+        else
+            responseSnr = responseMagnitude / preStepNoiseSigma;
+        end
         rmse = sqrt(mean(residual .^ 2));
         normalizedRmse = rmse / max(responseMagnitude, eps);
         totalSumSquares = sum((yDataFinite - mean(yDataFinite)) .^ 2);
@@ -416,6 +433,7 @@ classdef SystemDynamicsAnalysis
         fitQuality = struct( ...
             "RSquared", rSquared, ...
             "NormalizedRmse", normalizedRmse, ...
+            "PreStepNoiseSigma", preStepNoiseSigma, ...
             "ResponseSnr", responseSnr, ...
             "TauSampleCount", tauSampleCount, ...
             "TauCoverage", tauCoverage);
