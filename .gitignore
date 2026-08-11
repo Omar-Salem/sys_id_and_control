@@ -57,7 +57,7 @@ codegen/
 wifi_credentials.txt
 
 # Generated firmware inputs
-dc_motor/motor_parameters.txt
+dc_motor/dc_motor_deadzone_parameters.txt
 
 # Generated controller code
 dc_motor/dc_motor_closed_loop/src/generated_pid_controller/

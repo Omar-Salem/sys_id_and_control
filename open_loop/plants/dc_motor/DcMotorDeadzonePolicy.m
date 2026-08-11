@@ -17,9 +17,9 @@ classdef DcMotorDeadzonePolicy < DeadzonePolicy
 
         function handle_result(~, cfg, result)
         if result.Summary.IsComplete
-            DcMotorDeadzonePolicy.write_motor_parameters(cfg, result.Summary);
+            DcMotorDeadzonePolicy.write_deadzone_parameters(cfg, result.Summary);
         else
-            fprintf('motor_parameters.txt was not written because the threshold set is incomplete.\n');
+            fprintf('dc_motor_deadzone_parameters.txt was not written because the threshold set is incomplete.\n');
         end
         end
     end
@@ -41,17 +41,17 @@ classdef DcMotorDeadzonePolicy < DeadzonePolicy
         end
         end
 
-        function write_motor_parameters(cfg, summary)
-        motorParametersPath = fullfile( ...
+        function write_deadzone_parameters(cfg, summary)
+        deadzoneParametersPath = fullfile( ...
             string(cfg.closedLoopMCUProject.path), ...
             "..", ...
-            "motor_parameters.txt");
-        fileId = fopen(motorParametersPath, "w");
+            "dc_motor_deadzone_parameters.txt");
+        fileId = fopen(deadzoneParametersPath, "w");
 
         if fileId < 0
-            error("Deadzone:MotorParametersFileOpenFailed", ...
-                "Could not open motor parameters file: %s", ...
-                motorParametersPath);
+            error("Deadzone:DeadzoneParametersFileOpenFailed", ...
+                "Could not open deadzone/stiction parameters file: %s", ...
+                deadzoneParametersPath);
         end
 
         cleanup = onCleanup(@() fclose(fileId));
@@ -67,7 +67,7 @@ classdef DcMotorDeadzonePolicy < DeadzonePolicy
             "STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC=%.9g\n", ...
             summary.StoppedOutputThreshold);
         clear cleanup
-        fprintf("Wrote motor parameters: %s\n", motorParametersPath);
+        fprintf("Wrote deadzone/stiction parameters: %s\n", deadzoneParametersPath);
         end
     end
 end

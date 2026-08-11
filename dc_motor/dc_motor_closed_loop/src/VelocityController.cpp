@@ -3,19 +3,19 @@
 #include "freertos/task.h"
 
 #ifndef DC_MOTOR_FORWARD_BREAKAWAY_PWM
-#error "DC_MOTOR_FORWARD_BREAKAWAY_PWM must be set from motor_parameters.txt."
+#error "DC_MOTOR_FORWARD_BREAKAWAY_PWM must be set from dc_motor_deadzone_parameters.txt."
 #endif
 
 #ifndef DC_MOTOR_FORWARD_COULOMB_PWM
-#error "DC_MOTOR_FORWARD_COULOMB_PWM must be set from motor_parameters.txt."
+#error "DC_MOTOR_FORWARD_COULOMB_PWM must be set from dc_motor_deadzone_parameters.txt."
 #endif
 
 #ifndef DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC
-#error "DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC must be set from motor_parameters.txt."
+#error "DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC must be set from dc_motor_deadzone_parameters.txt."
 #endif
 
 #ifndef DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC
-#error "DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC must be set from motor_parameters.txt."
+#error "DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC must be set from dc_motor_deadzone_parameters.txt."
 #endif
 
 namespace {

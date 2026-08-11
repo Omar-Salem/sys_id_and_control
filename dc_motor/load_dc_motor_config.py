@@ -26,19 +26,46 @@ def resolve_project_path(raw_path):
     return (Path(env.subst("$PROJECT_DIR")) / path).resolve()
 
 
-def read_actuator_limits(config_path):
+def read_project_config(config_path):
     if not config_path.exists():
-        raise ValueError(f"Actuator config file is required: {config_path}")
+        raise ValueError(f"DC motor config file is required: {config_path}")
 
-    project_config = json.loads(config_path.read_text())
+    return json.loads(config_path.read_text())
+
+
+def read_object(config_path, config, key):
+    if key not in config:
+        raise ValueError(f"{config_path}: missing {key} object")
+
+    value = config[key]
+    if not isinstance(value, dict):
+        raise ValueError(f"{config_path}: {key} must be an object")
+
+    return value
+
+
+def read_finite_scalar(config_path, config, key):
+    if key not in config:
+        raise ValueError(f"{config_path}: missing {key}")
+
+    value = config[key]
+
+    if isinstance(value, bool):
+        raise ValueError(f"{config_path}: {key} must be numeric")
+
     try:
-        actuator_config = project_config["actuator"]
-    except KeyError as error:
-        raise ValueError(f"{config_path}: missing actuator config object") from error
+        numeric_value = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f"{config_path}: {key} must be numeric") from error
 
-    if not isinstance(actuator_config, dict):
-        raise ValueError(f"{config_path}: missing actuator config object")
+    if not isfinite(numeric_value):
+        raise ValueError(f"{config_path}: {key} must be finite")
 
+    return numeric_value
+
+
+def read_actuator_limits(config_path, actuator_config):
     lower_limit = read_finite_scalar(
         config_path,
         actuator_config,
@@ -55,16 +82,7 @@ def read_actuator_limits(config_path):
     return lower_limit, upper_limit
 
 
-def read_sample_rate_hz(config_path):
-    project_config = json.loads(config_path.read_text())
-    try:
-        mcu_config = project_config["mcu"]
-    except KeyError as error:
-        raise ValueError(f"{config_path}: missing mcu config object") from error
-
-    if not isinstance(mcu_config, dict):
-        raise ValueError(f"{config_path}: missing mcu config object")
-
+def read_control_loop_rate_hz(config_path, mcu_config):
     sample_rate_hz = read_finite_scalar(
         config_path,
         mcu_config,
@@ -79,27 +97,6 @@ def read_sample_rate_hz(config_path):
             f"{config_path}: mcu.sampleRateHz must be an integer Hz value")
 
     return int(rounded_sample_rate_hz)
-
-
-def read_finite_scalar(config_path, actuator_config, key):
-    if key not in actuator_config:
-        raise ValueError(f"{config_path}: missing {key}")
-
-    value = actuator_config[key]
-
-    if isinstance(value, bool):
-        raise ValueError(f"{config_path}: {key} must be numeric")
-
-    try:
-        numeric_value = float(value)
-    except (TypeError, ValueError) as error:
-        raise ValueError(
-            f"{config_path}: {key} must be numeric") from error
-
-    if not isfinite(numeric_value):
-        raise ValueError(f"{config_path}: {key} must be finite")
-
-    return numeric_value
 
 
 def format_float_literal(value):
@@ -120,9 +117,14 @@ def append_uint32_define(name, value):
 
 
 config_file = resolve_project_path(
-    get_required_project_option("custom_actuator_config_file"))
-actuator_lower_limit, actuator_upper_limit = read_actuator_limits(config_file)
-control_loop_rate_hz = read_sample_rate_hz(config_file)
+    get_required_project_option("custom_plant_config_file"))
+project_config = read_project_config(config_file)
+actuator_config = read_object(config_file, project_config, "actuator")
+mcu_config = read_object(config_file, project_config, "mcu")
+actuator_lower_limit, actuator_upper_limit = read_actuator_limits(
+    config_file,
+    actuator_config)
+control_loop_rate_hz = read_control_loop_rate_hz(config_file, mcu_config)
 
 append_float_define(
     "DC_MOTOR_ACTUATOR_INPUT_LOWER_LIMIT",
@@ -134,4 +136,4 @@ append_uint32_define(
     "DC_MOTOR_CONTROL_LOOP_RATE_HZ",
     control_loop_rate_hz)
 
-print(f"Loaded actuator limits and loop rate from {config_file}")
+print(f"Loaded DC motor actuator limits and loop rate from {config_file}")

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 Import("env")
@@ -58,13 +59,48 @@ def get_required_project_option(name):
     return value
 
 
-def normalize_hostname(value):
-    hostname = str(value).strip()
+def resolve_project_path(raw_path):
+    path = Path(raw_path)
 
-    if hostname.lower().endswith(".local"):
-        return hostname[:-len(".local")]
+    if path.is_absolute():
+        return path.resolve()
 
-    return hostname
+    return (Path(env.subst("$PROJECT_DIR")) / path).resolve()
+
+
+def read_project_config(config_path):
+    if not config_path.exists():
+        raise ValueError(f"Plant config file is required: {config_path}")
+
+    return json.loads(config_path.read_text())
+
+
+def read_mcu_endpoint(config_path, project_config):
+    if "mcu" not in project_config:
+        raise ValueError(f"{config_path}: missing mcu config object")
+
+    mcu_config = project_config["mcu"]
+    if not isinstance(mcu_config, dict):
+        raise ValueError(f"{config_path}: mcu must be an object")
+
+    if "host" not in mcu_config:
+        raise ValueError(f"{config_path}: missing mcu.host")
+
+    if "port" not in mcu_config:
+        raise ValueError(f"{config_path}: missing mcu.port")
+
+    host = str(mcu_config["host"]).strip()
+    if not host:
+        raise ValueError(f"{config_path}: mcu.host must be nonempty")
+
+    if host.lower().endswith(".local"):
+        host = host[:-len(".local")]
+
+    port = int(mcu_config["port"])
+    if port <= 0 or port > 65535:
+        raise ValueError(f"{config_path}: mcu.port must be a TCP port")
+
+    return host, port
 
 
 def append_define(name, value):
@@ -85,15 +121,16 @@ if not credentials_file.is_absolute():
 credentials_file = credentials_file.resolve()
 credentials = parse_credentials_file(credentials_file)
 
-ssid = credentials["ssid"]
-password = credentials["password"]
-hostname = get_required_project_option("custom_wifi_hostname")
-hostname = normalize_hostname(hostname)
-tcp_port = get_required_project_option("custom_tcp_port")
+config_file = resolve_project_path(
+    get_required_project_option("custom_plant_config_file"))
+project_config = read_project_config(config_file)
+hostname, tcp_port = read_mcu_endpoint(config_file, project_config)
+define_prefix = get_required_project_option("custom_cpp_define_prefix")
 
-append_string_define("DC_MOTOR_WIFI_SSID", ssid)
-append_string_define("DC_MOTOR_WIFI_PASSWORD", password)
-append_string_define("DC_MOTOR_WIFI_HOSTNAME", hostname)
-append_define("DC_MOTOR_TCP_PORT", tcp_port)
+append_string_define(f"{define_prefix}_WIFI_SSID", credentials["ssid"])
+append_string_define(f"{define_prefix}_WIFI_PASSWORD", credentials["password"])
+append_string_define(f"{define_prefix}_WIFI_HOSTNAME", hostname)
+append_define(f"{define_prefix}_TCP_PORT", f"{tcp_port}u")
 
 print(f"Loaded WiFi settings from {credentials_file}")
+print(f"Loaded MCU endpoint {hostname}.local:{tcp_port} from {config_file}")

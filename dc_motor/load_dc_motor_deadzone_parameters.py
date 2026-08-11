@@ -35,9 +35,10 @@ def resolve_project_path(raw_path):
     return (Path(env.subst("$PROJECT_DIR")) / path).resolve()
 
 
-def parse_parameters_file(path):
+def parse_deadzone_parameters_file(path):
     if not path.exists():
-        raise ValueError(f"Motor parameters file is required: {path}")
+        raise ValueError(
+            f"DC motor deadzone/stiction parameter file is required: {path}")
 
     values = {}
 
@@ -103,10 +104,10 @@ def append_float_define(name, value):
 
 
 parameters_file = resolve_project_path(
-    get_required_project_option("custom_motor_parameters_file"))
-parameter_values = parse_parameters_file(parameters_file)
+    get_required_project_option("custom_deadzone_parameters_file"))
+parameter_values = parse_deadzone_parameters_file(parameters_file)
 
 for parameter_key, define_name in REQUIRED_KEYS.items():
     append_float_define(define_name, parameter_values[parameter_key])
 
-print(f"Loaded motor parameters from {parameters_file}")
+print(f"Loaded DC motor deadzone/stiction parameters from {parameters_file}")
