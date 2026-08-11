@@ -45,7 +45,7 @@ rawRun = core.RunAcquisition.acquire_raw_run( ...
     protocol, ...
     staircase.inputVector, ...
     runName);
-report_output_sanity_warning(rawRun, runName);
+report_output_sanity_warning(rawRun, runName, cfg.output.sanity);
 
 t_total = core.RunData.elapsed_time_seconds(rawRun.t);
 u_range_test = double(rawRun.u(:));
@@ -185,10 +185,9 @@ staircase.inputStartIndices = levelStartIndices;
 staircase.inputEndIndices = levelEndIndices;
 end
 
-function report_output_sanity_warning(rawRun, runName)
+function report_output_sanity_warning(rawRun, runName, outputSanity)
 try
-    outputSpikeAcceptanceMargin = 0.10;
-    core.RunValidator.validate_output_sanity(rawRun, runName, outputSpikeAcceptanceMargin);
+    core.RunValidator.validate_output_sanity(rawRun, runName, outputSanity);
 catch exception
     warning("OutputRange:OutputSanityWarning", ...
         "Output range run completed, but output sanity reported: %s", ...

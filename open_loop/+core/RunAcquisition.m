@@ -11,8 +11,8 @@ classdef RunAcquisition
         end
 
         function rawRun = acquire_validated_run(cfg, protocol, appliedInput, runName)
-        outputSpikeAcceptanceMargin = 0.10;
-        maximumAttemptCount = 3;
+        outputSanity = cfg.output.sanity;
+        maximumAttemptCount = outputSanity.maximumAcquisitionAttemptCount;
 
         for attemptIndex = 1:maximumAttemptCount
             rawRun = core.RunAcquisition.acquire_raw_run( ...
@@ -25,7 +25,7 @@ classdef RunAcquisition
                 core.RunValidator.validate_output_sanity( ...
                     rawRun, ...
                     runName, ...
-                    outputSpikeAcceptanceMargin);
+                    outputSanity);
                 rawRun.acquisitionAttemptCount = attemptIndex;
                 return
             catch outputSanityException

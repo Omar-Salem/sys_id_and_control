@@ -37,14 +37,14 @@ classdef RunValidator
             fieldName);
         end
 
-        function validate_output_sanity(rawRun, runName, acceptanceMargin)
+        function validate_output_sanity(rawRun, runName, outputSanity)
         y = rawRun.y(:);
         core.RunValidator.validate_finite_vector(y, "y", runName);
         core.RunValidator.validate_no_gross_isolated_spikes(y, "y", runName);
         core.RunValidator.validate_no_robust_isolated_output_spikes( ...
             y, ...
             runName, ...
-            acceptanceMargin);
+            outputSanity);
         end
 
         function isOutputSanityException = is_output_sanity_exception(exception)
@@ -147,7 +147,7 @@ classdef RunValidator
         end
         end
 
-        function validate_no_robust_isolated_output_spikes(values, runName, acceptanceMargin)
+        function validate_no_robust_isolated_output_spikes(values, runName, outputSanity)
         values = double(values(:));
         if numel(values) < 5
             return
@@ -168,10 +168,12 @@ classdef RunValidator
             return
         end
 
+        isolatedSpikeOutputSpanFraction = outputSanity.isolatedSpikeOutputSpanFraction;
+        isolatedSpikeJumpFloor = outputSanity.isolatedSpikeJumpFloor;
         noiseBasedJumpLimit = median(abs(dy)) + ...
-            max(6, 1 / max(acceptanceMargin, eps)) * stepScale;
-        materialJumpLimit = acceptanceMargin * outputSpan;
-        jumpLimit = max(noiseBasedJumpLimit, materialJumpLimit);
+            max(6, 1 / isolatedSpikeOutputSpanFraction) * stepScale;
+        materialJumpLimit = isolatedSpikeOutputSpanFraction * outputSpan;
+        jumpLimit = max([noiseBasedJumpLimit, materialJumpLimit, isolatedSpikeJumpFloor]);
 
         for k = 2:(numel(values) - 1)
             leftJump = abs(values(k) - values(k - 1));

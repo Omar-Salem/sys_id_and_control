@@ -16,7 +16,12 @@
   },
   "output": {
     "name": "angularVelocity",
-    "units": "rad/s"
+    "units": "rad/s",
+    "sanity": {
+      "maximumAcquisitionAttemptCount": 3,
+      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeJumpFloor": 6.60
+    }
   },
   "repeatability": {
     "activeDurationSeconds": 5,
