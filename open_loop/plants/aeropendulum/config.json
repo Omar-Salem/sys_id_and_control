@@ -1,0 +1,23 @@
+{
+  "mcu": {
+    "host": "aeropendulum.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 100
+  },
+  "actuator": {
+    "name": "escPulseWidth",
+    "units": "us",
+    "dataType": "uint16",
+    "lowerLimit": 1000,
+    "lowerLimitComment": "1000 us is the minimum throttle and arming pulse used in ESC_sanity.ino.",
+    "upperLimit": 1500,
+    "upperLimitComment": "1500 us is the only non-minimum pulse used in ESC_sanity.ino. This minimal open-loop project intentionally does not expose the 2000 us ESC endpoint.",
+    "fullScaleLowerLimit": 1000,
+    "fullScaleUpperLimit": 2000
+  },
+  "output": {
+    "name": "pitchAngle",
+    "units": "rad"
+  }
+}

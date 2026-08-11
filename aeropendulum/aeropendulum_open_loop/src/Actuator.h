@@ -1,0 +1,9 @@
+#pragma once
+
+class Actuator {
+public:
+  virtual ~Actuator() {}
+
+  virtual void setInput(float input) = 0;
+  virtual void stop() = 0;
+};
