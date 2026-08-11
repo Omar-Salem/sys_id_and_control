@@ -16,6 +16,10 @@ identification = run_identification(cfg, protocol, systemDynamics);
 training = identification.Training;
 validation = identification.Validation;
 extrapolation = identification.Extrapolation;
+richness = run_data_richness(identification, systemDynamics);
+estimated_order = richness.EstimatedOrder;
+richness_check_table = richness.CheckTable;
+richness_diagnosis_table = richness.DiagnosisTable;
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
@@ -37,4 +41,9 @@ identificationAnalysis = IdentificationAnalysis( ...
     protocol, ...
     systemDynamics);
 identification = identificationAnalysis.run();
+end
+
+function richness = run_data_richness(identification, systemDynamics)
+richnessAnalysis = DataRichnessAnalysis();
+richness = richnessAnalysis.run(identification, systemDynamics);
 end
