@@ -20,6 +20,9 @@ systemDynamics = run_system_dynamics(cfg, protocol);
 %% Stage 2: validate output signal sanity against a monotonic staircase.
 outputSanity = run_output_sanity(cfg, protocol, systemDynamics);
 
+%% Stage 3: map output range across the DC motor actuator envelope.
+outputRange = run_output_range(cfg, protocol, systemDynamics);
+
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
@@ -34,4 +37,14 @@ outputSanityAnalysis = OutputSanityAnalysis( ...
     systemDynamics, ...
     expectedResponseDirection);
 outputSanity = outputSanityAnalysis.run();
+end
+
+function outputRange = run_output_range(cfg, protocol, systemDynamics)
+outputRangePolicy = DcMotorOutputRangePolicy();
+outputRangeAnalysis = OutputRangeAnalysis( ...
+    outputRangePolicy, ...
+    cfg, ...
+    protocol, ...
+    systemDynamics);
+outputRange = outputRangeAnalysis.run();
 end
