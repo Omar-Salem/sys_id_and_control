@@ -6,6 +6,10 @@ classdef ProjectConfig
         end
 
         projectConfig = core.ProjectConfig.load_project_config(configPath);
+        configFolder = fileparts(string(configPath));
+        projectConfig.closedLoopMCUProject.path = fullfile( ...
+            configFolder, ...
+            projectConfig.closedLoopMCUProject.path);
         cfg = struct();
         cfg.mcu = projectConfig.mcu;
         cfg.actuator = projectConfig.actuator;

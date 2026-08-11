@@ -48,6 +48,7 @@
     }
   },
   "closedLoopMCUProject": {
-    "path": "../dc_motor/dc_motor_closed_loop"
+    "path": "../../../dc_motor/dc_motor_closed_loop",
+    "pathComment": "Relative to this plant config file."
   }
 }

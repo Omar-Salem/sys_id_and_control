@@ -20,9 +20,7 @@ classdef PidControllerCodeGenerator
     end
 
     methods (Access = private)
-        function codegenPath = build_pid_controller_codegen_path(obj, closedLoopMcuProjectPath)
-        closedLoopMcuProjectPath = obj.resolve_closed_loop_project_path(closedLoopMcuProjectPath);
-
+        function codegenPath = build_pid_controller_codegen_path(~, closedLoopMcuProjectPath)
         if exist(char(closedLoopMcuProjectPath), "dir") ~= 7
             error("ControllerCodegen:MissingClosedLoopProject", ...
                 "Closed-loop project path does not exist: %s", ...
@@ -33,21 +31,6 @@ classdef PidControllerCodeGenerator
             closedLoopMcuProjectPath, ...
             "src", ...
             "generated_pid_controller");
-        end
-
-        function closedLoopMcuProjectPath = resolve_closed_loop_project_path(~, closedLoopMcuProjectPath)
-        closedLoopMcuProjectPath = strtrim(string(closedLoopMcuProjectPath));
-        if strlength(closedLoopMcuProjectPath) == 0
-            error("ControllerCodegen:MissingClosedLoopProjectPath", ...
-                "closedLoopMCUProject.path is required to generate PID controller code.");
-        end
-
-        if startsWith(closedLoopMcuProjectPath, filesep) || contains(closedLoopMcuProjectPath, ":\")
-            return
-        end
-
-        openLoopRoot = fileparts(mfilename("fullpath"));
-        closedLoopMcuProjectPath = fullfile(openLoopRoot, closedLoopMcuProjectPath);
         end
 
         function controllerData = make_pid_controller_codegen_data(obj, pidController, cfg)
