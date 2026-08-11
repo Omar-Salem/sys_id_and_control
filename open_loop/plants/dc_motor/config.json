@@ -24,10 +24,6 @@
       "isolatedSpikeJumpFloorComment": "6.60 rad/s is about 10% above one encoder-count velocity quantum at 100 Hz: 2*pi/105.6 counts_per_rev * 100 Hz = 5.95 rad/s."
     }
   },
-  "repeatability": {
-    "activeDurationSeconds": 5,
-    "runCount": 5
-  },
   "closedLoopMCUProject": {
     "path": "../dc_motor/dc_motor_closed_loop"
   }

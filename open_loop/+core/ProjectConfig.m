@@ -10,7 +10,6 @@ classdef ProjectConfig
         cfg.mcu = projectConfig.mcu;
         cfg.actuator = projectConfig.actuator;
         cfg.output = projectConfig.output;
-        cfg.repeatability = projectConfig.repeatability;
         cfg.closedLoopMCUProject = projectConfig.closedLoopMCUProject;
         end
     end

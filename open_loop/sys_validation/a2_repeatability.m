@@ -3,8 +3,8 @@
 %  ========================================================================
 sampleRateHz = double(cfg.mcu.sampleRateHz);
 Ts = 1 / sampleRateHz;
-activeDurationSeconds = double(cfg.repeatability.activeDurationSeconds);
-repeatabilityRunCount = double(cfg.repeatability.runCount);
+activeDurationSeconds = 5;
+repeatabilityRunCount = 5;
 resetDurationSeconds = systemDynamics.SettlingTime;
 excitationBandwidthHz = systemDynamics.BandwidthHz;
 
