@@ -14,11 +14,11 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
-%% Stage 1: fit the low-order dynamics required to size validation inputs.
-systemDynamics = run_system_dynamics(cfg, protocol);
+%% Stage 1: validate output signal sanity against a monotonic staircase.
+outputSanity = run_output_sanity(cfg, protocol);
 
-%% Stage 2: validate output signal sanity against a monotonic staircase.
-outputSanity = run_output_sanity(cfg, protocol, systemDynamics);
+%% Stage 2: fit the low-order dynamics required to size validation inputs.
+systemDynamics = run_system_dynamics(cfg, protocol);
 
 %% Stage 3: audit repeatability under the DC motor dynamic validation command.
 repeatability = run_repeatability(cfg, protocol, systemDynamics);
@@ -32,12 +32,11 @@ systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, proto
 systemDynamics = systemDynamicsAnalysis.run();
 end
 
-function outputSanity = run_output_sanity(cfg, protocol, systemDynamics)
+function outputSanity = run_output_sanity(cfg, protocol)
 expectedResponseDirection = 1;
 outputSanityAnalysis = OutputSanityAnalysis( ...
     cfg, ...
     protocol, ...
-    systemDynamics, ...
     expectedResponseDirection);
 outputSanity = outputSanityAnalysis.run();
 end

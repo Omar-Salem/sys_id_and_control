@@ -2,40 +2,36 @@ classdef OutputSanityAnalysis
     properties (Access = private)
         Config
         Protocol
-        SystemDynamics
         ExpectedResponseDirection
     end
 
     methods
         function obj = OutputSanityAnalysis( ...
-                cfg, protocol, systemDynamics, expectedResponseDirection)
+                cfg, protocol, expectedResponseDirection)
         arguments
             cfg
             protocol
-            systemDynamics
             expectedResponseDirection
         end
 
         obj.Config = cfg;
         obj.Protocol = protocol;
-        obj.SystemDynamics = systemDynamics;
         obj.ExpectedResponseDirection = ...
             OutputSanityAnalysis.validated_response_direction(expectedResponseDirection);
         end
 
         function result = run(obj)
         cfg = obj.Config;
-        systemDynamics = obj.SystemDynamics;
         expectedResponseDirection = obj.ExpectedResponseDirection;
-        settlingTimeSeconds = systemDynamics.SettlingTime;
-        bandwidthHz = systemDynamics.BandwidthHz;
-        tauSeconds = 1 / (2 * pi * bandwidthHz);
 
         sampleRateHz = double(cfg.mcu.sampleRateHz);
         sampleTimeSeconds = 1 / sampleRateHz;
         steadyWindowFraction = 0.30;
 
-        plateauDurationSeconds = max([1.0, 1.25 * settlingTimeSeconds, 25 * sampleTimeSeconds]);
+        plateauDurationSeconds = ...
+            OutputSanityAnalysis.conservative_plateau_duration_seconds( ...
+                cfg, ...
+                sampleTimeSeconds);
         plateauSampleCount = max(8, ceil(plateauDurationSeconds * sampleRateHz));
         maximumInputFraction = 0.90;
         inputStepFraction = 0.10;
@@ -54,9 +50,7 @@ classdef OutputSanityAnalysis
             inputLevels, ...
             sampleRateHz, ...
             plateauDurationSeconds, ...
-            steadyWindowFraction, ...
-            tauSeconds, ...
-            settlingTimeSeconds);
+            steadyWindowFraction);
 
         rawRun = core.RunAcquisition.acquire_raw_run( ...
             cfg, ...
@@ -96,12 +90,10 @@ classdef OutputSanityAnalysis
         monotonicTolerance = max([responseFloor, 0.05 * responseSpan]);
 
         [largestDelta, largestDeltaIndex] = OutputSanityAnalysis.largest_adjacent_delta(yMeasured);
-        deltaLimit = OutputSanityAnalysis.calculate_delta_limit( ...
+        deltaLimit = OutputSanityAnalysis.calculate_conservative_delta_limit( ...
             responseSpan, ...
             observedOutputStep, ...
-            numericalFloor, ...
-            sampleTimeSeconds, ...
-            tauSeconds);
+            numericalFloor);
         deltaLimitPerSecond = deltaLimit / sampleTimeSeconds;
 
         steadyNoiseBandRatio = core.RunData.calculate_safe_ratio( ...
@@ -196,7 +188,7 @@ classdef OutputSanityAnalysis
     methods (Access = private)
         function print_staircase_summary(obj, ...
                 inputLevels, sampleRateHz, plateauDurationSeconds, ...
-                steadyWindowFraction, tauSeconds, settlingTimeSeconds)
+                steadyWindowFraction)
         cfg = obj.Config;
         fprintf("\n===================================================\n");
         fprintf("    OUTPUT SANITY STAIRCASE                         \n");
@@ -211,9 +203,7 @@ classdef OutputSanityAnalysis
         fprintf("Plateau duration          : %.2f s\n", plateauDurationSeconds);
         fprintf("Steady window             : final %.0f%% of each plateau\n", ...
             100 * steadyWindowFraction);
-        fprintf("Dynamics basis            : tau %.4g s, settling %.4g s\n", ...
-            tauSeconds, ...
-            settlingTimeSeconds);
+        fprintf("Timing basis              : conservative configured plateau\n");
         fprintf("===================================================\n\n");
         end
 
@@ -307,6 +297,15 @@ classdef OutputSanityAnalysis
         plateauEnds = ((1:levelCount) * plateauSampleCount).';
         end
 
+        function plateauDurationSeconds = ...
+                conservative_plateau_duration_seconds(cfg, sampleTimeSeconds)
+        configuredStepDurationSeconds = double(cfg.systemDynamicsInput.stepDurationSeconds);
+        plateauDurationSeconds = max([ ...
+            1.0, ...
+            configuredStepDurationSeconds, ...
+            25 * sampleTimeSeconds]);
+        end
+
         function [steadyMedians, steadyRobustSigmas, steadyThreeSigmaCoverage, ...
                 steadyStarts, steadyEnds] = steady_plateau_stats( ...
                 yMeasured, plateauStarts, plateauEnds, steadyWindowFraction)
@@ -387,16 +386,17 @@ classdef OutputSanityAnalysis
         [largestDelta, largestDeltaIndex] = max(deltas);
         end
 
-        function deltaLimit = calculate_delta_limit( ...
-                responseSpan, observedOutputStep, numericalFloor, sampleTimeSeconds, tauSeconds)
+        function deltaLimit = calculate_conservative_delta_limit( ...
+                responseSpan, observedOutputStep, numericalFloor)
         if ~(isfinite(responseSpan) && responseSpan > 0)
             deltaLimit = max([10 * observedOutputStep, numericalFloor]);
             return
         end
 
-        plantOneSampleDelta = responseSpan * (1 - exp(-sampleTimeSeconds / tauSeconds));
-        rawLimit = max([0.25 * responseSpan, 6 * plantOneSampleDelta, ...
-            10 * observedOutputStep, numericalFloor]);
+        rawLimit = max([ ...
+            0.50 * responseSpan, ...
+            10 * observedOutputStep, ...
+            numericalFloor]);
         deltaLimit = min(rawLimit, 1.25 * responseSpan);
         end
 
