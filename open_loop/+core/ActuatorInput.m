@@ -1,7 +1,22 @@
 classdef ActuatorInput
     methods (Static)
         function inputSpan = calculate_actuator_input_span(actuatorCfg)
-        inputSpan = actuatorCfg.upperLimit - actuatorCfg.lowerLimit;
+        inputLimits = core.ActuatorInput.configured_input_limits(actuatorCfg);
+        inputSpan = inputLimits(2) - inputLimits(1);
+        end
+
+        function inputLimits = configured_input_limits(actuatorCfg)
+        inputLimits = [ ...
+            core.ActuatorInput.lower_limit(actuatorCfg), ...
+            core.ActuatorInput.upper_limit(actuatorCfg)];
+        end
+
+        function inputLower = lower_limit(actuatorCfg)
+        inputLower = double(actuatorCfg.lowerLimit);
+        end
+
+        function inputUpper = upper_limit(actuatorCfg)
+        inputUpper = double(actuatorCfg.upperLimit);
         end
 
         function inputValues = cast_actuator_input_values(actuatorCfg, inputValues)
@@ -38,8 +53,8 @@ classdef ActuatorInput
 
     methods (Static, Access = private)
         function enforce_configured_input_range(actuatorCfg, inputValues)
-        lowerLimit = double(actuatorCfg.lowerLimit);
-        upperLimit = double(actuatorCfg.upperLimit);
+        lowerLimit = core.ActuatorInput.lower_limit(actuatorCfg);
+        upperLimit = core.ActuatorInput.upper_limit(actuatorCfg);
         numericInputValues = double(inputValues(:));
 
         if any(numericInputValues < lowerLimit) || any(numericInputValues > upperLimit)

@@ -2,4 +2,11 @@ classdef (Abstract) IdentificationPolicy
     methods (Abstract)
         operatingInputBounds = operating_envelope_limits(obj, cfg)
     end
+
+    methods
+        function extrapolationInputBounds = extrapolation_envelope_limits(~, cfg)
+        extrapolationInputBounds = core.ActuatorInput.configured_input_limits( ...
+            cfg.actuator);
+        end
+    end
 end

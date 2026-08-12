@@ -12,11 +12,21 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
-%% Stage 1: calibrate the pitch horizon trigger command.
+%% Stage 0: calibrate the pitch horizon trigger command.
 horizonTriggerCommand = run_horizon_calibration(cfg, protocol);
 
-%% Stage 2: fit the low-order step response from horizon-bounded candidates.
+%% Stage 1: fit the low-order step response from horizon-bounded candidates.
 systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerCommand);
+
+%% Stage 2: acquire horizon-bounded identification datasets.
+identification = run_identification( ...
+    cfg, ...
+    protocol, ...
+    systemDynamics, ...
+    horizonTriggerCommand);
+training = identification.Training;
+validation = identification.Validation;
+extrapolation = identification.Extrapolation;
 
 function horizonTriggerCommand = run_horizon_calibration(cfg, protocol)
 baselineCommand = cfg.actuator.lowerLimit;
@@ -28,4 +38,15 @@ function systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerComma
 systemDynamicsPolicy = AeropendulumSystemDynamicsInputPolicy(horizonTriggerCommand);
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
 systemDynamics = systemDynamicsAnalysis.run();
+end
+
+function identification = run_identification( ...
+        cfg, protocol, systemDynamics, horizonTriggerCommand)
+identificationPolicy = AeropendulumIdentificationPolicy(horizonTriggerCommand);
+identificationAnalysis = IdentificationAnalysis( ...
+    identificationPolicy, ...
+    cfg, ...
+    protocol, ...
+    systemDynamics);
+identification = identificationAnalysis.run();
 end

@@ -17,7 +17,7 @@ classdef AeropendulumRepeatabilityPolicy < RepeatabilityPolicy
         end
 
         function activeInput = active_input(obj, cfg, tSeconds, systemDynamics, sampleRateHz)
-        inputLower = double(cfg.actuator.lowerLimit);
+        inputLower = core.ActuatorInput.lower_limit(cfg.actuator);
         inputUpper = obj.repeatability_upper_command(cfg, inputLower);
         activeInput = obj.bounded_two_tone_input( ...
             cfg, ...
