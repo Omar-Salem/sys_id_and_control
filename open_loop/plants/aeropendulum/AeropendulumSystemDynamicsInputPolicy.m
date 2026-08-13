@@ -9,7 +9,8 @@ classdef AeropendulumSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
             horizonTriggerCommand
         end
 
-        obj.HorizonTriggerCommand = double(horizonTriggerCommand);
+        obj.HorizonTriggerCommand = core.RunData.convert_to_numeric_scalar( ...
+            horizonTriggerCommand);
         end
 
         function baselineCommand = baseline_command(~, cfg)

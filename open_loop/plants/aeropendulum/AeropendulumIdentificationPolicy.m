@@ -14,7 +14,8 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
             horizonTriggerCommand
         end
 
-        obj.HorizonTriggerCommand = double(horizonTriggerCommand);
+        obj.HorizonTriggerCommand = core.RunData.convert_to_numeric_scalar( ...
+            horizonTriggerCommand);
         end
 
         function operatingInputBounds = operating_envelope_limits(obj, cfg)
@@ -33,7 +34,8 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
     methods (Access = private)
         function inputBounds = horizon_bounded_limits(obj, cfg, horizonSpanFraction)
         inputLower = core.ActuatorInput.lower_limit(cfg.actuator);
-        horizonTriggerCommand = double(obj.HorizonTriggerCommand);
+        horizonTriggerCommand = core.RunData.convert_to_numeric_scalar( ...
+            obj.HorizonTriggerCommand);
 
         if horizonTriggerCommand <= inputLower
             error("Aeropendulum:InvalidHorizonTriggerCommand", ...
@@ -47,7 +49,7 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         inputBounds = core.ActuatorInput.cast_actuator_input_values( ...
             cfg.actuator, ...
             [inputLower, inputUpper]);
-        inputBounds = double(inputBounds(:).');
+        inputBounds = core.RunData.convert_to_numeric_row(inputBounds);
 
         if inputBounds(2) > inputBounds(1) && ...
                 inputBounds(2) < horizonTriggerCommand

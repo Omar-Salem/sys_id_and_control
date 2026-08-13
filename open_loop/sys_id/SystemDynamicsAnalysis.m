@@ -20,15 +20,16 @@ classdef SystemDynamicsAnalysis
 
         function result = run(obj)
         cfg = obj.Config;
-        sampleTimeSeconds = 1 / double(cfg.mcu.sampleRateHz);
+        sampleTimeSeconds = 1 / core.RunData.convert_to_numeric_scalar( ...
+            cfg.mcu.sampleRateHz);
         inputTiming = obj.build_input_timing(cfg);
         timeVector = 0:sampleTimeSeconds:(inputTiming.TotalDurationSeconds - sampleTimeSeconds);
         baselineCommand = obj.InputPolicy.baseline_command(cfg);
-        stepCommands = double(obj.InputPolicy.step_command( ...
+        stepCommands = core.RunData.convert_to_numeric_column( ...
+            obj.InputPolicy.step_command( ...
             cfg, ...
             obj.Protocol, ...
             baselineCommand));
-        stepCommands = stepCommands(:);
         fitter = FopdtStepResponseFitter();
 
         if isempty(stepCommands)
@@ -145,8 +146,10 @@ classdef SystemDynamicsAnalysis
     methods (Static, Access = private)
         function inputTiming = build_input_timing(cfg)
         inputCfg = cfg.systemDynamicsInput;
-        preStepDurationSeconds = double(inputCfg.preStepDurationSeconds);
-        stepDurationSeconds = double(inputCfg.stepDurationSeconds);
+        preStepDurationSeconds = core.RunData.convert_to_numeric_scalar( ...
+            inputCfg.preStepDurationSeconds);
+        stepDurationSeconds = core.RunData.convert_to_numeric_scalar( ...
+            inputCfg.stepDurationSeconds);
 
         if preStepDurationSeconds <= 0 || stepDurationSeconds <= 0
             error("SystemDynamics:InvalidInputTiming", ...

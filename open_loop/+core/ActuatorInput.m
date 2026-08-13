@@ -12,16 +12,16 @@ classdef ActuatorInput
         end
 
         function inputLower = lower_limit(actuatorCfg)
-        inputLower = double(actuatorCfg.lowerLimit);
+        inputLower = core.RunData.convert_to_numeric_scalar(actuatorCfg.lowerLimit);
         end
 
         function inputUpper = upper_limit(actuatorCfg)
-        inputUpper = double(actuatorCfg.upperLimit);
+        inputUpper = core.RunData.convert_to_numeric_scalar(actuatorCfg.upperLimit);
         end
 
         function inputValues = cast_actuator_input_values(actuatorCfg, inputValues)
         inputDataType = core.InputDataType.canonical_input_data_type(actuatorCfg.dataType);
-        inputValues = double(inputValues(:));
+        inputValues = core.RunData.convert_to_numeric_column(inputValues);
 
         if any(~isfinite(inputValues))
             error("SYSID:InvalidInputValue", ...
@@ -30,21 +30,36 @@ classdef ActuatorInput
 
         switch inputDataType
             case "uint8"
-                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, 0, double(intmax('uint8')), "uint8");
+                inputValues = core.ActuatorInput.cast_integer_input_values( ...
+                    inputValues, 0, core.RunData.convert_to_numeric_scalar(intmax('uint8')), "uint8");
             case "uint16"
-                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, 0, double(intmax('uint16')), "uint16");
+                inputValues = core.ActuatorInput.cast_integer_input_values( ...
+                    inputValues, 0, core.RunData.convert_to_numeric_scalar(intmax('uint16')), "uint16");
             case "uint32"
-                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, 0, double(intmax('uint32')), "uint32");
+                inputValues = core.ActuatorInput.cast_integer_input_values( ...
+                    inputValues, 0, core.RunData.convert_to_numeric_scalar(intmax('uint32')), "uint32");
             case "int8"
-                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, double(intmin('int8')), double(intmax('int8')), "int8");
+                inputValues = core.ActuatorInput.cast_integer_input_values( ...
+                    inputValues, ...
+                    core.RunData.convert_to_numeric_scalar(intmin('int8')), ...
+                    core.RunData.convert_to_numeric_scalar(intmax('int8')), ...
+                    "int8");
             case "int16"
-                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, double(intmin('int16')), double(intmax('int16')), "int16");
+                inputValues = core.ActuatorInput.cast_integer_input_values( ...
+                    inputValues, ...
+                    core.RunData.convert_to_numeric_scalar(intmin('int16')), ...
+                    core.RunData.convert_to_numeric_scalar(intmax('int16')), ...
+                    "int16");
             case "int32"
-                inputValues = core.ActuatorInput.cast_integer_input_values(inputValues, double(intmin('int32')), double(intmax('int32')), "int32");
+                inputValues = core.ActuatorInput.cast_integer_input_values( ...
+                    inputValues, ...
+                    core.RunData.convert_to_numeric_scalar(intmin('int32')), ...
+                    core.RunData.convert_to_numeric_scalar(intmax('int32')), ...
+                    "int32");
             case "single"
                 inputValues = single(inputValues);
             case "double"
-                inputValues = double(inputValues);
+                inputValues = core.RunData.convert_to_numeric_column(inputValues);
         end
 
         core.ActuatorInput.enforce_configured_input_range(actuatorCfg, inputValues);
@@ -55,7 +70,7 @@ classdef ActuatorInput
         function enforce_configured_input_range(actuatorCfg, inputValues)
         lowerLimit = core.ActuatorInput.lower_limit(actuatorCfg);
         upperLimit = core.ActuatorInput.upper_limit(actuatorCfg);
-        numericInputValues = double(inputValues(:));
+        numericInputValues = core.RunData.convert_to_numeric_column(inputValues);
 
         if any(numericInputValues < lowerLimit) || any(numericInputValues > upperLimit)
             error("SYSID:InputValueOutsideConfiguredRange", ...

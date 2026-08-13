@@ -27,7 +27,7 @@ classdef RunValidator
         end
 
         function validate_finite_vector(values, fieldName, runName)
-        if all(isfinite(double(values)))
+        if all(isfinite(core.RunData.convert_to_numeric_column(values)))
             return
         end
 
@@ -67,7 +67,9 @@ classdef RunValidator
                 numel(appliedInput));
         end
 
-        if isequal(double(returnedCommand), double(appliedInput))
+        if isequal( ...
+                core.RunData.convert_to_numeric_column(returnedCommand), ...
+                core.RunData.convert_to_numeric_column(appliedInput))
             return
         end
 
@@ -79,7 +81,8 @@ classdef RunValidator
         function validate_timestamps(t, sampleRateHz, runName)
         core.RunValidator.validate_finite_vector(t, "t", runName);
 
-        dt = double(core.RunValidator.calculate_uint32_elapsed_diff(t));
+        dt = core.RunData.convert_to_numeric_column( ...
+            core.RunValidator.calculate_uint32_elapsed_diff(t));
         if all(dt > 0)
             core.RunValidator.validate_sample_period(dt, sampleRateHz, runName);
             return
@@ -117,7 +120,7 @@ classdef RunValidator
         end
 
         function validate_no_gross_isolated_spikes(values, fieldName, runName)
-        values = double(values(:));
+        values = core.RunData.convert_to_numeric_column(values);
         if numel(values) < 3
             return
         end
@@ -148,7 +151,7 @@ classdef RunValidator
         end
 
         function validate_no_robust_isolated_output_spikes(values, runName, outputSanity)
-        values = double(values(:));
+        values = core.RunData.convert_to_numeric_column(values);
         if numel(values) < 5
             return
         end
