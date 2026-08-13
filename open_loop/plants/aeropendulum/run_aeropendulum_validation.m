@@ -17,17 +17,20 @@ protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 %% Stage 1: calibrate the pitch horizon trigger command.
 horizonTriggerCommand = run_horizon_calibration(cfg, protocol);
 
-%% Stage 2: fit the low-order dynamics from horizon-bounded step candidates.
+%% Stage 2: quantify motor and free-body vibration noise before fitting dynamics.
+noiseProfile = run_noise_profile(cfg, protocol, horizonTriggerCommand);
+
+%% Stage 3: fit the low-order dynamics from horizon-bounded step candidates.
 systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerCommand);
 
-%% Stage 3: audit repeatability under a horizon-bounded dynamic command.
+%% Stage 4: audit repeatability under a horizon-bounded dynamic command.
 repeatability = run_repeatability( ...
     cfg, ...
     protocol, ...
     systemDynamics, ...
     horizonTriggerCommand);
 
-%% Stage 4: map output range until the pitch-angle stop threshold is reached.
+%% Stage 5: map output range until the pitch-angle stop threshold is reached.
 outputRange = run_output_range(cfg, protocol, systemDynamics);
 
 function horizonTriggerCommand = run_horizon_calibration(cfg, protocol)
@@ -40,6 +43,14 @@ function systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerComma
 systemDynamicsPolicy = AeropendulumSystemDynamicsInputPolicy(horizonTriggerCommand);
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
 systemDynamics = systemDynamicsAnalysis.run();
+end
+
+function noiseProfile = run_noise_profile(cfg, protocol, horizonTriggerCommand)
+noiseProfileAnalysis = AeropendulumNoiseProfileAnalysis( ...
+    cfg, ...
+    protocol, ...
+    horizonTriggerCommand);
+noiseProfile = noiseProfileAnalysis.run();
 end
 
 function repeatability = run_repeatability( ...
