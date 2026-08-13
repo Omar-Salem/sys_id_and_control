@@ -40,7 +40,6 @@ private:
   static constexpr uint32_t clientTimeoutMs = 5000;
   static constexpr uint32_t requestMagic = 0x53595136;
   static constexpr uint32_t responseMagic = 0x53595236;
-  static constexpr uint32_t failureMagic = 0x53594536;
   static constexpr uint16_t protocolVersion = 2;
   static constexpr uint16_t supportedCommandSampleBytes = sizeof(Command);
   static constexpr uint32_t endianMarker = 0x01020304;
@@ -218,31 +217,6 @@ private:
     return offset == sizeof(buffer) && writeExactly(client, buffer, sizeof(buffer));
   }
 
-  bool writeFailureFrame(
-      WiFiClient& client,
-      const typename Runner::InvalidStatus& status,
-      uint32_t expectedResultCount,
-      uint32_t sentResultCount) {
-    uint8_t buffer[responseHeaderSize];
-    size_t offset = 0;
-    const uint32_t visibleSampleCount =
-      status.producedSampleCount > sentResultCount
-        ? status.producedSampleCount
-        : sentResultCount;
-
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, failureMagic);
-    offset = OpenLoopBinary::encodeUint16(buffer, offset, protocolVersion);
-    offset = OpenLoopBinary::encodeUint16(
-      buffer,
-      offset,
-      static_cast<uint16_t>(status.reason));
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, visibleSampleCount);
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, expectedResultCount);
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, status.detail);
-
-    return offset == sizeof(buffer) && writeExactly(client, buffer, sizeof(buffer));
-  }
-
   bool sendEmptyResponse(WiFiClient& client) {
     return writeResponseHeader(client, 0);
   }
@@ -398,11 +372,6 @@ private:
       }
 
       if (experimentRunner->isInvalid()) {
-        writeFailureFrame(
-          client,
-          experimentRunner->getInvalidStatus(),
-          expectedCommandCount,
-          sentResultCount);
         return false;
       }
 
@@ -513,9 +482,6 @@ constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::requestMagic;
 
 template <typename Runner, typename ResultCodec>
 constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::responseMagic;
-
-template <typename Runner, typename ResultCodec>
-constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::failureMagic;
 
 template <typename Runner, typename ResultCodec>
 constexpr uint16_t OpenLoopCommandServer<Runner, ResultCodec>::protocolVersion;

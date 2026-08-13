@@ -7,8 +7,6 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
-#include "OpenLoopInvalidStatus.h"
-
 class OpenLoopCriticalSection final {
 public:
   explicit OpenLoopCriticalSection(portMUX_TYPE& newMux)
@@ -38,8 +36,6 @@ class OpenLoopExperimentRunner {
 public:
   using Command = CommandT;
   using Sample = SampleT;
-  using InvalidReason = OpenLoopInvalidReason;
-  using InvalidStatus = OpenLoopInvalidStatus;
 
   static constexpr size_t commandBufferCapacity = CommandBufferCapacity;
   static constexpr size_t resultBufferCapacity = ResultBufferCapacity;
@@ -124,16 +120,6 @@ public:
     return hasState(State::invalid);
   }
 
-  InvalidStatus getInvalidStatus() {
-    OpenLoopCriticalSection lock(stateMux);
-    InvalidStatus status;
-    status.reason = invalidReason;
-    status.detail = invalidDetail;
-    status.producedSampleCount = static_cast<uint32_t>(producedSampleCount);
-
-    return status;
-  }
-
   size_t getWritableCommandCount() {
     OpenLoopCriticalSection lock(stateMux);
     const size_t count =
@@ -185,8 +171,6 @@ private:
     uint64_t elapsedSinceLastTickUs = 0;
     Command sampledCommand = Command{};
     Command commandToApply = Command{};
-    InvalidReason invalidReason = InvalidReason::none;
-    uint32_t invalidDetail = 0;
     bool shouldPrimeSensor = false;
     bool shouldStoreSample = false;
     bool shouldApplyCommand = false;
@@ -216,13 +200,10 @@ private:
   size_t resultReadIndex = 0;
   size_t resultWriteIndex = 0;
   size_t queuedResultCount = 0;
-  size_t producedSampleCount = 0;
   uint64_t lastTickTimeUs = 0;
   uint32_t runGeneration = 0;
-  uint32_t invalidDetail = 0;
   Command lastAppliedCommand = Command{};
   bool hasAppliedCommand = false;
-  InvalidReason invalidReason = InvalidReason::none;
   State state = State::idle;
 
   static OpenLoopExperimentRunner*& activeRunnerSlot() {
@@ -268,10 +249,7 @@ private:
     const TickPlan plan = prepareTick(nowUs);
 
     if (plan.shouldInvalidate) {
-      finishInvalid(
-        plan.generation,
-        plan.invalidReason,
-        plan.invalidDetail);
+      finishInvalid(plan.generation);
       return;
     }
 
@@ -281,10 +259,7 @@ private:
 
     if (plan.shouldStoreSample) {
       if (plan.elapsedSinceLastTickUs > droppedTickThresholdUs) {
-        finishInvalid(
-          plan.generation,
-          InvalidReason::controlTickOverrun,
-          static_cast<uint32_t>(plan.elapsedSinceLastTickUs));
+        finishInvalid(plan.generation);
         return;
       }
 
@@ -294,10 +269,7 @@ private:
         static_cast<uint32_t>(plan.elapsedSinceLastTickUs));
 
       if (!storeSample(plan.generation, sample)) {
-        finishInvalid(
-          plan.generation,
-          InvalidReason::resultBufferFull,
-          static_cast<uint32_t>(resultBufferCapacity));
+        finishInvalid(plan.generation);
         return;
       }
     }
@@ -324,8 +296,6 @@ private:
     if (!hasAppliedCommand) {
       if (!popCommand(plan.commandToApply)) {
         plan.shouldInvalidate = true;
-        plan.invalidReason = InvalidReason::commandUnderflow;
-        plan.invalidDetail = static_cast<uint32_t>(consumedCommandCount);
         return plan;
       }
 
@@ -350,8 +320,6 @@ private:
     if (consumedCommandCount < expectedCommandCount) {
       if (!popCommand(plan.commandToApply)) {
         plan.shouldInvalidate = true;
-        plan.invalidReason = InvalidReason::commandUnderflow;
-        plan.invalidDetail = static_cast<uint32_t>(consumedCommandCount);
         return plan;
       }
 
@@ -373,12 +341,9 @@ private:
     resultReadIndex = 0;
     resultWriteIndex = 0;
     queuedResultCount = 0;
-    producedSampleCount = 0;
     lastTickTimeUs = 0;
     lastAppliedCommand = Command{};
     hasAppliedCommand = false;
-    invalidReason = InvalidReason::none;
-    invalidDetail = 0;
     state = nextState;
   }
 
@@ -400,10 +365,7 @@ private:
     }
   }
 
-  void finishInvalid(
-      uint32_t generation,
-      InvalidReason reason,
-      uint32_t detail) {
+  void finishInvalid(uint32_t generation) {
     bool shouldStop = false;
 
     {
@@ -411,8 +373,6 @@ private:
 
       if (isRunning(generation)) {
         state = State::invalid;
-        invalidReason = reason;
-        invalidDetail = detail;
         lastAppliedCommand = Command{};
         shouldStop = true;
       }
@@ -480,7 +440,6 @@ private:
     resultBuffer[resultWriteIndex] = sample;
     resultWriteIndex = (resultWriteIndex + 1) % resultBufferCapacity;
     queuedResultCount++;
-    producedSampleCount++;
 
     return true;
   }
