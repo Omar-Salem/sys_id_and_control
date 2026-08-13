@@ -23,16 +23,24 @@ noiseProfile = run_noise_profile(cfg, protocol);
 %% Stage 3: fit the low-order dynamics required to size validation inputs.
 systemDynamics = run_system_dynamics(cfg, protocol);
 
-%% Stage 4: audit repeatability under the DC motor dynamic validation command.
+%% Stage 4: audit the configured sample rate against fitted dynamics.
+sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics);
+
+%% Stage 5: audit repeatability under the DC motor dynamic validation command.
 repeatability = run_repeatability(cfg, protocol, systemDynamics);
 
-%% Stage 5: map output range across the DC motor actuator envelope.
+%% Stage 6: map output range across the DC motor actuator envelope.
 outputRange = run_output_range(cfg, protocol, systemDynamics);
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
 systemDynamics = systemDynamicsAnalysis.run();
+end
+
+function sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics)
+sampleRateAuditAnalysis = SampleRateAudit(cfg, systemDynamics);
+sampleRateAudit = sampleRateAuditAnalysis.run();
 end
 
 function outputSanity = run_output_sanity(cfg, protocol)

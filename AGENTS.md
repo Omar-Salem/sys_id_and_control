@@ -1,0 +1,2 @@
+-abide by clean code best practices and SOLID, avoid code smells
+-minimal changes only, dont expand beyond the bare minimum
