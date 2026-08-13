@@ -1,0 +1,540 @@
+classdef NoiseProfileAnalysis
+    properties (Access = private)
+        Policy
+        Config
+        Protocol
+    end
+
+    methods
+        function obj = NoiseProfileAnalysis(policy, cfg, protocol)
+        arguments
+            policy
+            cfg
+            protocol
+        end
+
+        obj.Policy = policy;
+        obj.Config = cfg;
+        obj.Protocol = protocol;
+        end
+
+        function result = run(obj)
+        cfg = obj.Config;
+        settings = obj.build_settings();
+        inputLevels = obj.validate_input_levels(obj.Policy.build_input_levels(cfg));
+        profile = NoiseProfileAnalysis.build_profile( ...
+            cfg.actuator, ...
+            inputLevels, ...
+            settings);
+
+        obj.print_acquisition_summary(inputLevels, settings);
+        rawRun = core.RunAcquisition.acquire_raw_run( ...
+            cfg, ...
+            obj.Protocol, ...
+            profile.InputVector, ...
+            "noise profile steady holds");
+        core.RunValidator.validate_finite_vector( ...
+            rawRun.y, ...
+            "y", ...
+            "noise profile steady holds");
+
+        tSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
+        yMeasured = rawRun.y(:);
+        segmentStats = NoiseProfileAnalysis.calculate_segment_stats( ...
+            tSeconds, ...
+            yMeasured, ...
+            profile, ...
+            settings);
+        metrics = NoiseProfileAnalysis.calculate_metrics( ...
+            yMeasured, ...
+            segmentStats, ...
+            settings);
+        checks = NoiseProfileAnalysis.build_checks(metrics);
+        passed = NoiseProfileAnalysis.have_all_checks_passed(checks);
+        verdict = NoiseProfileAnalysis.classify_verdict( ...
+            metrics.NoiseBandRatio, ...
+            passed);
+
+        result = struct( ...
+            "RawRun", rawRun, ...
+            "TimeSeconds", tSeconds, ...
+            "MeasuredInput", rawRun.u(:), ...
+            "MeasuredOutput", yMeasured, ...
+            "Profile", profile, ...
+            "SegmentStats", segmentStats, ...
+            "Metrics", metrics, ...
+            "Checks", checks, ...
+            "Verdict", verdict, ...
+            "Passed", passed);
+
+        obj.print_summary(result);
+        NoiseProfileAnalysis.plot_noise_profile( ...
+            result, ...
+            cfg.actuator.units, ...
+            cfg.output.units);
+
+        if ~passed
+            error("NoiseProfile:ChecksFailed", ...
+                "Noise profile failed. See summary above.");
+        end
+        end
+    end
+
+    methods (Access = private)
+        function settings = build_settings(obj)
+        settings = struct( ...
+            "SampleRateHz", obj.Config.mcu.sampleRateHz, ...
+            "HoldDurationSeconds", 2.0, ...
+            "SteadyWindowFraction", 0.40, ...
+            "NoiseBandSigmaMultiplier", 3.0, ...
+            "MaximumNoiseBandRatio", 0.10, ...
+            "MinimumResponseToNoiseRatio", 9.0);
+        end
+
+        function inputLevels = validate_input_levels(obj, inputLevels)
+        inputLevels = core.ActuatorInput.cast_actuator_input_values( ...
+            obj.Config.actuator, ...
+            inputLevels);
+        inputLevels = unique(inputLevels(:), "stable");
+
+        if numel(inputLevels) >= 2
+            return
+        end
+
+        error("NoiseProfile:InsufficientInputLevels", ...
+            "Noise profile policy must provide at least two command levels.");
+        end
+
+        function print_acquisition_summary(obj, inputLevels, settings)
+        cfg = obj.Config;
+        fprintf("\n===================================================\n");
+        fprintf("    SENSOR NOISE PROFILE                            \n");
+        fprintf("===================================================\n");
+        fprintf("MCU endpoint              : %s:%d\n", ...
+            core.Firmware.describe_mcu_endpoint(cfg.mcu), ...
+            cfg.mcu.port);
+        fprintf("Sample rate               : %.2f Hz\n", settings.SampleRateHz);
+        fprintf("Command levels            : %s %s\n", ...
+            NoiseProfileAnalysis.format_number_path(inputLevels), ...
+            cfg.actuator.units);
+        fprintf("Hold duration             : %.2f s\n", ...
+            settings.HoldDurationSeconds);
+        fprintf("Steady window             : final %.0f%% of each hold\n", ...
+            100 * settings.SteadyWindowFraction);
+        fprintf("===================================================\n\n");
+        end
+
+        function print_summary(obj, result)
+        cfg = obj.Config;
+        metrics = result.Metrics;
+        checks = result.Checks;
+
+        fprintf("\n===================================================\n");
+        fprintf("    SENSOR NOISE PROFILE SUMMARY                    \n");
+        fprintf("===================================================\n");
+        fprintf("Status                    : %s\n", result.Verdict);
+        NoiseProfileAnalysis.print_result( ...
+            checks.OutputFinite, ...
+            "finite output", ...
+            sprintf("%.0f/%.0f samples are finite", ...
+                metrics.FiniteOutputCount, ...
+                metrics.OutputSampleCount));
+        NoiseProfileAnalysis.print_result( ...
+            checks.ResponseSpanUsable, ...
+            "response span usable", ...
+            sprintf("response span %.4g %s; minimum %.4g %s", ...
+                metrics.ResponseSpan, ...
+                cfg.output.units, ...
+                metrics.MinimumUsableResponseSpan, ...
+                cfg.output.units));
+        NoiseProfileAnalysis.print_result( ...
+            checks.NoiseAcceptable, ...
+            "steady noise acceptable", ...
+            sprintf("worst robust sigma %.4g %s; %.0f-sigma band %.4g %s = %.2f%% of response", ...
+                metrics.WorstRobustSigma, ...
+                cfg.output.units, ...
+                metrics.NoiseBandSigmaMultiplier, ...
+                metrics.NoiseBand, ...
+                cfg.output.units, ...
+                100 * metrics.NoiseBandRatio));
+        fprintf("RMS noise p95             : %.4g %s\n", ...
+            metrics.RmsNoiseP95, ...
+            cfg.output.units);
+        fprintf("Worst steady drift span   : %.4g %s (%.2f%% of response)\n", ...
+            metrics.WorstDriftSpan, ...
+            cfg.output.units, ...
+            100 * metrics.WorstDriftRatio);
+        fprintf("Worst residual lag-1 corr : %.3f\n", ...
+            metrics.WorstLagOneCorrelation);
+        fprintf("===================================================\n");
+        end
+    end
+
+    methods (Static, Access = private)
+        function profile = build_profile(actuatorCfg, inputLevels, settings)
+        samplesPerLevel = max(8, ceil( ...
+            settings.HoldDurationSeconds * settings.SampleRateHz));
+        inputVector = repelem(inputLevels(:), samplesPerLevel);
+        inputVector = core.ActuatorInput.cast_actuator_input_values( ...
+            actuatorCfg, ...
+            inputVector);
+        levelCount = numel(inputLevels);
+
+        profile = struct( ...
+            "InputVector", inputVector, ...
+            "InputLevels", inputLevels(:), ...
+            "SamplesPerLevel", samplesPerLevel, ...
+            "SegmentStartIndices", ((0:(levelCount - 1)) * samplesPerLevel + 1).', ...
+            "SegmentEndIndices", ((1:levelCount) * samplesPerLevel).');
+        end
+
+        function segmentStats = calculate_segment_stats( ...
+                tSeconds, yMeasured, profile, settings)
+        segmentCount = numel(profile.InputLevels);
+        segmentStats = repmat( ...
+            NoiseProfileAnalysis.make_empty_segment_stats(), ...
+            segmentCount, ...
+            1);
+
+        for segmentIndex = 1:segmentCount
+            steadyIndices = NoiseProfileAnalysis.select_steady_indices( ...
+                profile, ...
+                segmentIndex, ...
+                settings.SteadyWindowFraction);
+            steadyTimeSeconds = tSeconds(steadyIndices);
+            steadyOutput = yMeasured(steadyIndices);
+            residual = NoiseProfileAnalysis.calculate_detrended_residual( ...
+                steadyTimeSeconds, ...
+                steadyOutput);
+
+            segmentStats(segmentIndex) = struct( ...
+                "InputLevel", profile.InputLevels(segmentIndex), ...
+                "SteadyStartIndex", steadyIndices(1), ...
+                "SteadyEndIndex", steadyIndices(end), ...
+                "SteadyMedian", median(steadyOutput), ...
+                "RobustSigma", NoiseProfileAnalysis.calculate_robust_sigma(residual), ...
+                "RmsNoise", sqrt(mean(residual .^ 2)), ...
+                "P95AbsoluteResidual", ...
+                    NoiseProfileAnalysis.calculate_local_percentile(abs(residual), 95), ...
+                "DriftSlope", NoiseProfileAnalysis.calculate_drift_slope( ...
+                    steadyTimeSeconds, ...
+                    steadyOutput), ...
+                "DriftSpan", NoiseProfileAnalysis.calculate_drift_span( ...
+                    steadyTimeSeconds, ...
+                    steadyOutput), ...
+                "LagOneCorrelation", ...
+                    NoiseProfileAnalysis.calculate_lag_one_correlation(residual));
+        end
+        end
+
+        function metrics = calculate_metrics(yMeasured, segmentStats, settings)
+        steadyMedians = [segmentStats.SteadyMedian].';
+        robustSigmas = [segmentStats.RobustSigma].';
+        rmsNoises = [segmentStats.RmsNoise].';
+        driftSpans = [segmentStats.DriftSpan].';
+        lagOneCorrelations = abs([segmentStats.LagOneCorrelation].');
+        responseSpan = NoiseProfileAnalysis.calculate_finite_range(steadyMedians);
+        typicalRobustSigma = NoiseProfileAnalysis.calculate_finite_median(robustSigmas);
+        worstRobustSigma = NoiseProfileAnalysis.calculate_finite_max(robustSigmas);
+        noiseBand = settings.NoiseBandSigmaMultiplier * worstRobustSigma;
+        minimumUsableResponseSpan = max( ...
+            settings.MinimumResponseToNoiseRatio * typicalRobustSigma, ...
+            NoiseProfileAnalysis.calculate_numerical_floor(yMeasured));
+
+        metrics = struct( ...
+            "OutputSampleCount", numel(yMeasured), ...
+            "FiniteOutputCount", sum(isfinite(yMeasured)), ...
+            "ResponseSpan", responseSpan, ...
+            "TypicalRobustSigma", typicalRobustSigma, ...
+            "WorstRobustSigma", worstRobustSigma, ...
+            "NoiseBandSigmaMultiplier", settings.NoiseBandSigmaMultiplier, ...
+            "NoiseBand", noiseBand, ...
+            "NoiseBandRatio", core.RunData.calculate_safe_ratio( ...
+                noiseBand, ...
+                responseSpan), ...
+            "RmsNoiseP95", NoiseProfileAnalysis.calculate_local_percentile( ...
+                rmsNoises, ...
+                95), ...
+            "WorstDriftSpan", NoiseProfileAnalysis.calculate_finite_max(driftSpans), ...
+            "WorstDriftRatio", core.RunData.calculate_safe_ratio( ...
+                NoiseProfileAnalysis.calculate_finite_max(driftSpans), ...
+                responseSpan), ...
+            "WorstLagOneCorrelation", ...
+                NoiseProfileAnalysis.calculate_finite_max(lagOneCorrelations), ...
+            "MinimumUsableResponseSpan", minimumUsableResponseSpan, ...
+            "MaximumNoiseBandRatio", settings.MaximumNoiseBandRatio);
+        end
+
+        function checks = build_checks(metrics)
+        checks = struct( ...
+            "OutputFinite", metrics.FiniteOutputCount == metrics.OutputSampleCount, ...
+            "ResponseSpanUsable", ...
+                metrics.ResponseSpan > metrics.MinimumUsableResponseSpan, ...
+            "NoiseAcceptable", ...
+                metrics.NoiseBandRatio <= metrics.MaximumNoiseBandRatio);
+        end
+
+        function passed = have_all_checks_passed(checks)
+        passed = checks.OutputFinite && ...
+            checks.ResponseSpanUsable && ...
+            checks.NoiseAcceptable;
+        end
+
+        function verdict = classify_verdict(noiseBandRatio, passed)
+        if ~passed
+            verdict = "FAIL";
+            return
+        end
+
+        if noiseBandRatio <= 0.01
+            verdict = "EXCELLENT";
+        elseif noiseBandRatio <= 0.05
+            verdict = "ACCEPTABLE";
+        else
+            verdict = "MARGINAL";
+        end
+        end
+
+        function steadyIndices = select_steady_indices( ...
+                profile, segmentIndex, steadyWindowFraction)
+        segmentStartIndex = profile.SegmentStartIndices(segmentIndex);
+        segmentEndIndex = profile.SegmentEndIndices(segmentIndex);
+        segmentSampleCount = segmentEndIndex - segmentStartIndex + 1;
+        steadySampleCount = max(3, round(segmentSampleCount * steadyWindowFraction));
+        steadyStartIndex = segmentEndIndex - steadySampleCount + 1;
+        steadyIndices = steadyStartIndex:segmentEndIndex;
+        end
+
+        function residual = calculate_detrended_residual(tSeconds, values)
+        values = values(:);
+        tSeconds = tSeconds(:) - tSeconds(1);
+
+        if numel(values) < 2 || max(tSeconds) <= 0
+            residual = values - median(values);
+            return
+        end
+
+        coefficients = polyfit(tSeconds, values, 1);
+        residual = values - polyval(coefficients, tSeconds);
+        end
+
+        function slope = calculate_drift_slope(tSeconds, values)
+        values = values(:);
+        tSeconds = tSeconds(:) - tSeconds(1);
+
+        if numel(values) < 2 || max(tSeconds) <= 0
+            slope = 0;
+            return
+        end
+
+        coefficients = polyfit(tSeconds, values, 1);
+        slope = coefficients(1);
+        end
+
+        function driftSpan = calculate_drift_span(tSeconds, values)
+        slope = NoiseProfileAnalysis.calculate_drift_slope(tSeconds, values);
+        tSeconds = tSeconds(:);
+        driftSpan = abs(slope) * (max(tSeconds) - min(tSeconds));
+        end
+
+        function correlation = calculate_lag_one_correlation(values)
+        values = values(:);
+        if numel(values) < 3
+            correlation = nan;
+            return
+        end
+
+        firstValues = values(1:end - 1);
+        secondValues = values(2:end);
+        validMask = isfinite(firstValues) & isfinite(secondValues);
+        firstValues = firstValues(validMask);
+        secondValues = secondValues(validMask);
+
+        if numel(firstValues) < 3
+            correlation = nan;
+            return
+        end
+
+        firstValues = firstValues - mean(firstValues);
+        secondValues = secondValues - mean(secondValues);
+        denominator = norm(firstValues) * norm(secondValues);
+
+        if denominator <= eps
+            correlation = nan;
+            return
+        end
+
+        correlation = (firstValues.' * secondValues) / denominator;
+        end
+
+        function sigma = calculate_robust_sigma(values)
+        values = NoiseProfileAnalysis.select_finite_values(values);
+
+        if isempty(values)
+            sigma = nan;
+            return
+        end
+
+        medianValue = median(values);
+        sigma = 1.4826 * median(abs(values - medianValue));
+
+        if sigma <= eps
+            sigma = std(values, 0);
+        end
+        end
+
+        function value = calculate_local_percentile(values, percentile)
+        values = sort(NoiseProfileAnalysis.select_finite_values(values), "ascend");
+
+        if isempty(values)
+            value = nan;
+            return
+        end
+
+        if isscalar(values)
+            value = values(1);
+            return
+        end
+
+        position = 1 + (numel(values) - 1) * percentile / 100;
+        lowerIndex = floor(position);
+        upperIndex = ceil(position);
+
+        if lowerIndex == upperIndex
+            value = values(lowerIndex);
+            return
+        end
+
+        fraction = position - lowerIndex;
+        value = values(lowerIndex) + fraction * ...
+            (values(upperIndex) - values(lowerIndex));
+        end
+
+        function value = calculate_finite_min(values)
+        values = NoiseProfileAnalysis.select_finite_values(values);
+
+        if isempty(values)
+            value = nan;
+            return
+        end
+
+        value = min(values);
+        end
+
+        function value = calculate_finite_max(values)
+        values = NoiseProfileAnalysis.select_finite_values(values);
+
+        if isempty(values)
+            value = nan;
+            return
+        end
+
+        value = max(values);
+        end
+
+        function value = calculate_finite_median(values)
+        values = NoiseProfileAnalysis.select_finite_values(values);
+
+        if isempty(values)
+            value = nan;
+            return
+        end
+
+        value = median(values);
+        end
+
+        function value = calculate_finite_range(values)
+        value = NoiseProfileAnalysis.calculate_finite_max(values) - ...
+            NoiseProfileAnalysis.calculate_finite_min(values);
+        end
+
+        function floorValue = calculate_numerical_floor(values)
+        values = NoiseProfileAnalysis.select_finite_values(values);
+
+        if isempty(values)
+            floorValue = eps;
+            return
+        end
+
+        floorValue = max(eps, 1e-9 * max([1; abs(values)]));
+        end
+
+        function values = select_finite_values(values)
+        values = values(:);
+        values = values(isfinite(values));
+        end
+
+        function stats = make_empty_segment_stats()
+        stats = struct( ...
+            "InputLevel", nan, ...
+            "SteadyStartIndex", nan, ...
+            "SteadyEndIndex", nan, ...
+            "SteadyMedian", nan, ...
+            "RobustSigma", nan, ...
+            "RmsNoise", nan, ...
+            "P95AbsoluteResidual", nan, ...
+            "DriftSlope", nan, ...
+            "DriftSpan", nan, ...
+            "LagOneCorrelation", nan);
+        end
+
+        function print_result(passed, label, detail)
+        if passed
+            status = "PASS";
+        else
+            status = "FAIL";
+        end
+
+        fprintf("  [%s] %s -- %s\n", status, label, detail);
+        end
+
+        function text = format_number_path(values)
+        values = values(:);
+        parts = strings(numel(values), 1);
+
+        for valueIndex = 1:numel(values)
+            parts(valueIndex) = sprintf("%.4g", values(valueIndex));
+        end
+
+        text = strjoin(parts, " -> ");
+        end
+
+        function plot_noise_profile(result, actuatorUnits, outputUnits)
+        segmentStats = result.SegmentStats;
+        figure("Name", "Sensor Noise Profile", "NumberTitle", "off");
+
+        subplot(3, 1, 1);
+        stairs(result.TimeSeconds, result.MeasuredInput, ...
+            "Color", [0.45 0.45 0.45], "LineWidth", 1.1);
+        ylabel(sprintf("Input (%s)", actuatorUnits));
+        title("Noise Profile Command Holds");
+        grid on;
+
+        subplot(3, 1, 2);
+        plot(result.TimeSeconds, result.MeasuredOutput, "b", "LineWidth", 1.1);
+        hold on;
+        for segmentIndex = 1:numel(segmentStats)
+            steadyIndices = segmentStats(segmentIndex).SteadyStartIndex: ...
+                segmentStats(segmentIndex).SteadyEndIndex;
+            plot( ...
+                result.TimeSeconds(steadyIndices), ...
+                result.MeasuredOutput(steadyIndices), ...
+                "k", ...
+                "LineWidth", ...
+                1.4);
+        end
+        ylabel(sprintf("Output (%s)", outputUnits));
+        title("Measured Output and Steady Windows");
+        grid on;
+
+        subplot(3, 1, 3);
+        bar( ...
+            [segmentStats.InputLevel].', ...
+            [segmentStats.RobustSigma].');
+        xlabel(sprintf("Actuator input (%s)", actuatorUnits));
+        ylabel(sprintf("Robust sigma (%s)", outputUnits));
+        title("Steady Residual Noise by Command");
+        grid on;
+        end
+    end
+end
