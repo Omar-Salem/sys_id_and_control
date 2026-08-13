@@ -45,10 +45,16 @@ classdef NoiseProfileAnalysis
             yMeasured, ...
             profile, ...
             settings);
-        metrics = NoiseProfileAnalysis.calculate_metrics( ...
+        spectrum = NoiseProfileAnalysis.calculate_noise_spectrum( ...
+            tSeconds, ...
             yMeasured, ...
             segmentStats, ...
             settings);
+        metrics = NoiseProfileAnalysis.calculate_metrics( ...
+            yMeasured, ...
+            segmentStats, ...
+            settings, ...
+            spectrum);
         checks = NoiseProfileAnalysis.build_checks(metrics);
         passed = NoiseProfileAnalysis.have_all_checks_passed(checks);
         verdict = NoiseProfileAnalysis.classify_verdict( ...
@@ -62,6 +68,7 @@ classdef NoiseProfileAnalysis
             "MeasuredOutput", yMeasured, ...
             "Profile", profile, ...
             "SegmentStats", segmentStats, ...
+            "Spectrum", spectrum, ...
             "Metrics", metrics, ...
             "Checks", checks, ...
             "Verdict", verdict, ...
@@ -71,6 +78,9 @@ classdef NoiseProfileAnalysis
         NoiseProfileAnalysis.plot_noise_profile( ...
             result, ...
             cfg.actuator.units, ...
+            cfg.output.units);
+        NoiseProfileAnalysis.plot_noise_spectrum( ...
+            result, ...
             cfg.output.units);
 
         if ~passed
@@ -88,7 +98,8 @@ classdef NoiseProfileAnalysis
             "SteadyWindowFraction", 0.40, ...
             "NoiseBandSigmaMultiplier", 3.0, ...
             "MaximumNoiseBandRatio", 0.10, ...
-            "MinimumResponseToNoiseRatio", 9.0);
+            "MinimumResponseToNoiseRatio", 9.0, ...
+            "MinimumPsdSampleCount", 8);
         end
 
         function inputLevels = validate_input_levels(obj, inputLevels)
@@ -166,6 +177,16 @@ classdef NoiseProfileAnalysis
             100 * metrics.WorstDriftRatio);
         fprintf("Worst residual lag-1 corr : %.3f\n", ...
             metrics.WorstLagOneCorrelation);
+        if ~isempty(result.Spectrum.FrequencyHz)
+            fprintf("PSD peak                  : %.4g %s^2/Hz at %.4g Hz\n", ...
+                metrics.PsdPeakPowerDensity, ...
+                cfg.output.units, ...
+                metrics.PsdPeakFrequencyHz);
+            fprintf("PSD integrated RMS        : %.4g %s (%.4g Hz resolution)\n", ...
+                metrics.PsdIntegratedRms, ...
+                cfg.output.units, ...
+                metrics.PsdFrequencyResolutionHz);
+        end
         fprintf("===================================================\n");
         end
     end
@@ -227,7 +248,8 @@ classdef NoiseProfileAnalysis
         end
         end
 
-        function metrics = calculate_metrics(yMeasured, segmentStats, settings)
+        function metrics = calculate_metrics( ...
+                yMeasured, segmentStats, settings, spectrum)
         steadyMedians = [segmentStats.SteadyMedian].';
         robustSigmas = [segmentStats.RobustSigma].';
         rmsNoises = [segmentStats.RmsNoise].';
@@ -261,8 +283,77 @@ classdef NoiseProfileAnalysis
                 responseSpan), ...
             "WorstLagOneCorrelation", ...
                 NoiseProfileAnalysis.calculate_finite_max(lagOneCorrelations), ...
+            "PsdPeakFrequencyHz", spectrum.PeakFrequencyHz, ...
+            "PsdPeakPowerDensity", spectrum.PeakPowerDensity, ...
+            "PsdIntegratedRms", spectrum.IntegratedRms, ...
+            "PsdFrequencyResolutionHz", spectrum.FrequencyResolutionHz, ...
             "MinimumUsableResponseSpan", minimumUsableResponseSpan, ...
             "MaximumNoiseBandRatio", settings.MaximumNoiseBandRatio);
+        end
+
+        function spectrum = calculate_noise_spectrum( ...
+                tSeconds, yMeasured, segmentStats, settings)
+        spectrum = NoiseProfileAnalysis.make_empty_noise_spectrum();
+        segmentCount = numel(segmentStats);
+        segmentPowerDensity = [];
+        segmentInputLevels = [];
+
+        for segmentIndex = 1:segmentCount
+            steadyIndices = segmentStats(segmentIndex).SteadyStartIndex: ...
+                segmentStats(segmentIndex).SteadyEndIndex;
+            steadyTimeSeconds = tSeconds(steadyIndices);
+            steadyOutput = yMeasured(steadyIndices);
+            residual = NoiseProfileAnalysis.calculate_detrended_residual( ...
+                steadyTimeSeconds, ...
+                steadyOutput);
+
+            [frequencyHz, powerDensity] = ...
+                NoiseProfileAnalysis.calculate_one_sided_psd( ...
+                residual, ...
+                settings.SampleRateHz, ...
+                settings.MinimumPsdSampleCount);
+
+            if isempty(frequencyHz)
+                continue
+            end
+
+            if isempty(spectrum.FrequencyHz)
+                spectrum.FrequencyHz = frequencyHz;
+            end
+
+            powerDensity = NoiseProfileAnalysis.align_power_density_to_grid( ...
+                frequencyHz, ...
+                powerDensity, ...
+                spectrum.FrequencyHz);
+            segmentPowerDensity = [segmentPowerDensity, powerDensity]; %#ok<AGROW>
+            segmentInputLevels = [ ...
+                segmentInputLevels; ...
+                segmentStats(segmentIndex).InputLevel]; %#ok<AGROW>
+        end
+
+        if isempty(segmentPowerDensity)
+            return
+        end
+
+        meanPowerDensity = ...
+            NoiseProfileAnalysis.calculate_row_finite_mean(segmentPowerDensity);
+        [peakFrequencyHz, peakPowerDensity] = ...
+            NoiseProfileAnalysis.calculate_peak_psd( ...
+            spectrum.FrequencyHz, ...
+            meanPowerDensity);
+
+        spectrum.MeanPowerDensity = meanPowerDensity;
+        spectrum.SegmentPowerDensity = segmentPowerDensity;
+        spectrum.SegmentInputLevels = segmentInputLevels;
+        spectrum.PeakFrequencyHz = peakFrequencyHz;
+        spectrum.PeakPowerDensity = peakPowerDensity;
+        spectrum.IntegratedRms = ...
+            NoiseProfileAnalysis.calculate_psd_integrated_rms( ...
+            spectrum.FrequencyHz, ...
+            meanPowerDensity);
+        spectrum.FrequencyResolutionHz = ...
+            NoiseProfileAnalysis.calculate_frequency_resolution( ...
+            spectrum.FrequencyHz);
         end
 
         function checks = build_checks(metrics)
@@ -376,6 +467,136 @@ classdef NoiseProfileAnalysis
         correlation = (firstValues.' * secondValues) / denominator;
         end
 
+        function [frequencyHz, powerDensity] = calculate_one_sided_psd( ...
+                values, sampleRateHz, minimumSampleCount)
+        values = NoiseProfileAnalysis.select_finite_values(values);
+        sampleCount = numel(values);
+
+        if sampleCount < minimumSampleCount || sampleRateHz <= 0
+            frequencyHz = zeros(0, 1);
+            powerDensity = zeros(0, 1);
+            return
+        end
+
+        values = values - mean(values);
+        window = NoiseProfileAnalysis.build_hann_window(sampleCount);
+        windowPower = sum(window .^ 2);
+
+        if windowPower <= eps
+            frequencyHz = zeros(0, 1);
+            powerDensity = zeros(0, 1);
+            return
+        end
+
+        spectrum = fft(values .* window);
+        twoSidedPowerDensity = ...
+            (abs(spectrum) .^ 2) ./ (sampleRateHz * windowPower);
+
+        if rem(sampleCount, 2) == 0
+            lastFrequencyIndex = sampleCount / 2 + 1;
+            powerDensity = twoSidedPowerDensity(1:lastFrequencyIndex);
+            if numel(powerDensity) > 2
+                powerDensity(2:(end - 1)) = 2 * powerDensity(2:(end - 1));
+            end
+        else
+            lastFrequencyIndex = (sampleCount + 1) / 2;
+            powerDensity = twoSidedPowerDensity(1:lastFrequencyIndex);
+            if numel(powerDensity) > 1
+                powerDensity(2:end) = 2 * powerDensity(2:end);
+            end
+        end
+
+        frequencyHz = ((0:(numel(powerDensity) - 1)).' * sampleRateHz) / ...
+            sampleCount;
+        powerDensity = powerDensity(:);
+        end
+
+        function window = build_hann_window(sampleCount)
+        if sampleCount <= 1
+            window = ones(sampleCount, 1);
+            return
+        end
+
+        sampleIndices = (0:(sampleCount - 1)).';
+        window = 0.5 - 0.5 * cos( ...
+            2 * pi * sampleIndices / (sampleCount - 1));
+        end
+
+        function powerDensity = align_power_density_to_grid( ...
+                sourceFrequencyHz, sourcePowerDensity, targetFrequencyHz)
+        if numel(sourceFrequencyHz) == numel(targetFrequencyHz) && ...
+                all(abs(sourceFrequencyHz(:) - targetFrequencyHz(:)) <= ...
+                sqrt(eps))
+            powerDensity = sourcePowerDensity(:);
+            return
+        end
+
+        powerDensity = interp1( ...
+            sourceFrequencyHz(:), ...
+            sourcePowerDensity(:), ...
+            targetFrequencyHz(:), ...
+            "linear", ...
+            nan);
+        end
+
+        function meanValues = calculate_row_finite_mean(values)
+        meanValues = nan(size(values, 1), 1);
+
+        for rowIndex = 1:size(values, 1)
+            finiteValues = NoiseProfileAnalysis.select_finite_values( ...
+                values(rowIndex, :).');
+            if isempty(finiteValues)
+                continue
+            end
+
+            meanValues(rowIndex) = mean(finiteValues);
+        end
+        end
+
+        function [peakFrequencyHz, peakPowerDensity] = calculate_peak_psd( ...
+                frequencyHz, powerDensity)
+        frequencyHz = frequencyHz(:);
+        powerDensity = powerDensity(:);
+        positiveFrequencyMask = frequencyHz > 0 & isfinite(powerDensity);
+
+        if ~any(positiveFrequencyMask)
+            peakFrequencyHz = nan;
+            peakPowerDensity = nan;
+            return
+        end
+
+        candidateFrequencyHz = frequencyHz(positiveFrequencyMask);
+        candidatePowerDensity = powerDensity(positiveFrequencyMask);
+        [peakPowerDensity, peakIndex] = max(candidatePowerDensity);
+        peakFrequencyHz = candidateFrequencyHz(peakIndex);
+        end
+
+        function integratedRms = calculate_psd_integrated_rms( ...
+                frequencyHz, powerDensity)
+        validMask = isfinite(frequencyHz(:)) & isfinite(powerDensity(:));
+        frequencyHz = frequencyHz(validMask);
+        powerDensity = powerDensity(validMask);
+
+        if numel(frequencyHz) < 2
+            integratedRms = nan;
+            return
+        end
+
+        integratedPower = trapz(frequencyHz, powerDensity);
+        integratedRms = sqrt(max(0, integratedPower));
+        end
+
+        function resolutionHz = calculate_frequency_resolution(frequencyHz)
+        frequencyHz = NoiseProfileAnalysis.select_finite_values(frequencyHz);
+
+        if numel(frequencyHz) < 2
+            resolutionHz = nan;
+            return
+        end
+
+        resolutionHz = median(diff(frequencyHz));
+        end
+
         function sigma = calculate_robust_sigma(values)
         values = NoiseProfileAnalysis.select_finite_values(values);
 
@@ -487,6 +708,18 @@ classdef NoiseProfileAnalysis
             "LagOneCorrelation", nan);
         end
 
+        function spectrum = make_empty_noise_spectrum()
+        spectrum = struct( ...
+            "FrequencyHz", zeros(0, 1), ...
+            "MeanPowerDensity", zeros(0, 1), ...
+            "SegmentPowerDensity", zeros(0, 0), ...
+            "SegmentInputLevels", zeros(0, 1), ...
+            "PeakFrequencyHz", nan, ...
+            "PeakPowerDensity", nan, ...
+            "IntegratedRms", nan, ...
+            "FrequencyResolutionHz", nan);
+        end
+
         function print_result(passed, label, detail)
         if passed
             status = "PASS";
@@ -575,6 +808,74 @@ classdef NoiseProfileAnalysis
         ylabel(sprintf("Robust sigma (%s)", outputUnits));
         title("Steady Residual Noise by Command");
         grid on;
+        end
+
+        function plot_noise_spectrum(result, outputUnits)
+        spectrum = result.Spectrum;
+
+        if isempty(spectrum.FrequencyHz)
+            return
+        end
+
+        plotMask = spectrum.FrequencyHz > 0 & ...
+            isfinite(spectrum.MeanPowerDensity);
+
+        if ~any(plotMask)
+            return
+        end
+
+        figure("Name", "Sensor Noise Power Spectral Density", ...
+            "NumberTitle", "off");
+        hold on;
+
+        segmentLine = gobjects(0);
+        for segmentIndex = 1:size(spectrum.SegmentPowerDensity, 2)
+            segmentPowerDensity = spectrum.SegmentPowerDensity(:, segmentIndex);
+            segmentMask = spectrum.FrequencyHz > 0 & ...
+                isfinite(segmentPowerDensity);
+
+            if ~any(segmentMask)
+                continue
+            end
+
+            currentLine = semilogy( ...
+                spectrum.FrequencyHz(segmentMask), ...
+                segmentPowerDensity(segmentMask), ...
+                "Color", ...
+                [0.75 0.75 0.75], ...
+                "LineWidth", ...
+                0.8);
+
+            if isempty(segmentLine)
+                segmentLine = currentLine;
+            end
+        end
+
+        meanLine = semilogy( ...
+            spectrum.FrequencyHz(plotMask), ...
+            spectrum.MeanPowerDensity(plotMask), ...
+            "b", ...
+            "LineWidth", ...
+            1.8);
+        xline(spectrum.PeakFrequencyHz, "--r", "LineWidth", 1.0);
+
+        xlabel("Frequency (Hz)");
+        ylabel(sprintf("PSD (%s^2/Hz)", outputUnits));
+        title(sprintf( ...
+            "Detrended Steady Residual PSD (peak %.4g Hz)", ...
+            spectrum.PeakFrequencyHz));
+        grid on;
+
+        if isempty(segmentLine)
+            legend(meanLine, "Mean PSD", "Location", "best");
+            return
+        end
+
+        legend( ...
+            [segmentLine, meanLine], ...
+            ["Per-command PSD", "Mean PSD"], ...
+            "Location", ...
+            "best");
         end
 
         function [steadyTimeSegments, steadyOutputSegments, trendSegments, ...
