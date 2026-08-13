@@ -306,16 +306,25 @@ classdef NoiseProfileAnalysis
         end
 
         function residual = calculate_detrended_residual(tSeconds, values)
+        [~, residual] = NoiseProfileAnalysis.calculate_linear_trend_and_residual( ...
+            tSeconds, ...
+            values);
+        end
+
+        function [trend, residual] = calculate_linear_trend_and_residual( ...
+                tSeconds, values)
         values = values(:);
         tSeconds = tSeconds(:) - tSeconds(1);
 
         if numel(values) < 2 || max(tSeconds) <= 0
-            residual = values - median(values);
+            trend = repmat(median(values), size(values));
+            residual = values - trend;
             return
         end
 
         coefficients = polyfit(tSeconds, values, 1);
-        residual = values - polyval(coefficients, tSeconds);
+        trend = polyval(coefficients, tSeconds);
+        residual = values - trend;
         end
 
         function slope = calculate_drift_slope(tSeconds, values)
@@ -501,33 +510,64 @@ classdef NoiseProfileAnalysis
 
         function plot_noise_profile(result, actuatorUnits, outputUnits)
         segmentStats = result.SegmentStats;
+        [steadyTimeSegments, steadyOutputSegments, trendSegments, ...
+            residualTimeSegments, residualSegments, allResiduals] = ...
+            NoiseProfileAnalysis.calculate_plot_segments(result);
+
         figure("Name", "Sensor Noise Profile", "NumberTitle", "off");
 
-        subplot(3, 1, 1);
+        subplot(4, 1, 1);
         stairs(result.TimeSeconds, result.MeasuredInput, ...
             "Color", [0.45 0.45 0.45], "LineWidth", 1.1);
         ylabel(sprintf("Input (%s)", actuatorUnits));
         title("Noise Profile Command Holds");
         grid on;
 
-        subplot(3, 1, 2);
+        subplot(4, 1, 2);
         plot(result.TimeSeconds, result.MeasuredOutput, "b", "LineWidth", 1.1);
         hold on;
         for segmentIndex = 1:numel(segmentStats)
-            steadyIndices = segmentStats(segmentIndex).SteadyStartIndex: ...
-                segmentStats(segmentIndex).SteadyEndIndex;
             plot( ...
-                result.TimeSeconds(steadyIndices), ...
-                result.MeasuredOutput(steadyIndices), ...
+                steadyTimeSegments{segmentIndex}, ...
+                steadyOutputSegments{segmentIndex}, ...
                 "k", ...
                 "LineWidth", ...
                 1.4);
+            plot( ...
+                steadyTimeSegments{segmentIndex}, ...
+                trendSegments{segmentIndex}, ...
+                "r--", ...
+                "LineWidth", ...
+                1.2);
         end
         ylabel(sprintf("Output (%s)", outputUnits));
-        title("Measured Output and Steady Windows");
+        title("Steady Windows With Linear Trend");
         grid on;
 
-        subplot(3, 1, 3);
+        subplot(4, 1, 3);
+        hold on;
+        for segmentIndex = 1:numel(segmentStats)
+            plot( ...
+                residualTimeSegments{segmentIndex}, ...
+                residualSegments{segmentIndex}, ...
+                "LineWidth", ...
+                1.0);
+        end
+        yline(0, "--k");
+        ylabel(sprintf("Residual (%s)", outputUnits));
+        title("Detrended Steady Residuals");
+        grid on;
+
+        subplot(4, 1, 4);
+        histogram(allResiduals, 30, "FaceColor", [0.85 0.325 0.098]);
+        xlabel(sprintf("Residual (%s)", outputUnits));
+        ylabel("Count");
+        title(sprintf( ...
+            "Pooled Noise Distribution (variance %.4g)", ...
+            var(allResiduals)));
+        grid on;
+
+        figure("Name", "Sensor Noise Profile Summary", "NumberTitle", "off");
         bar( ...
             [segmentStats.InputLevel].', ...
             [segmentStats.RobustSigma].');
@@ -535,6 +575,36 @@ classdef NoiseProfileAnalysis
         ylabel(sprintf("Robust sigma (%s)", outputUnits));
         title("Steady Residual Noise by Command");
         grid on;
+        end
+
+        function [steadyTimeSegments, steadyOutputSegments, trendSegments, ...
+                residualTimeSegments, residualSegments, allResiduals] = ...
+                calculate_plot_segments(result)
+        segmentStats = result.SegmentStats;
+        steadyTimeSegments = cell(numel(segmentStats), 1);
+        steadyOutputSegments = cell(numel(segmentStats), 1);
+        trendSegments = cell(numel(segmentStats), 1);
+        residualTimeSegments = cell(numel(segmentStats), 1);
+        residualSegments = cell(numel(segmentStats), 1);
+        allResiduals = [];
+
+        for segmentIndex = 1:numel(segmentStats)
+            steadyIndices = segmentStats(segmentIndex).SteadyStartIndex: ...
+                segmentStats(segmentIndex).SteadyEndIndex;
+            steadyTimeSeconds = result.TimeSeconds(steadyIndices);
+            steadyOutput = result.MeasuredOutput(steadyIndices);
+            [trend, residual] = ...
+                NoiseProfileAnalysis.calculate_linear_trend_and_residual( ...
+                steadyTimeSeconds, ...
+                steadyOutput);
+
+            steadyTimeSegments{segmentIndex} = steadyTimeSeconds;
+            steadyOutputSegments{segmentIndex} = steadyOutput;
+            trendSegments{segmentIndex} = trend;
+            residualTimeSegments{segmentIndex} = steadyTimeSeconds;
+            residualSegments{segmentIndex} = residual;
+            allResiduals = [allResiduals; residual]; %#ok<AGROW>
+        end
         end
     end
 end
