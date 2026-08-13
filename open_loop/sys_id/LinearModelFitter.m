@@ -150,7 +150,6 @@ classdef LinearModelFitter
         try
             candidateModel = modelFactory();
             if obj.has_direct_feedthrough(candidateModel)
-                fprintf("Skipped %s: direct feedthrough detected\n", candidateName);
                 return
             end
 
