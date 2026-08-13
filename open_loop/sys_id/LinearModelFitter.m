@@ -285,8 +285,8 @@ classdef LinearModelFitter
         worstLag = 0;
 
         for experimentIndex = 1:numel(residuals)
-            residual = core.RunData.convert_to_numeric_column( ...
-                residuals{experimentIndex});
+            residual = residuals{experimentIndex};
+            residual = residual(:);
             lag = obj.local_corr(residual(1:end - 1), residual(2:end));
             worstLag = max(worstLag, abs(lag));
         end

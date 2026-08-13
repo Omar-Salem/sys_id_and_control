@@ -65,7 +65,7 @@ classdef RepeatabilityAnalysis
 
     methods (Access = private)
         function settings = build_settings(obj)
-        sampleRateHz = core.RunData.convert_to_numeric_scalar(obj.Config.mcu.sampleRateHz);
+        sampleRateHz = obj.Config.mcu.sampleRateHz;
         resetDurationSeconds = obj.SystemDynamics.SettlingTime;
 
         settings = struct( ...
@@ -102,7 +102,7 @@ classdef RepeatabilityAnalysis
         function resetInput = build_reset_input(obj, resetDurationSeconds)
         resetSampleCount = max(1, round( ...
             resetDurationSeconds * ...
-            core.RunData.convert_to_numeric_scalar(obj.Config.mcu.sampleRateHz)));
+            obj.Config.mcu.sampleRateHz));
         resetCommand = core.ActuatorInput.cast_actuator_input_values( ...
             obj.Config.actuator, ...
             obj.Policy.reset_command(obj.Config));
@@ -122,8 +122,8 @@ classdef RepeatabilityAnalysis
             cfg.mcu.port);
         fprintf('Sample rate               : %.2f Hz\n', settings.SampleRateHz);
         fprintf('Command range             : %.2f -> %.2f %s\n', ...
-            core.RunData.convert_to_numeric_scalar(min(activeInput)), ...
-            core.RunData.convert_to_numeric_scalar(max(activeInput)), ...
+            min(activeInput), ...
+            max(activeInput), ...
             cfg.actuator.units);
         fprintf('Run count                 : %.0f\n', settings.RunCount);
         fprintf('Active samples per run    : %.0f\n', activeSampleCount);
@@ -158,8 +158,7 @@ classdef RepeatabilityAnalysis
 
             rawRuns{runIndex} = rawRun;
             analysisRuns{runIndex} = analysisRun;
-            yMatrix(:, runIndex) = core.RunData.convert_to_numeric_column( ...
-                analysisRun.y);
+            yMatrix(:, runIndex) = analysisRun.y(:);
 
             RepeatabilityAnalysis.apply_cooldown_between_runs( ...
                 settings.CooldownSecondsBetweenRuns, ...
@@ -316,7 +315,7 @@ classdef RepeatabilityAnalysis
         end
 
         function value = local_percentile(values, percentile)
-        values = sort(core.RunData.convert_to_numeric_column(values), "ascend");
+        values = sort(values(:), "ascend");
 
         if isempty(values)
             value = nan;

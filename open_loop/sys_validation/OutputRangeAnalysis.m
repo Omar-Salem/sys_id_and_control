@@ -53,7 +53,7 @@ classdef OutputRangeAnalysis
 
     methods (Access = private)
         function settings = build_settings(obj)
-        sampleRateHz = core.RunData.convert_to_numeric_scalar(obj.Config.mcu.sampleRateHz);
+        sampleRateHz = obj.Config.mcu.sampleRateHz;
         inputStepFraction = 0.01;
         settlingTimeMultiplier = 5;
         steadyWindowFraction = 0.2;
@@ -93,8 +93,8 @@ classdef OutputRangeAnalysis
             cfg.mcu.port);
         fprintf("Sample rate               : %.2f Hz\n", settings.SampleRateHz);
         fprintf("Command range             : %.2f -> %.2f %s\n", ...
-            core.RunData.convert_to_numeric_scalar(inputLevels(1)), ...
-            core.RunData.convert_to_numeric_scalar(inputLevels(end)), ...
+            inputLevels(1), ...
+            inputLevels(end), ...
             cfg.actuator.units);
         fprintf("Command step              : %.2f %s (%.2f%% of input range)\n", ...
             inputStep, ...
@@ -154,7 +154,7 @@ classdef OutputRangeAnalysis
             "Staircase", staircase, ...
             "TimeSeconds", core.RunData.elapsed_time_seconds(rawRun.t), ...
             "MeasuredInput", rawRun.u(:), ...
-            "MeasuredOutput", core.RunData.convert_to_numeric_column(rawRun.y), ...
+            "MeasuredOutput", rawRun.y(:), ...
             "StopSummary", OutputRangeAnalysis.make_stop_summary(false, "", nan));
         end
 
@@ -179,7 +179,7 @@ classdef OutputRangeAnalysis
             levelRunName = sprintf( ...
                 "%s command %.0f", ...
                 runName, ...
-                core.RunData.convert_to_numeric_scalar(inputLevel));
+                inputLevel);
             rawRun = core.RunAcquisition.acquire_raw_run( ...
                 obj.Config, ...
                 obj.Protocol, ...
@@ -193,10 +193,8 @@ classdef OutputRangeAnalysis
             acquiredLevelCount = acquiredLevelCount + 1;
             rawRuns{acquiredLevelCount} = rawRun;
             inputSegments{acquiredLevelCount} = rawRun.u(:);
-            outputSegments{acquiredLevelCount} = ...
-                core.RunData.convert_to_numeric_column(rawRun.y);
-            acquiredInputLevels(acquiredLevelCount) = ...
-                core.RunData.convert_to_numeric_scalar(inputLevel);
+            outputSegments{acquiredLevelCount} = rawRun.y(:);
+            acquiredInputLevels(acquiredLevelCount) = inputLevel;
             samplesPerInput(acquiredLevelCount) = numel(rawRun.y);
             [stopReached, stopOutput] = OutputRangeAnalysis.output_stop_reached( ...
                 rawRun.y, ...
@@ -204,7 +202,7 @@ classdef OutputRangeAnalysis
 
             if stopReached
                 fprintf("Output range stop reached at command %.0f %s; output %.6g %s.\n", ...
-                    core.RunData.convert_to_numeric_scalar(inputLevel), ...
+                    inputLevel, ...
                     char(string(obj.Config.actuator.units)), ...
                     stopOutput, ...
                     char(string(obj.Config.output.units)));
@@ -299,22 +297,17 @@ classdef OutputRangeAnalysis
             return
         end
 
-        if ~isfinite(core.RunData.convert_to_numeric_scalar( ...
-                stopCondition.OutputThreshold))
+        if ~isfinite(stopCondition.OutputThreshold)
             error("OutputRange:InvalidStopCondition", ...
                 "Enabled output range stop condition needs a finite threshold.");
         end
 
-        stopCondition.OutputThreshold = core.RunData.convert_to_numeric_scalar( ...
-            stopCondition.OutputThreshold);
         stopCondition.Direction = OutputRangeAnalysis.validated_direction( ...
             stopCondition.Direction, ...
             "stop condition direction");
         end
 
         function responseDirection = validated_direction(responseDirection, context)
-        responseDirection = core.RunData.convert_to_numeric_scalar(responseDirection);
-
         if isscalar(responseDirection) && isfinite(responseDirection) && ...
                 any(responseDirection == [-1, 1])
             return
@@ -371,7 +364,7 @@ classdef OutputRangeAnalysis
             return
         end
 
-        inputStep = min(abs(diff(core.RunData.convert_to_numeric_column(inputLevels))));
+        inputStep = min(abs(diff(inputLevels(:))));
         end
 
         function text = stop_comparison_text(direction)
@@ -400,8 +393,7 @@ classdef OutputRangeAnalysis
                 char(staircaseName));
         end
 
-        levelDurationsSeconds = core.RunData.convert_to_numeric_column( ...
-            levelDurationsSeconds);
+        levelDurationsSeconds = levelDurationsSeconds(:);
         if isscalar(levelDurationsSeconds)
             levelDurationsSeconds = repmat(levelDurationsSeconds, levelCount, 1);
         end
@@ -428,7 +420,7 @@ classdef OutputRangeAnalysis
         staircase = OutputRangeAnalysis.build_segmented_staircase( ...
             staircaseName, ...
             inputVector, ...
-            core.RunData.convert_to_numeric_column(inputLevels), ...
+            inputLevels(:), ...
             samplesPerLevel);
         end
 
@@ -469,8 +461,7 @@ classdef OutputRangeAnalysis
                 steadyWindowFraction);
             steadyOutput = yMeasured(steadyIndices);
 
-            discoveredInputs(inputIndex) = core.RunData.convert_to_numeric_scalar( ...
-                staircase.InputValues(inputIndex));
+            discoveredInputs(inputIndex) = staircase.InputValues(inputIndex);
             discoveredOutputs(inputIndex) = median(steadyOutput);
         end
         end
@@ -481,8 +472,7 @@ classdef OutputRangeAnalysis
             staircase, ...
             1, ...
             steadyWindowFraction);
-        inactiveSteadyOutput = core.RunData.convert_to_numeric_column( ...
-            yMeasured(inactiveSteadyIndices));
+        inactiveSteadyOutput = yMeasured(inactiveSteadyIndices);
         inactiveBaselineOutput = median(inactiveSteadyOutput);
         minimumDetectableOutputChange = ...
             OutputRangeAnalysis.calculate_minimum_detectable_output_change( ...
@@ -504,14 +494,14 @@ classdef OutputRangeAnalysis
 
         function minimumDetectableOutputChange = calculate_minimum_detectable_output_change( ...
                 baselineValues, allOutputValues)
-        baselineValues = core.RunData.convert_to_numeric_column(baselineValues);
+        baselineValues = baselineValues(:);
         baselineRelativeValues = baselineValues - median(baselineValues);
         robustStd = OutputRangeAnalysis.robust_std_from_mad(baselineRelativeValues);
         p95AbsoluteDeviation = OutputRangeAnalysis.local_percentile( ...
             abs(baselineRelativeValues), ...
             95);
         observedOutputStep = OutputRangeAnalysis.smallest_nonzero_observed_step(baselineValues);
-        allOutputValues = core.RunData.convert_to_numeric_column(allOutputValues);
+        allOutputValues = allOutputValues(:);
         outputSpan = max(allOutputValues) - min(allOutputValues);
         numericalFloor = max([ ...
             eps, ...
@@ -526,13 +516,13 @@ classdef OutputRangeAnalysis
         end
 
         function robustStd = robust_std_from_mad(values)
-        values = core.RunData.convert_to_numeric_column(values);
+        values = values(:);
         absoluteDeviation = abs(values - median(values));
         robustStd = 1.4826 * median(absoluteDeviation);
         end
 
         function value = local_percentile(values, percentile)
-        values = sort(core.RunData.convert_to_numeric_column(values), "ascend");
+        values = sort(values(:), "ascend");
 
         if isempty(values)
             value = nan;
@@ -558,7 +548,7 @@ classdef OutputRangeAnalysis
         end
 
         function observedOutputStep = smallest_nonzero_observed_step(values)
-        values = unique(sort(core.RunData.convert_to_numeric_column(values)));
+        values = unique(sort(values(:)));
 
         if numel(values) < 2
             observedOutputStep = 0;
@@ -577,7 +567,7 @@ classdef OutputRangeAnalysis
         end
 
         function [stopReached, stopOutput] = output_stop_reached(outputValues, stopCondition)
-        outputValues = core.RunData.convert_to_numeric_column(outputValues);
+        outputValues = outputValues(:);
         finiteOutputValues = outputValues(isfinite(outputValues));
 
         if isempty(finiteOutputValues)
@@ -602,7 +592,7 @@ classdef OutputRangeAnalysis
         stopSummary = struct( ...
             "Reached", logical(reached), ...
             "Description", string(description), ...
-            "Output", core.RunData.convert_to_numeric_scalar(output));
+            "Output", output);
         end
 
         function plot_output_range(result, actuatorUnits, outputUnits)

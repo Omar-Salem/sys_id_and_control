@@ -76,8 +76,7 @@ classdef DeadzoneAnalysis
     methods (Access = private)
         function sweep = build_sweep_settings(~, profile, systemDynamics)
         inputLevels = profile.InputLevels(:);
-        inputIncrement = min(abs(diff(core.RunData.convert_to_numeric_column( ...
-            inputLevels))));
+        inputIncrement = min(abs(diff(inputLevels)));
         responseDirection = sign(systemDynamics.Gain);
 
         if responseDirection == 0 || ~isfinite(responseDirection)
@@ -93,7 +92,7 @@ classdef DeadzoneAnalysis
         end
 
         function timing = build_timing_settings(obj, systemDynamics)
-        sampleRateHz = core.RunData.convert_to_numeric_scalar(obj.Config.mcu.sampleRateHz);
+        sampleRateHz = obj.Config.mcu.sampleRateHz;
         settleSampleCount = ceil( ...
             (systemDynamics.InputDelay + 4 * systemDynamics.Tau) * sampleRateHz);
         measureSampleCount = ceil(4 * systemDynamics.Tau * sampleRateHz);
@@ -128,7 +127,7 @@ classdef DeadzoneAnalysis
                 measureSampleCount, ...
                 sprintf("deadzone search %.0f peak %.0f", ...
                     runIndex, ...
-                    core.RunData.convert_to_numeric_scalar(inputLevels(peakIndex))));
+                    inputLevels(peakIndex)));
             fprintf("analyzing...");
             threshold = DeadzoneAnalysis.movement_threshold( ...
                 searchSummary.Samples{1}, ...
@@ -179,7 +178,7 @@ classdef DeadzoneAnalysis
                 measureSampleCount, ...
                 sprintf("deadzone final %.0f peak %.0f", ...
                     runIndex, ...
-                    core.RunData.convert_to_numeric_scalar(inputLevels(peakIndex))));
+                    inputLevels(peakIndex)));
             fprintf("analyzing...");
             summary.UpCount = peakIndex;
             summary.DownCount = peakIndex;
@@ -225,7 +224,7 @@ classdef DeadzoneAnalysis
         levelCount = numel(inputSequence);
         output = zeros(levelCount, 1);
         samples = cell(levelCount, 1);
-        y = core.RunData.convert_to_numeric_column(rawRun.y);
+        y = rawRun.y(:);
 
         for levelIndex = 1:levelCount
             levelEnd = levelIndex * samplesPerLevel;
@@ -236,7 +235,7 @@ classdef DeadzoneAnalysis
         end
 
         summary = struct();
-        summary.Input = core.RunData.convert_to_numeric_column(inputSequence);
+        summary.Input = inputSequence(:);
         summary.Output = output;
         summary.Samples = samples;
         summary.RawRun = rawRun;
@@ -247,7 +246,7 @@ classdef DeadzoneAnalysis
         function print_sweep_progress(~, stageName, peakCommand, levelCount)
         fprintf("  %s peak %.6g (%.0f levels)...", ...
             stageName, ...
-            core.RunData.convert_to_numeric_scalar(peakCommand), ...
+            peakCommand, ...
             levelCount);
         end
 
@@ -316,8 +315,8 @@ classdef DeadzoneAnalysis
         fprintf('    DEADZONE STAIRCASE DISCOVERY                    \n');
         fprintf('===================================================\n');
         fprintf('Command range              : %.6g -> %.6g %s\n', ...
-            core.RunData.convert_to_numeric_scalar(sweep.InputLevels(1)), ...
-            core.RunData.convert_to_numeric_scalar(sweep.InputLevels(end)), ...
+            sweep.InputLevels(1), ...
+            sweep.InputLevels(end), ...
             cfg.actuator.units);
         fprintf('Command step               : %s\n', profile.CommandStepDescription);
         fprintf('Repeats                    : %.0f\n', profile.RepeatCount);
@@ -447,7 +446,7 @@ classdef DeadzoneAnalysis
 
         function threshold = movement_threshold( ...
                 baselineSamples, oneStepOutput, noiseSigmaMultiplier)
-        baselineSamples = core.RunData.convert_to_numeric_column(baselineSamples);
+        baselineSamples = baselineSamples(:);
         baseline = median(baselineSamples);
         sigma = 1.4826 * median(abs(baselineSamples - baseline));
         noise = noiseSigmaMultiplier * sigma;
@@ -463,7 +462,7 @@ classdef DeadzoneAnalysis
 
         function moving = is_moving(output, baseline, movementThreshold, direction)
         moving = direction * ...
-            (core.RunData.convert_to_numeric_column(output) - baseline) > movementThreshold;
+            (output(:) - baseline) > movementThreshold;
         end
 
         function index = first_confirmed(values, target, confirmationCount)
@@ -486,7 +485,7 @@ classdef DeadzoneAnalysis
         function result = make_result(runIndex, peakCommand, threshold)
         result = struct();
         result.Run = runIndex;
-        result.PeakCommand = core.RunData.convert_to_numeric_scalar(peakCommand);
+        result.PeakCommand = peakCommand;
         result.UpBreakawayCommand = NaN;
         result.DownHoldCommand = NaN;
         result.DownDropoutCommand = NaN;
@@ -516,7 +515,7 @@ classdef DeadzoneAnalysis
         end
 
         function value = median_finite(values)
-        values = core.RunData.convert_to_numeric_column(values);
+        values = values(:);
         values = values(isfinite(values));
 
         if isempty(values)

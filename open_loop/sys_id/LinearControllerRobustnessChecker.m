@@ -277,9 +277,8 @@ classdef LinearControllerRobustnessChecker
 
         function metrics = local_disk_margin_metrics(obj, loop, requirements)
         diskMargin = diskmargin(loop);
-        gainMargins = core.RunData.convert_to_numeric_column(diskMargin.GainMargin);
-        phaseMargins = abs(core.RunData.convert_to_numeric_column( ...
-            diskMargin.PhaseMargin));
+        gainMargins = diskMargin.GainMargin(:);
+        phaseMargins = abs(diskMargin.PhaseMargin(:));
 
         metrics = struct();
         metrics.gainLowerDb = -Inf;

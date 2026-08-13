@@ -24,7 +24,7 @@ classdef OutputSanityAnalysis
         cfg = obj.Config;
         expectedResponseDirection = obj.ExpectedResponseDirection;
 
-        sampleRateHz = core.RunData.convert_to_numeric_scalar(cfg.mcu.sampleRateHz);
+        sampleRateHz = cfg.mcu.sampleRateHz;
         sampleTimeSeconds = 1 / sampleRateHz;
         steadyWindowFraction = 0.30;
 
@@ -60,7 +60,7 @@ classdef OutputSanityAnalysis
 
         tSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
         uMeasured = rawRun.u(:);
-        yMeasured = core.RunData.convert_to_numeric_column(rawRun.y);
+        yMeasured = rawRun.y(:);
 
         [steadyMedians, steadyRobustSigmas, steadyThreeSigmaCoverage, steadyStarts, steadyEnds] = ...
             OutputSanityAnalysis.calculate_steady_plateau_stats( ...
@@ -236,8 +236,6 @@ classdef OutputSanityAnalysis
 
     methods (Static, Access = private)
         function responseDirection = validate_response_direction(responseDirection)
-        responseDirection = core.RunData.convert_to_numeric_scalar(responseDirection);
-
         if isscalar(responseDirection) && isfinite(responseDirection) && ...
                 any(responseDirection == [-1, 1])
             return
@@ -249,10 +247,9 @@ classdef OutputSanityAnalysis
 
         function [inputVector, inputLevels, plateauStarts, plateauEnds] = ...
                 build_staircase_input(actuatorCfg, inputLevels, plateauSampleCount)
-        inputLevels = core.RunData.convert_to_numeric_column( ...
-            core.ActuatorInput.cast_actuator_input_values( ...
+        inputLevels = core.ActuatorInput.cast_actuator_input_values( ...
             actuatorCfg, ...
-            inputLevels(:)));
+            inputLevels(:));
         levelCount = numel(inputLevels);
         inputVector = repelem(inputLevels, plateauSampleCount);
         inputVector = core.ActuatorInput.cast_actuator_input_values(actuatorCfg, inputVector);
@@ -262,8 +259,7 @@ classdef OutputSanityAnalysis
 
         function plateauDurationSeconds = ...
                 calculate_conservative_plateau_duration_seconds(cfg, sampleTimeSeconds)
-        configuredStepDurationSeconds = core.RunData.convert_to_numeric_scalar( ...
-            cfg.systemDynamicsInput.stepDurationSeconds);
+        configuredStepDurationSeconds = cfg.systemDynamicsInput.stepDurationSeconds;
         plateauDurationSeconds = max([ ...
             1.0, ...
             configuredStepDurationSeconds, ...
@@ -338,7 +334,7 @@ classdef OutputSanityAnalysis
         end
 
         function [largestDelta, largestDeltaIndex] = find_largest_adjacent_delta(values)
-        deltas = abs(diff(core.RunData.convert_to_numeric_column(values)));
+        deltas = abs(diff(values(:)));
         deltas(~isfinite(deltas)) = inf;
 
         if isempty(deltas)
@@ -561,7 +557,7 @@ classdef OutputSanityAnalysis
         end
 
         function text = format_number_path(values)
-        values = core.RunData.convert_to_numeric_column(values);
+        values = values(:);
         parts = strings(numel(values), 1);
 
         for valueIndex = 1:numel(values)
@@ -572,7 +568,7 @@ classdef OutputSanityAnalysis
         end
 
         function values = select_finite_values(values)
-        values = core.RunData.convert_to_numeric_column(values);
+        values = values(:);
         values = values(isfinite(values));
         end
 

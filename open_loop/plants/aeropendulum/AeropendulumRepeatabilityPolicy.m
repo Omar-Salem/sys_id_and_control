@@ -13,8 +13,7 @@ classdef AeropendulumRepeatabilityPolicy < RepeatabilityPolicy
             horizonTriggerCommand
         end
 
-        obj.HorizonTriggerCommand = core.RunData.convert_to_numeric_scalar( ...
-            horizonTriggerCommand);
+        obj.HorizonTriggerCommand = horizonTriggerCommand;
         end
 
         function activeInput = active_input(obj, cfg, tSeconds, systemDynamics, sampleRateHz)
@@ -36,8 +35,7 @@ classdef AeropendulumRepeatabilityPolicy < RepeatabilityPolicy
 
     methods (Access = private)
         function inputUpper = repeatability_upper_command(obj, cfg, inputLower)
-        horizonTriggerCommand = core.RunData.convert_to_numeric_scalar( ...
-            obj.HorizonTriggerCommand);
+        horizonTriggerCommand = obj.HorizonTriggerCommand;
 
         if horizonTriggerCommand <= inputLower
             error("Aeropendulum:InvalidHorizonTriggerCommand", ...
@@ -51,7 +49,7 @@ classdef AeropendulumRepeatabilityPolicy < RepeatabilityPolicy
         inputUpper = core.ActuatorInput.cast_actuator_input_values( ...
             cfg.actuator, ...
             inputLower + safeSpan);
-        inputUpper = core.RunData.convert_to_numeric_scalar(inputUpper(1));
+        inputUpper = inputUpper(1);
 
         if inputUpper > inputLower && inputUpper < horizonTriggerCommand
             return

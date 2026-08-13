@@ -5,11 +5,11 @@ classdef Firmware
         inputByteCount = core.InputDataType.input_data_type_byte_count(inputDataType);
 
         protocol = struct();
-        protocol.protocolVersion = uint16(1);
-        protocol.requestMagic = uint32(hex2dec('53595136'));
-        protocol.responseMagic = uint32(hex2dec('53595236'));
-        protocol.endianMarker = uint32(hex2dec('01020304'));
-        protocol.schemaId = uint32(hex2dec('53594435'));
+        protocol.protocolVersion = 1;
+        protocol.requestMagic = hex2dec('53595136');
+        protocol.responseMagic = hex2dec('53595236');
+        protocol.endianMarker = hex2dec('01020304');
+        protocol.schemaId = hex2dec('53594435');
         protocol.requestHeaderByteCount = 20;
         protocol.responseHeaderByteCount = 20;
         protocol.commandDataType = inputDataType;
@@ -33,12 +33,11 @@ classdef Firmware
                 commandSampleCount);
 
             initialCommandCount = min( ...
-                core.RunData.convert_to_numeric_scalar(protocol.initialCommandPrimeCount), ...
+                protocol.initialCommandPrimeCount, ...
                 commandSampleCount);
             preResponseCommandCount = min( ...
                 commandSampleCount, ...
-                initialCommandCount + core.RunData.convert_to_numeric_scalar( ...
-                    protocol.commandChunkSampleCount));
+                initialCommandCount + protocol.commandChunkSampleCount);
             core.Firmware.write_command_samples( ...
                 tcpClient, ...
                 appliedCommand(1:preResponseCommandCount), ...
@@ -86,8 +85,8 @@ classdef Firmware
     methods (Static, Access = private)
         function tcpClient = open_mcu_tcp_client(mcu)
         endpoint = core.Firmware.read_required_mcu_host(mcu);
-        port = core.RunData.convert_to_numeric_scalar(mcu.port);
-        timeoutSeconds = core.RunData.convert_to_numeric_scalar(mcu.timeoutSeconds);
+        port = mcu.port;
+        timeoutSeconds = mcu.timeoutSeconds;
 
         try
             tcpClient = tcpclient( ...
@@ -128,6 +127,9 @@ classdef Firmware
             return
         end
 
+        commandSamples = core.Firmware.encode_command_samples( ...
+            commandSamples, ...
+            protocol.commandDataType);
         write(tcpClient, commandSamples(:), char(protocol.commandDataType));
         end
 
@@ -145,7 +147,7 @@ classdef Firmware
 
             if sentCommandCount < commandSampleCount
                 nextCommandCount = min( ...
-                    core.RunData.convert_to_numeric_scalar(protocol.commandChunkSampleCount), ...
+                    protocol.commandChunkSampleCount, ...
                     commandSampleCount - sentCommandCount);
                 commandIndex = (sentCommandCount + 1):(sentCommandCount + nextCommandCount);
                 core.Firmware.write_command_samples( ...
@@ -160,7 +162,7 @@ classdef Firmware
                 readByteCount = min([ ...
                     availableByteCount, ...
                     payloadByteCount - receivedByteCount, ...
-                    core.RunData.convert_to_numeric_scalar(protocol.resultReadByteCount)]);
+                    protocol.resultReadByteCount]);
                 receivedBytes = read(tcpClient, readByteCount, "uint8");
                 receivedBytes = uint8(receivedBytes(:));
                 nextReceivedByteCount = receivedByteCount + numel(receivedBytes);
@@ -171,8 +173,7 @@ classdef Firmware
             if sentCommandCount ~= previousSentCommandCount || ...
                     receivedByteCount ~= previousReceivedByteCount
                 lastProgressTimer = tic;
-            elseif toc(lastProgressTimer) > core.RunData.convert_to_numeric_scalar( ...
-                    mcu.timeoutSeconds)
+            elseif toc(lastProgressTimer) > mcu.timeoutSeconds
                 core.Firmware.raise_streaming_stall( ...
                     protocol, ...
                     mcu, ...
@@ -191,15 +192,13 @@ classdef Firmware
                 sentCommandCount, commandSampleCount, receivedByteCount, ...
                 payloadByteCount)
         if receivedByteCount > 0 && receivedByteCount < payloadByteCount
-            sampleByteCount = core.RunData.convert_to_numeric_scalar( ...
-                protocol.sampleByteCount);
+            sampleByteCount = protocol.sampleByteCount;
             receivedCompleteSampleCount = floor( ...
-                core.RunData.convert_to_numeric_scalar(receivedByteCount) / sampleByteCount);
+                receivedByteCount / sampleByteCount);
             partialSampleByteCount = mod( ...
-                core.RunData.convert_to_numeric_scalar(receivedByteCount), ...
+                receivedByteCount, ...
                 sampleByteCount);
-            expectedSampleCount = core.RunData.convert_to_numeric_scalar( ...
-                payloadByteCount) / sampleByteCount;
+            expectedSampleCount = payloadByteCount / sampleByteCount;
             commandStateText = core.Firmware.sent_command_state_text( ...
                 sentCommandCount, ...
                 commandSampleCount);
@@ -261,10 +260,8 @@ classdef Firmware
 
         responseMagic = typecast(headerBytes(1:4), 'uint32');
         protocolVersion = typecast(headerBytes(5:6), 'uint16');
-        sampleSizeBytes = core.RunData.convert_to_numeric_scalar( ...
-            typecast(headerBytes(7:8), 'uint16'));
-        resultSampleCount = core.RunData.convert_to_numeric_scalar( ...
-            typecast(headerBytes(9:12), 'uint32'));
+        sampleSizeBytes = cast(typecast(headerBytes(7:8), 'uint16'), "double");
+        resultSampleCount = cast(typecast(headerBytes(9:12), 'uint32'), "double");
         endianMarker = typecast(headerBytes(13:16), 'uint32');
         schemaId = typecast(headerBytes(17:20), 'uint32');
 
@@ -374,32 +371,59 @@ classdef Firmware
         yFirstByte = commandLastByte + 1;
 
         rawRun = struct();
-        rawRun.t = typecast(reshape(sampleBytes(1:4, :), [], 1), 'uint32');
+        rawRun.t = cast( ...
+            typecast(reshape(sampleBytes(1:4, :), [], 1), 'uint32'), ...
+            "double");
         rawRun.t = rawRun.t(:);
         rawRun.u = core.Firmware.decode_command_echo_samples( ...
             sampleBytes(commandFirstByte:commandLastByte, :), ...
             protocol.commandDataType);
-        rawRun.y = core.RunData.convert_to_numeric_column( ...
+        rawRun.y = cast( ...
             typecast(reshape(sampleBytes(yFirstByte:(yFirstByte + 3), :), [], 1), ...
-            'single'));
+            'single'), ...
+            "double");
+        rawRun.y = rawRun.y(:);
         end
 
         function commandSamples = decode_command_echo_samples(commandBytes, commandDataType)
         commandDataType = string(commandDataType);
 
         if commandDataType == "uint8"
-            commandSamples = uint8(commandBytes(1, :).');
+            commandSamples = cast(uint8(commandBytes(1, :).'), "double");
             return
         end
 
         if commandDataType == "int8"
             commandSamples = typecast(reshape(commandBytes, [], 1), 'int8');
-            commandSamples = commandSamples(:);
+            commandSamples = cast(commandSamples(:), "double");
             return
         end
 
         commandSamples = typecast(reshape(commandBytes, [], 1), char(commandDataType));
-        commandSamples = commandSamples(:);
+        commandSamples = cast(commandSamples(:), "double");
+        end
+
+        function commandSamples = encode_command_samples(commandSamples, commandDataType)
+        commandDataType = string(commandDataType);
+
+        switch commandDataType
+            case "uint8"
+                commandSamples = uint8(commandSamples);
+            case "uint16"
+                commandSamples = uint16(commandSamples);
+            case "uint32"
+                commandSamples = uint32(commandSamples);
+            case "int8"
+                commandSamples = int8(commandSamples);
+            case "int16"
+                commandSamples = int16(commandSamples);
+            case "int32"
+                commandSamples = int32(commandSamples);
+            case "single"
+                commandSamples = single(commandSamples);
+            case "double"
+                commandSamples = commandSamples(:);
+        end
         end
     end
 end

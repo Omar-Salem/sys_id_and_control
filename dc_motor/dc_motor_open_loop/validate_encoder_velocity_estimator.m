@@ -79,8 +79,8 @@ cfg.acquisition.expectedSampleTimeSeconds = 1 / cfg.acquisition.sampleRateHz;
 
 % Command levels used by the generated validation experiments.
 % Adjust these if your driver/motor uses a narrower safe command envelope.
-commandLowerLimit = double(cfg.actuator.commandLowerLimit);
-commandUpperLimit = double(cfg.actuator.commandUpperLimit);
+commandLowerLimit = cfg.actuator.commandLowerLimit;
+commandUpperLimit = cfg.actuator.commandUpperLimit;
 commandSpan = commandUpperLimit - commandLowerLimit;
 cfg.command.inactive = commandLowerLimit;
 cfg.command.low = commandLowerLimit + 0.20 * commandSpan;
@@ -96,11 +96,11 @@ cfg.command.customVector = [];
 % Versioned bulk binary protocol. Firmware must match this exactly.
 % Magic values are numeric constants, not text sent as printable characters.
 cfg.tcp.byteOrder = "littleEndian";
-cfg.tcp.protocolVersion = uint16(196);
-cfg.tcp.requestMagic = uint32(hex2dec('53595136'));    % SYQ6
-cfg.tcp.responseMagic = uint32(hex2dec('53595236'));   % SYR6
-cfg.tcp.endianMarker = uint32(hex2dec('01020304'));
-cfg.tcp.schemaId = uint32(hex2dec('56444231'));        % VDB1
+cfg.tcp.protocolVersion = 196;
+cfg.tcp.requestMagic = hex2dec('53595136');    % SYQ6
+cfg.tcp.responseMagic = hex2dec('53595236');   % SYR6
+cfg.tcp.endianMarker = hex2dec('01020304');
+cfg.tcp.schemaId = hex2dec('56444231');        % VDB1
 cfg.tcp.responseHeaderBytes = 20;
 
 % Packed binary response schema for one returned sample. Firmware must send
@@ -288,7 +288,7 @@ function validate_velocity_method_code_config(cfg)
         if ~struct_has_member(cfg.encoder.methodCode, f)
             error('EncoderVelocityValidation:MissingMethodCodeConfig', 'Missing cfg.encoder.methodCode.%s.', f);
         end
-        values(i) = double(cfg.encoder.methodCode.(f));
+        values(i) = cfg.encoder.methodCode.(f);
         if ~isfinite(values(i)) || values(i) < 0 || values(i) > 255 || round(values(i)) ~= values(i)
             error('EncoderVelocityValidation:InvalidMethodCodeConfig', 'cfg.encoder.methodCode.%s must be an integer in [0,255].', f);
         end
@@ -302,7 +302,7 @@ function codes = velocity_method_known_codes(cfg)
     codes = [cfg.encoder.methodCode.invalid; cfg.encoder.methodCode.mMethod; ...
         cfg.encoder.methodCode.tMethod; cfg.encoder.methodCode.hybridBlend; ...
         cfg.encoder.methodCode.heldLast; cfg.encoder.methodCode.zeroNoRecentEdge];
-    codes = double(codes(:));
+    codes = codes(:);
 end
 
 function validate_config(cfg)
@@ -315,13 +315,13 @@ function validate_config(cfg)
     end
 
     read_required_mcu_host(cfg.mcu);
-    if ~isfinite(double(cfg.mcu.port)) || double(cfg.mcu.port) <= 0
+    if ~isfinite(cfg.mcu.port) || cfg.mcu.port <= 0
         error('EncoderVelocityValidation:InvalidPort', 'cfg.mcu.port must be a positive port number.');
     end
-    if ~isfinite(double(cfg.mcu.timeoutSeconds)) || double(cfg.mcu.timeoutSeconds) <= 0
+    if ~isfinite(cfg.mcu.timeoutSeconds) || cfg.mcu.timeoutSeconds <= 0
         error('EncoderVelocityValidation:InvalidTimeout', 'cfg.mcu.timeoutSeconds must be positive.');
     end
-    if ~isfinite(double(cfg.mcu.maxAcquisitionSamples)) || double(cfg.mcu.maxAcquisitionSamples) <= 0
+    if ~isfinite(cfg.mcu.maxAcquisitionSamples) || cfg.mcu.maxAcquisitionSamples <= 0
         error('EncoderVelocityValidation:InvalidMaxSamples', 'cfg.mcu.maxAcquisitionSamples must be positive.');
     end
     if ~isfinite(cfg.encoder.countsPerMechanicalRev) || cfg.encoder.countsPerMechanicalRev <= 0
@@ -335,9 +335,9 @@ function validate_config(cfg)
     if ~isfinite(cfg.acquisition.sampleRateHz) || cfg.acquisition.sampleRateHz <= 0
         error('EncoderVelocityValidation:InvalidSampleRate', 'cfg.acquisition.sampleRateHz must be positive.');
     end
-    if ~isfinite(double(cfg.actuator.commandLowerLimit)) || ...
-            ~isfinite(double(cfg.actuator.commandUpperLimit)) || ...
-            double(cfg.actuator.commandUpperLimit) <= double(cfg.actuator.commandLowerLimit)
+    if ~isfinite(cfg.actuator.commandLowerLimit) || ...
+            ~isfinite(cfg.actuator.commandUpperLimit) || ...
+            cfg.actuator.commandUpperLimit <= cfg.actuator.commandLowerLimit
         error('EncoderVelocityValidation:InvalidCommandLimits', ...
             'Command upper limit must be finite and greater than the lower limit.');
     end
@@ -364,7 +364,7 @@ end
 
 function client = open_mcu_tcp_client(mcu, timeoutSeconds)
     endpoint = read_required_mcu_host(mcu);
-    port = double(mcu.port);
+    port = mcu.port;
 
     try
         client = tcpclient( ...
@@ -604,17 +604,15 @@ function v = build_near_low_speed_prbs(cfg, n, lowCommand, midCommand)
 end
 
 function v = cast_command_vector(x, cfg)
-    x = double(x(:));
+    x = x(:);
     x = min(max(x, cfg.actuator.commandLowerLimit), cfg.actuator.commandUpperLimit);
     switch lower(string(cfg.actuator.commandDataType))
-        case "uint8"
-            v = uint8(round(x));
-        case "uint16"
-            v = uint16(round(x));
+        case {"uint8", "uint16"}
+            v = round(x);
         case {"single", "float", "float32"}
-            v = single(x);
+            v = cast(single(x), "double");
         case "double"
-            v = double(x);
+            v = x;
         otherwise
             error('EncoderVelocityValidation:UnsupportedCommandType', ...
                 'Unsupported cfg.actuator.commandDataType: %s.', cfg.actuator.commandDataType);
@@ -651,7 +649,7 @@ function [allResults, allData, experimentSummaries] = run_experiment_batch(exper
         T = acquire_encoder_velocity_table_tcp(cfg, experiment);
         T.experimentIndex = repmat(experimentIndex, height(T), 1);
         T.experimentName = repmat(string(experiment.name), height(T), 1);
-        T.commandRequested = double(experiment.commandVector(:));
+        T.commandRequested = experiment.commandVector(:);
 
         [experimentResults, prepared] = validate_one_experiment(T, cfg, experiment);
         allResults = [allResults; experimentResults]; %#ok<AGROW>
@@ -677,15 +675,15 @@ function scoutSummary = analyze_activation_scout(T, cfg, experiment)
         error('EncoderVelocityValidation:MissingScoutMetadata', 'Activation scout experiment is missing segment metadata.');
     end
 
-    levels = double(metadata.scoutLevels(:));
+    levels = metadata.scoutLevels(:);
     absTravel = nan(numel(levels), 1);
     netTravel = nan(numel(levels), 1);
     validFrac = nan(numel(levels), 1);
     movingSamples = nan(numel(levels), 1);
 
-    encoderCount = double(T.encoderCount(:));
-    deltaCount = double(T.deltaCount(:));
-    estimatorValid = double(T.estimatorValid(:)) ~= 0;
+    encoderCount = T.encoderCount(:);
+    deltaCount = T.deltaCount(:);
+    estimatorValid = T.estimatorValid(:) ~= 0;
     for i = 1:numel(levels)
         idx = metadata.scoutStart(i):metadata.scoutEnd(i);
         idx = idx(idx >= 1 & idx <= height(T));
@@ -826,7 +824,7 @@ function header = decode_v196_response_header(headerBytes, cfg, expectedPacketBy
     header.magic = decode_uint32_le(headerBytes(1:4));
     header.protocolVersion = decode_uint16_le(headerBytes(5:6));
     header.sampleSizeBytes = decode_uint16_le(headerBytes(7:8));
-    header.sampleCount = double(decode_uint32_le(headerBytes(9:12)));
+    header.sampleCount = decode_uint32_le(headerBytes(9:12));
     header.endianMarker = decode_uint32_le(headerBytes(13:16));
     header.schemaId = decode_uint32_le(headerBytes(17:20));
 
@@ -867,9 +865,9 @@ end
 
 function timeoutSeconds = transaction_timeout_seconds(sampleCount, cfg)
     nominalSeconds = sampleCount / cfg.acquisition.sampleRateHz;
-    marginMultiplier = 1 + double(cfg.mcu.timeoutMarginPercent) / 100;
+    marginMultiplier = 1 + cfg.mcu.timeoutMarginPercent / 100;
     requiredTimeoutSeconds = nominalSeconds * marginMultiplier + 2.0;
-    timeoutSeconds = double(cfg.mcu.timeoutSeconds);
+    timeoutSeconds = cfg.mcu.timeoutSeconds;
 
     if timeoutSeconds < requiredTimeoutSeconds
         error('EncoderVelocityValidation:TimeoutTooShort', ...
@@ -894,7 +892,7 @@ function value = decode_uint32_le(bytes)
     if numel(bytes) ~= 4
         error('EncoderVelocityValidation:BadUint32', 'Expected 4 bytes for uint32 decode.');
     end
-    value = typecast(bytes, 'uint32');
+    value = cast(typecast(bytes, 'uint32'), "double");
 end
 
 function value = decode_uint16_le(bytes)
@@ -902,7 +900,7 @@ function value = decode_uint16_le(bytes)
     if numel(bytes) ~= 2
         error('EncoderVelocityValidation:BadUint16', 'Expected 2 bytes for uint16 decode.');
     end
-    value = typecast(bytes, 'uint16');
+    value = cast(typecast(bytes, 'uint16'), "double");
 end
 
 function n = command_sample_num_bytes(commandDataType)
@@ -933,7 +931,7 @@ function write_command_vector(client, commandVector, commandDataType)
             bytes = typecast(single(commandVector(:)).', 'uint8');
             write(client, bytes, 'uint8');
         case "double"
-            bytes = typecast(double(commandVector(:)).', 'uint8');
+            bytes = typecast(commandVector(:).', 'uint8');
             write(client, bytes, 'uint8');
         otherwise
             error('EncoderVelocityValidation:UnsupportedCommandType', 'Unsupported command data type.');
@@ -1015,25 +1013,25 @@ function value = decode_primitive_le(fieldBytes, typeName)
     fieldBytes = uint8(fieldBytes(:).');
     switch lower(string(typeName))
         case "uint8"
-            value = double(typecast(fieldBytes, 'uint8'));
+            value = cast(typecast(fieldBytes, 'uint8'), "double");
         case "int8"
-            value = double(typecast(fieldBytes, 'int8'));
+            value = cast(typecast(fieldBytes, 'int8'), "double");
         case "uint16"
-            value = double(typecast(fieldBytes, 'uint16'));
+            value = cast(typecast(fieldBytes, 'uint16'), "double");
         case "int16"
-            value = double(typecast(fieldBytes, 'int16'));
+            value = cast(typecast(fieldBytes, 'int16'), "double");
         case "uint32"
-            value = double(typecast(fieldBytes, 'uint32'));
+            value = cast(typecast(fieldBytes, 'uint32'), "double");
         case "int32"
-            value = double(typecast(fieldBytes, 'int32'));
+            value = cast(typecast(fieldBytes, 'int32'), "double");
         case "uint64"
-            value = double(typecast(fieldBytes, 'uint64'));
+            value = cast(typecast(fieldBytes, 'uint64'), "double");
         case "int64"
-            value = double(typecast(fieldBytes, 'int64'));
+            value = cast(typecast(fieldBytes, 'int64'), "double");
         case {"single", "float", "float32"}
-            value = double(typecast(fieldBytes, 'single'));
+            value = cast(typecast(fieldBytes, 'single'), "double");
         case "double"
-            value = double(typecast(fieldBytes, 'double'));
+            value = typecast(fieldBytes, 'double');
         otherwise
             error('EncoderVelocityValidation:UnsupportedPacketType', 'Unsupported packet type: %s.', typeName);
     end
@@ -1073,16 +1071,16 @@ function data = prepare_data(T, cfg)
     data = struct();
     data.T = T;
     data.n = height(T);
-    data.sampleIndex = double(T.sampleIndex(:));
-    data.timestampUs = double(T.timestampUs(:));
-    data.commandEcho = double(T.commandEcho(:));
-    data.commandRequested = double(T.commandRequested(:));
-    data.encoderCount = double(T.encoderCount(:));
-    data.deltaCount = double(T.deltaCount(:));
-    data.velocity = double(T.velocityRadPerSec(:));
-    data.velocityMethod = double(T.velocityMethod(:));
-    data.estimatorValid = double(T.estimatorValid(:)) ~= 0;
-    data.dtUs = double(T.dtUs(:));
+    data.sampleIndex = T.sampleIndex(:);
+    data.timestampUs = T.timestampUs(:);
+    data.commandEcho = T.commandEcho(:);
+    data.commandRequested = T.commandRequested(:);
+    data.encoderCount = T.encoderCount(:);
+    data.deltaCount = T.deltaCount(:);
+    data.velocity = T.velocityRadPerSec(:);
+    data.velocityMethod = T.velocityMethod(:);
+    data.estimatorValid = T.estimatorValid(:) ~= 0;
+    data.dtUs = T.dtUs(:);
     data.dtSeconds = data.dtUs * 1e-6;
     data.timestampDtSeconds = [NaN; diff(data.timestampUs) * 1e-6];
     data.anglePerCount = 2*pi / cfg.encoder.countsPerMechanicalRev;
@@ -1092,7 +1090,7 @@ end
 function results = validate_schema(data, cfg, experiment, results)
     finiteAll = all(isfinite([data.sampleIndex; data.timestampUs; data.commandEcho; data.encoderCount; ...
         data.deltaCount; data.velocity; data.velocityMethod; data.dtUs]));
-    results = add_result(results, experiment, "schema_finite", "hard", finiteAll, double(finiteAll), 1, ...
+    results = add_result(results, experiment, "schema_finite", "hard", finiteAll, finiteAll + 0, 1, ...
         "all numeric firmware fields must be finite");
 
     sampleCountOk = data.n > 0 && data.n <= cfg.mcu.maxAcquisitionSamples;
@@ -1523,8 +1521,8 @@ function runs = find_boolean_runs(mask, minLength)
 end
 
 function [bestLag, bestCorr] = best_lag_by_correlation(x, y, maxLag)
-    x = double(x(:));
-    y = double(y(:));
+    x = x(:);
+    y = y(:);
     bestLag = 0;
     bestCorr = -Inf;
     for lag = -maxLag:maxLag
@@ -1554,8 +1552,8 @@ function [bestLag, bestCorr] = best_lag_by_correlation(x, y, maxLag)
 end
 
 function c = correlation_scalar(x, y)
-    x = double(x(:));
-    y = double(y(:));
+    x = x(:);
+    y = y(:);
     good = isfinite(x) & isfinite(y);
     x = x(good);
     y = y(good);
@@ -1583,7 +1581,7 @@ end
 function results = add_result(results, experiment, checkId, severity, passed, value, limit, detail)
     row = table( ...
         string(experiment.name), string(checkId), string(severity), pass_status(passed), string_pass_fail(passed), ...
-        double(value), double(limit), string(detail), ...
+        value + 0, limit + 0, string(detail), ...
         'VariableNames', results.Properties.VariableNames);
     results = [results; row];
 end
@@ -1612,7 +1610,7 @@ function summary = summarize_experiment_results(results, experiment, prepared)
     summary = table( ...
         string(experiment.name), string(experiment.metadata.coverageMode), numel(experiment.commandVector), ...
         nnz(hardFailed), nnz(diagnosticFailed), nnz(coverageFailed), ...
-        sum(abs(diff(double(prepared.T.encoderCount))), 'omitnan'), ...
+        sum(abs(diff(prepared.T.encoderCount)), 'omitnan'), ...
         prepared.T.encoderCount(end) - prepared.T.encoderCount(1), ...
         mean(prepared.estimatorValid), ...
         'VariableNames', {'experimentName','coverageMode','sampleCount','hardFailed','diagnosticFailed','coverageFailed','absoluteCountTravel','netCountTravel','estimatorValidFraction'});
@@ -1689,7 +1687,7 @@ function f = fraction(mask)
 end
 
 function y = percentile_local(x, p)
-    x = sort(double(x(:)));
+    x = sort(x(:));
     x = x(isfinite(x));
     if isempty(x)
         y = NaN;

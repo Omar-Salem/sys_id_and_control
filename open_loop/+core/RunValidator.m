@@ -27,7 +27,7 @@ classdef RunValidator
         end
 
         function validate_finite_vector(values, fieldName, runName)
-        if all(isfinite(core.RunData.convert_to_numeric_column(values)))
+        if all(isfinite(values(:)))
             return
         end
 
@@ -67,9 +67,7 @@ classdef RunValidator
                 numel(appliedInput));
         end
 
-        if isequal( ...
-                core.RunData.convert_to_numeric_column(returnedCommand), ...
-                core.RunData.convert_to_numeric_column(appliedInput))
+        if isequal(returnedCommand(:), appliedInput(:))
             return
         end
 
@@ -81,8 +79,7 @@ classdef RunValidator
         function validate_timestamps(t, sampleRateHz, runName)
         core.RunValidator.validate_finite_vector(t, "t", runName);
 
-        dt = core.RunData.convert_to_numeric_column( ...
-            core.RunValidator.calculate_uint32_elapsed_diff(t));
+        dt = core.RunValidator.calculate_uint32_elapsed_diff(t);
         if all(dt > 0)
             core.RunValidator.validate_sample_period(dt, sampleRateHz, runName);
             return
@@ -94,13 +91,12 @@ classdef RunValidator
         end
 
         function dt = calculate_uint32_elapsed_diff(t)
-        t = uint32(t(:));
-        previousTimestamp = uint64(t(1:(end - 1)));
-        currentTimestamp = uint64(t(2:end));
+        t = t(:);
+        previousTimestamp = t(1:(end - 1));
+        currentTimestamp = t(2:end);
         dt = currentTimestamp - previousTimestamp;
         wrapped = currentTimestamp < previousTimestamp;
-        dt(wrapped) = currentTimestamp(wrapped) + (uint64(2^32) - previousTimestamp(wrapped));
-        dt = uint32(dt);
+        dt(wrapped) = currentTimestamp(wrapped) + (2^32 - previousTimestamp(wrapped));
         end
 
         function validate_sample_period(dtUs, sampleRateHz, runName)
@@ -120,7 +116,7 @@ classdef RunValidator
         end
 
         function validate_no_gross_isolated_spikes(values, fieldName, runName)
-        values = core.RunData.convert_to_numeric_column(values);
+        values = values(:);
         if numel(values) < 3
             return
         end
@@ -151,7 +147,7 @@ classdef RunValidator
         end
 
         function validate_no_robust_isolated_output_spikes(values, runName, outputSanity)
-        values = core.RunData.convert_to_numeric_column(values);
+        values = values(:);
         if numel(values) < 5
             return
         end

@@ -165,7 +165,7 @@ classdef IdentificationAnalysis
             inputCommand, ...
             runName);
 
-        outputSamples = core.RunData.convert_to_numeric_column(rawRun.y);
+        outputSamples = rawRun.y(:);
         inputSamples = rawRun.u(:);
         timeSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
         fprintf("done\n");

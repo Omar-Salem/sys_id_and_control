@@ -194,8 +194,8 @@ classdef DataRichnessAnalysis
         hankelBlocks = cell(numel(inputExperiments), 1);
 
         for experimentIndex = 1:numel(inputExperiments)
-            input = core.RunData.convert_to_numeric_column( ...
-                inputExperiments{experimentIndex});
+            input = inputExperiments{experimentIndex};
+            input = input(:);
             if numel(input) < hankelRows
                 error("SYSID:RichnessExperimentTooShort", ...
                     "%s experiment %.0f has %.0f samples, but Hankel rows is %.0f.", ...
@@ -231,8 +231,8 @@ classdef DataRichnessAnalysis
         highFrequencyPower = 0;
 
         for experimentIndex = 1:numel(inputExperiments)
-            input = core.RunData.convert_to_numeric_column( ...
-                inputExperiments{experimentIndex});
+            input = inputExperiments{experimentIndex};
+            input = input(:);
             [powerSpectralDensity, frequencyVector] = ...
                 periodogram(input, [], [], 1 / sampleTimeSeconds);
 

@@ -43,7 +43,7 @@ classdef FopdtStepResponseFitter
         function fitData = prepare_fit_data(obj, ...
                 rawRun, commandDelta, stepStartTime, stepDuration)
         timeSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
-        output = core.RunData.convert_to_numeric_column(rawRun.y);
+        output = rawRun.y(:);
         preStepIndices = find(timeSeconds < stepStartTime);
 
         if isempty(preStepIndices)
@@ -137,11 +137,11 @@ classdef FopdtStepResponseFitter
         function fitVariables = initial_fit_variables(~, ...
                 gainGuess, delayGuess, tauGuess, fitLimits)
         delayGuess = min( ...
-            max(core.RunData.convert_to_numeric_scalar(delayGuess), 0), ...
+            max(delayGuess, 0), ...
             fitLimits.MaximumInputDelay);
         tauMaximum = FopdtStepResponseFitter.maximum_tau_for_delay(delayGuess, fitLimits);
         tauGuess = min( ...
-            max(core.RunData.convert_to_numeric_scalar(tauGuess), fitLimits.MinimumTau), ...
+            max(tauGuess, fitLimits.MinimumTau), ...
             tauMaximum);
         tauSpan = tauMaximum - fitLimits.MinimumTau;
 
@@ -264,7 +264,7 @@ classdef FopdtStepResponseFitter
         end
 
         function sigma = robust_sigma(~, values)
-        values = core.RunData.convert_to_numeric_column(values);
+        values = values(:);
         medianValue = median(values);
         sigma = 1.4826 * median(abs(values - medianValue));
 
