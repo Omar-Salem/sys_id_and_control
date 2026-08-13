@@ -11,8 +11,6 @@ public:
   using Command = typename Runner::Command;
   using Sample = typename Runner::Sample;
 
-  OpenLoopCommandServer() {}
-
   void begin(
       const WifiTcpServerConfig& serverConfig,
       uint32_t connectionTimeoutMs,

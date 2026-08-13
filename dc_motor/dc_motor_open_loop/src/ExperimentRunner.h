@@ -24,8 +24,6 @@ public:
     ResultSample,
     DC_MOTOR_CONTROL_LOOP_RATE_HZ>;
   using Command = Base::Command;
-  using InvalidReason = Base::InvalidReason;
-  using InvalidStatus = Base::InvalidStatus;
   using Sample = Base::Sample;
 
   ExperimentRunner(Actuator& actuator, Encoder& encoder);

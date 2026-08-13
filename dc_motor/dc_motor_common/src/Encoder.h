@@ -22,7 +22,6 @@ private:
   struct PeriodVelocity {
     float velocityRadPerSec = 0.0f;
     bool valid = false;
-    bool held = false;
   };
 
   static constexpr int pinA = 32;

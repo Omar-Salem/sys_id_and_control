@@ -71,16 +71,11 @@ VelocityEstimate Encoder::estimateVelocity(
     const EncoderSnapshot& snapshot,
     int64_t deltaCount) const {
   VelocityEstimate estimate;
-  estimate.positionRad = static_cast<float>(snapshot.encoderCount) *
-    radiansPerCount;
-  estimate.deltaCount = deltaCount;
-  estimate.dtUs = samplePeriodUs;
 
   if (samplePeriodUs == 0) {
     return estimate;
   }
 
-  estimate.estimatorValid = true;
   const uint64_t absoluteDeltaCount = absoluteCount(deltaCount);
   const float countVelocityRadPerSec =
     calculateCountVelocity(deltaCount, samplePeriodUs);
@@ -91,29 +86,18 @@ VelocityEstimate Encoder::estimateVelocity(
   if (absoluteDeltaCount == 0) {
     if (periodVelocity.valid) {
       estimate.velocityRadPerSec = periodVelocity.velocityRadPerSec;
-      estimate.velocityMethod = static_cast<uint8_t>(
-        periodVelocity.held
-          ? VelocityMethod::heldLastPeriod
-          : VelocityMethod::periodBetweenPulses);
-      return estimate;
     }
 
-    estimate.velocityMethod = static_cast<uint8_t>(
-      VelocityMethod::zeroNoRecentEdge);
     return estimate;
   }
 
   if (!periodVelocity.valid) {
     estimate.velocityRadPerSec = countVelocityRadPerSec;
-    estimate.velocityMethod = static_cast<uint8_t>(
-      VelocityMethod::countPerSample);
     return estimate;
   }
 
   if (absoluteDeltaCount <= periodOnlyMaxCount) {
     estimate.velocityRadPerSec = periodVelocity.velocityRadPerSec;
-    estimate.velocityMethod = static_cast<uint8_t>(
-      VelocityMethod::periodBetweenPulses);
     return estimate;
   }
 
@@ -122,14 +106,10 @@ VelocityEstimate Encoder::estimateVelocity(
       periodVelocity.velocityRadPerSec,
       countVelocityRadPerSec,
       absoluteDeltaCount);
-    estimate.velocityMethod = static_cast<uint8_t>(
-      VelocityMethod::hybridBlend);
     return estimate;
   }
 
   estimate.velocityRadPerSec = countVelocityRadPerSec;
-  estimate.velocityMethod = static_cast<uint8_t>(
-    VelocityMethod::countPerSample);
 
   return estimate;
 }
@@ -159,7 +139,6 @@ Encoder::PeriodVelocity Encoder::calculatePeriodVelocity(
     radiansPerCount * microsecondsPerSecond /
     static_cast<float>(snapshot.lastPulsePeriodUs);
   estimate.valid = true;
-  estimate.held = pulseAgeUs > snapshot.lastPulsePeriodUs;
 
   return estimate;
 }
