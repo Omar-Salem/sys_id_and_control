@@ -3,12 +3,14 @@
 #include <Arduino.h>
 
 struct ResultSample {
+  using ActuatorCommand = uint8_t;
+
   static constexpr uint32_t schemaId = 0x53594435;
   static constexpr size_t serializedSize =
-    sizeof(uint32_t) + sizeof(uint8_t) + sizeof(float);
+    sizeof(uint32_t) + sizeof(ActuatorCommand) + sizeof(float);
 
   uint32_t timestampUs;
-  uint8_t actuatorCommand;
+  ActuatorCommand actuatorCommand;
   float velocityRadPerSec;
 };
 

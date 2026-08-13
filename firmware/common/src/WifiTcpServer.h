@@ -4,26 +4,27 @@
 #include <ArduinoOTA.h>
 #include <WiFi.h>
 
-#ifndef AEROPENDULUM_WIFI_SSID
-#error "AEROPENDULUM_WIFI_SSID must be set from wifi_credentials.txt."
+#ifndef SYS_ID_WIFI_SSID
+#error "SYS_ID_WIFI_SSID must be set from wifi_credentials.txt."
 #endif
 
-#ifndef AEROPENDULUM_WIFI_PASSWORD
-#error "AEROPENDULUM_WIFI_PASSWORD must be set from wifi_credentials.txt."
+#ifndef SYS_ID_WIFI_PASSWORD
+#error "SYS_ID_WIFI_PASSWORD must be set from wifi_credentials.txt."
 #endif
 
-#ifndef AEROPENDULUM_WIFI_HOSTNAME
-#error "AEROPENDULUM_WIFI_HOSTNAME must be set from the active plant PlatformIO config."
+#ifndef SYS_ID_WIFI_HOSTNAME
+#error "SYS_ID_WIFI_HOSTNAME must be set from the active plant PlatformIO config."
 #endif
 
-#ifndef AEROPENDULUM_TCP_PORT
-#error "AEROPENDULUM_TCP_PORT must be set from the active plant PlatformIO config."
+#ifndef SYS_ID_TCP_PORT
+#error "SYS_ID_TCP_PORT must be set from the active plant PlatformIO config."
 #endif
 
 struct WifiTcpServerConfig {
   const char* ssid = nullptr;
   const char* password = nullptr;
   const char* hostname = nullptr;
+  const char* serviceName = nullptr;
   uint16_t port = 0;
 };
 

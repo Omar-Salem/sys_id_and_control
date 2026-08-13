@@ -1,12 +1,9 @@
 #pragma once
 
 #include <Arduino.h>
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
-
 #include <Actuator.h>
 #include <Encoder.h>
+#include <OpenLoopExperimentRunner.h>
 
 #include "ResultSample.h"
 
@@ -14,93 +11,36 @@
 #error "DC_MOTOR_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
 #endif
 
-class ExperimentRunner final {
+class ExperimentRunner final
+  : public OpenLoopExperimentRunner<
+      ExperimentRunner,
+      ResultSample::ActuatorCommand,
+      ResultSample,
+      DC_MOTOR_CONTROL_LOOP_RATE_HZ> {
 public:
-  using Sample = ResultSample;
-
-  static constexpr size_t commandBufferCapacity = 1024;
-  static constexpr size_t resultBufferCapacity = 512;
+  using Base = OpenLoopExperimentRunner<
+    ExperimentRunner,
+    ResultSample::ActuatorCommand,
+    ResultSample,
+    DC_MOTOR_CONTROL_LOOP_RATE_HZ>;
+  using Command = Base::Command;
+  using InvalidReason = Base::InvalidReason;
+  using InvalidStatus = Base::InvalidStatus;
+  using Sample = Base::Sample;
 
   ExperimentRunner(Actuator& actuator, Encoder& encoder);
 
-  void begin();
-  bool start(
-    const uint8_t* initialCommands,
-    size_t initialCommandCount,
-    size_t expectedCommandCount);
-  size_t pushCommands(const uint8_t* newCommands, size_t newCommandCount);
-  void abort();
-  bool isComplete();
-  bool isInvalid();
-  size_t getWritableCommandCount();
-  size_t getReadableResultCount();
-  bool popResult(Sample& sample);
-
 private:
-  enum class State : uint8_t {
-    idle,
-    running,
-    complete,
-    invalid
-  };
-
-  struct TickPlan {
-    uint32_t generation = 0;
-    uint64_t elapsedSinceLastTickUs = 0;
-    uint8_t sampledCommand = 0;
-    uint8_t commandToApply = 0;
-    bool shouldPrimeSensor = false;
-    bool shouldStoreSample = false;
-    bool shouldApplyCommand = false;
-    bool shouldComplete = false;
-    bool shouldInvalidate = false;
-  };
-
-  static constexpr uint32_t timerBaseClockHz = 1000000;
-  static constexpr uint32_t loopRateHz = DC_MOTOR_CONTROL_LOOP_RATE_HZ;
-  static constexpr uint32_t loopPeriodUs = timerBaseClockHz / loopRateHz;
-  static constexpr uint32_t droppedTickThresholdUs = (loopPeriodUs * 3) / 2;
-  static constexpr uint8_t hardwareTimerIndex = 0;
+  friend Base;
 
   Actuator& actuator;
   Encoder& encoder;
 
-  hw_timer_t* timer = nullptr;
-  SemaphoreHandle_t timerSemaphore = nullptr;
-  portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
-
-  uint8_t commandBuffer[commandBufferCapacity];
-  Sample resultBuffer[resultBufferCapacity];
-
-  size_t expectedCommandCount = 0;
-  size_t receivedCommandCount = 0;
-  size_t consumedCommandCount = 0;
-  size_t commandReadIndex = 0;
-  size_t commandWriteIndex = 0;
-  size_t queuedCommandCount = 0;
-  size_t resultReadIndex = 0;
-  size_t resultWriteIndex = 0;
-  size_t queuedResultCount = 0;
-  uint64_t lastTickTimeUs = 0;
-  uint32_t runGeneration = 0;
-  uint8_t lastAppliedCommand = 0;
-  bool hasAppliedCommand = false;
-  State state = State::idle;
-
-  static void ARDUINO_ISR_ATTR onControlTimer();
-  static void runTask(void* context);
-
-  void controlTask();
-  void tick();
-  TickPlan prepareTick(uint64_t nowUs);
-  void reset(State nextState);
-  void finish(uint32_t generation, State nextState);
-  bool hasState(State expectedState);
-  bool isRunning(uint32_t generation) const;
-  size_t writableCommandCount() const;
-  bool pushCommand(uint8_t command);
-  bool popCommand(uint8_t& command);
-  bool pushResult(const Sample& sample);
-  bool storeSample(uint32_t generation, const Sample& sample);
-  void applyCommand(uint32_t generation, uint8_t command);
+  void primeSensor(uint32_t loopPeriodUs);
+  Sample readSample(
+    uint32_t timestampUs,
+    Command sampledCommand,
+    uint32_t elapsedSinceLastTickUs);
+  void applyCommand(Command command);
+  void stopActuator();
 };

@@ -10,10 +10,11 @@ bool hasText(const char* value) {
 
 WifiTcpServerConfig WifiTcpServer::buildConfigFromDefines() {
   WifiTcpServerConfig config;
-  config.ssid = DC_MOTOR_WIFI_SSID;
-  config.password = DC_MOTOR_WIFI_PASSWORD;
-  config.hostname = DC_MOTOR_WIFI_HOSTNAME;
-  config.port = static_cast<uint16_t>(DC_MOTOR_TCP_PORT);
+  config.ssid = SYS_ID_WIFI_SSID;
+  config.password = SYS_ID_WIFI_PASSWORD;
+  config.hostname = SYS_ID_WIFI_HOSTNAME;
+  config.serviceName = SYS_ID_WIFI_HOSTNAME;
+  config.port = static_cast<uint16_t>(SYS_ID_TCP_PORT);
 
   return config;
 }
@@ -37,14 +38,12 @@ void WifiTcpServer::begin(
   timeoutReported = false;
 
   if (!hasText(config.ssid)) {
-    Serial.println("WiFi SSID not configured; set DC_MOTOR_WIFI_SSID.");
+    Serial.println("WiFi SSID not configured; set SYS_ID_WIFI_SSID.");
     return;
   }
 
   WiFi.mode(WIFI_STA);
-
   WiFi.setHostname(config.hostname);
-
   WiFi.begin(config.ssid, config.password);
 
   Serial.print("Connecting to WiFi SSID: ");
@@ -177,7 +176,9 @@ void WifiTcpServer::startMdns() {
     return;
   }
 
-  MDNS.addService("dc-motor", "tcp", config.port);
+  const char* serviceName =
+    hasText(config.serviceName) ? config.serviceName : config.hostname;
+  MDNS.addService(serviceName, "tcp", config.port);
 
   mdnsStarted = true;
   Serial.print("mDNS hostname: ");
