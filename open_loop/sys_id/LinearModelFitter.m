@@ -64,7 +64,7 @@ classdef LinearModelFitter
                 inputDelayCandidates)
         fprintf("Searching transfer-function models");
         for poleCount = 1:maximumSearchOrder
-            for zeroCount = 0:poleCount
+            for zeroCount = 0:(poleCount - 1)
                 for inputDelay = inputDelayCandidates
                     candidateName = sprintf( ...
                         "tfest np=%d nz=%d nk=%d", ...
@@ -149,6 +149,11 @@ classdef LinearModelFitter
                 candidateName, modelFactory, validation, extrapolation)
         try
             candidateModel = modelFactory();
+            if obj.has_direct_feedthrough(candidateModel)
+                fprintf("Skipped %s: direct feedthrough detected\n", candidateName);
+                return
+            end
+
             [validationFit, validationLag] = obj.evaluate_model(validation, candidateModel);
             [extrapolationFit, extrapolationLag] = obj.evaluate_model(extrapolation, candidateModel);
 
@@ -247,7 +252,7 @@ classdef LinearModelFitter
 
         function plot_selected_model_diagnostics(~, bestModel, validation)
         fprintf("Selected model diagnostics: plotting figures...\n");
-        plantModel = tf(bestModel);
+        plantModel = ss(bestModel);
 
         figure(Name="Selected Plant Validation Compare", NumberTitle="off");
         compare(validation, bestModel);
@@ -302,6 +307,12 @@ classdef LinearModelFitter
         end
 
         correlation = (firstValues.' * secondValues) / denominator;
+        end
+
+        function hasDirectFeedthrough = has_direct_feedthrough(~, model)
+        directFeedthroughTolerance = 1.0e-9;
+        [~, ~, ~, directMatrix] = ssdata(ss(model));
+        hasDirectFeedthrough = any(abs(directMatrix(:)) > directFeedthroughTolerance);
         end
     end
 end

@@ -106,13 +106,13 @@ classdef LinearControllerRobustnessChecker
         function check = check_plant_delay(obj, plant, requirements)
         plantHasDirectFeedthrough = obj.has_direct_feedthrough(plant, requirements);
         if plantHasDirectFeedthrough
-            context = "direct feedthrough detected; rerun model fitting with causal candidates before generating hardware controller code";
+            context = "direct feedthrough detected; rerun model fitting with strictly causal candidates before generating hardware controller code";
         else
             context = "no direct feedthrough detected in selected plant model";
         end
 
         check = struct( ...
-            "Name", "identified plant has physical delay", ...
+            "Name", "identified plant is strictly causal", ...
             "Passed", ~plantHasDirectFeedthrough, ...
             "Context", context);
         end
@@ -207,9 +207,11 @@ classdef LinearControllerRobustnessChecker
         end
 
         function metrics = local_loop_metrics(obj, loop)
-        closedLoop = feedback(loop, 1);
-        sensitivity = feedback(1, loop);
-        [gainMargin, phaseMargin] = margin(loop);
+        loopStateSpace = ss(loop);
+        unityFeedback = obj.make_unity_feedback_model(loopStateSpace);
+        closedLoop = feedback(loopStateSpace, unityFeedback);
+        sensitivity = feedback(unityFeedback, loopStateSpace);
+        [gainMargin, phaseMargin] = margin(loopStateSpace);
 
         metrics = struct();
         metrics.closedLoopStable = isstable(closedLoop);
@@ -276,7 +278,8 @@ classdef LinearControllerRobustnessChecker
         end
 
         function metrics = local_disk_margin_metrics(obj, loop, requirements)
-        diskMargin = diskmargin(loop);
+        loopStateSpace = ss(loop);
+        diskMargin = diskmargin(loopStateSpace);
         gainMargins = diskMargin.GainMargin(:);
         phaseMargins = abs(diskMargin.PhaseMargin(:));
 
@@ -304,6 +307,15 @@ classdef LinearControllerRobustnessChecker
         function hasDirectFeedthrough = has_direct_feedthrough(~, plant, requirements)
         [~, ~, ~, directMatrix] = ssdata(ss(plant));
         hasDirectFeedthrough = any(abs(directMatrix(:)) > requirements.directFeedthroughTolerance);
+        end
+
+        function unityFeedback = make_unity_feedback_model(~, loopStateSpace)
+        if loopStateSpace.Ts == 0
+            unityFeedback = ss([], [], [], 1);
+            return
+        end
+
+        unityFeedback = ss([], [], [], 1, loopStateSpace.Ts);
         end
 
         function value = gain_margin_to_db(~, gainMargin)

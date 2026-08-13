@@ -9,7 +9,7 @@ classdef LinearControllerTuner
             tuningTarget.CrossoverRadPerSecond, ...
             tuningTarget.BandwidthHz);
         pidController = pidtune(plant, "PIDF", tuningTarget.CrossoverRadPerSecond);
-        loop = series(pidController, plant);
+        loop = ss(series(pidController, plant));
 
         result = struct( ...
             "Plant", plant, ...
@@ -34,18 +34,20 @@ classdef LinearControllerTuner
             tuning.closedLoopBandwidthToPlantBandwidthRatio);
         end
 
-        function plot_controller_diagnostics(~, loop)
-        closedLoop = feedback(loop, 1);
-        sensitivity = feedback(1, loop);
-        complementarySensitivity = feedback(loop, 1);
+        function plot_controller_diagnostics(obj, loop)
+        loopStateSpace = ss(loop);
+        unityFeedback = obj.make_unity_feedback_model(loopStateSpace);
+        closedLoop = feedback(loopStateSpace, unityFeedback);
+        sensitivity = feedback(unityFeedback, loopStateSpace);
+        complementarySensitivity = feedback(loopStateSpace, unityFeedback);
 
         figure(Name="Controller Open-Loop Bode Margin", NumberTitle="off");
-        margin(loop);
+        margin(loopStateSpace);
         grid on;
         title("Controller Open-Loop Bode Margin");
 
         figure(Name="Controller Open-Loop Nyquist Plot", NumberTitle="off");
-        nyquist(loop);
+        nyquist(loopStateSpace);
         grid on;
         title("Controller Open-Loop Nyquist Plot");
 
@@ -59,6 +61,15 @@ classdef LinearControllerTuner
         grid on;
         title("Sensitivity Functions");
         legend("S = 1/(1+L)", "T = L/(1+L)", "Location", "best");
+        end
+
+        function unityFeedback = make_unity_feedback_model(~, loopStateSpace)
+        if loopStateSpace.Ts == 0
+            unityFeedback = ss([], [], [], 1);
+            return
+        end
+
+        unityFeedback = ss([], [], [], 1, loopStateSpace.Ts);
         end
     end
 end
