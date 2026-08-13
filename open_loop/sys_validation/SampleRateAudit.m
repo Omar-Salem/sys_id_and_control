@@ -48,10 +48,13 @@ classdef SampleRateAudit
     methods (Access = private)
         function settings = build_settings(obj)
         sampleRateHz = obj.Config.mcu.sampleRateHz;
+        signalType = OutputSignalType.from_config_value( ...
+            obj.Config.output.signalType);
 
         settings = struct( ...
             "SampleRateHz", sampleRateHz, ...
             "SampleTimeSeconds", 1 / sampleRateHz, ...
+            "SignalType", signalType, ...
             "MinimumTauSamples", 3.0, ...
             "MarginalTauSamples", 5.0, ...
             "IdentificationTauSamples", 10.0, ...
@@ -74,6 +77,8 @@ classdef SampleRateAudit
             core.Firmware.describe_mcu_endpoint(cfg.mcu), ...
             cfg.mcu.port);
         fprintf("Status                    : %s\n", result.Verdict);
+        fprintf("Output signal type        : %s\n", ...
+            OutputSignalType.display_text(settings.SignalType));
         fprintf("Sample rate               : %.2f Hz\n", settings.SampleRateHz);
         fprintf("Sample time               : %.6f s\n", settings.SampleTimeSeconds);
         fprintf("Fitted tau                : %.6f s\n", metrics.TauSeconds);
@@ -126,6 +131,7 @@ classdef SampleRateAudit
             settings.MinimumExcitationSamplesPerCycle, ...
             settings.RecommendedExcitationSamplesPerCycle);
         SampleRateAudit.print_advisory(metrics, settings);
+        SampleRateAudit.print_signal_advisory(settings);
         fprintf("===================================================\n");
         end
     end
@@ -247,6 +253,14 @@ classdef SampleRateAudit
         end
 
         fprintf("Advisory                  : configured rate matches the fitted plant dynamics.\n");
+        end
+
+        function print_signal_advisory(settings)
+        if settings.SignalType ~= OutputSignalType.Differentiated
+            return
+        end
+
+        fprintf("Signal advisory           : differentiated output; inspect derivative quantization or estimator windowing if the signal looks chattery.\n");
         end
 
         function print_result(passed, label, detail)

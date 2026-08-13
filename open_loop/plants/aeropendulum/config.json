@@ -30,6 +30,7 @@
   "output": {
     "name": "pitchAngle",
     "units": "rad",
+    "signalType": "direct",
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,

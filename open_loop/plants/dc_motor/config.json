@@ -22,6 +22,7 @@
   "output": {
     "name": "angularVelocity",
     "units": "rad/s",
+    "signalType": "differentiated",
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,

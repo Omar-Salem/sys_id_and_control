@@ -23,14 +23,17 @@ noiseProfile = run_noise_profile(cfg, protocol, horizonTriggerCommand);
 %% Stage 3: fit the low-order dynamics from horizon-bounded step candidates.
 systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerCommand);
 
-%% Stage 4: audit repeatability under a horizon-bounded dynamic command.
+%% Stage 4: audit the configured sample rate against fitted dynamics.
+sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics);
+
+%% Stage 5: audit repeatability under a horizon-bounded dynamic command.
 repeatability = run_repeatability( ...
     cfg, ...
     protocol, ...
     systemDynamics, ...
     horizonTriggerCommand);
 
-%% Stage 5: map output range until the pitch-angle stop threshold is reached.
+%% Stage 6: map output range until the pitch-angle stop threshold is reached.
 outputRange = run_output_range(cfg, protocol, systemDynamics);
 
 function horizonTriggerCommand = run_horizon_calibration(cfg, protocol)
@@ -43,6 +46,11 @@ function systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerComma
 systemDynamicsPolicy = AeropendulumSystemDynamicsInputPolicy(horizonTriggerCommand);
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
 systemDynamics = systemDynamicsAnalysis.run();
+end
+
+function sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics)
+sampleRateAuditAnalysis = SampleRateAudit(cfg, systemDynamics);
+sampleRateAudit = sampleRateAuditAnalysis.run();
 end
 
 function noiseProfile = run_noise_profile(cfg, protocol, horizonTriggerCommand)
