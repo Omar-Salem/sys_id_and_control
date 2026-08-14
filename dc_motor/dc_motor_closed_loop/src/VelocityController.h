@@ -53,8 +53,16 @@ private:
   void tick();
   ControlStateSnapshot readControlStateForTick();
   void writeLatestVelocity(float velocityRadPerSec);
-  float applyForwardFrictionCompensation(
+  float applyFrictionCompensation(
     float referenceRadPerSec,
     float velocityRadPerSec,
     float motorOutput) const;
+  float applyDirectionalFrictionCompensation(
+    float referenceRadPerSec,
+    float velocityRadPerSec,
+    float motorOutput,
+    float direction,
+    float breakawayPwm,
+    float coulombPwm,
+    float minimumMeaningfulVelocityRadPerSec) const;
 };

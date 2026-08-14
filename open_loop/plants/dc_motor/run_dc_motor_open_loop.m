@@ -2,11 +2,6 @@ clc;
 close all;
 
 plantRoot = fileparts(mfilename("fullpath"));
-openLoopRoot = fileparts(fileparts(plantRoot));
-sysIdRoot = fullfile(openLoopRoot, "sys_id");
-addpath(openLoopRoot);
-addpath(sysIdRoot);
-addpath(plantRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);

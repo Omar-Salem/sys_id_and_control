@@ -10,8 +10,20 @@
 #error "DC_MOTOR_FORWARD_COULOMB_PWM must be set from dc_motor_deadzone_parameters.txt."
 #endif
 
+#ifndef DC_MOTOR_REVERSE_BREAKAWAY_PWM
+#error "DC_MOTOR_REVERSE_BREAKAWAY_PWM must be set from dc_motor_deadzone_parameters.txt."
+#endif
+
+#ifndef DC_MOTOR_REVERSE_COULOMB_PWM
+#error "DC_MOTOR_REVERSE_COULOMB_PWM must be set from dc_motor_deadzone_parameters.txt."
+#endif
+
 #ifndef DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC
 #error "DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC must be set from dc_motor_deadzone_parameters.txt."
+#endif
+
+#ifndef DC_MOTOR_MINIMUM_MEANINGFUL_REVERSE_VELOCITY_RAD_PER_SEC
+#error "DC_MOTOR_MINIMUM_MEANINGFUL_REVERSE_VELOCITY_RAD_PER_SEC must be set from dc_motor_deadzone_parameters.txt."
 #endif
 
 #ifndef DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC
@@ -21,8 +33,12 @@
 namespace {
 constexpr float forwardBreakawayPwm = DC_MOTOR_FORWARD_BREAKAWAY_PWM;
 constexpr float forwardCoulombPwm = DC_MOTOR_FORWARD_COULOMB_PWM;
+constexpr float reverseBreakawayPwm = DC_MOTOR_REVERSE_BREAKAWAY_PWM;
+constexpr float reverseCoulombPwm = DC_MOTOR_REVERSE_COULOMB_PWM;
 constexpr float minimumMeaningfulForwardVelocityRadPerSec =
   DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC;
+constexpr float minimumMeaningfulReverseVelocityRadPerSec =
+  DC_MOTOR_MINIMUM_MEANINGFUL_REVERSE_VELOCITY_RAD_PER_SEC;
 constexpr float stoppedVelocityThresholdRadPerSec =
   DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC;
 
@@ -129,7 +145,7 @@ void VelocityController::tick() {
     controlState.referenceRadPerSec,
     velocityRadPerSec,
     static_cast<float>(loopPeriodUs) * secondsPerMicrosecond);
-  const float compensatedMotorOutput = applyForwardFrictionCompensation(
+  const float compensatedMotorOutput = applyFrictionCompensation(
     controlState.referenceRadPerSec,
     velocityRadPerSec,
     controllerOutput);
@@ -160,22 +176,59 @@ void VelocityController::writeLatestVelocity(float velocityRadPerSec) {
   latestVelocityRadPerSec = velocityRadPerSec;
 }
 
-float VelocityController::applyForwardFrictionCompensation(
+float VelocityController::applyFrictionCompensation(
     float referenceRadPerSec,
     float velocityRadPerSec,
     float motorOutput) const {
-  if (referenceRadPerSec < minimumMeaningfulForwardVelocityRadPerSec ||
-      motorOutput <= PidControllerWrapper::minimumActuatorInput) {
+  if (referenceRadPerSec > 0.0f) {
+    return applyDirectionalFrictionCompensation(
+      referenceRadPerSec,
+      velocityRadPerSec,
+      motorOutput,
+      1.0f,
+      forwardBreakawayPwm,
+      forwardCoulombPwm,
+      minimumMeaningfulForwardVelocityRadPerSec);
+  }
+
+  if (referenceRadPerSec < 0.0f) {
+    return applyDirectionalFrictionCompensation(
+      referenceRadPerSec,
+      velocityRadPerSec,
+      motorOutput,
+      -1.0f,
+      reverseBreakawayPwm,
+      reverseCoulombPwm,
+      minimumMeaningfulReverseVelocityRadPerSec);
+  }
+
+  return motorOutput;
+}
+
+float VelocityController::applyDirectionalFrictionCompensation(
+    float referenceRadPerSec,
+    float velocityRadPerSec,
+    float motorOutput,
+    float direction,
+    float breakawayPwm,
+    float coulombPwm,
+    float minimumMeaningfulVelocityRadPerSec) const {
+  const float directedReference = direction * referenceRadPerSec;
+  const float directedVelocity = direction * velocityRadPerSec;
+  const float directedMotorOutput = direction * motorOutput;
+
+  if (directedReference < minimumMeaningfulVelocityRadPerSec ||
+      directedMotorOutput <= 0.0f) {
     return motorOutput;
   }
 
   const float frictionCompensationPwm =
-    velocityRadPerSec <= stoppedVelocityThresholdRadPerSec
-      ? forwardBreakawayPwm
-      : forwardCoulombPwm;
+    directedVelocity <= stoppedVelocityThresholdRadPerSec
+      ? breakawayPwm
+      : coulombPwm;
 
-  if (motorOutput < frictionCompensationPwm) {
-    return frictionCompensationPwm;
+  if (directedMotorOutput < frictionCompensationPwm) {
+    return direction * frictionCompensationPwm;
   }
 
   return motorOutput;

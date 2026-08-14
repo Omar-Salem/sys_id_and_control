@@ -3,5 +3,8 @@
 
 FORWARD_BREAKAWAY_PWM=<measured-forward-breakaway-pwm>
 FORWARD_COULOMB_PWM=<measured-forward-coulomb-pwm>
+REVERSE_BREAKAWAY_PWM=<measured-reverse-breakaway-pwm>
+REVERSE_COULOMB_PWM=<measured-reverse-coulomb-pwm>
 MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC=<measured-minimum-meaningful-forward-velocity-rad-per-sec>
+MINIMUM_MEANINGFUL_REVERSE_VELOCITY_RAD_PER_SEC=<measured-minimum-meaningful-reverse-velocity-rad-per-sec>
 STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC=<measured-stopped-velocity-threshold-rad-per-sec>
