@@ -15,6 +15,7 @@ private:
     int64_t encoderCount = 0;
     uint32_t lastPulseTimeUs = 0;
     uint32_t lastPulsePeriodUs = 0;
+    int8_t lastPulseDirection = 1;
     bool hasLastPulseTime = false;
     bool hasPulsePeriod = false;
   };
@@ -25,6 +26,7 @@ private:
   };
 
   static constexpr int pinA = 32;
+  static constexpr int pinB = 33;
   static constexpr float radiansPerRevolution = 6.28318530718f;
   static constexpr float countsPerRevolution = 105.6f;
   static constexpr float microsecondsPerSecond = 1000000.0f;
@@ -38,6 +40,7 @@ private:
   volatile int64_t encoderCount = 0;
   volatile uint32_t lastPulseTimeUs = 0;
   volatile uint32_t lastPulsePeriodUs = 0;
+  volatile int8_t lastPulseDirection = 1;
   volatile bool hasLastPulseTime = false;
   volatile bool hasPulsePeriod = false;
   int64_t lastSampleEncoderCount = 0;
@@ -46,6 +49,7 @@ private:
 
   static void ARDUINO_ISR_ATTR isrHandler(void* argument);
   void ARDUINO_ISR_ATTR handlePulse();
+  int8_t ARDUINO_ISR_ATTR readPulseDirection() const;
   EncoderSnapshot readEncoderSnapshot();
   VelocityEstimate estimateVelocity(
     uint32_t nowUs,

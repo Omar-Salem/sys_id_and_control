@@ -12,6 +12,7 @@ void ARDUINO_ISR_ATTR Encoder::isrHandler(void* argument) {
 
 void ARDUINO_ISR_ATTR Encoder::handlePulse() {
   const uint32_t nowUs = micros();
+  const int8_t pulseDirection = readPulseDirection();
 
   portENTER_CRITICAL_ISR(&encoderStateMux);
   if (hasLastPulseTime) {
@@ -24,9 +25,14 @@ void ARDUINO_ISR_ATTR Encoder::handlePulse() {
   }
 
   lastPulseTimeUs = nowUs;
+  lastPulseDirection = pulseDirection;
   hasLastPulseTime = true;
-  encoderCount++;
+  encoderCount += pulseDirection;
   portEXIT_CRITICAL_ISR(&encoderStateMux);
+}
+
+int8_t ARDUINO_ISR_ATTR Encoder::readPulseDirection() const {
+  return digitalRead(pinB) == HIGH ? -1 : 1;
 }
 
 void Encoder::begin() {
@@ -34,12 +40,14 @@ void Encoder::begin() {
   encoderCount = 0;
   lastPulseTimeUs = 0;
   lastPulsePeriodUs = 0;
+  lastPulseDirection = 1;
   hasLastPulseTime = false;
   hasPulsePeriod = false;
   lastSampleEncoderCount = 0;
   portEXIT_CRITICAL(&encoderStateMux);
 
   pinMode(pinA, INPUT_PULLUP);
+  pinMode(pinB, INPUT_PULLUP);
   attachInterruptArg(digitalPinToInterrupt(pinA), isrHandler, this, RISING);
 }
 
@@ -49,6 +57,7 @@ Encoder::EncoderSnapshot Encoder::readEncoderSnapshot() {
   snapshot.encoderCount = encoderCount;
   snapshot.lastPulseTimeUs = lastPulseTimeUs;
   snapshot.lastPulsePeriodUs = lastPulsePeriodUs;
+  snapshot.lastPulseDirection = lastPulseDirection;
   snapshot.hasLastPulseTime = hasLastPulseTime;
   snapshot.hasPulsePeriod = hasPulsePeriod;
   portEXIT_CRITICAL(&encoderStateMux);
@@ -136,6 +145,7 @@ Encoder::PeriodVelocity Encoder::calculatePeriodVelocity(
   }
 
   estimate.velocityRadPerSec =
+    static_cast<float>(snapshot.lastPulseDirection) *
     radiansPerCount * microsecondsPerSecond /
     static_cast<float>(snapshot.lastPulsePeriodUs);
   estimate.valid = true;
