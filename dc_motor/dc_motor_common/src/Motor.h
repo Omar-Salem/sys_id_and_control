@@ -20,6 +20,8 @@ public:
 
 private:
   static constexpr int pwmPin = 12;
+  static constexpr int ain1 = 22;
+  static constexpr int ain2 = 23;
   static constexpr uint8_t pwmChannel = 0;
   static constexpr uint32_t frequency = 5000;
   static constexpr uint8_t resolution = 8;

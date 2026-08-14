@@ -9,12 +9,28 @@ bool Motor::begin() {
   }
 
   ledcAttachPin(pwmPin, pwmChannel);
+  pinMode(ain1, OUTPUT);
+  pinMode(ain2, OUTPUT);
+  stop();
   return true;
 }
 
 void Motor::setInput(float input) {
   const float boundedInput = constrain(input, minimumInput, maximumInput);
-  ledcWrite(pwmChannel, static_cast<uint32_t>(boundedInput));
+  const float dutyInput = boundedInput < 0.0f ? -boundedInput : boundedInput;
+
+  if (boundedInput > 0.0f) {
+    digitalWrite(ain1, HIGH);
+    digitalWrite(ain2, LOW);
+  } else if (boundedInput < 0.0f) {
+    digitalWrite(ain1, LOW);
+    digitalWrite(ain2, HIGH);
+  } else {
+    digitalWrite(ain1, LOW);
+    digitalWrite(ain2, LOW);
+  }
+
+  ledcWrite(pwmChannel, static_cast<uint32_t>(dutyInput));
 }
 
 void Motor::stop() {
