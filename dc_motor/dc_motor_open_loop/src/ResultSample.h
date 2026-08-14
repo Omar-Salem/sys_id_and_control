@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 struct ResultSample {
-  using ActuatorCommand = uint8_t;
+  using ActuatorCommand = int16_t;
 
   static constexpr uint32_t schemaId = 0x53594435;
   static constexpr size_t serializedSize =
@@ -15,5 +15,5 @@ struct ResultSample {
 };
 
 static_assert(
-  ResultSample::serializedSize == 9,
-  "ResultSample packet size must be exactly 9 bytes");
+  ResultSample::serializedSize == 10,
+  "ResultSample packet size must be exactly 10 bytes");

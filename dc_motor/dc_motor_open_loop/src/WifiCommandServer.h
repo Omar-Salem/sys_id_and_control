@@ -19,8 +19,10 @@ struct DcMotorResultCodec final {
     size_t offset = 0;
 
     offset = OpenLoopBinary::encodeUint32(buffer, offset, sample.timestampUs);
-    buffer[offset] = sample.actuatorCommand;
-    offset += sizeof(sample.actuatorCommand);
+    offset = OpenLoopBinary::encodeUint16(
+      buffer,
+      offset,
+      static_cast<uint16_t>(sample.actuatorCommand));
 
     uint32_t rawVelocity = 0;
     std::memcpy(&rawVelocity, &sample.velocityRadPerSec, sizeof(rawVelocity));

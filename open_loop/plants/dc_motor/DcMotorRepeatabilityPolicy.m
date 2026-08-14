@@ -13,8 +13,8 @@ classdef DcMotorRepeatabilityPolicy < RepeatabilityPolicy
             inputUpper);
         end
 
-        function resetCommand = reset_command(~, cfg)
-        resetCommand = cfg.actuator.lowerLimit;
+        function resetCommand = reset_command(~, ~)
+        resetCommand = 0;
         end
     end
 end

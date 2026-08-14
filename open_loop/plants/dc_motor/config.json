@@ -8,10 +8,10 @@
   "actuator": {
     "name": "pwm",
     "units": "pwm",
-    "dataType": "uint8",
-    "lowerLimit": 0,
+    "dataType": "int16",
+    "lowerLimit": -240,
     "upperLimit": 240,
-    "fullScaleLowerLimit": 0,
+    "fullScaleLowerLimit": -255,
     "fullScaleUpperLimit": 255
   },
   "systemDynamicsInput": {

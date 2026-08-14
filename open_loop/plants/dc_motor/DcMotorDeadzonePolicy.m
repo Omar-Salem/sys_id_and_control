@@ -26,8 +26,8 @@ classdef DcMotorDeadzonePolicy < DeadzonePolicy
 
     methods (Static, Access = private)
         function inputLevels = build_input_levels(actuatorCfg, inputStepFraction)
-        inputLimits = core.ActuatorInput.configured_input_limits(actuatorCfg);
-        inputSpan = core.ActuatorInput.calculate_actuator_input_span(actuatorCfg);
+        inputLimits = [0, core.ActuatorInput.upper_limit(actuatorCfg)];
+        inputSpan = inputLimits(2) - inputLimits(1);
         inputStep = inputStepFraction * inputSpan;
         rawLevels = inputLimits(1):inputStep:inputLimits(2);
         rawLevels = [rawLevels, inputLimits(2)];
