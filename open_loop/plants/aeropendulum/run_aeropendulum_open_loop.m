@@ -28,6 +28,12 @@ training = identification.Training;
 validation = identification.Validation;
 extrapolation = identification.Extrapolation;
 
+%% Stage 3: verify dataset richness and discover the model order candidate.
+richness = run_data_richness(identification, systemDynamics);
+estimated_order = richness.EstimatedOrder;
+richness_check_table = richness.CheckTable;
+richness_diagnosis_table = richness.DiagnosisTable;
+
 function horizonTriggerCommand = run_horizon_calibration(cfg, protocol)
 baselineCommand = cfg.actuator.lowerLimit;
 calibrator = AeropendulumHorizonCalibrator(cfg, protocol);
@@ -49,4 +55,9 @@ identificationAnalysis = IdentificationAnalysis( ...
     protocol, ...
     systemDynamics);
 identification = identificationAnalysis.run();
+end
+
+function richness = run_data_richness(identification, systemDynamics)
+richnessAnalysis = DataRichnessAnalysis();
+richness = richnessAnalysis.run(identification, systemDynamics);
 end
