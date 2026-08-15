@@ -64,3 +64,4 @@ dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
 
 *.fig
 *.png
+*.docx
