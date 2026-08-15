@@ -63,3 +63,4 @@ dc_motor/dc_motor_deadzone_parameters.txt
 dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
 
 *.fig
+*.png

@@ -7,7 +7,7 @@ cfg = core.ProjectConfig.build_cfg(configPath);
 
 initialReferenceVelocityRadPerSec = 10;
 % Paste the printed deadzone threshold here after profiling, if needed.
-minimumReferenceVelocityRadPerSec = 0;
+minimumReferenceVelocityRadPerSec = -30;
 maximumReferenceVelocityRadPerSec = 30;
 referenceVelocityLimitsRadPerSec = ...
     [minimumReferenceVelocityRadPerSec maximumReferenceVelocityRadPerSec];
