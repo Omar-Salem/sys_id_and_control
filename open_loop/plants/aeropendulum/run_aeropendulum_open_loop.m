@@ -1,4 +1,5 @@
 clc;
+clear;
 close all;
 
 plantRoot = fileparts(mfilename("fullpath"));
