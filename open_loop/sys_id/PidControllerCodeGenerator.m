@@ -40,6 +40,7 @@ classdef PidControllerCodeGenerator
         discreteControllerTf = tf(discreteController);
         [numerator, denominator] = tfdata(discreteControllerTf, "v");
 
+        % Extract coefficients
         numerator = numerator(:).';
         denominator = denominator(:).';
         normalization = denominator(1);
@@ -49,10 +50,23 @@ classdef PidControllerCodeGenerator
                 "Controller denominator leading term must be nonzero.");
         end
 
+        % Normalize coefficients
+        num_normalized = numerator ./ normalization;
+        den_normalized = denominator ./ normalization;
+
+        % Force arrays to be exactly 3 elements long (padded with zeros)
+        padded_num = zeros(1, 3);
+        padded_den = zeros(1, 3);
+
+        padded_num(1:numel(num_normalized)) = num_normalized;
+        padded_den(1:numel(den_normalized)) = den_normalized;
+
+        % Assign to output struct
         controllerData = struct();
-        controllerData.numerator = single(numerator ./ normalization);
-        controllerData.denominator = single(denominator ./ normalization);
+        controllerData.numerator = single(padded_num);
+        controllerData.denominator = single(padded_den);
         controllerData.sampleTimeSeconds = single(sampleTimeSeconds);
+
         end
 
         function discreteController = make_discrete_controller(~, pidController, sampleTimeSeconds)
@@ -106,13 +120,16 @@ classdef PidControllerCodeGenerator
             "pid_controller_codegen_step", ...
             "-args", ...
             { ...
-            single(0), ...
-            single(0), ...
+            single(0), ...           % reference
+            single(0), ...           % setpoint
             coder.Constant(controllerData.numerator), ...
-            coder.Constant(controllerData.denominator) ...
+            coder.Constant(controllerData.denominator), ...
+            single(0), ...           % outMin runtime scalar
+            single(0) ...            % outMax runtime scalar
             }, ...
             "-d", ...
             char(codegenPath));
+
 
         obj.remove_codegen_host_interface_artifacts(codegenPath);
 
@@ -134,25 +151,42 @@ classdef PidControllerCodeGenerator
         cleanup = onCleanup(@() fclose(fileId));
         sourceLines = [
             "function output = pid_controller_codegen_step( ..."
-            "    reference, velocity, numerator, denominator)"
+            "    reference, velocity, numerator, denominator, outMin, outMax)"
             "%#codegen"
             "errorSignal = reference - velocity;"
             ""
-            "persistent controllerState"
-            "stateLength = max(numel(numerator), numel(denominator)) - 1;"
-            "if isempty(controllerState)"
-            "    controllerState = zeros(stateLength, 1, ""like"", errorSignal);"
+            "% Persistent states for 2nd-order Direct Form II Transposed structure"
+            "persistent b_states"
+            "if isempty(b_states)"
+            "    b_states = zeros(2, 1, ""like"", errorSignal);"
             "end"
             ""
-            "[rawOutput, controllerState] = filter( ..."
-            "    numerator, ..."
-            "    denominator, ..."
-            "    errorSignal, ..."
-            "    controllerState);"
+            "% Compute the raw, unconstrained control signal"
+            "% numerator = [b0, b1, b2], denominator = [1, a1, a2]"
+            "rawOutput = numerator(1) * errorSignal + b_states(1);"
             ""
-            "output = rawOutput;"
+            "% Apply hard saturation limits for the ESP32 actuator"
+            "if rawOutput > outMax"
+            "    output = outMax;"
+            "elseif rawOutput < outMin"
+            "    output = outMin;"
+            "else"
+            "    output = rawOutput;"
+            "end"
+            ""
+            "% Clamping Anti-Windup: Only update states if not saturated,"
+            "% or if the error helps move the output away from the saturation limit."
+            "isSaturated = (rawOutput ~= output);"
+            "sameSign = sign(errorSignal) == sign(rawOutput);"
+            ""
+            "if ~(isSaturated && sameSign)"
+            "    % Update internal filter states"
+            "    b_states(1) = numerator(2) * errorSignal - denominator(2) * output + b_states(2);"
+            "    b_states(2) = numerator(3) * errorSignal - denominator(3) * output;"
+            "end"
             "end"
             ];
+
 
         for lineIndex = 1:numel(sourceLines)
             fprintf(fileId, "%s\n", char(sourceLines(lineIndex)));
@@ -160,6 +194,7 @@ classdef PidControllerCodeGenerator
 
         clear cleanup
         end
+
 
         function remove_codegen_work_folder(~, workFolder)
         if exist(char(workFolder), "dir") == 7

@@ -16,7 +16,9 @@ float PidControllerWrapper::update(
   (void)dtSeconds;
   const float output = pid_controller_codegen_step(
     referenceRadPerSec,
-    velocityRadPerSec);
+    velocityRadPerSec,
+    minimumActuatorInput,
+    maximumActuatorInput);
 
-  return constrain(output, minimumActuatorInput, maximumActuatorInput);
+  return output;
 }
