@@ -6,6 +6,7 @@ classdef ProjectConfig
         end
 
         cfg = core.ProjectConfig.load_project_config(configPath);
+        cfg = core.ProjectConfig.resolve_config_relative_paths(cfg, configPath);
         cfg = core.ProjectConfig.normalize_numeric_values(cfg);
         end
     end
@@ -21,6 +22,41 @@ classdef ProjectConfig
         end
 
         projectConfig = jsondecode(fileread(configPath));
+        end
+
+        function cfg = resolve_config_relative_paths(cfg, configPath)
+        if ~core.ProjectConfig.struct_has_member(cfg, "closedLoopMCUProject")
+            return
+        end
+
+        closedLoopProject = cfg.closedLoopMCUProject;
+        if ~core.ProjectConfig.struct_has_member(closedLoopProject, "path")
+            return
+        end
+
+        projectPath = strtrim(string(closedLoopProject.path));
+        if strlength(projectPath) == 0 || ...
+                core.ProjectConfig.is_absolute_path(projectPath)
+            return
+        end
+
+        configFolder = fileparts(char(configPath));
+        cfg.closedLoopMCUProject.path = fullfile(configFolder, projectPath);
+        end
+
+        function tf = struct_has_member(value, fieldName)
+        tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
+        end
+
+        function tf = is_absolute_path(pathValue)
+        pathText = char(pathValue);
+        if ispc
+            tf = startsWith(pathText, "\\") || ...
+                ~isempty(regexp(pathText, "^[A-Za-z]:[\\/]", "once"));
+            return
+        end
+
+        tf = startsWith(pathText, filesep);
         end
 
         function value = normalize_numeric_values(value)

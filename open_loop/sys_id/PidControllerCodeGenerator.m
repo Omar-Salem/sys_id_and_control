@@ -54,6 +54,13 @@ classdef PidControllerCodeGenerator
         num_normalized = numerator ./ normalization;
         den_normalized = denominator ./ normalization;
 
+        maximumCoefficientCount = 3;
+        if numel(num_normalized) > maximumCoefficientCount || ...
+                numel(den_normalized) > maximumCoefficientCount
+            error("ControllerCodegen:UnsupportedControllerOrder", ...
+                "Generated PID controller supports at most second-order transfer functions.");
+        end
+
         % Force arrays to be exactly 3 elements long (padded with zeros)
         padded_num = zeros(1, 3);
         padded_den = zeros(1, 3);
@@ -99,12 +106,6 @@ classdef PidControllerCodeGenerator
             mkdir(char(codegenPath));
         end
 
-        entryPointFolder = obj.write_codegen_entry_point_source();
-        previousPath = path;
-        pathCleanup = onCleanup(@() path(previousPath));
-        folderCleanup = onCleanup(@() obj.remove_codegen_work_folder(entryPointFolder));
-        addpath(char(entryPointFolder));
-
         coderCfg = coder.config("lib");
         coderCfg.TargetLang = "C";
         coderCfg.GenCodeOnly = true;
@@ -121,7 +122,7 @@ classdef PidControllerCodeGenerator
             "-args", ...
             { ...
             single(0), ...           % reference
-            single(0), ...           % setpoint
+            single(0), ...           % velocity
             coder.Constant(controllerData.numerator), ...
             coder.Constant(controllerData.denominator), ...
             single(0), ...           % outMin runtime scalar
@@ -132,74 +133,6 @@ classdef PidControllerCodeGenerator
 
 
         obj.remove_codegen_host_interface_artifacts(codegenPath);
-
-        clear pathCleanup folderCleanup
-        end
-
-        function entryPointFolder = write_codegen_entry_point_source(~)
-        entryPointFolder = string(tempname);
-        mkdir(char(entryPointFolder));
-
-        entryPointPath = fullfile(entryPointFolder, "pid_controller_codegen_step.m");
-        fileId = fopen(char(entryPointPath), "w");
-        if fileId < 0
-            error("ControllerCodegen:EntryPointOpenFailed", ...
-                "Could not create temporary MATLAB Coder entry point: %s", ...
-                char(entryPointPath));
-        end
-
-        cleanup = onCleanup(@() fclose(fileId));
-        sourceLines = [
-            "function output = pid_controller_codegen_step( ..."
-            "    reference, velocity, numerator, denominator, outMin, outMax)"
-            "%#codegen"
-            "errorSignal = reference - velocity;"
-            ""
-            "% Persistent states for 2nd-order Direct Form II Transposed structure"
-            "persistent b_states"
-            "if isempty(b_states)"
-            "    b_states = zeros(2, 1, ""like"", errorSignal);"
-            "end"
-            ""
-            "% Compute the raw, unconstrained control signal"
-            "% numerator = [b0, b1, b2], denominator = [1, a1, a2]"
-            "rawOutput = numerator(1) * errorSignal + b_states(1);"
-            ""
-            "% Apply hard saturation limits for the ESP32 actuator"
-            "if rawOutput > outMax"
-            "    output = outMax;"
-            "elseif rawOutput < outMin"
-            "    output = outMin;"
-            "else"
-            "    output = rawOutput;"
-            "end"
-            ""
-            "% Clamping Anti-Windup: Only update states if not saturated,"
-            "% or if the error helps move the output away from the saturation limit."
-            "isSaturated = (rawOutput ~= output);"
-            "sameSign = sign(errorSignal) == sign(rawOutput);"
-            ""
-            "if ~(isSaturated && sameSign)"
-            "    % Update internal filter states"
-            "    b_states(1) = numerator(2) * errorSignal - denominator(2) * output + b_states(2);"
-            "    b_states(2) = numerator(3) * errorSignal - denominator(3) * output;"
-            "end"
-            "end"
-            ];
-
-
-        for lineIndex = 1:numel(sourceLines)
-            fprintf(fileId, "%s\n", char(sourceLines(lineIndex)));
-        end
-
-        clear cleanup
-        end
-
-
-        function remove_codegen_work_folder(~, workFolder)
-        if exist(char(workFolder), "dir") == 7
-            rmdir(char(workFolder), "s");
-        end
         end
 
         function remove_codegen_host_interface_artifacts(~, codegenPath)
