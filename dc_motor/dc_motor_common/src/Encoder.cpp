@@ -85,40 +85,22 @@ VelocityEstimate Encoder::estimateVelocity(
     return estimate;
   }
 
-  const uint64_t absoluteDeltaCount = absoluteCount(deltaCount);
   const float countVelocityRadPerSec =
     calculateCountVelocity(deltaCount, samplePeriodUs);
   const PeriodVelocity periodVelocity = calculatePeriodVelocity(
     nowUs,
     snapshot);
 
-  if (absoluteDeltaCount == 0) {
-    if (periodVelocity.valid) {
-      estimate.velocityRadPerSec = periodVelocity.velocityRadPerSec;
-    }
-
-    return estimate;
-  }
-
   if (!periodVelocity.valid) {
     estimate.velocityRadPerSec = countVelocityRadPerSec;
     return estimate;
   }
 
-  if (absoluteDeltaCount <= periodOnlyMaxCount) {
-    estimate.velocityRadPerSec = periodVelocity.velocityRadPerSec;
-    return estimate;
-  }
-
-  if (absoluteDeltaCount < countOnlyMinCount) {
-    estimate.velocityRadPerSec = blendVelocity(
-      periodVelocity.velocityRadPerSec,
-      countVelocityRadPerSec,
-      absoluteDeltaCount);
-    return estimate;
-  }
-
-  estimate.velocityRadPerSec = countVelocityRadPerSec;
+  estimate.velocityRadPerSec = blendVelocity(
+    periodVelocity.velocityRadPerSec,
+    countVelocityRadPerSec,
+    snapshot.lastPulsePeriodUs,
+    samplePeriodUs);
 
   return estimate;
 }
@@ -163,22 +145,34 @@ float Encoder::calculateCountVelocity(
 float Encoder::blendVelocity(
     float periodVelocityRadPerSec,
     float countVelocityRadPerSec,
-    uint64_t absoluteDeltaCount) const {
-  const float countWeight =
-    static_cast<float>(absoluteDeltaCount - periodOnlyMaxCount) /
-    static_cast<float>(countOnlyMinCount - periodOnlyMaxCount);
-  const float periodWeight = 1.0f - countWeight;
+    uint32_t pulsePeriodUs,
+    uint32_t samplePeriodUs) const {
+  const float periodUncertainty =
+    calculatePeriodVelocityUncertainty(pulsePeriodUs);
+  const float countUncertainty =
+    calculateCountVelocityUncertainty(samplePeriodUs);
+  const float periodVariance = periodUncertainty * periodUncertainty;
+  const float countVariance = countUncertainty * countUncertainty;
+  const float totalVariance = periodVariance + countVariance;
+  const float periodWeight = countVariance / totalVariance;
+  const float countWeight = periodVariance / totalVariance;
 
   return periodWeight * periodVelocityRadPerSec +
     countWeight * countVelocityRadPerSec;
 }
 
-uint64_t Encoder::absoluteCount(int64_t count) {
-  if (count >= 0) {
-    return static_cast<uint64_t>(count);
-  }
+float Encoder::calculateCountVelocityUncertainty(
+    uint32_t samplePeriodUs) const {
+  return countQuantizationUncertaintyCounts * radiansPerCount *
+    microsecondsPerSecond / static_cast<float>(samplePeriodUs);
+}
 
-  return static_cast<uint64_t>(-(count + 1)) + 1;
+float Encoder::calculatePeriodVelocityUncertainty(
+    uint32_t pulsePeriodUs) const {
+  const float pulsePeriod = static_cast<float>(pulsePeriodUs);
+
+  return pulsePeriodQuantizationUncertaintyUs * radiansPerCount *
+    microsecondsPerSecond / (pulsePeriod * pulsePeriod);
 }
 
 uint32_t Encoder::elapsedMicros(uint32_t startUs, uint32_t endUs) {

@@ -32,8 +32,8 @@ private:
   static constexpr float microsecondsPerSecond = 1000000.0f;
   static constexpr float radiansPerCount =
     radiansPerRevolution / countsPerRevolution;
-  static constexpr uint64_t periodOnlyMaxCount = 4;
-  static constexpr uint64_t countOnlyMinCount = 8;
+  static constexpr float countQuantizationUncertaintyCounts = 0.5f;
+  static constexpr float pulsePeriodQuantizationUncertaintyUs = 1.0f;
   static constexpr uint32_t stalePulsePeriodMultiplier = 4;
   static constexpr uint32_t minimumStoppedPulseAgeUs = 100000;
 
@@ -65,8 +65,10 @@ private:
   float blendVelocity(
     float periodVelocityRadPerSec,
     float countVelocityRadPerSec,
-    uint64_t absoluteDeltaCount) const;
-  static uint64_t absoluteCount(int64_t count);
+    uint32_t pulsePeriodUs,
+    uint32_t samplePeriodUs) const;
+  float calculateCountVelocityUncertainty(uint32_t samplePeriodUs) const;
+  float calculatePeriodVelocityUncertainty(uint32_t pulsePeriodUs) const;
   static uint32_t elapsedMicros(uint32_t startUs, uint32_t endUs);
   static uint32_t stalePulseAgeLimitUs(uint32_t pulsePeriodUs);
   static uint32_t maximumUint32(uint32_t firstValue, uint32_t secondValue);
