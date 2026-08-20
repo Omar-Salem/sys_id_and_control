@@ -54,13 +54,13 @@ codegen/
 .piolibdeps/
 
 # Local firmware secrets
-wifi_credentials.txt
+mcu/wifi_credentials.txt
 
 # Generated firmware inputs
-dc_motor/dc_motor_deadzone_parameters.txt
+mcu/plants/dc_motor/dc_motor_deadzone_parameters.txt
 
 # Generated controller code
-dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
+mcu/plants/dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
 
 *.fig
 *.png
