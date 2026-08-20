@@ -6,7 +6,6 @@ plantRoot = fileparts(mfilename("fullpath"));
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
-cfg.closedLoopMCUProject.path = fullfile(plantRoot, cfg.closedLoopMCUProject.path);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
 %% Stage 1: fit the low-order step response used to size later experiments.
