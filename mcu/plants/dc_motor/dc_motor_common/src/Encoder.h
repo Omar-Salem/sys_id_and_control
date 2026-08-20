@@ -4,9 +4,14 @@
 
 #include "VelocityEstimate.h"
 
+#ifndef DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION
+#define DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION 105.6f
+#endif
+
 class Encoder final {
 public:
   void begin();
+  int64_t getCount();
   VelocityEstimate getVelocityEstimate(uint32_t samplePeriodUs);
   float getAngularVelocity(uint32_t samplePeriodUs);
 
@@ -28,7 +33,8 @@ private:
   static constexpr int pinA = 32;
   static constexpr int pinB = 33;
   static constexpr float radiansPerRevolution = 6.28318530718f;
-  static constexpr float countsPerRevolution = 105.6f;
+  static constexpr float countsPerRevolution =
+    DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION;
   static constexpr float microsecondsPerSecond = 1000000.0f;
   static constexpr float radiansPerCount =
     radiansPerRevolution / countsPerRevolution;

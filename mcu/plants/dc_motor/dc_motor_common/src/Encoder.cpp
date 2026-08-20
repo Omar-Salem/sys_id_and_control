@@ -51,6 +51,10 @@ void Encoder::begin() {
   attachInterruptArg(digitalPinToInterrupt(pinA), isrHandler, this, RISING);
 }
 
+int64_t Encoder::getCount() {
+  return readEncoderSnapshot().encoderCount;
+}
+
 Encoder::EncoderSnapshot Encoder::readEncoderSnapshot() {
   portENTER_CRITICAL(&encoderStateMux);
   EncoderSnapshot snapshot;

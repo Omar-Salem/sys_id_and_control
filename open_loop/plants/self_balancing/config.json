@@ -1,0 +1,26 @@
+{
+  "mcu": {
+    "host": "self-balancing.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 100
+  },
+  "actuator": {
+    "name": "pwm",
+    "units": "pwm",
+    "dataType": "int16",
+    "lowerLimit": -240,
+    "upperLimit": 240,
+    "fullScaleLowerLimit": -255,
+    "fullScaleUpperLimit": 255
+  },
+  "encoder": {
+    "countsPerRevolution": 105.6
+  },
+  "torqueExperiment": {
+    "massesKg": [
+      0.0
+    ],
+    "wheelRadiusM": 0.03
+  }
+}

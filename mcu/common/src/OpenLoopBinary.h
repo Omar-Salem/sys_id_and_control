@@ -40,4 +40,13 @@ inline size_t encodeUint32(uint8_t* buffer, size_t offset, uint32_t value) {
 
   return offset + sizeof(value);
 }
+
+inline size_t encodeUint64(uint8_t* buffer, size_t offset, uint64_t value) {
+  for (size_t byteIndex = 0; byteIndex < sizeof(value); byteIndex++) {
+    buffer[offset + byteIndex] =
+      static_cast<uint8_t>((value >> (8 * byteIndex)) & 0xFF);
+  }
+
+  return offset + sizeof(value);
+}
 }

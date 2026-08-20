@@ -54,6 +54,17 @@ def read_object(config_path, config, key):
     return value
 
 
+def read_optional_object(config_path, config, key):
+    if key not in config:
+        return None
+
+    value = config[key]
+    if not isinstance(value, dict):
+        raise ValueError(f"{config_path}: {key} must be an object")
+
+    return value
+
+
 def read_finite_scalar(config_path, config, key):
     if key not in config:
         raise ValueError(f"{config_path}: missing {key}")
@@ -122,6 +133,21 @@ def read_actuator_firmware_config(config_path, actuator_config):
         "input_upper_limit": upper_limit,
         "full_scale_lower_limit": full_scale_lower_limit,
         "full_scale_upper_limit": full_scale_upper_limit,
+    }
+
+
+def read_encoder_firmware_config(config_path, encoder_config):
+    counts_per_revolution = read_finite_scalar(
+        config_path,
+        encoder_config,
+        "countsPerRevolution")
+
+    if counts_per_revolution <= 0:
+        raise ValueError(
+            f"{config_path}: encoder.countsPerRevolution must be positive")
+
+    return {
+        "counts_per_revolution": counts_per_revolution,
     }
 
 
@@ -195,6 +221,7 @@ define_prefix = get_required_project_option("custom_cpp_define_prefix")
 project_config = read_project_config(config_file)
 mcu_config = read_object(config_file, project_config, "mcu")
 actuator_config = read_object(config_file, project_config, "actuator")
+encoder_config = read_optional_object(config_file, project_config, "encoder")
 control_loop_rate_hz = read_positive_integer(
     config_file,
     mcu_config,
@@ -235,5 +262,15 @@ append_actuator_define(
     actuator_firmware_config["full_scale_upper_limit"],
     actuator_data_type,
     config_file)
+
+if encoder_config is not None:
+    encoder_firmware_config = read_encoder_firmware_config(
+        config_file,
+        encoder_config)
+    append_define(
+        f"{define_prefix}_ENCODER_COUNTS_PER_REVOLUTION",
+        format_float_literal(
+            encoder_firmware_config["counts_per_revolution"],
+            "single"))
 
 print(f"Loaded plant actuator limits and loop rate from {config_file}")
