@@ -6,6 +6,8 @@ products=(
   Optimization_Toolbox
   Robust_Control_Toolbox
   Signal_Processing_Toolbox
+  Simulink
+  Simulink_Coder
   Statistics_and_Machine_Learning_Toolbox
   System_Identification_Toolbox
 )

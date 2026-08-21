@@ -1,12 +1,11 @@
 #include "PidControllerWrapper.h"
 
 extern "C" {
-#include "generated_pid_controller/pid_controller_codegen_step.h"
-#include "generated_pid_controller/pid_controller_codegen_step_initialize.h"
+#include "generated_pid_controller/pid_controller_generated_api.h"
 }
 
 void PidControllerWrapper::reset() {
-  pid_controller_codegen_step_initialize();
+  pid_controller_generated_reset();
 }
 
 float PidControllerWrapper::update(
@@ -14,11 +13,9 @@ float PidControllerWrapper::update(
   float velocityRadPerSec,
   float dtSeconds) {
   (void)dtSeconds;
-  const float output = pid_controller_codegen_step(
+  return pid_controller_generated_update(
     referenceRadPerSec,
     velocityRadPerSec,
     minimumActuatorInput,
     maximumActuatorInput);
-
-  return output;
 }
