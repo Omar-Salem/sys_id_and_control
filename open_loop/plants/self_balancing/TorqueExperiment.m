@@ -36,17 +36,18 @@ classdef TorqueExperiment
     end
 
     methods
-        function obj = TorqueExperiment(cfg, plantRoot)
+        function obj = TorqueExperiment(cfg, plantRoot, experimentSetup)
         arguments
             cfg
             plantRoot string
+            experimentSetup struct
         end
 
         obj.Config = cfg;
         obj.PlantRoot = plantRoot;
         obj.Protocol = obj.build_protocol(cfg.actuator);
-        obj.MassesKg = obj.read_masses_kg(cfg);
-        obj.WheelRadiusM = obj.read_wheel_radius_m(cfg);
+        obj.MassesKg = obj.read_masses_kg(experimentSetup);
+        obj.WheelRadiusM = obj.read_wheel_radius_m(experimentSetup);
         obj.CountsPerRevolution = obj.read_counts_per_revolution(cfg);
         obj.MinimumEvidenceSampleCount = obj.calculate_minimum_evidence_sample_count();
         obj.MaxSampleCount = ceil(obj.MaxRunSeconds * cfg.mcu.sampleRateHz);
@@ -632,38 +633,31 @@ classdef TorqueExperiment
         protocol.sampleByteCount = obj.ProtocolSampleByteCount;
         end
 
-        function massesKg = read_masses_kg(~, cfg)
-        if ~TorqueExperiment.struct_has_member(cfg, "torqueExperiment")
-            error("SelfBalancing:MissingTorqueExperimentConfig", ...
-                "Config must define torqueExperiment.");
-        end
-
-        torqueExperiment = cfg.torqueExperiment;
-        if ~TorqueExperiment.struct_has_member(torqueExperiment, "massesKg")
+        function massesKg = read_masses_kg(~, experimentSetup)
+        if ~TorqueExperiment.struct_has_member(experimentSetup, "massesKg")
             error("SelfBalancing:MissingMasses", ...
-                "Config must define torqueExperiment.massesKg.");
+                "Experiment setup must define massesKg.");
         end
 
-        massesKg = torqueExperiment.massesKg(:);
+        massesKg = experimentSetup.massesKg(:);
         if isempty(massesKg) || any(~isfinite(massesKg)) || any(massesKg < 0)
             error("SelfBalancing:InvalidMasses", ...
-                "torqueExperiment.massesKg must contain finite nonnegative masses.");
+                "Experiment setup massesKg must contain finite nonnegative masses.");
         end
 
         massesKg = unique(massesKg, "sorted");
         end
 
-        function wheelRadiusM = read_wheel_radius_m(~, cfg)
-        torqueExperiment = cfg.torqueExperiment;
-        if ~TorqueExperiment.struct_has_member(torqueExperiment, "wheelRadiusM")
+        function wheelRadiusM = read_wheel_radius_m(~, experimentSetup)
+        if ~TorqueExperiment.struct_has_member(experimentSetup, "wheelRadiusM")
             error("SelfBalancing:MissingWheelRadius", ...
-                "Config must define torqueExperiment.wheelRadiusM.");
+                "Experiment setup must define wheelRadiusM.");
         end
 
-        wheelRadiusM = torqueExperiment.wheelRadiusM;
+        wheelRadiusM = experimentSetup.wheelRadiusM;
         if ~isscalar(wheelRadiusM) || ~isfinite(wheelRadiusM) || wheelRadiusM <= 0
             error("SelfBalancing:InvalidWheelRadius", ...
-                "torqueExperiment.wheelRadiusM must be a positive finite scalar.");
+                "Experiment setup wheelRadiusM must be a positive finite scalar.");
         end
         end
 

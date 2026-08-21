@@ -16,11 +16,5 @@
   },
   "encoder": {
     "countsPerRevolution": 105.6
-  },
-  "torqueExperiment": {
-    "massesKg": [
-      0.0
-    ],
-    "wheelRadiusM": 0.03
   }
 }
