@@ -654,7 +654,6 @@ classdef TorqueExperiment
                 "Experiment setup massesKg must contain finite nonnegative masses.");
         end
 
-        massesKg = unique(massesKg, "sorted");
         end
 
         function wheelRadiusM = read_wheel_radius_m(~, experimentSetup)
