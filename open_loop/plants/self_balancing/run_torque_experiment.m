@@ -25,6 +25,7 @@ characterization = run_torque_characterization(experimentResult);
 result = experimentResult;
 torqueResults = experimentResult.TorqueResults;
 calibration = experimentResult.Calibration;
+identificationFloor = experimentResult.IdentificationFloor;
 outputFolder = experimentResult.OutputFolder;
 outputPaths = experimentResult.OutputPaths;
 characterizationPoints = characterization.Points;
