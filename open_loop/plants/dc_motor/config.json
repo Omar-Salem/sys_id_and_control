@@ -3,7 +3,7 @@
     "host": "dc-motor.local",
     "port": 4210,
     "timeoutSeconds": 5,
-    "sampleRateHz": 100
+    "sampleRateHz": 300
   },
   "actuator": {
     "name": "pwm",
@@ -26,8 +26,8 @@
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,
-      "isolatedSpikeJumpFloor": 6.60,
-      "isolatedSpikeJumpFloorComment": "6.60 rad/s is about 10% above one encoder-count velocity quantum at 100 Hz: 2*pi/105.6 counts_per_rev * 100 Hz = 5.95 rad/s."
+      "isolatedSpikeJumpFloor": 19.64,
+      "isolatedSpikeJumpFloorComment": "19.64 rad/s is about 10% above one encoder-count velocity quantum at 300 Hz: 2*pi/105.6 counts_per_rev * 300 Hz = 17.85 rad/s."
     }
   },
   "controller": {
