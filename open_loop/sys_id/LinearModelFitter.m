@@ -35,6 +35,7 @@ classdef LinearModelFitter
         obj.print_candidate_table("Top model candidates", candidateRows(1:topCandidateCount));
         obj.print_best_family_summary(candidateRows);
         obj.print_model_summary("Selected model", bestCandidate);
+        obj.print_experiment_fit_summary(bestCandidate);
         obj.plot_selected_model_diagnostics(bestCandidate.model, validation);
         end
     end
@@ -138,6 +139,8 @@ classdef LinearModelFitter
             "model", cell(0, 1), ...
             "validationFit", zeros(0, 1), ...
             "extrapolationFit", zeros(0, 1), ...
+            "validationExperimentFits", zeros(0, 1), ...
+            "extrapolationExperimentFits", zeros(0, 1), ...
             "validationLag", zeros(0, 1), ...
             "extrapolationLag", zeros(0, 1), ...
             "aic", zeros(0, 1), ...
@@ -153,13 +156,18 @@ classdef LinearModelFitter
                 return
             end
 
-            [validationFit, validationLag] = obj.evaluate_model(validation, candidateModel);
-            [extrapolationFit, extrapolationLag] = obj.evaluate_model(extrapolation, candidateModel);
+            [validationFit, validationLag, validationExperimentFits] = ...
+                obj.evaluate_model(validation, candidateModel);
+            [extrapolationFit, extrapolationLag, extrapolationExperimentFits] = ...
+                obj.evaluate_model(extrapolation, candidateModel);
 
             candidateRows(end + 1).name = string(candidateName);
             candidateRows(end).model = candidateModel;
             candidateRows(end).validationFit = validationFit;
             candidateRows(end).extrapolationFit = extrapolationFit;
+            candidateRows(end).validationExperimentFits = validationExperimentFits(:);
+            candidateRows(end).extrapolationExperimentFits = ...
+                extrapolationExperimentFits(:);
             candidateRows(end).validationLag = validationLag;
             candidateRows(end).extrapolationLag = extrapolationLag;
             candidateRows(end).aic = aic(candidateModel, "AIC");
@@ -249,6 +257,30 @@ classdef LinearModelFitter
         familyName = nameParts(1);
         end
 
+        function print_experiment_fit_summary(~, candidate)
+        validationFits = candidate.validationExperimentFits(:);
+        extrapolationFits = candidate.extrapolationExperimentFits(:);
+        experimentCount = max(numel(validationFits), numel(extrapolationFits));
+        experiment = (1:experimentCount).';
+        validationFit = nan(experimentCount, 1);
+        extrapolationFit = nan(experimentCount, 1);
+        validationFit(1:numel(validationFits)) = validationFits;
+        extrapolationFit(1:numel(extrapolationFits)) = extrapolationFits;
+
+        fitTable = table( ...
+            experiment, ...
+            validationFit, ...
+            extrapolationFit, ...
+            'VariableNames', { ...
+                'Experiment', ...
+                'ValidationFitPercent', ...
+                'ExtrapolationFitPercent'});
+
+        fprintf("\nSelected model per-experiment fits: %s\n", ...
+            candidate.name);
+        disp(fitTable);
+        end
+
         function plot_selected_model_diagnostics(~, bestModel, validation)
         fprintf("Selected model diagnostics: plotting figures...\n");
         plantModel = ss(bestModel);
@@ -276,12 +308,29 @@ classdef LinearModelFitter
         title("Selected Plant Nyquist Plot");
         end
 
-        function [fit, worstResidualLag] = evaluate_model(obj, data, model)
-        [~, fitCell] = compare(data, model);
-        fitValues = cell2mat(fitCell(:));
+        function [fit, worstResidualLag, fitValues] = evaluate_model(obj, ...
+                data, model)
+        [~, fitOutput] = compare(data, model);
+        fitValues = obj.extract_fit_values(fitOutput);
         fit = min(fitValues);
         residualData = resid(data, model);
         worstResidualLag = obj.worst_residual_lag1(residualData);
+        end
+
+        function fitValues = extract_fit_values(~, fitOutput)
+        if iscell(fitOutput)
+            fitValues = cell2mat(fitOutput(:));
+        else
+            fitValues = fitOutput(:);
+        end
+
+        fitValues = fitValues(isfinite(fitValues));
+        if ~isempty(fitValues)
+            return
+        end
+
+        error("SYSID:EmptyModelFit", ...
+            "Model validation returned no finite fit values.");
         end
 
         function worstLag = worst_residual_lag1(obj, residualData)
