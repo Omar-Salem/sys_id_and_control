@@ -663,15 +663,21 @@ classdef TorqueExperiment
         end
 
         function countsPerRevolution = read_counts_per_revolution(~, cfg)
-        if ~TorqueExperiment.struct_has_member(cfg, "encoder")
-            error("SelfBalancing:MissingEncoderConfig", ...
-                "Config must define encoder.");
+        if ~TorqueExperiment.struct_has_member(cfg, "output")
+            error("SelfBalancing:MissingOutputConfig", ...
+                "Config must define output.");
         end
 
-        encoder = cfg.encoder;
+        output = cfg.output;
+        if ~TorqueExperiment.struct_has_member(output, "encoder")
+            error("SelfBalancing:MissingEncoderConfig", ...
+                "Config must define output.encoder.");
+        end
+
+        encoder = output.encoder;
         if ~TorqueExperiment.struct_has_member(encoder, "countsPerRevolution")
             error("SelfBalancing:MissingCountsPerRevolution", ...
-                "Config must define encoder.countsPerRevolution.");
+                "Config must define output.encoder.countsPerRevolution.");
         end
 
         countsPerRevolution = encoder.countsPerRevolution;
@@ -679,7 +685,7 @@ classdef TorqueExperiment
                 ~isfinite(countsPerRevolution) || ...
                 countsPerRevolution <= 0
             error("SelfBalancing:InvalidCountsPerRevolution", ...
-                "encoder.countsPerRevolution must be a positive finite scalar.");
+                "output.encoder.countsPerRevolution must be a positive finite scalar.");
         end
         end
 

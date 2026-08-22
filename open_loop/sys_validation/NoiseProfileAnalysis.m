@@ -370,7 +370,7 @@ classdef NoiseProfileAnalysis
                 diagnostic.WorstNoiseBandToCountQuantumRatio, ...
                 diagnostic.RmsNoiseP95ToCountQuantumRatio);
         else
-            fprintf("  quantization visibility    : unavailable; configure encoder.countsPerRevolution\n");
+            fprintf("  quantization visibility    : unavailable; configure output.encoder.countsPerRevolution\n");
         end
 
         fprintf("  high-frequency chatter     : %s; upper-band RMS %.1f%% of total from %.4g Hz\n", ...
@@ -716,17 +716,13 @@ classdef NoiseProfileAnalysis
         function encoder = read_encoder_config(cfg)
         encoder = [];
 
-        if NoiseProfileAnalysis.struct_has_member(cfg, "output")
-            output = cfg.output;
-
-            if NoiseProfileAnalysis.struct_has_member(output, "encoder")
-                encoder = output.encoder;
-                return
-            end
+        if ~NoiseProfileAnalysis.struct_has_member(cfg, "output")
+            return
         end
 
-        if NoiseProfileAnalysis.struct_has_member(cfg, "encoder")
-            encoder = cfg.encoder;
+        output = cfg.output;
+        if NoiseProfileAnalysis.struct_has_member(output, "encoder")
+            encoder = output.encoder;
         end
         end
 

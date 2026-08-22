@@ -11,11 +11,11 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 
 experimentSetup = struct( ...
-    "massesKg", [0.0], ...
-    "wheelRadiusM", 0.03);
+    "massesKg", [23.0, 46.0, 69.0, 92.0, 115.0, 138.0], ...
+    "wheelRadiusM", 0.035);
 
 %% Stage 1: acquire torque experiment data from the MCU.
-experimentResult = run_torque_experiment(cfg, plantRoot, experimentSetup);
+experimentResult = acquire_torque_experiment(cfg, plantRoot, experimentSetup);
 
 %% Stage 2: characterize torque-speed and torque-power curves.
 characterization = run_torque_characterization(experimentResult);
@@ -28,7 +28,7 @@ outputPaths = experimentResult.OutputPaths;
 characterizationPoints = characterization.Points;
 characterizationFits = characterization.Fits;
 
-function experimentResult = run_torque_experiment(cfg, plantRoot, experimentSetup)
+function experimentResult = acquire_torque_experiment(cfg, plantRoot, experimentSetup)
 experiment = TorqueExperiment(cfg, plantRoot, experimentSetup);
 experimentResult = experiment.run();
 end

@@ -133,7 +133,7 @@ def read_encoder_firmware_config(config_path, encoder_config):
 
     if counts_per_revolution <= 0:
         raise ValueError(
-            f"{config_path}: encoder.countsPerRevolution must be positive")
+            f"{config_path}: output.encoder.countsPerRevolution must be positive")
 
     return {
         "counts_per_revolution": counts_per_revolution,
