@@ -276,7 +276,8 @@ classdef DataRichnessAnalysis
         fprintf("===================================================\n");
         fprintf("    HANKEL SINGULAR VALUE ORDER VERDICT            \n");
         fprintf("===================================================\n");
-        fprintf("SUCCESS: Identified a parsimonious system-order candidate.\n");
+        fprintf("%s: Identified a parsimonious system-order candidate.\n", ...
+            core.StatusText.format("SUCCESS"));
         fprintf("Discovered Plant Order: %d\n", result.EstimatedOrder);
         fprintf("Dominant HSV Gap Ratio: %.2fx\n", result.DominantGapRatio);
         fprintf("Total Cumulative Energy Captured: %.2f%%\n", 100 * result.CapturedEnergy);
@@ -302,16 +303,34 @@ classdef DataRichnessAnalysis
         grid on;
         end
 
-        function print_richness_summary(~, checkTable, diagnosisTable)
+        function print_richness_summary(obj, checkTable, diagnosisTable)
         fprintf("\n===================================================\n");
         fprintf("    DATASET RICHNESS CHECK SUMMARY                 \n");
         fprintf("===================================================\n");
-        disp(checkTable);
+        disp(obj.format_check_table_statuses(checkTable));
 
         fprintf("\n===================================================\n");
         fprintf("    DATASET RICHNESS DIAGNOSIS SUMMARY             \n");
         fprintf("===================================================\n");
         disp(diagnosisTable);
+        end
+
+        function displayTable = format_check_table_statuses(obj, checkTable)
+        displayTable = checkTable;
+        displayTable.MatrixCheck = ...
+            obj.format_status_column(checkTable.MatrixCheck);
+        displayTable.FrequencyCheck = ...
+            obj.format_status_column(checkTable.FrequencyCheck);
+        displayTable.OverallCheck = ...
+            obj.format_status_column(checkTable.OverallCheck);
+        end
+
+        function formattedValues = format_status_column(~, values)
+        formattedValues = strings(size(values));
+
+        for valueIndex = 1:numel(values)
+            formattedValues(valueIndex) = core.StatusText.format(values(valueIndex));
+        end
         end
     end
 end

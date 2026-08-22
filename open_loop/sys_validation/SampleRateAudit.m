@@ -76,7 +76,8 @@ classdef SampleRateAudit
         fprintf("MCU endpoint              : %s:%d\n", ...
             core.Firmware.describe_mcu_endpoint(cfg.mcu), ...
             cfg.mcu.port);
-        fprintf("Status                    : %s\n", result.Verdict);
+        fprintf("Status                    : %s\n", ...
+            core.StatusText.format(result.Verdict));
         fprintf("Output signal type        : %s\n", ...
             OutputSignalType.display_text(settings.SignalType));
         fprintf("Sample rate               : %.2f Hz\n", settings.SampleRateHz);
@@ -264,13 +265,10 @@ classdef SampleRateAudit
         end
 
         function print_result(passed, label, detail)
-        if passed
-            status = "PASS";
-        else
-            status = "FAIL";
-        end
-
-        fprintf("  [%s] %s -- %s\n", status, label, detail);
+        fprintf("  [%s] %s -- %s\n", ...
+            core.StatusText.pass_fail(passed), ...
+            label, ...
+            detail);
         end
     end
 end

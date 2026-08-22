@@ -173,7 +173,8 @@ classdef LinearControllerRobustnessChecker
         fprintf('\n===================================================\n');
         fprintf('    LINEAR CONTROLLER ROBUSTNESS SUMMARY            \n');
         fprintf('===================================================\n');
-        fprintf('Status                    : %s\n', obj.overall_status(result));
+        fprintf('Status                    : %s\n', ...
+            core.StatusText.format(obj.overall_status(result)));
         fprintf('Results:\n');
 
         for checkIndex = 1:numel(checks)
@@ -200,9 +201,9 @@ classdef LinearControllerRobustnessChecker
 
         function status = check_status(~, check)
         if check.Passed
-            status = "PASS";
+            status = core.StatusText.pass_fail(true);
         else
-            status = "FAIL";
+            status = core.StatusText.pass_fail(false);
         end
         end
 

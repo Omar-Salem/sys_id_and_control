@@ -149,7 +149,8 @@ classdef NoiseProfileAnalysis
         fprintf("\n===================================================\n");
         fprintf("    SENSOR NOISE PROFILE SUMMARY                    \n");
         fprintf("===================================================\n");
-        fprintf("Status                    : %s\n", result.Verdict);
+        fprintf("Status                    : %s\n", ...
+            core.StatusText.format(result.Verdict));
         NoiseProfileAnalysis.print_result( ...
             checks.OutputFinite, ...
             "finite output", ...
@@ -968,13 +969,10 @@ classdef NoiseProfileAnalysis
         end
 
         function print_result(passed, label, detail)
-        if passed
-            status = "PASS";
-        else
-            status = "FAIL";
-        end
-
-        fprintf("  [%s] %s -- %s\n", status, label, detail);
+        fprintf("  [%s] %s -- %s\n", ...
+            core.StatusText.pass_fail(passed), ...
+            label, ...
+            detail);
         end
 
         function text = format_number_path(values)

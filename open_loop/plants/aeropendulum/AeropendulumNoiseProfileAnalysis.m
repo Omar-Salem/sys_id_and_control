@@ -239,7 +239,8 @@ classdef AeropendulumNoiseProfileAnalysis
             stageResult.StageIndex, ...
             stageResult.StageCount, ...
             char(stageResult.StageName));
-        fprintf("Status                    : %s\n", char(stageResult.Verdict));
+        fprintf("Status                    : %s\n", ...
+            core.StatusText.format(stageResult.Verdict));
         AeropendulumNoiseProfileAnalysis.print_result( ...
             stageResult.Passed, ...
             "finite output", ...
@@ -283,7 +284,7 @@ classdef AeropendulumNoiseProfileAnalysis
         fprintf("    AEROPENDULUM NOISE PROFILE COMPARISON          \n");
         fprintf("===================================================\n");
         fprintf("Status                    : %s\n", ...
-            char(AeropendulumNoiseProfileAnalysis.format_passed(result.Passed)));
+            AeropendulumNoiseProfileAnalysis.format_passed(result.Passed));
 
         for stageIndex = 1:numel(result.Stages)
             stage = result.Stages(stageIndex);
@@ -900,22 +901,14 @@ classdef AeropendulumNoiseProfileAnalysis
         end
 
         function text = format_passed(passed)
-        if passed
-            text = "PASS";
-            return
-        end
-
-        text = "FAIL";
+        text = core.StatusText.pass_fail(passed);
         end
 
         function print_result(passed, label, detail)
-        if passed
-            status = "PASS";
-        else
-            status = "FAIL";
-        end
-
-        fprintf("  [%s] %s -- %s\n", status, label, detail);
+        fprintf("  [%s] %s -- %s\n", ...
+            core.StatusText.pass_fail(passed), ...
+            label, ...
+            detail);
         end
 
         function text = format_number_path(values)

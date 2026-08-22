@@ -203,9 +203,11 @@ classdef RepeatabilityAnalysis
         end
 
         if metrics.RepeatabilityNoisePercent <= 2.0
-            fprintf('Verdict                   : EXCELLENT REPEATABILITY\n');
+            fprintf('Verdict                   : %s\n', ...
+                core.StatusText.format("EXCELLENT REPEATABILITY"));
         elseif metrics.RepeatabilityNoisePercent <= 5.0
-            fprintf('Verdict                   : MARGINAL REPEATABILITY\n');
+            fprintf('Verdict                   : %s\n', ...
+                core.StatusText.format("MARGINAL REPEATABILITY"));
         else
             fprintf('===================================================\n');
             error('SYSID:RepeatabilityCriticalFailure', ...
