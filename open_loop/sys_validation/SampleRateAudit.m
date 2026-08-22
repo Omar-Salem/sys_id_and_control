@@ -260,7 +260,7 @@ classdef SampleRateAudit
             return
         end
 
-        fprintf("Signal advisory           : differentiated output; inspect derivative quantization or estimator windowing if the signal looks chattery.\n");
+        fprintf("Signal advisory           : differentiated output; run the noise profile and use its differentiated-output diagnostic for quantization and estimator-windowing checks.\n");
         end
 
         function print_result(passed, label, detail)

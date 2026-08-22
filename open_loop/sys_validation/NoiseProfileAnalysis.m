@@ -55,6 +55,12 @@ classdef NoiseProfileAnalysis
             segmentStats, ...
             settings, ...
             spectrum);
+        metrics.DifferentiatedOutputDiagnostic = ...
+            NoiseProfileAnalysis.calculate_differentiated_output_diagnostic( ...
+            cfg, ...
+            segmentStats, ...
+            settings, ...
+            spectrum);
         checks = NoiseProfileAnalysis.build_checks(metrics);
         passed = NoiseProfileAnalysis.have_all_checks_passed(checks);
         verdict = NoiseProfileAnalysis.classify_verdict( ...
@@ -187,6 +193,9 @@ classdef NoiseProfileAnalysis
                 cfg.output.units, ...
                 metrics.PsdFrequencyResolutionHz);
         end
+        NoiseProfileAnalysis.print_differentiated_output_diagnostic( ...
+            metrics.DifferentiatedOutputDiagnostic, ...
+            cfg.output.units);
         fprintf("===================================================\n");
         end
     end
@@ -289,6 +298,91 @@ classdef NoiseProfileAnalysis
             "PsdFrequencyResolutionHz", spectrum.FrequencyResolutionHz, ...
             "MinimumUsableResponseSpan", minimumUsableResponseSpan, ...
             "MaximumNoiseBandRatio", settings.MaximumNoiseBandRatio);
+        end
+
+        function diagnostic = calculate_differentiated_output_diagnostic( ...
+                cfg, segmentStats, settings, spectrum)
+        diagnostic = NoiseProfileAnalysis.make_empty_differentiated_output_diagnostic();
+        signalType = OutputSignalType.from_config_value(cfg.output.signalType);
+
+        if signalType ~= OutputSignalType.Differentiated
+            return
+        end
+
+        robustSigmas = [segmentStats.RobustSigma].';
+        rmsNoises = [segmentStats.RmsNoise].';
+        lagOneCorrelations = abs([segmentStats.LagOneCorrelation].');
+        countsPerRevolution = ...
+            NoiseProfileAnalysis.read_encoder_counts_per_revolution(cfg);
+        oneCountVelocityQuantum = ...
+            NoiseProfileAnalysis.calculate_one_count_velocity_quantum( ...
+            countsPerRevolution, ...
+            settings.SampleRateHz);
+        worstNoiseBand = settings.NoiseBandSigmaMultiplier * ...
+            NoiseProfileAnalysis.calculate_finite_max(robustSigmas);
+        rmsNoiseP95 = NoiseProfileAnalysis.calculate_local_percentile( ...
+            rmsNoises, ...
+            95);
+        [highFrequencyRmsRatio, chatterBandStartHz] = ...
+            NoiseProfileAnalysis.calculate_high_frequency_rms_ratio( ...
+            spectrum, ...
+            settings.SampleRateHz);
+
+        diagnostic = struct( ...
+            "Enabled", true, ...
+            "HasEncoderConfig", isfinite(countsPerRevolution), ...
+            "CountsPerRevolution", countsPerRevolution, ...
+            "OneCountVelocityQuantum", oneCountVelocityQuantum, ...
+            "WorstNoiseBandToCountQuantumRatio", ...
+                core.RunData.calculate_safe_ratio( ...
+                worstNoiseBand, ...
+                oneCountVelocityQuantum), ...
+            "RmsNoiseP95ToCountQuantumRatio", ...
+                core.RunData.calculate_safe_ratio( ...
+                rmsNoiseP95, ...
+                oneCountVelocityQuantum), ...
+            "HighFrequencyRmsRatio", highFrequencyRmsRatio, ...
+            "ChatterBandStartHz", chatterBandStartHz, ...
+            "PsdPeakNyquistFraction", ...
+                NoiseProfileAnalysis.calculate_psd_peak_nyquist_fraction( ...
+                spectrum, ...
+                settings.SampleRateHz), ...
+            "WorstLagOneCorrelation", ...
+                NoiseProfileAnalysis.calculate_finite_max(lagOneCorrelations));
+        end
+
+        function print_differentiated_output_diagnostic(diagnostic, outputUnits)
+        if ~diagnostic.Enabled
+            return
+        end
+
+        fprintf("Differentiated output diagnostic:\n");
+
+        if diagnostic.HasEncoderConfig
+            fprintf("  one-count velocity quantum : %.4g %s at %.4g counts/rev\n", ...
+                diagnostic.OneCountVelocityQuantum, ...
+                outputUnits, ...
+                diagnostic.CountsPerRevolution);
+            fprintf("  quantization visibility    : %s; 3-sigma noise %.3fx quantum, RMS p95 %.3fx quantum\n", ...
+                NoiseProfileAnalysis.quantization_visibility_text( ...
+                diagnostic.WorstNoiseBandToCountQuantumRatio), ...
+                diagnostic.WorstNoiseBandToCountQuantumRatio, ...
+                diagnostic.RmsNoiseP95ToCountQuantumRatio);
+        else
+            fprintf("  quantization visibility    : unavailable; configure encoder.countsPerRevolution\n");
+        end
+
+        fprintf("  high-frequency chatter     : %s; upper-band RMS %.1f%% of total from %.4g Hz\n", ...
+            NoiseProfileAnalysis.high_frequency_chatter_text( ...
+            diagnostic.HighFrequencyRmsRatio), ...
+            100 * diagnostic.HighFrequencyRmsRatio, ...
+            diagnostic.ChatterBandStartHz);
+        fprintf("  PSD peak location          : %.1f%% of Nyquist\n", ...
+            100 * diagnostic.PsdPeakNyquistFraction);
+        fprintf("  estimator memory           : %s; worst lag-1 corr %.3f\n", ...
+            NoiseProfileAnalysis.estimator_memory_text( ...
+            diagnostic.WorstLagOneCorrelation), ...
+            diagnostic.WorstLagOneCorrelation);
         end
 
         function spectrum = calculate_noise_spectrum( ...
@@ -597,6 +691,99 @@ classdef NoiseProfileAnalysis
         resolutionHz = median(diff(frequencyHz));
         end
 
+        function countsPerRevolution = read_encoder_counts_per_revolution(cfg)
+        countsPerRevolution = nan;
+        encoder = NoiseProfileAnalysis.read_encoder_config(cfg);
+
+        if isempty(encoder)
+            return
+        end
+
+        if ~NoiseProfileAnalysis.struct_has_member(encoder, ...
+                "countsPerRevolution")
+            return
+        end
+
+        candidateCountsPerRevolution = encoder.countsPerRevolution;
+        if isscalar(candidateCountsPerRevolution) && ...
+                isfinite(candidateCountsPerRevolution) && ...
+                candidateCountsPerRevolution > 0
+            countsPerRevolution = candidateCountsPerRevolution;
+        end
+        end
+
+        function encoder = read_encoder_config(cfg)
+        encoder = [];
+
+        if NoiseProfileAnalysis.struct_has_member(cfg, "output")
+            output = cfg.output;
+
+            if NoiseProfileAnalysis.struct_has_member(output, "encoder")
+                encoder = output.encoder;
+                return
+            end
+        end
+
+        if NoiseProfileAnalysis.struct_has_member(cfg, "encoder")
+            encoder = cfg.encoder;
+        end
+        end
+
+        function oneCountVelocityQuantum = calculate_one_count_velocity_quantum( ...
+                countsPerRevolution, sampleRateHz)
+        if ~isfinite(countsPerRevolution) || countsPerRevolution <= 0 || ...
+                ~isfinite(sampleRateHz) || sampleRateHz <= 0
+            oneCountVelocityQuantum = nan;
+            return
+        end
+
+        oneCountVelocityQuantum = 2 * pi * sampleRateHz / countsPerRevolution;
+        end
+
+        function [highFrequencyRmsRatio, chatterBandStartHz] = ...
+                calculate_high_frequency_rms_ratio(spectrum, sampleRateHz)
+        nyquistFrequencyHz = sampleRateHz / 2;
+        chatterBandStartHz = nyquistFrequencyHz / 2;
+        frequencyHz = spectrum.FrequencyHz(:);
+        powerDensity = spectrum.MeanPowerDensity(:);
+        validMask = isfinite(frequencyHz) & isfinite(powerDensity) & ...
+            frequencyHz > 0;
+
+        frequencyHz = frequencyHz(validMask);
+        powerDensity = powerDensity(validMask);
+
+        if numel(frequencyHz) < 2
+            highFrequencyRmsRatio = nan;
+            return
+        end
+
+        totalPower = trapz(frequencyHz, powerDensity);
+        highFrequencyMask = frequencyHz >= chatterBandStartHz;
+
+        if totalPower <= eps || ~any(highFrequencyMask)
+            highFrequencyRmsRatio = 0;
+            return
+        end
+
+        highFrequencyPower = trapz( ...
+            frequencyHz(highFrequencyMask), ...
+            powerDensity(highFrequencyMask));
+        highFrequencyRmsRatio = sqrt(max(0, highFrequencyPower) / totalPower);
+        end
+
+        function peakNyquistFraction = calculate_psd_peak_nyquist_fraction( ...
+                spectrum, sampleRateHz)
+        nyquistFrequencyHz = sampleRateHz / 2;
+
+        if ~isfinite(spectrum.PeakFrequencyHz) || ...
+                ~isfinite(nyquistFrequencyHz) || nyquistFrequencyHz <= 0
+            peakNyquistFraction = nan;
+            return
+        end
+
+        peakNyquistFraction = spectrum.PeakFrequencyHz / nyquistFrequencyHz;
+        end
+
         function sigma = calculate_robust_sigma(values)
         values = NoiseProfileAnalysis.select_finite_values(values);
 
@@ -694,6 +881,10 @@ classdef NoiseProfileAnalysis
         values = values(isfinite(values));
         end
 
+        function tf = struct_has_member(value, fieldName)
+        tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
+        end
+
         function stats = make_empty_segment_stats()
         stats = struct( ...
             "InputLevel", nan, ...
@@ -718,6 +909,62 @@ classdef NoiseProfileAnalysis
             "PeakPowerDensity", nan, ...
             "IntegratedRms", nan, ...
             "FrequencyResolutionHz", nan);
+        end
+
+        function diagnostic = make_empty_differentiated_output_diagnostic()
+        diagnostic = struct( ...
+            "Enabled", false, ...
+            "HasEncoderConfig", false, ...
+            "CountsPerRevolution", nan, ...
+            "OneCountVelocityQuantum", nan, ...
+            "WorstNoiseBandToCountQuantumRatio", nan, ...
+            "RmsNoiseP95ToCountQuantumRatio", nan, ...
+            "HighFrequencyRmsRatio", nan, ...
+            "ChatterBandStartHz", nan, ...
+            "PsdPeakNyquistFraction", nan, ...
+            "WorstLagOneCorrelation", nan);
+        end
+
+        function text = quantization_visibility_text(noiseBandRatio)
+        if isfinite(noiseBandRatio) && noiseBandRatio < 1
+            text = "below one encoder-count quantum";
+            return
+        end
+
+        text = "at or above one encoder-count quantum";
+        end
+
+        function text = high_frequency_chatter_text(highFrequencyRmsRatio)
+        if ~isfinite(highFrequencyRmsRatio)
+            text = "unavailable";
+            return
+        end
+
+        if highFrequencyRmsRatio < 0.5
+            text = "not upper-band dominated";
+            return
+        end
+
+        text = "upper-band dominated";
+        end
+
+        function text = estimator_memory_text(lagOneCorrelation)
+        if ~isfinite(lagOneCorrelation)
+            text = "unavailable";
+            return
+        end
+
+        if lagOneCorrelation < 0.5
+            text = "low";
+            return
+        end
+
+        if lagOneCorrelation < 0.8
+            text = "moderate";
+            return
+        end
+
+        text = "strong";
         end
 
         function print_result(passed, label, detail)

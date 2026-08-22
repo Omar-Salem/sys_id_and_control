@@ -221,7 +221,15 @@ define_prefix = get_required_project_option("custom_cpp_define_prefix")
 project_config = read_project_config(config_file)
 mcu_config = read_object(config_file, project_config, "mcu")
 actuator_config = read_object(config_file, project_config, "actuator")
-encoder_config = read_optional_object(config_file, project_config, "encoder")
+output_config = read_optional_object(config_file, project_config, "output")
+encoder_config = None
+
+if output_config is not None:
+    encoder_config = read_optional_object(config_file, output_config, "encoder")
+
+if encoder_config is None:
+    encoder_config = read_optional_object(config_file, project_config, "encoder")
+
 control_loop_rate_hz = read_positive_integer(
     config_file,
     mcu_config,
