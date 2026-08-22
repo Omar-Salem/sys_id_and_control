@@ -3,15 +3,17 @@ clear;
 close all;
 
 plantRoot = fileparts(mfilename("fullpath"));
-openLoopRoot = fileparts(fileparts(plantRoot));
-addpath(openLoopRoot);
-addpath(plantRoot);
+
 
 configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 
+% single battery is 23 gm
+% [23.0, 46.0, 92.0, 138.0]
+% 1,2,4,6 batteries
+% empty bag is 6gm
 experimentSetup = struct( ...
-    "massesKg", [23.0, 46.0, 69.0, 92.0, 115.0, 138.0], ...
+    "massesKg", [0.029, 0.052, 0.098, 0.0144], ...
     "wheelRadiusM", 0.035);
 
 %% Stage 1: acquire torque experiment data from the MCU.
