@@ -465,11 +465,7 @@ classdef TorqueExperiment
         end
 
         liftEncoderCounts = abs(obj.calculate_encoder_delta(run));
-
-        if liftEncoderCounts >= obj.MaxLiftEncoderCounts
-            stopReason = "max_lift_revolutions";
-            return
-        end
+        maxLiftReached = liftEncoderCounts >= obj.MaxLiftEncoderCounts;
 
         sampleCount = numel(run.VelocityRadPerSec);
         if sampleCount >= tierCalibration.StartupSampleCount
@@ -494,14 +490,22 @@ classdef TorqueExperiment
         hasMovingOutput = ~obj.is_stopped_velocity( ...
             analysis.SteadyVelocityMean, ...
             zeroStats);
-        isUsableSteady = baselineWindowElapsed && ...
-            analysis.IsSteady && ...
+        isUsableSteady = analysis.IsSteady && ...
             hasEvidence && ...
             analysis.SteadyVelocityStd <= tierCalibration.SteadyStdLimit && ...
             hasMovingOutput;
 
-        if isUsableSteady && loadEngaged
-            stopReason = "steady_state";
+        if isUsableSteady
+            if loadEngaged
+                stopReason = "steady_state";
+            else
+                stopReason = "load_not_engaged";
+            end
+            return
+        end
+
+        if maxLiftReached
+            stopReason = "max_lift_revolutions";
             return
         end
 
