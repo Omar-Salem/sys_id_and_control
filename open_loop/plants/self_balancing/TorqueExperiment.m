@@ -4,8 +4,6 @@ classdef TorqueExperiment
         RepeatCount = 5
         GravityMetersPerSecondSquared = 9.80665
         MaxRunSeconds = 10
-        MaxLiftRevolutions = 5
-        ResetToleranceRevolutions = 0.05
         TerminalFlatConfidence = 2.5
         SteadyStdMargin = 3.0
         StoppedVelocityPercentile = 99
@@ -31,8 +29,6 @@ classdef TorqueExperiment
         CountsPerRevolution
         MinimumEvidenceSampleCount
         MaxSampleCount
-        MaxLiftEncoderCounts
-        ResetToleranceEncoderCounts
     end
 
     methods
@@ -51,10 +47,6 @@ classdef TorqueExperiment
         obj.CountsPerRevolution = obj.read_counts_per_revolution(cfg);
         obj.MinimumEvidenceSampleCount = obj.calculate_minimum_evidence_sample_count();
         obj.MaxSampleCount = ceil(obj.MaxRunSeconds * cfg.mcu.sampleRateHz);
-        obj.MaxLiftEncoderCounts = ...
-            obj.MaxLiftRevolutions * obj.CountsPerRevolution;
-        obj.ResetToleranceEncoderCounts = max(1, ...
-            obj.ResetToleranceRevolutions * obj.CountsPerRevolution);
         end
 
         function result = run(obj)
@@ -204,7 +196,10 @@ classdef TorqueExperiment
                     "no-load %+.0f%% repeat %.0f", ...
                     tier.SignedPwmPercent, ...
                     repeatIndex);
-                run = obj.acquire_fixed_run(tier.PwmCommand, runName);
+                run = obj.acquire_run_until( ...
+                    tier.PwmCommand, ...
+                    runName, ...
+                    @(run) obj.evaluate_no_load_stop(run));
                 rawRuns(end + 1, 1) = obj.make_raw_run_log_entry( ...
                     "no_load", ...
                     runName, ...
@@ -223,7 +218,7 @@ classdef TorqueExperiment
                     repeatIndex, ...
                     run, ...
                     analysis, ...
-                    "command_vector_complete", ...
+                    run.StopReason, ...
                     isStall);
 
                 obj.print_run_summary(runName, rows(end));
@@ -335,7 +330,7 @@ classdef TorqueExperiment
         resetRunLog = [];
         liftEncoderCounts = obj.calculate_encoder_delta(run);
 
-        if abs(liftEncoderCounts) <= obj.ResetToleranceEncoderCounts
+        if liftEncoderCounts == 0
             return
         end
 
@@ -349,7 +344,7 @@ classdef TorqueExperiment
             massKg, ...
             tier.SignedPwmPercent, ...
             repeatIndex);
-        resetTargetCounts = -liftEncoderCounts;
+        resetTargetCounts = abs(liftEncoderCounts);
         stopRule = @(resetRun) obj.evaluate_reset_stop( ...
             resetRun, ...
             resetTargetCounts);
@@ -373,11 +368,6 @@ classdef TorqueExperiment
             resetRun.StopReason, ...
             false);
 
-        if resetRun.StopReason ~= "reset_complete"
-            input( ...
-                "Automatic reset did not complete cleanly. Return the load to the start position, then press Enter.", ...
-                "s");
-        end
         end
 
         function run = acquire_fixed_run(obj, command, runName)
@@ -410,10 +400,10 @@ classdef TorqueExperiment
                 previousSampleCount = numel(rawSamples.TimestampUs);
                 previousSentCommandCount = sentCommandCount;
 
-                if sentCommandCount < obj.MaxSampleCount
-                    nextCommandCount = min( ...
-                        obj.CommandChunkSampleCount, ...
-                        obj.MaxSampleCount - sentCommandCount);
+                nextCommandCount = obj.calculate_next_command_count( ...
+                    sentCommandCount, ...
+                    numel(rawSamples.TimestampUs));
+                if nextCommandCount > 0
                     obj.write_command_samples(tcpClient, command, nextCommandCount);
                     sentCommandCount = sentCommandCount + nextCommandCount;
                 end
@@ -457,15 +447,33 @@ classdef TorqueExperiment
         run = obj.build_run(rawSamples, runName, stopReason);
         end
 
+        function nextCommandCount = calculate_next_command_count( ...
+                obj, sentCommandCount, receivedSampleCount)
+        targetSentCommandCount = min( ...
+            obj.MaxSampleCount, ...
+            receivedSampleCount + obj.InitialCommandPrimeCount);
+        nextCommandCount = min( ...
+            obj.CommandChunkSampleCount, ...
+            targetSentCommandCount - sentCommandCount);
+        nextCommandCount = max(0, nextCommandCount);
+        end
+
+        function stopReason = evaluate_no_load_stop(obj, run)
+        stopReason = "";
+        analysis = obj.analyze_terminal_steady_run(run);
+
+        if analysis.IsSteady && ...
+                analysis.SteadySampleCount >= obj.MinimumEvidenceSampleCount
+            stopReason = "steady_state";
+        end
+        end
+
         function stopReason = evaluate_loaded_stop(obj, run, zeroStats, tierCalibration)
         stopReason = "";
 
         if isempty(run.TimeSeconds)
             return
         end
-
-        liftEncoderCounts = abs(obj.calculate_encoder_delta(run));
-        maxLiftReached = liftEncoderCounts >= obj.MaxLiftEncoderCounts;
 
         sampleCount = numel(run.VelocityRadPerSec);
         if sampleCount >= tierCalibration.StartupSampleCount
@@ -504,11 +512,6 @@ classdef TorqueExperiment
             return
         end
 
-        if maxLiftReached
-            stopReason = "max_lift_revolutions";
-            return
-        end
-
         if ~baselineWindowElapsed
             return
         end
@@ -530,18 +533,8 @@ classdef TorqueExperiment
             return
         end
 
-        resetDeltaCounts = obj.calculate_encoder_delta(run);
-        resetErrorCounts = resetDeltaCounts - resetTargetCounts;
-
-        if abs(resetErrorCounts) <= obj.ResetToleranceEncoderCounts
+        if abs(obj.calculate_encoder_delta(run)) >= resetTargetCounts
             stopReason = "reset_complete";
-            return
-        end
-
-        allowedOvershootCounts = abs(resetTargetCounts) + ...
-            4 * obj.ResetToleranceEncoderCounts;
-        if abs(resetDeltaCounts) > allowedOvershootCounts
-            stopReason = "reset_overshoot";
         end
         end
 
