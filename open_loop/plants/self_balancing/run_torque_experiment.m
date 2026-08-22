@@ -9,7 +9,7 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 
 % single battery is 23 gm
-% [23.0, 46.0, 92.0, 138.0]
+% [0.023, 0.046, 0.092, 0.0138]
 % 1,2,4,6 batteries
 % empty bag is 6gm
 experimentSetup = struct( ...
