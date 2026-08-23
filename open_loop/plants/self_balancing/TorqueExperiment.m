@@ -102,6 +102,7 @@ classdef TorqueExperiment
                     noLoadRows = cache.noLoadRows;
                     tierCalibration = cache.tierCalibration;
                     rawRuns = cache.rawRuns;
+                    obj.plot_baseline_runs(rawRuns);
                     return
                 end
             end
@@ -134,6 +135,7 @@ classdef TorqueExperiment
             "zero velocity probe", ...
             obj.BaselineRunSeconds);
         zeroStats = obj.analyze_zero_probe(zeroRun);
+        obj.plot_baseline_run(zeroRun.Name, zeroRun);
         obj.abort_if_no_steady_state(zeroRun.Name, zeroStats.Analysis);
         rawRuns = obj.make_raw_run_log_entry("zero_probe", zeroRun.Name, zeroRun);
 
@@ -178,6 +180,7 @@ classdef TorqueExperiment
                     run, ...
                     analysis);
                 obj.print_run_summary(runName, rows(end), analysis);
+                obj.plot_baseline_run(runName, run);
                 obj.abort_if_no_steady_state(runName, analysis);
             end
 
@@ -549,6 +552,51 @@ classdef TorqueExperiment
             analysis.VelocitySteadyStateReached, ...
             analysis.TerminalVelocityDrift, ...
             analysis.TerminalVelocityResidualStd);
+        end
+
+        function plot_baseline_runs(obj, rawRuns)
+        for runIndex = 1:numel(rawRuns)
+            stage = string(rawRuns(runIndex).Stage);
+            if stage == "zero_probe" || stage == "no_load"
+                obj.plot_baseline_run( ...
+                    rawRuns(runIndex).RunName, ...
+                    rawRuns(runIndex).Run);
+            end
+        end
+        end
+
+        function plot_baseline_run(~, runName, run)
+        figureHandle = findobj( ...
+            "Type", ...
+            "figure", ...
+            "Name", ...
+            "Baseline velocity");
+
+        if isempty(figureHandle)
+            figureHandle = figure("Name", "Baseline velocity");
+            axesHandle = axes("Parent", figureHandle);
+            hold(axesHandle, "on");
+            grid(axesHandle, "on");
+            xlabel(axesHandle, "Time (s)");
+            ylabel(axesHandle, "Velocity (rad/s)");
+            title(axesHandle, "Baseline velocity", "Interpreter", "none");
+        else
+            figureHandle = figureHandle(1);
+            figure(figureHandle);
+            axesHandle = findobj(figureHandle, "Type", "axes");
+            axesHandle = axesHandle(1);
+        end
+
+        plot( ...
+            axesHandle, ...
+            run.TimeSeconds, ...
+            run.VelocityRadPerSec, ...
+            "LineWidth", ...
+            1.0, ...
+            "DisplayName", ...
+            string(runName));
+        legend(axesHandle, "Location", "eastoutside", "Interpreter", "none");
+        drawnow;
         end
 
         function plot_loaded_speed(~, runName, run)
