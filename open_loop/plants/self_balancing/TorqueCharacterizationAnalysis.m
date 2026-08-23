@@ -30,14 +30,9 @@ classdef TorqueCharacterizationAnalysis
         stage = string(torqueResults.Stage);
         torqueNm = torqueResults.TorqueNm;
         torqueNm(stage == "no_load") = 0;
-        loadedAcceptedMask = stage == "loaded" & ...
-            torqueResults.StopReason == "steady_state" & ...
-            torqueResults.LoadEngaged;
-        validMask = (stage == "no_load" | loadedAcceptedMask) & ...
-            torqueResults.IsSteady & ...
-            ~torqueResults.IsStall & ...
+        validMask = (stage == "no_load" | stage == "loaded") & ...
             isfinite(torqueNm) & ...
-            isfinite(torqueResults.SteadyVelocityRadPerSec);
+            isfinite(torqueResults.VelocityMeanRadPerSec);
 
         if ~any(validMask)
             points = TorqueCharacterizationAnalysis.empty_points_table();
@@ -52,8 +47,8 @@ classdef TorqueCharacterizationAnalysis
             torqueResults.MassKg(validMask), ...
             torqueNm(validMask));
 
-        velocity = torqueResults.SteadyVelocityRadPerSec(validMask);
-        velocityStd = torqueResults.SteadyVelocityStdRadPerSec(validMask);
+        velocity = torqueResults.VelocityMeanRadPerSec(validMask);
+        velocityStd = torqueResults.VelocityStdRadPerSec(validMask);
         rowCount = max(groupId);
         rows = repmat(TorqueCharacterizationAnalysis.point_row_template(), rowCount, 1);
 
@@ -85,7 +80,7 @@ classdef TorqueCharacterizationAnalysis
 
         points = sortrows( ...
             struct2table(rows), ...
-            {"SignedPwmPercent", "TorqueNm", "MassKg"});
+            {'SignedPwmPercent', 'TorqueNm', 'MassKg'});
         end
 
         function fits = fit_torque_speed_curves(~, points)
@@ -141,7 +136,7 @@ classdef TorqueCharacterizationAnalysis
             end
         end
 
-        fits = sortrows(struct2table(rows), {"SignedPwmPercent"});
+        fits = sortrows(struct2table(rows), {'SignedPwmPercent'});
         end
 
         function outputPaths = build_output_paths(~, experimentResult)
@@ -203,7 +198,7 @@ classdef TorqueCharacterizationAnalysis
         for pwmIndex = 1:numel(signedPwmPercentages)
             signedPwmPercent = signedPwmPercentages(pwmIndex);
             pointMask = points.SignedPwmPercent == signedPwmPercent;
-            tierPoints = sortrows(points(pointMask, :), {"TorqueNm"});
+            tierPoints = sortrows(points(pointMask, :), {'TorqueNm'});
             displayName = sprintf("%+.0f%% PWM", signedPwmPercent);
 
             subplot(1, 2, 1);
