@@ -223,10 +223,11 @@ private:
 
   bool readInitialCommandPrime(
       WiFiClient& client,
-      const RequestHeader&,
+      const RequestHeader& header,
       Command* commandBuffer,
       size_t& initialCommandCount) {
-    initialCommandCount = 1;
+    initialCommandCount =
+      min(commandIngressBatchCount, static_cast<size_t>(header.commandSampleCount));
 
     return readExactly(
       client,

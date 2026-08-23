@@ -27,10 +27,6 @@ struct SelfBalancingResultCodec final {
     uint32_t rawVelocity = 0;
     std::memcpy(&rawVelocity, &sample.velocityRadPerSec, sizeof(rawVelocity));
     offset = OpenLoopBinary::encodeUint32(buffer, offset, rawVelocity);
-    offset = OpenLoopBinary::encodeUint64(
-      buffer,
-      offset,
-      static_cast<uint64_t>(sample.encoderCount));
 
     return offset;
   }

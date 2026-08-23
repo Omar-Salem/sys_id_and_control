@@ -21,8 +21,7 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
   const Sample sample = {
     timestampUs,
     sampledCommand,
-    velocityEstimate.velocityRadPerSec,
-    encoder.getCount()
+    velocityEstimate.velocityRadPerSec
   };
 
   return sample;
