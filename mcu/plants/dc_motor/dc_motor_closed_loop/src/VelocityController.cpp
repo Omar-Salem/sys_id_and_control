@@ -129,7 +129,9 @@ void VelocityController::controlTask() {
 void VelocityController::tick() {
   const ControlStateSnapshot controlState = readControlStateForTick();
   const float velocityRadPerSec =
-    encoder.getAngularVelocity(loopPeriodUs);
+    velocityEstimator.estimateAngularVelocity(
+      encoder,
+      loopPeriodUs);
 
   if (controlState.referenceRadPerSec == 0.0f) {
     actuator.setInput(0.0f);

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <Actuator.h>
 #include <Encoder.h>
+#include <EncoderVelocityEstimator.h>
 #include <OpenLoopExperimentRunner.h>
 
 #include "ResultSample.h"
@@ -33,6 +34,7 @@ private:
 
   Actuator& actuator;
   Encoder& encoder;
+  EncoderVelocityEstimator velocityEstimator;
 
   void primeSensor(uint32_t loopPeriodUs);
   Sample readSample(

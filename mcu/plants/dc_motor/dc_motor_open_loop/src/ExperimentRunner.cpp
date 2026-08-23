@@ -7,7 +7,9 @@ ExperimentRunner::ExperimentRunner(
     encoder(newEncoder) {}
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
-  encoder.getAngularVelocity(loopPeriodUs);
+  velocityEstimator.estimateAngularVelocity(
+    encoder,
+    loopPeriodUs);
 }
 
 ExperimentRunner::Sample ExperimentRunner::readSample(
@@ -15,7 +17,9 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
     Command sampledCommand,
     uint32_t elapsedSinceLastTickUs) {
   const float velocityRadPerSec =
-    encoder.getAngularVelocity(elapsedSinceLastTickUs);
+    velocityEstimator.estimateAngularVelocity(
+      encoder,
+      elapsedSinceLastTickUs);
   const Sample sample = {
     timestampUs,
     sampledCommand,
