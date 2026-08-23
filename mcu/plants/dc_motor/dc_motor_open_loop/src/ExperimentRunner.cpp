@@ -1,7 +1,5 @@
 #include "ExperimentRunner.h"
 
-#include <VelocityEstimate.h>
-
 ExperimentRunner::ExperimentRunner(
     Actuator& newActuator,
     Encoder& newEncoder)
@@ -9,19 +7,19 @@ ExperimentRunner::ExperimentRunner(
     encoder(newEncoder) {}
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
-  encoder.getVelocityEstimate(loopPeriodUs);
+  encoder.getAngularVelocity(loopPeriodUs);
 }
 
 ExperimentRunner::Sample ExperimentRunner::readSample(
     uint32_t timestampUs,
     Command sampledCommand,
     uint32_t elapsedSinceLastTickUs) {
-  const VelocityEstimate velocityEstimate =
-    encoder.getVelocityEstimate(elapsedSinceLastTickUs);
+  const float velocityRadPerSec =
+    encoder.getAngularVelocity(elapsedSinceLastTickUs);
   const Sample sample = {
     timestampUs,
     sampledCommand,
-    velocityEstimate.velocityRadPerSec
+    velocityRadPerSec
   };
 
   return sample;

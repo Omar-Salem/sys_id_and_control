@@ -2,8 +2,6 @@
 
 #include <Arduino.h>
 
-#include "VelocityEstimate.h"
-
 #ifndef DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION
 #define DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION 105.6f
 #endif
@@ -12,7 +10,6 @@ class Encoder final {
 public:
   void begin();
   int64_t getCount();
-  VelocityEstimate getVelocityEstimate(uint32_t samplePeriodUs);
   float getAngularVelocity(uint32_t samplePeriodUs);
 
 private:
@@ -57,11 +54,6 @@ private:
   void ARDUINO_ISR_ATTR handlePulse();
   int8_t ARDUINO_ISR_ATTR readPulseDirection() const;
   EncoderSnapshot readEncoderSnapshot();
-  VelocityEstimate estimateVelocity(
-    uint32_t nowUs,
-    uint32_t samplePeriodUs,
-    const EncoderSnapshot& snapshot,
-    int64_t deltaCount) const;
   PeriodVelocity calculatePeriodVelocity(
     uint32_t nowUs,
     const EncoderSnapshot& snapshot) const;

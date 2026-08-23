@@ -69,24 +69,14 @@ Encoder::EncoderSnapshot Encoder::readEncoderSnapshot() {
   return snapshot;
 }
 
-VelocityEstimate Encoder::getVelocityEstimate(uint32_t samplePeriodUs) {
+float Encoder::getAngularVelocity(uint32_t samplePeriodUs) {
   const uint32_t nowUs = micros();
   const EncoderSnapshot snapshot = readEncoderSnapshot();
   const int64_t deltaCount = snapshot.encoderCount - lastSampleEncoderCount;
   lastSampleEncoderCount = snapshot.encoderCount;
 
-  return estimateVelocity(nowUs, samplePeriodUs, snapshot, deltaCount);
-}
-
-VelocityEstimate Encoder::estimateVelocity(
-    uint32_t nowUs,
-    uint32_t samplePeriodUs,
-    const EncoderSnapshot& snapshot,
-    int64_t deltaCount) const {
-  VelocityEstimate estimate;
-
   if (samplePeriodUs == 0) {
-    return estimate;
+    return 0.0f;
   }
 
   const float countVelocityRadPerSec =
@@ -96,21 +86,14 @@ VelocityEstimate Encoder::estimateVelocity(
     snapshot);
 
   if (!periodVelocity.valid) {
-    estimate.velocityRadPerSec = countVelocityRadPerSec;
-    return estimate;
+    return countVelocityRadPerSec;
   }
 
-  estimate.velocityRadPerSec = blendVelocity(
+  return blendVelocity(
     periodVelocity.velocityRadPerSec,
     countVelocityRadPerSec,
     snapshot.lastPulsePeriodUs,
     samplePeriodUs);
-
-  return estimate;
-}
-
-float Encoder::getAngularVelocity(uint32_t samplePeriodUs) {
-  return getVelocityEstimate(samplePeriodUs).velocityRadPerSec;
 }
 
 Encoder::PeriodVelocity Encoder::calculatePeriodVelocity(
