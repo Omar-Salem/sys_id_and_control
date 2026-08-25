@@ -2,12 +2,17 @@ clc;
 clear;
 close all;
 
-plantRoot = fileparts(mfilename("fullpath"));
+scriptRoot = fileparts(mfilename("fullpath"));
+plantRoot = fileparts(scriptRoot);
 openLoopRoot = fileparts(fileparts(plantRoot));
 sysIdRoot = fullfile(openLoopRoot, "sys_id");
+sysValidationRoot = fullfile(openLoopRoot, "sys_validation");
+classRoot = fullfile(plantRoot, "classes");
 addpath(openLoopRoot);
 addpath(sysIdRoot);
+addpath(sysValidationRoot);
 addpath(plantRoot);
+addpath(classRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
@@ -34,16 +39,6 @@ richness = run_data_richness(identification, systemDynamics);
 estimated_order = richness.EstimatedOrder;
 richness_check_table = richness.CheckTable;
 richness_diagnosis_table = richness.DiagnosisTable;
-
-% %% Stage 4: fit nonlinear ARX and grey-box model candidates.
-% modelFit = run_nonlinear_model_fitting( ...
-%     cfg, ...
-%     identification, ...
-%     richness, ...
-%     systemDynamics);
-% candidateRows = modelFit.Candidates;
-% bestCandidate = modelFit.BestCandidate;
-% best_model = modelFit.BestModel;
 
 %% Stage 4: fit and rank linear model candidates.
 modelFit = run_model_fitting(identification, richness);
@@ -79,15 +74,7 @@ richnessAnalysis = DataRichnessAnalysis();
 richness = richnessAnalysis.run(identification, systemDynamics);
 end
 
-function nonlinearModelFit = run_nonlinear_model_fitting( ...
-        cfg, identification, richness, systemDynamics)
-nonlinearModelSpecs = AeropendulumNonLinearModelSpecs.build( ...
-    cfg, ...
-    identification, ...
-    richness, ...
-    systemDynamics);
-nonlinearModelFitter = NonLinearModelFitter();
-nonlinearModelFit = nonlinearModelFitter.run( ...
-    nonlinearModelSpecs, ...
-    identification);
+function modelFit = run_model_fitting(identification, richness)
+modelFitter = LinearModelFitter();
+modelFit = modelFitter.run(identification, richness);
 end

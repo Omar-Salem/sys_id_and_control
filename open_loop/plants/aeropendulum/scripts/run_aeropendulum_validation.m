@@ -2,14 +2,17 @@ clc;
 clear;
 close all;
 
-plantRoot = fileparts(mfilename("fullpath"));
+scriptRoot = fileparts(mfilename("fullpath"));
+plantRoot = fileparts(scriptRoot);
 openLoopRoot = fileparts(fileparts(plantRoot));
 sysIdRoot = fullfile(openLoopRoot, "sys_id");
 sysValidationRoot = fullfile(openLoopRoot, "sys_validation");
+classRoot = fullfile(plantRoot, "classes");
 addpath(openLoopRoot);
 addpath(sysIdRoot);
 addpath(sysValidationRoot);
 addpath(plantRoot);
+addpath(classRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
