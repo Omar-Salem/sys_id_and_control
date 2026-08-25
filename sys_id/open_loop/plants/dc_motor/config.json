@@ -1,0 +1,62 @@
+{
+  "mcu": {
+    "host": "dc-motor.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 300
+  },
+  "actuator": {
+    "name": "pwm",
+    "units": "pwm",
+    "dataType": "int16",
+    "fullScaleLowerLimit": -255,
+    "fullScaleUpperLimit": 255,
+    "operatingLimitPercent": 94.11764705882353
+  },
+  "systemDynamicsInput": {
+    "preStepDurationSeconds": 1.0,
+    "stepDurationSeconds": 5.0,
+    "stepDurationSecondsComment": "Preserves the previous SystemDynamicsAnalysis timing: 1 s baseline followed by 5 s at the step command."
+  },
+  "output": {
+    "name": "angularVelocity",
+    "units": "rad/s",
+    "signalType": "differentiated",
+    "encoder": {
+      "countsPerRevolution": 105.6
+    },
+    "sanity": {
+      "maximumAcquisitionAttemptCount": 3,
+      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeJumpFloor": 19.64,
+      "isolatedSpikeJumpFloorComment": "19.64 rad/s is about 10% above one encoder-count velocity quantum at 300 Hz: 2*pi/105.6 counts_per_rev * 300 Hz = 17.85 rad/s."
+    }
+  },
+  "controller": {
+    "tuning": {
+      "closedLoopBandwidthToPlantBandwidthRatio": 0.50,
+      "closedLoopBandwidthToPlantBandwidthRatioComment": "The PIDF target crossover is derived from systemDynamics.BandwidthHz. 0.50 keeps the closed-loop target below the fitted open-loop bandwidth instead of tuning from an absolute magic frequency."
+    },
+    "robustnessRequirements": {
+      "requirementsComment": "These are deployment pass/fail requirements, not values fitted from system dynamics. System dynamics sets the tuning target; fitted model-family spread sets plant gain uncertainty; these margins define what the tuned loop must tolerate before firmware code generation.",
+      "minimumGainMarginDb": 6,
+      "minimumGainMarginDbComment": "6 dB is the classical SISO gain-margin requirement used here: roughly a factor-of-two gain error before nominal instability.",
+      "minimumPhaseMarginDeg": 45,
+      "minimumPhaseMarginDegComment": "45 deg is the minimum nominal phase-margin requirement used here for a damped PID loop with reasonable delay tolerance.",
+      "maximumSensitivityPeak": 2.0,
+      "maximumSensitivityPeakComment": "Ms <= 2 caps peak closed-loop sensitivity at about 6 dB, limiting disturbance and model-error amplification.",
+      "diskGainMarginDb": 6,
+      "diskGainMarginDbComment": "Disk gain margin is a simultaneous gain/phase robustness requirement; use the same 6 dB gain reserve as the classical margin check.",
+      "diskPhaseMarginDeg": 40,
+      "diskPhaseMarginDegComment": "40 deg disk phase margin is the simultaneous gain/phase reserve required before code generation.",
+      "monteCarloTrialCount": 500,
+      "monteCarloTrialCountComment": "Number of deterministic gain-uncertainty trials used to screen the plant gain tolerance derived from fitted model-family spread.",
+      "directFeedthroughTolerance": 1.0e-9,
+      "directFeedthroughToleranceComment": "Numerical zero threshold for the identified model D term; direct feedthrough is rejected before firmware code generation."
+    }
+  },
+  "closedLoopMCUProject": {
+    "path": "../../../mcu/plants/dc_motor/dc_motor_closed_loop",
+    "pathComment": "Relative to this plant config file."
+  }
+}

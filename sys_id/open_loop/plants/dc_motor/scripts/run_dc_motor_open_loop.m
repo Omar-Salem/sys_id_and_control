@@ -1,0 +1,132 @@
+clc;
+clear;
+close all;
+
+scriptRoot = fileparts(mfilename("fullpath"));
+plantRoot = fileparts(scriptRoot);
+openLoopRoot = fileparts(fileparts(plantRoot));
+identificationRoot = fullfile(openLoopRoot, "identification");
+validationRoot = fullfile(openLoopRoot, "validation");
+classRoot = fullfile(plantRoot, "classes");
+addpath(openLoopRoot);
+addpath(identificationRoot);
+addpath(validationRoot);
+addpath(classRoot);
+configPath = fullfile(plantRoot, "config.json");
+
+cfg = core.ProjectConfig.build_cfg(configPath);
+protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+
+%% Stage 1: fit the low-order step response used to size later experiments.
+systemDynamics = run_system_dynamics(cfg, protocol);
+
+%% Stage 2: find the DC motor breakaway and hold commands.
+deadzone = run_deadzone(cfg, protocol, systemDynamics);
+
+%% Stage 3: acquire training, validation, and extrapolation datasets.
+identification = run_identification(cfg, protocol, systemDynamics);
+training = identification.Training;
+validation = identification.Validation;
+extrapolation = identification.Extrapolation;
+
+%% Stage 4: verify dataset richness and discover the model order candidate.
+richness = run_data_richness(identification, systemDynamics);
+estimated_order = richness.EstimatedOrder;
+richness_check_table = richness.CheckTable;
+richness_diagnosis_table = richness.DiagnosisTable;
+
+%% Stage 5: fit and rank linear model candidates.
+modelFit = run_model_fitting(identification, richness);
+candidateRows = modelFit.Candidates;
+bestCandidate = modelFit.BestCandidate;
+best_model = modelFit.BestModel;
+
+%% Stage 6: tune the linear PIDF controller.
+controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics);
+plant = controller.Plant;
+pidController = controller.PidController;
+loop = controller.Loop;
+controller_tuning_target = controller.TuningTarget;
+
+%% Stage 7: estimate plant gain uncertainty from fitted model-family spread.
+modelUncertainty = run_linear_model_uncertainty_estimation(modelFit, controller);
+plant_gain_tolerance = modelUncertainty.PlantGainTolerance;
+
+%% Stage 8: check whether the linear controller is deployable.
+controllerRobustness = run_linear_controller_robustness( ...
+    cfg, ...
+    controller, ...
+    modelUncertainty);
+plant_is_stable = controllerRobustness.PlantIsStable;
+plant_has_direct_feedthrough = controllerRobustness.PlantHasDirectFeedthrough;
+nominal_metrics = controllerRobustness.NominalMetrics;
+nominal_is_robust = controllerRobustness.NominalIsRobust;
+monte_carlo_result = controllerRobustness.MonteCarloResult;
+disk_metrics = controllerRobustness.DiskMetrics;
+controller_is_deployable = controllerRobustness.ControllerIsDeployable;
+
+%% Stage 9: generate firmware controller code only after robustness passes.
+if ~controllerRobustness.ControllerIsDeployable
+    error("ControllerCodegen:RobustnessChecksFailed", ...
+        "Refusing to generate PID controller code. See controller robustness summary above.");
+end
+
+controllerCodegen = run_pid_controller_codegen(cfg, controller);
+controller_codegen_path = controllerCodegen.Path;
+controller_codegen = controllerCodegen.Data;
+
+function systemDynamics = run_system_dynamics(cfg, protocol)
+systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
+systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
+systemDynamics = systemDynamicsAnalysis.run();
+end
+
+function deadzone = run_deadzone(cfg, protocol, systemDynamics)
+deadzonePolicy = DcMotorDeadzonePolicy();
+deadzoneAnalysis = DeadzoneAnalysis(deadzonePolicy, cfg, protocol, systemDynamics);
+deadzone = deadzoneAnalysis.run();
+end
+
+function identification = run_identification(cfg, protocol, systemDynamics)
+identificationPolicy = DcMotorIdentificationPolicy();
+identificationAnalysis = IdentificationAnalysis( ...
+    identificationPolicy, ...
+    cfg, ...
+    protocol, ...
+    systemDynamics);
+identification = identificationAnalysis.run();
+end
+
+function richness = run_data_richness(identification, systemDynamics)
+richnessAnalysis = DataRichnessAnalysis();
+richness = richnessAnalysis.run(identification, systemDynamics);
+end
+
+function modelFit = run_model_fitting(identification, richness)
+modelFitter = LinearModelFitter();
+modelFit = modelFitter.run(identification, richness);
+end
+
+function controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics)
+controllerTuner = LinearControllerTuner();
+controller = controllerTuner.run(modelFit, systemDynamics, cfg.controller.tuning);
+end
+
+function modelUncertainty = run_linear_model_uncertainty_estimation(modelFit, controller)
+modelUncertaintyEstimator = LinearModelUncertaintyEstimator();
+modelUncertainty = modelUncertaintyEstimator.run(modelFit, controller);
+end
+
+function controllerRobustness = run_linear_controller_robustness( ...
+        cfg, controller, modelUncertainty)
+robustnessChecker = LinearControllerRobustnessChecker();
+controllerRobustness = robustnessChecker.run( ...
+    controller, ...
+    cfg.controller.robustnessRequirements, ...
+    modelUncertainty);
+end
+
+function controllerCodegen = run_pid_controller_codegen(cfg, controller)
+controllerCodeGenerator = PidControllerCodeGenerator();
+controllerCodegen = controllerCodeGenerator.run(cfg, controller);
+end

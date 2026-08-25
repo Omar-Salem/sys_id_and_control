@@ -1,0 +1,25 @@
+{
+  "mcu": {
+    "host": "self-balancing.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 300
+  },
+  "actuator": {
+    "name": "pwm",
+    "units": "pwm",
+    "dataType": "int16",
+    "lowerLimit": -240,
+    "upperLimit": 240,
+    "fullScaleLowerLimit": -255,
+    "fullScaleUpperLimit": 255
+  },
+  "output": {
+    "name": "angularVelocity",
+    "units": "rad/s",
+    "signalType": "differentiated",
+    "encoder": {
+      "countsPerRevolution": 105.6
+    }
+  }
+}

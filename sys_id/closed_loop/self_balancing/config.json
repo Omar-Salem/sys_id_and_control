@@ -9,10 +9,9 @@
     "name": "pwm",
     "units": "pwm",
     "dataType": "int16",
-    "lowerLimit": -240,
-    "upperLimit": 240,
     "fullScaleLowerLimit": -255,
-    "fullScaleUpperLimit": 255
+    "fullScaleUpperLimit": 255,
+    "operatingLimitPercent": 94.11764705882353
   },
   "output": {
     "name": "angularVelocity",
