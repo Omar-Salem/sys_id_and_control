@@ -85,12 +85,65 @@ def read_positive_integer(config_path, config, key):
     return int(rounded_value)
 
 
+def resolve_actuator_limits(
+        config_path,
+        actuator_config,
+        actuator_data_type,
+        full_scale_lower_limit,
+        full_scale_upper_limit):
+    if "operatingLimitPercent" in actuator_config:
+        if "lowerLimit" in actuator_config or "upperLimit" in actuator_config:
+            raise ValueError(
+                f"{config_path}: use actuator.operatingLimitPercent or explicit actuator limits, not both")
+
+        validate_symmetric_full_scale(
+            config_path,
+            full_scale_lower_limit,
+            full_scale_upper_limit)
+        operating_scale = read_operating_scale(config_path, actuator_config)
+        lower_limit = full_scale_lower_limit * operating_scale
+        upper_limit = full_scale_upper_limit * operating_scale
+
+        if actuator_data_type in INTEGER_TYPE_RANGES:
+            lower_limit = round(lower_limit)
+            upper_limit = round(upper_limit)
+
+        return lower_limit, upper_limit
+
+    lower_limit = read_finite_scalar(config_path, actuator_config, "lowerLimit")
+    upper_limit = read_finite_scalar(config_path, actuator_config, "upperLimit")
+    return lower_limit, upper_limit
+
+
+def validate_symmetric_full_scale(
+        config_path, full_scale_lower_limit, full_scale_upper_limit):
+    full_scale_tolerance = 1e-9
+    if (
+            full_scale_lower_limit >= 0
+            or full_scale_upper_limit <= 0
+            or abs(full_scale_lower_limit + full_scale_upper_limit)
+            > full_scale_tolerance):
+        raise ValueError(
+            f"{config_path}: actuator.operatingLimitPercent requires symmetric signed full-scale limits")
+
+
+def read_operating_scale(config_path, actuator_config):
+    operating_limit_percent = read_finite_scalar(
+        config_path,
+        actuator_config,
+        "operatingLimitPercent")
+
+    if operating_limit_percent <= 0 or operating_limit_percent > 100:
+        raise ValueError(
+            f"{config_path}: actuator.operatingLimitPercent must be inside (0, 100]")
+
+    return operating_limit_percent / 100
+
+
 def read_actuator_firmware_config(config_path, actuator_config):
     actuator_data_type = canonical_actuator_data_type(
         config_path,
         actuator_config)
-    lower_limit = read_finite_scalar(config_path, actuator_config, "lowerLimit")
-    upper_limit = read_finite_scalar(config_path, actuator_config, "upperLimit")
     full_scale_lower_limit = read_finite_scalar(
         config_path,
         actuator_config,
@@ -99,6 +152,12 @@ def read_actuator_firmware_config(config_path, actuator_config):
         config_path,
         actuator_config,
         "fullScaleUpperLimit")
+    lower_limit, upper_limit = resolve_actuator_limits(
+        config_path,
+        actuator_config,
+        actuator_data_type,
+        full_scale_lower_limit,
+        full_scale_upper_limit)
 
     if upper_limit < lower_limit:
         raise ValueError(

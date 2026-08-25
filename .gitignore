@@ -8,7 +8,11 @@
 *.slx.r*
 *.mdl.r*
 *.xml
-open_loop/resources/
+sys_id/resources/
+!sys_id/resources/
+sys_id/resources/*
+!sys_id/resources/project/
+!sys_id/resources/project/**
 
 # Derived content-obscured files
 *.p

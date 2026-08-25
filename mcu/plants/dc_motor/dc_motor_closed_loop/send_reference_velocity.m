@@ -1,8 +1,8 @@
  % clear; clc;close all;
 
 repoRoot = fileparts(fileparts(fileparts(fileparts(fileparts(mfilename("fullpath"))))));
-addpath(fullfile(repoRoot, "open_loop"));
-configPath = fullfile(repoRoot, "open_loop", "plants", "dc_motor", "config.json");
+addpath(fullfile(repoRoot, "sys_id", "open_loop"));
+configPath = fullfile(repoRoot, "sys_id", "open_loop", "plants", "dc_motor", "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 
 initialReferenceVelocityRadPerSec = 10;
