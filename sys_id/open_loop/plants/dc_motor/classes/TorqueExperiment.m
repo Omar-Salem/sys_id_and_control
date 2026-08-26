@@ -860,12 +860,14 @@ classdef TorqueExperiment
         end
 
         function durationSeconds = calculate_run_duration(~, run)
-        if isempty(run.TimeSeconds)
+        timeSeconds = run.TimeSeconds(:);
+        if numel(timeSeconds) < 2
             durationSeconds = 0;
             return
         end
 
-        durationSeconds = run.TimeSeconds(end) - run.TimeSeconds(1);
+        durationSeconds = timeSeconds(end) - timeSeconds(1) + ...
+            median(diff(timeSeconds));
         end
 
         function torqueNm = calculate_load_torque_nm(obj, massKg)

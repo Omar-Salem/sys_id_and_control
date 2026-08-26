@@ -4,10 +4,6 @@ close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(scriptRoot);
-openLoopRoot = fileparts(fileparts(plantRoot));
-classRoot = fullfile(plantRoot, "classes");
-addpath(openLoopRoot);
-addpath(classRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
@@ -46,7 +42,7 @@ characterizationPoints = characterization.Points;
 characterizationFits = characterization.Fits;
 
 function settings = build_experiment_settings()
-runDurationSeconds = 5.0;
+runDurationSeconds = 10.0;
 stallRunDurationSeconds = 1.0;
 
 settings = struct( ...
@@ -131,7 +127,7 @@ for measurementIndex = 1:settings.ktMeasurementCount
         "\nKt measurement %d of %d\n", ...
         measurementIndex, ...
         settings.ktMeasurementCount);
-    input("Press Enter to drive the motor at actuator.upperLimit.", "s");
+    % input("Press Enter to drive the motor at actuator.upperLimit.", "s");
 
     runName = sprintf( ...
         "kt open-circuit calibration %d of %d", ...
@@ -144,7 +140,7 @@ for measurementIndex = 1:settings.ktMeasurementCount
         runName, ...
         settings.ktRunDurationSeconds);
     analysis = analyze_run(run, settings.steadyWindowSeconds);
-    plot_speed_run("Kt calibration " + measurementIndex, run);
+    plot_speed_run(sprintf("Kt calibration %d", measurementIndex), run);
 
     promptText = sprintf( ...
         "Enter open-circuit generator voltage from the digital meter for measurement %d (V): ", ...
@@ -440,12 +436,14 @@ row = struct( ...
 end
 
 function durationSeconds = calculate_run_duration(run)
-if isempty(run.TimeSeconds)
+timeSeconds = run.TimeSeconds(:);
+if numel(timeSeconds) < 2
     durationSeconds = 0;
     return
 end
 
-durationSeconds = run.TimeSeconds(end) - run.TimeSeconds(1);
+durationSeconds = timeSeconds(end) - timeSeconds(1) + ...
+    median(diff(timeSeconds));
 end
 
 function experimentResult = save_experiment_result( ...
