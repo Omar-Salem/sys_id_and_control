@@ -194,7 +194,7 @@ for measurementIndex = 1:settings.ktMeasurementCount
         runName, ...
         settings.ktRunDurationSeconds);
     analysis = analyze_run(run, settings.steadyWindowSeconds);
-    plot_speed_run(sprintf("Kt calibration %d", measurementIndex), run);
+    % plot_speed_run(sprintf("Kt calibration %d", measurementIndex), run);
 
     promptText = sprintf( ...
         "Enter open-circuit generator voltage from the digital meter for measurement %d (V): ", ...
@@ -370,7 +370,7 @@ for pwmIndex = 1:numel(settings.pwmPercentages)
             analysis = apply_forced_zero_speed( ...
                 analysis, ...
                 loadStep.ForceZeroSpeed);
-            plot_speed_run(runName, run);
+            % plot_speed_run(runName, run);
 
             groupMeasurements(repeatIndex, 1) = make_load_measurement( ...
                 loadStep, ...
@@ -673,21 +673,21 @@ characterizationAnalysis = TorqueCharacterizationAnalysis();
 characterization = characterizationAnalysis.run(experimentResult);
 end
 
-function plot_speed_run(runName, run)
-figure("Name", "Torque run - " + string(runName), "NumberTitle", "off");
+% function plot_speed_run(runName, run)
+% figure("Name", "Torque run - " + string(runName), "NumberTitle", "off");
 
-subplot(2, 1, 1);
-plot(run.TimeSeconds, run.Command, "LineWidth", 1.2);
-ylabel("Command");
-grid on;
+% subplot(2, 1, 1);
+% plot(run.TimeSeconds, run.Command, "LineWidth", 1.2);
+% ylabel("Command");
+% grid on;
 
-subplot(2, 1, 2);
-plot(run.TimeSeconds, run.VelocityRadPerSec, "LineWidth", 1.2);
-xlabel("Time (s)");
-ylabel("Velocity (rad/s)");
-grid on;
-drawnow;
-end
+% subplot(2, 1, 2);
+% plot(run.TimeSeconds, run.VelocityRadPerSec, "LineWidth", 1.2);
+% xlabel("Time (s)");
+% ylabel("Velocity (rad/s)");
+% grid on;
+% drawnow;
+% end
 
 function numberValue = prompt_positive_number(promptText)
 numberValue = prompt_number(promptText);
