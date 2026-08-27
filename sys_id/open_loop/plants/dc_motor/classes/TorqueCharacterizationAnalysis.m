@@ -8,13 +8,16 @@ classdef TorqueCharacterizationAnalysis
 
         points = obj.build_characterization_points(experimentResult.TorqueResults);
         fits = obj.fit_torque_speed_curves(points);
+        sanityChecks = obj.run_sanity_checks(points, fits);
+        obj.print_sanity_checks(sanityChecks);
         outputPaths = obj.build_output_paths(experimentResult);
         figureHandle = obj.plot_characterization(points, fits);
-        obj.write_outputs(outputPaths, points, fits, figureHandle);
+        obj.write_outputs(outputPaths, points, fits, sanityChecks, figureHandle);
 
         result = struct( ...
             "Points", points, ...
             "Fits", fits, ...
+            "SanityChecks", sanityChecks, ...
             "FigureHandle", figureHandle, ...
             "OutputPaths", outputPaths);
         end
@@ -161,6 +164,248 @@ classdef TorqueCharacterizationAnalysis
         fits = sortrows(struct2table(rows), {'SignedPwmPercent'});
         end
 
+        function checks = run_sanity_checks(obj, points, fits)
+        if isempty(points)
+            checks = TorqueCharacterizationAnalysis.empty_sanity_table();
+            return
+        end
+
+        checkCountPerTier = 7;
+        signedPwmPercentages = unique(points.SignedPwmPercent);
+        rows = repmat( ...
+            TorqueCharacterizationAnalysis.sanity_row_template(), ...
+            checkCountPerTier * numel(signedPwmPercentages), ...
+            1);
+        rowIndex = 0;
+
+        for pwmIndex = 1:numel(signedPwmPercentages)
+            signedPwmPercent = signedPwmPercentages(pwmIndex);
+            pointMask = points.SignedPwmPercent == signedPwmPercent;
+            tierPoints = sortrows(points(pointMask, :), {'LoadStepIndex'});
+            noLoadPoints = tierPoints(string(tierPoints.Stage) == "no_load", :);
+            loadedPoints = tierPoints(string(tierPoints.Stage) == "loaded", :);
+            fitRows = fits(fits.SignedPwmPercent == signedPwmPercent, :);
+
+            rowIndex = rowIndex + 1;
+            rows(rowIndex) = obj.check_no_load_point( ...
+                signedPwmPercent, ...
+                noLoadPoints);
+            rowIndex = rowIndex + 1;
+            rows(rowIndex) = obj.check_loaded_points( ...
+                signedPwmPercent, ...
+                loadedPoints);
+            rowIndex = rowIndex + 1;
+            rows(rowIndex) = obj.check_fit_slope( ...
+                signedPwmPercent, ...
+                fitRows);
+
+            if isempty(noLoadPoints) || isempty(loadedPoints)
+                continue
+            end
+
+            noLoadPoint = noLoadPoints(1, :);
+            rowIndex = rowIndex + 1;
+            rows(rowIndex) = obj.check_loaded_speed_below_no_load( ...
+                signedPwmPercent, ...
+                noLoadPoint, ...
+                loadedPoints);
+
+            if height(loadedPoints) < 2
+                continue
+            end
+
+            rowIndex = rowIndex + 1;
+            rows(rowIndex) = obj.check_torque_increases_with_load_steps( ...
+                signedPwmPercent, ...
+                loadedPoints);
+            rowIndex = rowIndex + 1;
+            rows(rowIndex) = obj.check_speed_drops_with_torque( ...
+                signedPwmPercent, ...
+                loadedPoints);
+            rowIndex = rowIndex + 1;
+            rows(rowIndex) = obj.check_adjacent_load_separation( ...
+                signedPwmPercent, ...
+                loadedPoints);
+        end
+
+        checks = struct2table(rows(1:rowIndex));
+        end
+
+        function row = check_no_load_point(~, signedPwmPercent, noLoadPoints)
+        passed = height(noLoadPoints) == 1;
+        message = sprintf( ...
+            "Expected exactly one grouped no-load point; found %.0f.", ...
+            height(noLoadPoints));
+        if passed
+            message = "No-load baseline point is present.";
+        end
+
+        row = TorqueCharacterizationAnalysis.make_sanity_row( ...
+            signedPwmPercent, ...
+            "no_load_point", ...
+            passed, ...
+            message);
+        end
+
+        function row = check_loaded_points(~, signedPwmPercent, loadedPoints)
+        passed = height(loadedPoints) >= 2;
+        message = sprintf( ...
+            "Expected at least two loaded resistor points; found %.0f.", ...
+            height(loadedPoints));
+        if passed
+            message = "Loaded resistor points are present.";
+        end
+
+        row = TorqueCharacterizationAnalysis.make_sanity_row( ...
+            signedPwmPercent, ...
+            "loaded_point_count", ...
+            passed, ...
+            message);
+        end
+
+        function row = check_fit_slope(~, signedPwmPercent, fitRows)
+        passed = false;
+        message = "Torque-speed fit is missing or invalid.";
+
+        if height(fitRows) == 1 && fitRows.IsFitValid(1)
+            passed = fitRows.SlopeRadPerSecPerNm(1) < 0;
+            message = sprintf( ...
+                "Torque-speed slope is %.6g rad/s/N*m.", ...
+                fitRows.SlopeRadPerSecPerNm(1));
+        end
+
+        row = TorqueCharacterizationAnalysis.make_sanity_row( ...
+            signedPwmPercent, ...
+            "negative_torque_speed_slope", ...
+            passed, ...
+            message);
+        end
+
+        function row = check_loaded_speed_below_no_load( ...
+                obj, signedPwmPercent, noLoadPoint, loadedPoints)
+        noLoadSpeed = noLoadPoint.SpeedAbsMeanRadPerSec(1);
+        [loadedSpeed, loadedSpeedIndex] = max(loadedPoints.SpeedAbsMeanRadPerSec);
+        tolerance = obj.speed_comparison_tolerance([
+            noLoadPoint.SpeedAbsStdRadPerSec(1)
+            loadedPoints.SpeedAbsStdRadPerSec(loadedSpeedIndex)
+            ]);
+        passed = loadedSpeed < noLoadSpeed - tolerance;
+        message = sprintf( ...
+            "Max loaded speed %.6g rad/s should be below no-load speed %.6g rad/s by more than %.6g rad/s.", ...
+            loadedSpeed, ...
+            noLoadSpeed, ...
+            tolerance);
+
+        row = TorqueCharacterizationAnalysis.make_sanity_row( ...
+            signedPwmPercent, ...
+            "loaded_speed_below_no_load", ...
+            passed, ...
+            message);
+        end
+
+        function row = check_torque_increases_with_load_steps( ...
+                ~, signedPwmPercent, loadedPoints)
+        torqueNm = loadedPoints.TorqueNm(:);
+        torqueDiffs = diff(torqueNm);
+        passed = all(torqueDiffs > 0);
+        message = "Mean braking torque increases with resistor count.";
+
+        if ~passed
+            message = "Mean braking torque did not increase for every resistor-count step; check resistor wiring and voltage entries.";
+        end
+
+        row = TorqueCharacterizationAnalysis.make_sanity_row( ...
+            signedPwmPercent, ...
+            "torque_increases_with_resistor_count", ...
+            passed, ...
+            message);
+        end
+
+        function row = check_speed_drops_with_torque( ...
+                obj, signedPwmPercent, loadedPoints)
+        torquePoints = sortrows(loadedPoints, {'TorqueNm'});
+        speed = torquePoints.SpeedAbsMeanRadPerSec(:);
+        speedStd = torquePoints.SpeedAbsStdRadPerSec(:);
+        speedDiffs = diff(speed);
+        tolerances = obj.adjacent_speed_tolerances(speedStd);
+        passed = all(speedDiffs <= tolerances);
+        message = "Loaded speed does not increase as braking torque increases.";
+
+        if ~passed
+            message = "Loaded speed increased as computed braking torque increased; check resistor wiring, meter range, and voltage entries.";
+        end
+
+        row = TorqueCharacterizationAnalysis.make_sanity_row( ...
+            signedPwmPercent, ...
+            "speed_drops_with_torque", ...
+            passed, ...
+            message);
+        end
+
+        function row = check_adjacent_load_separation( ...
+                obj, signedPwmPercent, loadedPoints)
+        speed = loadedPoints.SpeedAbsMeanRadPerSec(:);
+        speedStd = loadedPoints.SpeedAbsStdRadPerSec(:);
+        speedDrops = -diff(speed);
+        tolerances = obj.adjacent_speed_tolerances(speedStd);
+        passed = all(speedDrops > tolerances);
+        message = "Each stronger resistor load reduced speed beyond repeat scatter.";
+
+        if ~passed
+            message = "At least one stronger resistor load did not reduce speed beyond repeat scatter; that point may be weak for fitting.";
+        end
+
+        row = TorqueCharacterizationAnalysis.make_sanity_row( ...
+            signedPwmPercent, ...
+            "adjacent_load_speed_separation", ...
+            passed, ...
+            message);
+        end
+
+        function tolerances = adjacent_speed_tolerances(obj, speedStd)
+        if numel(speedStd) < 2
+            tolerances = zeros(0, 1);
+            return
+        end
+
+        tolerances = zeros(numel(speedStd) - 1, 1);
+        for toleranceIndex = 1:numel(tolerances)
+            tolerances(toleranceIndex) = obj.speed_comparison_tolerance( ...
+                speedStd(toleranceIndex:(toleranceIndex + 1)));
+        end
+        end
+
+        function tolerance = speed_comparison_tolerance(~, speedStd)
+        finiteStd = speedStd(isfinite(speedStd));
+        if isempty(finiteStd)
+            tolerance = 0.25;
+            return
+        end
+
+        tolerance = max(0.25, 2 * norm(finiteStd(:)));
+        end
+
+        function print_sanity_checks(~, sanityChecks)
+        if isempty(sanityChecks)
+            return
+        end
+
+        failedChecks = sanityChecks(~sanityChecks.Passed, :);
+        if isempty(failedChecks)
+            fprintf("Torque characterization sanity checks passed.\n");
+            return
+        end
+
+        fprintf("\nTorque characterization sanity warnings:\n");
+        for rowIndex = 1:height(failedChecks)
+            fprintf( ...
+                "  %.4g%% PWM %s: %s\n", ...
+                failedChecks.SignedPwmPercent(rowIndex), ...
+                char(failedChecks.CheckName(rowIndex)), ...
+                char(failedChecks.Message(rowIndex)));
+        end
+        end
+
         function outputPaths = build_output_paths(~, experimentResult)
         timestamp = experimentResult.OutputPaths.Timestamp;
         outputFolder = experimentResult.OutputFolder;
@@ -173,6 +418,9 @@ classdef TorqueCharacterizationAnalysis
             "FitsCsvPath", string(fullfile( ...
             outputFolder, ...
             "dc_motor_torque_characterization_fits_" + timestamp + ".csv")), ...
+            "SanityCsvPath", string(fullfile( ...
+            outputFolder, ...
+            "dc_motor_torque_characterization_sanity_" + timestamp + ".csv")), ...
             "FigureFigPath", string(fullfile( ...
             outputFolder, ...
             "dc_motor_torque_characterization_" + timestamp + ".fig")), ...
@@ -281,14 +529,16 @@ classdef TorqueCharacterizationAnalysis
             "HandleVisibility", "off");
         end
 
-        function write_outputs(~, outputPaths, points, fits, figureHandle)
+        function write_outputs(~, outputPaths, points, fits, sanityChecks, figureHandle)
         writetable(points, char(outputPaths.PointsCsvPath));
         writetable(fits, char(outputPaths.FitsCsvPath));
+        writetable(sanityChecks, char(outputPaths.SanityCsvPath));
         savefig(figureHandle, char(outputPaths.FigureFigPath));
         saveas(figureHandle, char(outputPaths.FigurePngPath));
 
         fprintf("Saved torque characterization: %s\n", char(outputPaths.PointsCsvPath));
         fprintf("Saved torque characterization fits: %s\n", char(outputPaths.FitsCsvPath));
+        fprintf("Saved torque characterization sanity checks: %s\n", char(outputPaths.SanityCsvPath));
         fprintf("Saved torque characterization figure: %s\n", char(outputPaths.FigurePngPath));
         end
 
@@ -360,6 +610,37 @@ classdef TorqueCharacterizationAnalysis
         function fits = empty_fits_table()
         fits = struct2table(repmat( ...
             TorqueCharacterizationAnalysis.fit_row_template(), ...
+            0, ...
+            1));
+        end
+
+        function row = sanity_row_template()
+        row = struct( ...
+            "SignedPwmPercent", NaN, ...
+            "CheckName", "", ...
+            "Passed", false, ...
+            "Severity", "", ...
+            "Message", "");
+        end
+
+        function row = make_sanity_row( ...
+                signedPwmPercent, checkName, passed, message)
+        severity = "warning";
+        if passed
+            severity = "ok";
+        end
+
+        row = struct( ...
+            "SignedPwmPercent", signedPwmPercent, ...
+            "CheckName", string(checkName), ...
+            "Passed", passed, ...
+            "Severity", severity, ...
+            "Message", string(message));
+        end
+
+        function checks = empty_sanity_table()
+        checks = struct2table(repmat( ...
+            TorqueCharacterizationAnalysis.sanity_row_template(), ...
             0, ...
             1));
         end
