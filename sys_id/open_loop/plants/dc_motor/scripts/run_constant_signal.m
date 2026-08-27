@@ -9,7 +9,7 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
-durationSeconds = 5.0;
+durationSeconds = 2.0;
 
 constantInput = build_constant_input( ...
     cfg.actuator, ...
