@@ -314,9 +314,6 @@ rawRuns = repmat(raw_run_template(), measurementCount, 1);
 measurementIndex = 0;
 
 fprintf("\nBrake-load matrix\n");
-fprintf("Keep the Motor A -> wheel/coupler adapter -> Motor B rig assembled for every point.\n");
-fprintf("Only change the generator electrical load when prompted.\n");
-fprintf("Use an ammeter in series with the driver motor and enter current in amps.\n");
 input("Press Enter when the ammeter is in series with the driver motor.", "s");
 for pwmIndex = 1:numel(settings.pwmPercentages)
     pwmPercent = settings.pwmPercentages(pwmIndex);
