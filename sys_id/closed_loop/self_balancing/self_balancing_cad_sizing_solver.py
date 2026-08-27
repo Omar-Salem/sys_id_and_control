@@ -14,8 +14,8 @@ Inertia    : kg.m^2
 LAYOUT
 ------
 * Two identical wheels.
-* Two identical coaxial motors.
-* Motor centres lie on the wheel axle.
+* Two identical coaxial motor rigs.
+* Motor-rig centres are assumed to lie on the wheel axle.
 * Battery is centred above the axle.
 * Battery is parallel to the axle.
 * Chassis/frame is above the wheels/axle.
@@ -34,7 +34,7 @@ The solver calculates:
 
 as:
 
-    motor radius + battery/motor clearance
+    axle hardware radius + battery/hardware clearance
 
 The battery COM is:
 
@@ -47,62 +47,42 @@ The chassis/frame is above the axle.
 
 If chassis mass is omitted, the frame is treated as negligible.
 
-If chassis mass is supplied, both:
+If chassis mass is supplied, this must also be supplied:
 
-    --chassis-above-axle
-    --chassis-com-height
+    --chassis-com-above-axle
 
 must be supplied.
-
-Definitions:
-
-    chassis-above-axle
-        Distance from the axle centreline UP to the chassis
-        reference plane.
-
-    chassis-com-height
-        Height of the chassis COM ABOVE that reference plane.
-
-Therefore:
-
-    chassis COM above axle =
-        chassis-above-axle + chassis-com-height
 
 
 TRACK WIDTH
 -----------
-Track width is calculated as:
-
-    max(
-        2 * motor_length,
-        battery_length
-    ) + TRACK_PADDING
-
-Battery length is assumed to be the dimension parallel to the axle.
-
-TRACK_PADDING is currently 6 mm total.
+Track width is supplied directly as the wheel centre-to-centre distance.
 
 
 WHEEL INERTIA
 -------------
-Wheel inertia is optional.
-
-If --wheel-inertia is omitted, each wheel is treated as a solid
-cylinder:
+Each wheel is treated as a solid cylinder:
 
     I = 0.5 * m * r^2
 
 
 MOTOR TORQUE
 ------------
-motor-torque-min and motor-torque-max refer to ONE motor.
+Motor torque is read from a measured torque-speed characterization fits
+CSV. The CSV describes ONE motor.
 
 The solver automatically calculates the combined torque from both motors.
 
-Alternatively, pass a measured torque-speed characterization fits CSV from
-the open-loop self-balancing torque experiment. The solver derives the
-one-motor torque range from the selected PWM tiers at the selected wheel
-speed.
+The solver derives the one-motor stall/near-upright torque range from the
+lowest and highest valid bidirectional PWM tiers at 0 rad/s.
+
+Required CSV columns and units:
+
+    SignedPwmPercent        percent, positive and negative PWM tiers
+    IsFitValid              true/false or 1/0
+    SlopeRadPerSecPerNm     (rad/s)/N.m
+    NoLoadSpeedRadPerSec    rad/s
+    StallTorqueNm           N.m
 
 
 IMPORTANT
@@ -129,16 +109,10 @@ from pathlib import Path
 # ============================================================================
 
 G = 9.80665
+TORQUE_ENVELOPE_EVALUATION_SPEED_RAD_PER_SEC = 0.0
 
 # Packaging clearances.
-WHEEL_BODY_CLEARANCE = 0.003
-BATTERY_MOTOR_CLEARANCE = 0.003
-MOTOR_CENTRE_CLEARANCE = 0.002
-
-# Total extra width added to the track-width envelope.
-#
-# 6 mm total = 3 mm each side.
-TRACK_PADDING = 0.006
+BATTERY_AXLE_HARDWARE_CLEARANCE = 0.003
 
 
 # ============================================================================
@@ -156,32 +130,26 @@ class RobotInputs:
     wheel_width: float
     wheel_mass: float
 
-    # Optional.
-    #
-    # If omitted:
-    #
-    #     I = 0.5 * m * r^2
-    #
-    wheel_inertia: float | None
-
     # ------------------------------------------------------------------------
-    # Motors
+    # Motor rigs
     # ------------------------------------------------------------------------
 
-    motor_length: float
-    motor_diameter: float
-    motor_mass: float
+    # One side: motor + coupler + bracket + screws/adapter hardware.
+    motor_rig_mass: float
+
+    # Largest axle-centred hardware radius the battery must clear.
+    axle_hardware_radius: float
 
     # Torque of ONE motor.
     motor_torque_min: float
     motor_torque_max: float
 
+    # Wheel centre-to-centre distance.
+    track_width: float
+
     # ------------------------------------------------------------------------
     # Battery
     # ------------------------------------------------------------------------
-
-    # Battery length is the dimension PARALLEL TO THE AXLE.
-    battery_length: float
 
     # Battery width is the fore-aft dimension.
     battery_width: float
@@ -196,11 +164,8 @@ class RobotInputs:
     # None means frame is treated as negligible.
     chassis_mass: float | None
 
-    # Height of frame COM above frame reference plane.
-    chassis_com_height: float | None
-
-    # Distance from axle UP to frame reference plane.
-    chassis_above_axle: float | None
+    # Height of frame COM above the axle.
+    chassis_com_above_axle: float | None
 
 
 @dataclass(frozen=True)
@@ -249,6 +214,7 @@ class SolverResults:
     # Geometry
     # ------------------------------------------------------------------------
 
+    wheel_radius: float
     track_width: float
     overall_width: float
 
@@ -257,7 +223,6 @@ class SolverResults:
     battery_com_above_axle: float
 
     # Frame geometry.
-    chassis_above_axle: float
     chassis_com_above_axle: float
 
     # Combined body COM.
@@ -269,7 +234,7 @@ class SolverResults:
 
     chassis_mass: float
     battery_mass: float
-    motor_mass_total: float
+    motor_rig_mass_total: float
 
     body_mass: float
     total_robot_mass: float
@@ -404,14 +369,12 @@ def read_torque_speed_fits(csv_path: str) -> list[TorqueSpeedFit]:
 def select_motor_torque_range_from_envelope(
     csv_path: str,
     speed_rad_per_sec: float,
-    minimum_pwm_percent: float | None,
-    maximum_pwm_percent: float | None,
 ) -> TorqueEnvelopeSelection:
     """Select one-motor torque from measured bidirectional PWM tiers."""
 
     if not math.isfinite(speed_rad_per_sec):
         raise ValueError(
-            "torque-envelope-speed-rad-per-sec must be finite"
+            "Torque envelope evaluation speed must be finite"
         )
 
     tiers = build_bidirectional_torque_tiers(
@@ -425,25 +388,8 @@ def select_motor_torque_range_from_envelope(
             "bidirectional PWM tiers"
         )
 
-    minimum_tier = select_torque_tier(
-        tiers,
-        minimum_pwm_percent,
-        tiers[0],
-        "motor-torque-min-pwm",
-    )
-
-    maximum_tier = select_torque_tier(
-        tiers,
-        maximum_pwm_percent,
-        tiers[-1],
-        "motor-torque-max-pwm",
-    )
-
-    if maximum_tier.pwm_percent < minimum_tier.pwm_percent:
-        raise ValueError(
-            "motor-torque-max-pwm must be greater than or equal to "
-            "motor-torque-min-pwm"
-        )
+    minimum_tier = tiers[0]
+    maximum_tier = tiers[-1]
 
     return TorqueEnvelopeSelection(
         csv_path=csv_path,
@@ -534,39 +480,6 @@ def torque_at_speed(
     return min(
         fit.stall_torque_nm,
         max(0.0, torque_nm),
-    )
-
-
-def select_torque_tier(
-    tiers: list[BidirectionalTorqueTier],
-    pwm_percent: float | None,
-    default_tier: BidirectionalTorqueTier,
-    argument_name: str,
-) -> BidirectionalTorqueTier:
-    """Select a measured PWM tier."""
-
-    if pwm_percent is None:
-        return default_tier
-
-    selected_pwm_percent = abs(pwm_percent)
-
-    for tier in tiers:
-        if math.isclose(
-            tier.pwm_percent,
-            selected_pwm_percent,
-            rel_tol=0.0,
-            abs_tol=1e-9,
-        ):
-            return tier
-
-    valid_pwm_values = ", ".join(
-        f"{tier.pwm_percent:g}"
-        for tier in tiers
-    )
-
-    raise ValueError(
-        f"{argument_name}={pwm_percent:g} is not present as a valid "
-        f"bidirectional measured tier. Valid tiers: {valid_pwm_values}"
     )
 
 
@@ -679,7 +592,7 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
 
     Frame COM:
 
-        chassis_above_axle + chassis_com_height
+        chassis_com_above_axle
     """
 
     # ========================================================================
@@ -691,13 +604,12 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
         "wheel_width": spec.wheel_width,
         "wheel_mass": spec.wheel_mass,
 
-        "motor_length": spec.motor_length,
-        "motor_diameter": spec.motor_diameter,
-        "motor_mass": spec.motor_mass,
+        "motor_rig_mass": spec.motor_rig_mass,
+        "axle_hardware_radius": spec.axle_hardware_radius,
         "motor_torque_min": spec.motor_torque_min,
         "motor_torque_max": spec.motor_torque_max,
+        "track_width": spec.track_width,
 
-        "battery_length": spec.battery_length,
         "battery_width": spec.battery_width,
         "battery_height": spec.battery_height,
         "battery_mass": spec.battery_mass,
@@ -713,12 +625,6 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
         )
 
     # ========================================================================
-    # MOTOR GEOMETRY
-    # ========================================================================
-
-    motor_radius = 0.5 * spec.motor_diameter
-
-    # ========================================================================
     # OPTIONAL CHASSIS / FRAME
     # ========================================================================
 
@@ -728,8 +634,6 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
         # Treat frame as negligible.
 
         chassis_mass = 0.0
-        chassis_com_height = 0.0
-        chassis_above_axle = 0.0
         chassis_com_above_axle = 0.0
 
     else:
@@ -739,72 +643,42 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
             spec.chassis_mass,
         )
 
-        if spec.chassis_com_height is None:
+        if spec.chassis_com_above_axle is None:
             raise ValueError(
-                "chassis_com_height is required when chassis_mass "
+                "chassis_com_above_axle is required when chassis_mass "
                 "is supplied."
             )
-
-        if spec.chassis_above_axle is None:
-            raise ValueError(
-                "chassis_above_axle is required when chassis_mass "
-                "is supplied."
-            )
-
-        _require_positive(
-            "chassis_com_height",
-            spec.chassis_com_height,
-        )
-
-        _require_positive(
-            "chassis_above_axle",
-            spec.chassis_above_axle,
-        )
 
         chassis_mass = spec.chassis_mass
-        chassis_com_height = spec.chassis_com_height
-        chassis_above_axle = spec.chassis_above_axle
-
-        # Frame COM above axle.
-        chassis_com_above_axle = (
-            chassis_above_axle
-            + chassis_com_height
+        chassis_com_above_axle = spec.chassis_com_above_axle
+        _require_positive(
+            "chassis_com_above_axle",
+            chassis_com_above_axle,
         )
 
     # ========================================================================
     # WHEEL INERTIA
     # ========================================================================
 
-    if spec.wheel_inertia is None:
+    # Solid-cylinder approximation:
+    #
+    #     I = 0.5 * m * r^2
 
-        # Solid-cylinder approximation:
-        #
-        #     I = 0.5 * m * r^2
-
-        wheel_inertia_each = (
-            0.5
-            * spec.wheel_mass
-            * spec.wheel_radius**2
-        )
-
-    else:
-
-        _require_positive(
-            "wheel_inertia",
-            spec.wheel_inertia,
-        )
-
-        wheel_inertia_each = spec.wheel_inertia
+    wheel_inertia_each = (
+        0.5
+        * spec.wheel_mass
+        * spec.wheel_radius**2
+    )
 
     # ========================================================================
     # BATTERY POSITION
     # ========================================================================
 
-    # Battery sits immediately above the motor envelope.
+    # Battery sits immediately above the axle hardware envelope.
 
     battery_lower_side_above_axle = (
-        motor_radius
-        + BATTERY_MOTOR_CLEARANCE
+        spec.axle_hardware_radius
+        + BATTERY_AXLE_HARDWARE_CLEARANCE
     )
 
     battery_com_above_axle = (
@@ -816,32 +690,13 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
     # TRACK WIDTH
     # ========================================================================
 
-    # User-defined geometry:
-    #
-    #     track width =
-    #         max(
-    #             2 * motor length,
-    #             battery length
-    #         )
-    #         + padding
-    #
-    # Battery length is parallel to axle.
-
-    track_width = (
-        max(
-            2.0 * spec.motor_length,
-            spec.battery_length,
-        )
-        + TRACK_PADDING
-    )
-
     # Overall width includes both wheel widths.
     #
     # Assuming track width is the centre-to-centre distance between
     # the wheels:
 
     overall_width = (
-        track_width
+        spec.track_width
         + spec.wheel_width
     )
 
@@ -849,14 +704,14 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
     # MASS
     # ========================================================================
 
-    motor_mass_total = (
-        2.0 * spec.motor_mass
+    motor_rig_mass_total = (
+        2.0 * spec.motor_rig_mass
     )
 
     body_mass = (
         chassis_mass
         + spec.battery_mass
-        + motor_mass_total
+        + motor_rig_mass_total
     )
 
     total_robot_mass = (
@@ -868,7 +723,7 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
     # COM
     # ========================================================================
 
-    # Motors are centred on the axle, therefore their COM height is zero.
+    # Motor rigs are assumed centred on the axle, so their COM height is zero.
     #
     # Wheels are not included in body COM because their centres lie at
     # the axle.
@@ -908,16 +763,6 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
     )
 
     # ========================================================================
-    # MOTOR PITCH INERTIA
-    # ========================================================================
-
-    motor_pitch_inertia_each = (
-        0.5
-        * spec.motor_mass
-        * motor_radius**2
-    )
-
-    # ========================================================================
     # CHASSIS PITCH INERTIA
     # ========================================================================
 
@@ -952,14 +797,13 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
             - body_com_height
         )**2
 
-        # Two motors
+        # Two motor rigs. Intrinsic rig pitch inertia is not modelled because
+        # the rig shape is unknown; positional inertia about the body COM is
+        # still included.
         + 2.0
         * (
-            motor_pitch_inertia_each
-            + spec.motor_mass
-            * (
-                0.0 - body_com_height
-            )**2
+            spec.motor_rig_mass
+            * body_com_height**2
         )
     )
 
@@ -1082,7 +926,8 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
     return SolverResults(
 
         # Geometry
-        track_width=track_width,
+        wheel_radius=spec.wheel_radius,
+        track_width=spec.track_width,
         overall_width=overall_width,
 
         battery_lower_side_above_axle=(
@@ -1091,10 +936,6 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
 
         battery_com_above_axle=(
             battery_com_above_axle
-        ),
-
-        chassis_above_axle=(
-            chassis_above_axle
         ),
 
         chassis_com_above_axle=(
@@ -1106,7 +947,7 @@ def solve_geometry(spec: RobotInputs) -> SolverResults:
         # Mass
         chassis_mass=chassis_mass,
         battery_mass=spec.battery_mass,
-        motor_mass_total=motor_mass_total,
+        motor_rig_mass_total=motor_rig_mass_total,
 
         body_mass=body_mass,
         total_robot_mass=total_robot_mass,
@@ -1252,7 +1093,7 @@ def _millimetres(value_m: float) -> str:
 def print_report(
     result: SolverResults,
     frame_was_supplied: bool,
-    torque_envelope_selection: TorqueEnvelopeSelection | None,
+    torque_envelope_selection: TorqueEnvelopeSelection,
 ) -> None:
 
     print()
@@ -1317,11 +1158,6 @@ def print_report(
         )
 
         print(
-            f"  Reference plane above axle:    "
-            f"{_millimetres(result.chassis_above_axle)}"
-        )
-
-        print(
             f"  Frame COM above axle:           "
             f"{_millimetres(result.chassis_com_above_axle)}"
         )
@@ -1365,8 +1201,8 @@ def print_report(
     )
 
     print(
-        f"  Motor mass, two motors:         "
-        f"{result.motor_mass_total:.5g} kg"
+        f"  Motor rig mass, two sides:      "
+        f"{result.motor_rig_mass_total:.5g} kg"
     )
 
     print(
@@ -1410,34 +1246,32 @@ def print_report(
     print("IDEAL MOTOR / DRIVE")
     print("-" * 78)
 
-    if torque_envelope_selection is not None:
+    print(
+        "  Torque source:                  "
+        "measured torque-speed envelope"
+    )
 
-        print(
-            "  Torque source:                  "
-            "measured torque-speed envelope"
-        )
+    print(
+        f"  Envelope speed:                 "
+        f"{torque_envelope_selection.speed_rad_per_sec:.5g} rad/s"
+    )
 
-        print(
-            f"  Envelope speed:                 "
-            f"{torque_envelope_selection.speed_rad_per_sec:.5g} rad/s"
-        )
+    print(
+        f"  Valid bidirectional tiers:      "
+        f"{torque_envelope_selection.valid_bidirectional_tier_count}"
+    )
 
-        print(
-            f"  Valid bidirectional tiers:      "
-            f"{torque_envelope_selection.valid_bidirectional_tier_count}"
-        )
+    print(
+        f"  Minimum tier, one motor:        "
+        f"{torque_envelope_selection.minimum_pwm_percent:.5g}% PWM -> "
+        f"{torque_envelope_selection.minimum_motor_torque_nm:.5g} N.m"
+    )
 
-        print(
-            f"  Minimum tier, one motor:        "
-            f"{torque_envelope_selection.minimum_pwm_percent:.5g}% PWM -> "
-            f"{torque_envelope_selection.minimum_motor_torque_nm:.5g} N.m"
-        )
-
-        print(
-            f"  Maximum tier, one motor:        "
-            f"{torque_envelope_selection.maximum_pwm_percent:.5g}% PWM -> "
-            f"{torque_envelope_selection.maximum_motor_torque_nm:.5g} N.m"
-        )
+    print(
+        f"  Maximum tier, one motor:        "
+        f"{torque_envelope_selection.maximum_pwm_percent:.5g}% PWM -> "
+        f"{torque_envelope_selection.maximum_motor_torque_nm:.5g} N.m"
+    )
 
     print(
         f"  Total motor torque range:       "
@@ -1536,18 +1370,15 @@ def _parser() -> argparse.ArgumentParser:
             "\n"
             "TRACK WIDTH\n"
             "-----------\n"
-            "Track width is calculated as:\n"
-            "\n"
-            "    max(2 * motor_length, battery_length) + 6 mm\n"
-            "\n"
-            "battery_length is the dimension parallel to the axle.\n"
+            "Track width is supplied directly as wheel centre-to-centre\n"
+            "distance.\n"
             "\n"
             "BATTERY\n"
             "-------\n"
             "The battery is centred above the axle and parallel to it.\n"
             "\n"
             "The battery lower side is calculated automatically from\n"
-            "the motor radius plus the motor/battery clearance.\n"
+            "the axle hardware radius plus battery/hardware clearance.\n"
             "\n"
             "CHASSIS / FRAME\n"
             "---------------\n"
@@ -1556,94 +1387,61 @@ def _parser() -> argparse.ArgumentParser:
             "If --chassis-mass is omitted, the frame is treated as\n"
             "negligible.\n"
             "\n"
-            "If --chassis-mass is supplied, BOTH of these are required:\n"
-            "\n"
-            "    --chassis-above-axle\n"
-            "    --chassis-com-height\n"
-            "\n"
-            "chassis-above-axle:\n"
-            "    Distance from axle UP to the chassis reference plane.\n"
-            "\n"
-            "chassis-com-height:\n"
-            "    Frame COM height above that reference plane.\n"
-            "\n"
-            "Therefore:\n"
-            "\n"
-            "    frame COM above axle =\n"
-            "        chassis-above-axle + chassis-com-height\n"
+            "If --chassis-mass is supplied, --chassis-com-above-axle\n"
+            "is also required.\n"
             "\n"
             "WHEEL INERTIA\n"
             "-------------\n"
-            "wheel-inertia is optional.\n"
-            "\n"
-            "If omitted, each wheel is approximated as a solid cylinder:\n"
+            "Each wheel is approximated as a solid cylinder:\n"
             "\n"
             "    I = 0.5 * m * r^2\n"
             "\n"
             "MOTOR TORQUE\n"
             "------------\n"
-            "motor-torque-min and motor-torque-max are for ONE motor.\n"
-            "The solver automatically doubles these for two motors.\n"
-            "\n"
-            "A measured torque-speed envelope can be supplied instead:\n"
+            "A measured torque-speed envelope CSV is required:\n"
             "\n"
             "    --motor-torque-envelope-csv path/to/fits.csv\n"
             "\n"
-            "The CSV is the self_balancing_torque_characterization_fits\n"
-            "output from the open-loop torque experiment. The solver\n"
-            "uses bidirectional PWM tiers only and chooses the lower\n"
+            "Required columns and units:\n"
+            "  SignedPwmPercent        percent\n"
+            "  IsFitValid              true/false or 1/0\n"
+            "  SlopeRadPerSecPerNm     (rad/s)/N.m\n"
+            "  NoLoadSpeedRadPerSec    rad/s\n"
+            "  StallTorqueNm           N.m\n"
+            "\n"
+            "The solver uses bidirectional PWM tiers only, evaluates\n"
+            "stall/near-upright torque at 0 rad/s, and chooses the lower\n"
             "torque from the positive and negative directions.\n"
             "\n"
             "EXAMPLE WITHOUT FRAME\n"
             "---------------------\n"
-            "python3 self_balancing_robot_solver.py \\\n"
+            "python3 self_balancing_cad_sizing_solver.py \\\n"
             "  --wheel-radius 0.10 \\\n"
             "  --wheel-width 0.04 \\\n"
             "  --wheel-mass 0.50 \\\n"
-            "  --motor-length 0.08 \\\n"
-            "  --motor-diameter 0.04 \\\n"
-            "  --motor-mass 0.30 \\\n"
-            "  --motor-torque-min 1.0 \\\n"
-            "  --motor-torque-max 2.0 \\\n"
-            "  --battery-length 0.10 \\\n"
+            "  --motor-rig-mass 0.30 \\\n"
+            "  --axle-hardware-radius 0.020 \\\n"
+            "  --track-width 0.17 \\\n"
+            "  --motor-torque-envelope-csv path/to/fits.csv \\\n"
             "  --battery-width 0.08 \\\n"
             "  --battery-height 0.03 \\\n"
             "  --battery-mass 0.60\n"
             "\n"
             "EXAMPLE WITH FRAME\n"
             "------------------\n"
-            "python3 self_balancing_robot_solver.py \\\n"
+            "python3 self_balancing_cad_sizing_solver.py \\\n"
             "  --wheel-radius 0.10 \\\n"
             "  --wheel-width 0.04 \\\n"
             "  --wheel-mass 0.50 \\\n"
-            "  --motor-length 0.08 \\\n"
-            "  --motor-diameter 0.04 \\\n"
-            "  --motor-mass 0.30 \\\n"
-            "  --motor-torque-min 1.0 \\\n"
-            "  --motor-torque-max 2.0 \\\n"
-            "  --battery-length 0.10 \\\n"
+            "  --motor-rig-mass 0.30 \\\n"
+            "  --axle-hardware-radius 0.020 \\\n"
+            "  --track-width 0.17 \\\n"
+            "  --motor-torque-envelope-csv path/to/fits.csv \\\n"
             "  --battery-width 0.08 \\\n"
             "  --battery-height 0.03 \\\n"
             "  --battery-mass 0.60 \\\n"
             "  --chassis-mass 0.80 \\\n"
-            "  --chassis-above-axle 0.020 \\\n"
-            "  --chassis-com-height 0.010\n"
-            "\n"
-            "EXAMPLE WITH MEASURED TORQUE ENVELOPE\n"
-            "-------------------------------------\n"
-            "python3 self_balancing_robot_solver.py \\\n"
-            "  --wheel-radius 0.10 \\\n"
-            "  --wheel-width 0.04 \\\n"
-            "  --wheel-mass 0.50 \\\n"
-            "  --motor-length 0.08 \\\n"
-            "  --motor-diameter 0.04 \\\n"
-            "  --motor-mass 0.30 \\\n"
-            "  --motor-torque-envelope-csv path/to/fits.csv \\\n"
-            "  --torque-envelope-speed-rad-per-sec 0 \\\n"
-            "  --battery-length 0.10 \\\n"
-            "  --battery-width 0.08 \\\n"
-            "  --battery-height 0.03 \\\n"
-            "  --battery-mass 0.60\n"
+            "  --chassis-com-above-axle 0.030\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1678,111 +1476,53 @@ def _parser() -> argparse.ArgumentParser:
         help="Mass of one wheel in kg.",
     )
 
-    wheel.add_argument(
-        "--wheel-inertia",
-        type=float,
-        default=None,
-        metavar="KG_M2",
-        help=(
-            "Optional rotational inertia of one wheel about its axle "
-            "in kg.m^2. If omitted, solid-cylinder approximation "
-            "I = 0.5*m*r^2 is used."
-        ),
-    )
-
     # =========================================================================
-    # MOTORS
+    # MOTOR RIG AND TORQUE
     # =========================================================================
 
     motor = parser.add_argument_group("motor")
 
     motor.add_argument(
-        "--motor-length",
-        type=float,
-        required=True,
-        metavar="M",
-        help="Length of one motor along the axle in metres.",
-    )
-
-    motor.add_argument(
-        "--motor-diameter",
-        type=float,
-        required=True,
-        metavar="M",
-        help="Diameter of one motor in metres.",
-    )
-
-    motor.add_argument(
-        "--motor-mass",
+        "--motor-rig-mass",
         type=float,
         required=True,
         metavar="KG",
-        help="Mass of one motor in kg.",
-    )
-
-    motor.add_argument(
-        "--motor-torque-min",
-        type=float,
-        default=None,
-        metavar="N_M",
         help=(
-            "Minimum/continuous torque of one motor in N.m. Required "
-            "unless --motor-torque-envelope-csv is supplied."
+            "Mass of one side's motor rig in kg: motor, coupler, "
+            "bracket, screws, and adapter hardware. The solver doubles "
+            "this for two sides."
         ),
     )
 
     motor.add_argument(
-        "--motor-torque-max",
+        "--axle-hardware-radius",
         type=float,
-        default=None,
-        metavar="N_M",
+        required=True,
+        metavar="M",
         help=(
-            "Maximum/peak torque of one motor in N.m. Required unless "
-            "--motor-torque-envelope-csv is supplied."
+            "Radius of the largest axle-centred motor/coupler/bracket "
+            "hardware envelope the battery must clear, in metres."
         ),
+    )
+
+    motor.add_argument(
+        "--track-width",
+        type=float,
+        required=True,
+        metavar="M",
+        help="Wheel centre-to-centre track width in metres.",
     )
 
     motor.add_argument(
         "--motor-torque-envelope-csv",
         type=str,
-        default=None,
+        required=True,
         metavar="CSV",
         help=(
-            "Measured one-motor torque-speed characterization fits CSV "
-            "from the open-loop self-balancing torque experiment."
-        ),
-    )
-
-    motor.add_argument(
-        "--torque-envelope-speed-rad-per-sec",
-        type=float,
-        default=0.0,
-        metavar="RAD_PER_SEC",
-        help=(
-            "Wheel speed at which to evaluate the measured torque-speed "
-            "envelope. Defaults to stall torque at 0 rad/s."
-        ),
-    )
-
-    motor.add_argument(
-        "--motor-torque-min-pwm",
-        type=float,
-        default=None,
-        metavar="PERCENT",
-        help=(
-            "Measured PWM tier used as the minimum one-motor torque. "
-            "Defaults to the lowest valid bidirectional tier."
-        ),
-    )
-
-    motor.add_argument(
-        "--motor-torque-max-pwm",
-        type=float,
-        default=None,
-        metavar="PERCENT",
-        help=(
-            "Measured PWM tier used as the maximum one-motor torque. "
-            "Defaults to the highest valid bidirectional tier."
+            "Required measured one-motor bidirectional torque-speed fits "
+            "CSV. Required columns/units: SignedPwmPercent percent, "
+            "IsFitValid bool, SlopeRadPerSecPerNm (rad/s)/N.m, "
+            "NoLoadSpeedRadPerSec rad/s, StallTorqueNm N.m."
         ),
     )
 
@@ -1791,17 +1531,6 @@ def _parser() -> argparse.ArgumentParser:
     # =========================================================================
 
     battery = parser.add_argument_group("battery")
-
-    battery.add_argument(
-        "--battery-length",
-        type=float,
-        required=True,
-        metavar="M",
-        help=(
-            "Battery dimension parallel to the axle, in metres. "
-            "Used in track-width calculation."
-        ),
-    )
 
     battery.add_argument(
         "--battery-width",
@@ -1845,30 +1574,18 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "Optional chassis/frame mass in kg. "
             "If omitted, frame is treated as negligible. "
-            "If supplied, both --chassis-above-axle and "
-            "--chassis-com-height are required."
+            "If supplied, --chassis-com-above-axle is required."
         ),
     )
 
     frame.add_argument(
-        "--chassis-above-axle",
+        "--chassis-com-above-axle",
         type=float,
         default=None,
         metavar="M",
         help=(
-            "Distance from axle UP to chassis reference plane, "
+            "Chassis/frame centre-of-mass height above the axle, "
             "in metres. Required with --chassis-mass."
-        ),
-    )
-
-    frame.add_argument(
-        "--chassis-com-height",
-        type=float,
-        default=None,
-        metavar="M",
-        help=(
-            "Chassis/frame COM height above the chassis reference "
-            "plane, in metres. Required with --chassis-mass."
         ),
     )
 
@@ -1901,8 +1618,7 @@ def main() -> None:
 
     chassis_values = [
         args.chassis_mass,
-        args.chassis_above_axle,
-        args.chassis_com_height,
+        args.chassis_com_above_axle,
     ]
 
     supplied_count = sum(
@@ -1910,53 +1626,37 @@ def main() -> None:
         for value in chassis_values
     )
 
-    if supplied_count not in (0, 3):
+    if supplied_count not in (0, 2):
 
         parser.error(
             "Chassis information must be supplied as a complete set: "
-            "--chassis-mass, --chassis-above-axle, and "
-            "--chassis-com-height."
+            "--chassis-mass and --chassis-com-above-axle."
         )
 
     # ------------------------------------------------------------------------
     # Motor torque source.
     # ------------------------------------------------------------------------
 
-    torque_envelope_selection = None
-    motor_torque_min = args.motor_torque_min
-    motor_torque_max = args.motor_torque_max
+    try:
 
-    if args.motor_torque_envelope_csv is not None:
-
-        try:
-
-            torque_envelope_selection = (
-                select_motor_torque_range_from_envelope(
-                    args.motor_torque_envelope_csv,
-                    args.torque_envelope_speed_rad_per_sec,
-                    args.motor_torque_min_pwm,
-                    args.motor_torque_max_pwm,
-                )
+        torque_envelope_selection = (
+            select_motor_torque_range_from_envelope(
+                args.motor_torque_envelope_csv,
+                TORQUE_ENVELOPE_EVALUATION_SPEED_RAD_PER_SEC,
             )
-
-        except ValueError as exc:
-
-            parser.error(str(exc))
-
-        motor_torque_min = (
-            torque_envelope_selection.minimum_motor_torque_nm
         )
 
-        motor_torque_max = (
-            torque_envelope_selection.maximum_motor_torque_nm
-        )
+    except ValueError as exc:
 
-    elif motor_torque_min is None or motor_torque_max is None:
+        parser.error(str(exc))
 
-        parser.error(
-            "Supply either --motor-torque-envelope-csv or both "
-            "--motor-torque-min and --motor-torque-max."
-        )
+    motor_torque_min = (
+        torque_envelope_selection.minimum_motor_torque_nm
+    )
+
+    motor_torque_max = (
+        torque_envelope_selection.maximum_motor_torque_nm
+    )
 
     # ------------------------------------------------------------------------
     # Build input specification.
@@ -1968,25 +1668,22 @@ def main() -> None:
         wheel_radius=args.wheel_radius,
         wheel_width=args.wheel_width,
         wheel_mass=args.wheel_mass,
-        wheel_inertia=args.wheel_inertia,
 
-        # Motors
-        motor_length=args.motor_length,
-        motor_diameter=args.motor_diameter,
-        motor_mass=args.motor_mass,
+        # Motor rigs
+        motor_rig_mass=args.motor_rig_mass,
+        axle_hardware_radius=args.axle_hardware_radius,
         motor_torque_min=motor_torque_min,
         motor_torque_max=motor_torque_max,
+        track_width=args.track_width,
 
         # Battery
-        battery_length=args.battery_length,
         battery_width=args.battery_width,
         battery_height=args.battery_height,
         battery_mass=args.battery_mass,
 
         # Optional frame
         chassis_mass=args.chassis_mass,
-        chassis_com_height=args.chassis_com_height,
-        chassis_above_axle=args.chassis_above_axle,
+        chassis_com_above_axle=args.chassis_com_above_axle,
     )
 
     # ------------------------------------------------------------------------
@@ -2007,13 +1704,10 @@ def main() -> None:
 
     if args.json:
 
-        json_payload = asdict(result)
-
-        if torque_envelope_selection is not None:
-            json_payload = {
-                "solver": asdict(result),
-                "torque_envelope": asdict(torque_envelope_selection),
-            }
+        json_payload = {
+            "solver": asdict(result),
+            "torque_envelope": asdict(torque_envelope_selection),
+        }
 
         print(
             json.dumps(

@@ -70,3 +70,4 @@ mcu/plants/dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
 *.png
 *.docx
 *.mat
+*.pyc
