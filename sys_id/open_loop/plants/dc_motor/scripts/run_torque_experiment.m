@@ -3,14 +3,6 @@ clear;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(scriptRoot);
-openLoopRoot = fileparts(fileparts(plantRoot));
-identificationRoot = fullfile(openLoopRoot, "identification");
-validationRoot = fullfile(openLoopRoot, "validation");
-classRoot = fullfile(plantRoot, "classes");
-addpath(openLoopRoot);
-addpath(identificationRoot);
-addpath(validationRoot);
-addpath(classRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
