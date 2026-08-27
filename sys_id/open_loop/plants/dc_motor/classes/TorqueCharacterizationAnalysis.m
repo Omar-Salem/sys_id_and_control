@@ -39,13 +39,13 @@ classdef TorqueCharacterizationAnalysis
             return
         end
 
-        [groupId, keyStage, keySignedPwmPercent, keyDirection, ...
-            keyMassKg, keyTorqueNm] = findgroups( ...
+        [groupId, keyStage, keyLoadStep, keySignedPwmPercent, ...
+            keyDirection, keyLoadStepIndex] = findgroups( ...
             stage(validMask), ...
+            string(torqueResults.LoadStep(validMask)), ...
             torqueResults.SignedPwmPercent(validMask), ...
             torqueResults.Direction(validMask), ...
-            torqueResults.MassKg(validMask), ...
-            torqueNm(validMask));
+            torqueResults.LoadStepIndex(validMask));
 
         velocity = torqueResults.VelocityMeanRadPerSec(validMask);
         velocityStd = torqueResults.VelocityStdRadPerSec(validMask);
@@ -56,13 +56,19 @@ classdef TorqueCharacterizationAnalysis
             groupMask = groupId == rowIndex;
             groupVelocity = velocity(groupMask);
             groupSpeed = abs(groupVelocity);
+            groupTorqueNm = torqueNm(groupMask);
+            groupMechanicalPowerW = groupTorqueNm .* groupSpeed;
 
             rows(rowIndex).Stage = keyStage(rowIndex);
+            rows(rowIndex).LoadStep = keyLoadStep(rowIndex);
+            rows(rowIndex).LoadStepIndex = keyLoadStepIndex(rowIndex);
             rows(rowIndex).SignedPwmPercent = keySignedPwmPercent(rowIndex);
             rows(rowIndex).Direction = keyDirection(rowIndex);
-            rows(rowIndex).MassKg = keyMassKg(rowIndex);
-            rows(rowIndex).TorqueNm = keyTorqueNm(rowIndex);
-            rows(rowIndex).TorqueMNm = keyTorqueNm(rowIndex) * 1000;
+            rows(rowIndex).MassKg = keyLoadStepIndex(rowIndex);
+            rows(rowIndex).TorqueNm = obj.finite_mean(groupTorqueNm);
+            rows(rowIndex).TorqueStdNm = obj.finite_std(groupTorqueNm);
+            rows(rowIndex).TorqueMNm = rows(rowIndex).TorqueNm * 1000;
+            rows(rowIndex).TorqueStdMNm = rows(rowIndex).TorqueStdNm * 1000;
             rows(rowIndex).RepeatCount = sum(groupMask);
             rows(rowIndex).SignedVelocityMeanRadPerSec = ...
                 obj.finite_mean(groupVelocity);
@@ -73,22 +79,23 @@ classdef TorqueCharacterizationAnalysis
             rows(rowIndex).MeasurementVelocityStdMeanRadPerSec = ...
                 obj.finite_mean(velocityStd(groupMask));
             rows(rowIndex).MechanicalPowerMeanW = ...
-                keyTorqueNm(rowIndex) * rows(rowIndex).SpeedAbsMeanRadPerSec;
+                obj.finite_mean(groupMechanicalPowerW);
             rows(rowIndex).MechanicalPowerStdW = ...
-                abs(keyTorqueNm(rowIndex)) * rows(rowIndex).SpeedAbsStdRadPerSec;
+                obj.finite_std(groupMechanicalPowerW);
         end
 
         points = sortrows( ...
             struct2table(rows), ...
-            {'SignedPwmPercent', 'TorqueNm', 'MassKg'});
+            {'SignedPwmPercent', 'TorqueNm', 'LoadStepIndex'});
         end
 
-        function fits = fit_torque_speed_curves(~, points)
+        function fits = fit_torque_speed_curves(obj, points)
         if isempty(points)
             fits = TorqueCharacterizationAnalysis.empty_fits_table();
             return
         end
 
+        stage = string(points.Stage);
         signedPwmPercentages = unique(points.SignedPwmPercent);
         rows = repmat( ...
             TorqueCharacterizationAnalysis.fit_row_template(), ...
@@ -100,39 +107,54 @@ classdef TorqueCharacterizationAnalysis
             pointMask = points.SignedPwmPercent == signedPwmPercent & ...
                 isfinite(points.TorqueNm) & ...
                 isfinite(points.SpeedAbsMeanRadPerSec);
-            torqueNm = points.TorqueNm(pointMask);
-            speedRadPerSec = points.SpeedAbsMeanRadPerSec(pointMask);
+            noLoadMask = pointMask & stage == "no_load";
+            loadedMask = pointMask & stage == "loaded" & ...
+                points.TorqueNm > 0;
+            noLoadSpeedRadPerSec = obj.finite_mean( ...
+                points.SpeedAbsMeanRadPerSec(noLoadMask));
+            loadedTorqueNm = points.TorqueNm(loadedMask);
+            loadedSpeedRadPerSec = points.SpeedAbsMeanRadPerSec(loadedMask);
 
             rows(rowIndex).SignedPwmPercent = signedPwmPercent;
             rows(rowIndex).Direction = sign(signedPwmPercent);
-            rows(rowIndex).PointCount = numel(torqueNm);
+            rows(rowIndex).PointCount = sum(pointMask);
 
-            if numel(torqueNm) < 2 || numel(unique(torqueNm)) < 2
+            if ~isfinite(noLoadSpeedRadPerSec) || isempty(loadedTorqueNm)
                 continue
             end
 
-            coefficients = polyfit(torqueNm, speedRadPerSec, 1);
-            fittedSpeed = polyval(coefficients, torqueNm);
+            slopeDenominator = sum(loadedTorqueNm .^ 2);
+            if slopeDenominator <= 0
+                continue
+            end
+
+            slope = sum(loadedTorqueNm .* ...
+                (loadedSpeedRadPerSec - noLoadSpeedRadPerSec)) / ...
+                slopeDenominator;
+            torqueNm = [0; loadedTorqueNm(:)];
+            speedRadPerSec = [noLoadSpeedRadPerSec; loadedSpeedRadPerSec(:)];
+            fittedSpeed = noLoadSpeedRadPerSec + slope * torqueNm;
             residual = speedRadPerSec - fittedSpeed;
             totalDeviation = speedRadPerSec - mean(speedRadPerSec);
             residualSumSquares = sum(residual .^ 2);
             totalSumSquares = sum(totalDeviation .^ 2);
 
             rows(rowIndex).IsFitValid = true;
-            rows(rowIndex).SlopeRadPerSecPerNm = coefficients(1);
-            rows(rowIndex).NoLoadSpeedRadPerSec = coefficients(2);
+            rows(rowIndex).SlopeRadPerSecPerNm = slope;
+            rows(rowIndex).NoLoadSpeedRadPerSec = noLoadSpeedRadPerSec;
             rows(rowIndex).RSquared = ...
                 TorqueCharacterizationAnalysis.calculate_r_squared( ...
                 residualSumSquares, ...
                 totalSumSquares);
 
-            if coefficients(1) < 0 && coefficients(2) > 0
-                rows(rowIndex).StallTorqueNm = -coefficients(2) / coefficients(1);
+            if slope < 0 && noLoadSpeedRadPerSec > 0
+                rows(rowIndex).StallTorqueNm = -noLoadSpeedRadPerSec / slope;
                 rows(rowIndex).MaxPowerTorqueNm = ...
                     rows(rowIndex).StallTorqueNm / 2;
                 rows(rowIndex).MaxPowerW = ...
                     rows(rowIndex).MaxPowerTorqueNm * ...
-                    polyval(coefficients, rows(rowIndex).MaxPowerTorqueNm);
+                    (noLoadSpeedRadPerSec + ...
+                    slope * rows(rowIndex).MaxPowerTorqueNm);
             end
         end
 
@@ -295,11 +317,15 @@ classdef TorqueCharacterizationAnalysis
         function row = point_row_template()
         row = struct( ...
             "Stage", "", ...
+            "LoadStep", "", ...
+            "LoadStepIndex", NaN, ...
             "SignedPwmPercent", NaN, ...
             "Direction", NaN, ...
             "MassKg", NaN, ...
             "TorqueNm", NaN, ...
+            "TorqueStdNm", NaN, ...
             "TorqueMNm", NaN, ...
+            "TorqueStdMNm", NaN, ...
             "RepeatCount", 0, ...
             "SignedVelocityMeanRadPerSec", NaN, ...
             "SignedVelocityStdRadPerSec", NaN, ...
