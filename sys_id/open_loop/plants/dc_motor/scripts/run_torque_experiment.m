@@ -11,7 +11,6 @@ protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 settings = build_experiment_settings();
 outputFolder = prepare_output_folder(plantRoot);
 
-confirm_mechanical_setup();
 
 %% Stage 1: estimate Kt from open-circuit generator voltage.
 ktCalibration = load_or_run_kt_calibration( ...
@@ -68,13 +67,6 @@ settings = struct( ...
     loadResistorCounts));
 end
 
-function confirm_mechanical_setup()
-fprintf("\nMechanical setup\n");
-fprintf("Assemble Motor A -> wheel/coupler adapter -> Motor B before starting.\n");
-fprintf("Keep both motors mechanically connected for Kt, no-load, and resistor-load runs.\n");
-fprintf("Suspend the wheel so it can spin freely for every non-stall run.\n");
-input("Press Enter when the coupled wheel rig is assembled and clear to spin.", "s");
-end
 
 function loadSteps = build_load_steps( ...
         runDurationSeconds, stallRunDurationSeconds, ...
@@ -176,10 +168,6 @@ end
 
 function ktCalibration = run_kt_calibration(cfg, protocol, settings)
 fprintf("\nKt calibration\n");
-fprintf("Keep the coupled wheel rig assembled and the wheel suspended.\n");
-fprintf("Ensure either coupled motor encoder is connected to the MCU.\n");
-fprintf("Leave the generator motor leads open-circuit except for the voltmeter.\n");
-fprintf("Watch the digital multimeter during each run and record the stable DC voltage.\n");
 
 pwmCommand = core.ActuatorInput.cast_actuator_input_values( ...
     cfg.actuator, ...
