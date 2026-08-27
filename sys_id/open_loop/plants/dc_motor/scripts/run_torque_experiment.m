@@ -101,7 +101,7 @@ loadSteps(loadStepIndex, 1) = struct( ...
     "LoadCurrentLimitA", 0, ...
     "DurationSeconds", runDurationSeconds, ...
     "ForceZeroSpeed", false, ...
-    "Prompt", "Keep both motors and the wheel/coupler adapter connected. Lift the wheel free and leave the generator terminals open-circuit.");
+    "Prompt", "Connect the ammeter in series with the driver motor.");
 
 for resistorCountIndex = 1:numel(loadResistorCounts)
     resistorCount = loadResistorCounts(resistorCountIndex);
@@ -314,7 +314,6 @@ rawRuns = repmat(raw_run_template(), measurementCount, 1);
 measurementIndex = 0;
 
 fprintf("\nBrake-load matrix\n");
-input("Press Enter when the ammeter is in series with the driver motor.", "s");
 for pwmIndex = 1:numel(settings.pwmPercentages)
     pwmPercent = settings.pwmPercentages(pwmIndex);
     pwmCommand = pwm_command_from_percent(cfg.actuator, pwmPercent);
