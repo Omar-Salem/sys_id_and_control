@@ -921,7 +921,7 @@ def format_vector(values: Vector) -> str:
 
 
 def default_config_path() -> Path:
-    return Path(__file__).resolve().with_name(DEFAULT_CONFIG_FILENAME)
+    return Path(__file__).resolve().parent.parent / DEFAULT_CONFIG_FILENAME
 
 
 def parser() -> argparse.ArgumentParser:
@@ -947,7 +947,7 @@ def parser() -> argparse.ArgumentParser:
         metavar="JSON",
         help=(
             "Closed-loop config JSON containing mcu.sampleRateHz. "
-            "Defaults to this directory's config.json."
+            "Defaults to the self-balancing plant config.json."
         ),
     )
     argument_parser.add_argument(
