@@ -4,8 +4,7 @@
 
 class Encoder final {
 public:
-  Encoder();
-  Encoder(int newPinA, int newPinB);
+  Encoder(int channelAPin, int channelBPin);
 
   struct Snapshot {
     int64_t count = 0;
@@ -21,9 +20,6 @@ public:
   Snapshot readSnapshot();
 
 private:
-  static constexpr int defaultPinA = 32;
-  static constexpr int defaultPinB = 33;
-
   const int pinA;
   const int pinB;
 

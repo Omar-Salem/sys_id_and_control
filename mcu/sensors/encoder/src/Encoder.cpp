@@ -1,11 +1,8 @@
 #include "Encoder.h"
 
-Encoder::Encoder()
-  : Encoder(defaultPinA, defaultPinB) {}
-
-Encoder::Encoder(int newPinA, int newPinB)
-  : pinA(newPinA),
-    pinB(newPinB) {}
+Encoder::Encoder(int channelAPin, int channelBPin)
+  : pinA(channelAPin),
+    pinB(channelBPin) {}
 
 void ARDUINO_ISR_ATTR Encoder::isrHandler(void* argument) {
   Encoder* encoder = static_cast<Encoder*>(argument);

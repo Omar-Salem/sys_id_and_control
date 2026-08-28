@@ -14,22 +14,17 @@
 
 class Motor final : public Actuator {
 public:
-  Motor();
   Motor(
-    int newPwmPin,
-    int newAin1,
-    int newAin2,
-    uint8_t newPwmChannel);
+    int pwmOutputPin,
+    int directionPin1,
+    int directionPin2,
+    uint8_t pwmOutputChannel);
 
   bool begin();
   void setInput(float input) override;
   void stop() override;
 
 private:
-  static constexpr int defaultPwmPin = 12;
-  static constexpr int defaultAin1 = 22;
-  static constexpr int defaultAin2 = 23;
-  static constexpr uint8_t defaultPwmChannel = 0;
   static constexpr uint32_t frequency = 5000;
   static constexpr uint8_t resolution = 8;
   static constexpr float minimumInput = SYS_ID_ACTUATOR_INPUT_LOWER_LIMIT;

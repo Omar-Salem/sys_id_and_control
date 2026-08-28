@@ -1,21 +1,14 @@
 #include "Motor.h"
 
-Motor::Motor()
-  : Motor(
-      defaultPwmPin,
-      defaultAin1,
-      defaultAin2,
-      defaultPwmChannel) {}
-
 Motor::Motor(
-    int newPwmPin,
-    int newAin1,
-    int newAin2,
-    uint8_t newPwmChannel)
-  : pwmPin(newPwmPin),
-    ain1(newAin1),
-    ain2(newAin2),
-    pwmChannel(newPwmChannel) {}
+    int pwmOutputPin,
+    int directionPin1,
+    int directionPin2,
+    uint8_t pwmOutputChannel)
+  : pwmPin(pwmOutputPin),
+    ain1(directionPin1),
+    ain2(directionPin2),
+    pwmChannel(pwmOutputChannel) {}
 
 bool Motor::begin() {
   const double configuredFrequency =
