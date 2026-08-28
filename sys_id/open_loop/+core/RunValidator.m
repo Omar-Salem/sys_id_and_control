@@ -1,7 +1,7 @@
 classdef RunValidator
     methods (Static)
         function validate_acquisition(rawRun, appliedInput, sampleRateHz, runName)
-        sampleCount = numel(appliedInput);
+        sampleCount = core.RunValidator.calculate_command_sample_count(appliedInput);
         if sampleCount < 2
             error("SYSID:TooFewSamples", ...
                 "Run '%s' has %.0f applied-input samples. At least 2 samples are required.", ...
@@ -12,12 +12,14 @@ classdef RunValidator
         channelNames = ["t", "u", "y"];
         for channelIndex = 1:numel(channelNames)
             channelName = channelNames(channelIndex);
-            if numel(rawRun.(channelName)) ~= sampleCount
+            channelSampleCount = core.RunValidator.calculate_channel_sample_count( ...
+                rawRun.(channelName));
+            if channelSampleCount ~= sampleCount
                 error("SYSID:RunLengthMismatch", ...
                     "Run '%s' has %.0f applied-input samples and %.0f %s samples.", ...
                     runName, ...
                     sampleCount, ...
-                    numel(rawRun.(channelName)), ...
+                    channelSampleCount, ...
                     channelName);
             end
         end
@@ -74,6 +76,24 @@ classdef RunValidator
         error("SYSID:CommandEchoMismatch", ...
             "Run '%s' command echo does not match the applied input vector.", ...
             runName);
+        end
+
+        function sampleCount = calculate_command_sample_count(appliedInput)
+        if ismatrix(appliedInput) && size(appliedInput, 2) > 1
+            sampleCount = size(appliedInput, 1);
+            return
+        end
+
+        sampleCount = numel(appliedInput);
+        end
+
+        function sampleCount = calculate_channel_sample_count(channelValue)
+        if ismatrix(channelValue) && size(channelValue, 2) > 1
+            sampleCount = size(channelValue, 1);
+            return
+        end
+
+        sampleCount = numel(channelValue);
         end
 
         function validate_timestamps(t, sampleRateHz, runName)

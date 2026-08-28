@@ -21,9 +21,8 @@ classdef ActuatorInput
 
         function inputValues = cast_actuator_input_values(actuatorCfg, inputValues)
         inputDataType = core.InputDataType.canonical_input_data_type(actuatorCfg.dataType);
-        inputValues = inputValues(:);
 
-        if any(~isfinite(inputValues))
+        if any(~isfinite(inputValues(:)))
             error("SYSID:InvalidInputValue", ...
                 "Input values must be finite before casting to the firmware command data type.");
         end
@@ -83,12 +82,13 @@ classdef ActuatorInput
         function inputValues = cast_integer_input_values( ...
             inputValues, lowerLimit, upperLimit, inputDataType)
         inputValues = round(inputValues);
+        numericInputValues = inputValues(:);
 
-        if any(inputValues < lowerLimit) || any(inputValues > upperLimit)
+        if any(numericInputValues < lowerLimit) || any(numericInputValues > upperLimit)
             error("SYSID:InputValueOutsideWireType", ...
                 "Input values %.2f -> %.2f cannot be represented as %s.", ...
-                min(inputValues), ...
-                max(inputValues), ...
+                min(numericInputValues), ...
+                max(numericInputValues), ...
                 inputDataType);
         end
 

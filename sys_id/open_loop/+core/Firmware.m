@@ -13,8 +13,11 @@ classdef Firmware
         protocol.requestHeaderByteCount = 20;
         protocol.responseHeaderByteCount = 20;
         protocol.commandDataType = inputDataType;
-        protocol.commandByteCount = inputByteCount;
-        protocol.sampleByteCount = 8 + inputByteCount;
+        protocol.commandColumnCount = 1;
+        protocol.outputColumnCount = 1;
+        protocol.commandByteCount = inputByteCount * protocol.commandColumnCount;
+        protocol.sampleByteCount = 4 + protocol.commandByteCount + ...
+            4 * protocol.outputColumnCount;
         protocol.initialCommandPrimeCount = 128;
         protocol.commandChunkSampleCount = 128;
         protocol.resultReadByteCount = 4096;
@@ -24,8 +27,11 @@ classdef Firmware
         tcpClient = core.Firmware.open_mcu_tcp_client(mcu);
 
         try
-            appliedCommand = appliedCommand(:);
-            commandSampleCount = numel(appliedCommand);
+            appliedCommand = core.Firmware.validate_command_matrix( ...
+                appliedCommand, ...
+                protocol, ...
+                runName);
+            commandSampleCount = size(appliedCommand, 1);
 
             core.Firmware.write_versioned_request_header( ...
                 tcpClient, ...
@@ -40,7 +46,7 @@ classdef Firmware
                 initialCommandCount + protocol.commandChunkSampleCount);
             core.Firmware.write_command_samples( ...
                 tcpClient, ...
-                appliedCommand(1:preResponseCommandCount), ...
+                appliedCommand(1:preResponseCommandCount, :), ...
                 protocol);
 
             headerBytes = core.Firmware.read_exact_bytes( ...
@@ -130,6 +136,7 @@ classdef Firmware
         commandSamples = core.Firmware.encode_command_samples( ...
             commandSamples, ...
             protocol.commandDataType);
+        commandSamples = commandSamples.';
         write(tcpClient, commandSamples(:), char(protocol.commandDataType));
         end
 
@@ -138,7 +145,7 @@ classdef Firmware
             protocol, mcu, runName)
         payloadBytes = zeros(payloadByteCount, 1, "uint8");
         receivedByteCount = 0;
-        commandSampleCount = numel(appliedCommand);
+        commandSampleCount = size(appliedCommand, 1);
         lastProgressTimer = tic;
 
         while receivedByteCount < payloadByteCount || sentCommandCount < commandSampleCount
@@ -152,7 +159,7 @@ classdef Firmware
                 commandIndex = (sentCommandCount + 1):(sentCommandCount + nextCommandCount);
                 core.Firmware.write_command_samples( ...
                     tcpClient, ...
-                    appliedCommand(commandIndex), ...
+                    appliedCommand(commandIndex, :), ...
                     protocol);
                 sentCommandCount = sentCommandCount + nextCommandCount;
             end
@@ -365,10 +372,19 @@ classdef Firmware
                 runName);
         end
 
+        commandColumnCount = core.Firmware.read_protocol_positive_integer( ...
+            protocol, ...
+            "commandColumnCount", ...
+            1);
+        outputColumnCount = core.Firmware.read_protocol_positive_integer( ...
+            protocol, ...
+            "outputColumnCount", ...
+            1);
         sampleBytes = reshape(uint8(payloadBytes(:)), protocol.sampleByteCount, resultCount);
         commandFirstByte = 5;
         commandLastByte = commandFirstByte + protocol.commandByteCount - 1;
         yFirstByte = commandLastByte + 1;
+        yLastByte = yFirstByte + 4 * outputColumnCount - 1;
 
         rawRun = struct();
         rawRun.t = cast( ...
@@ -377,30 +393,49 @@ classdef Firmware
         rawRun.t = rawRun.t(:);
         rawRun.u = core.Firmware.decode_command_echo_samples( ...
             sampleBytes(commandFirstByte:commandLastByte, :), ...
-            protocol.commandDataType);
-        rawRun.y = cast( ...
-            typecast(reshape(sampleBytes(yFirstByte:(yFirstByte + 3), :), [], 1), ...
-            'single'), ...
-            "double");
-        rawRun.y = rawRun.y(:);
+            protocol.commandDataType, ...
+            commandColumnCount, ...
+            resultCount);
+        rawRun.y = core.Firmware.decode_single_output_samples( ...
+            sampleBytes(yFirstByte:yLastByte, :), ...
+            outputColumnCount, ...
+            resultCount);
         end
 
-        function commandSamples = decode_command_echo_samples(commandBytes, commandDataType)
+        function commandSamples = decode_command_echo_samples( ...
+                commandBytes, commandDataType, commandColumnCount, resultCount)
         commandDataType = string(commandDataType);
 
         if commandDataType == "uint8"
-            commandSamples = cast(uint8(commandBytes(1, :).'), "double");
-            return
+            decodedCommands = cast(uint8(commandBytes(:)), "double");
+        else
+            decodedCommands = typecast(reshape(commandBytes, [], 1), char(commandDataType));
+            decodedCommands = cast(decodedCommands(:), "double");
         end
 
-        if commandDataType == "int8"
-            commandSamples = typecast(reshape(commandBytes, [], 1), 'int8');
-            commandSamples = cast(commandSamples(:), "double");
+        commandSamples = reshape( ...
+            decodedCommands, ...
+            commandColumnCount, ...
+            resultCount).';
+
+        if commandColumnCount == 1
+            commandSamples = commandSamples(:);
             return
         end
+        end
 
-        commandSamples = typecast(reshape(commandBytes, [], 1), char(commandDataType));
-        commandSamples = cast(commandSamples(:), "double");
+        function outputSamples = decode_single_output_samples( ...
+                outputBytes, outputColumnCount, resultCount)
+        decodedOutputs = typecast(reshape(outputBytes, [], 1), 'single');
+        outputSamples = reshape( ...
+            cast(decodedOutputs(:), "double"), ...
+            outputColumnCount, ...
+            resultCount).';
+
+        if outputColumnCount == 1
+            outputSamples = outputSamples(:);
+            return
+        end
         end
 
         function commandSamples = encode_command_samples(commandSamples, commandDataType)
@@ -422,8 +457,47 @@ classdef Firmware
             case "single"
                 commandSamples = single(commandSamples);
             case "double"
-                commandSamples = commandSamples(:);
+                commandSamples = double(commandSamples);
         end
+        end
+
+        function commandSamples = validate_command_matrix(commandSamples, protocol, runName)
+        commandColumnCount = core.Firmware.read_protocol_positive_integer( ...
+            protocol, ...
+            "commandColumnCount", ...
+            1);
+
+        if commandColumnCount == 1
+            commandSamples = commandSamples(:);
+            return
+        end
+
+        if ismatrix(commandSamples) && size(commandSamples, 2) == commandColumnCount
+            return
+        end
+
+        error("SYSID:InvalidCommandMatrix", ...
+            "Run '%s' command matrix must have %.0f columns.", ...
+            runName, ...
+            commandColumnCount);
+        end
+
+        function value = read_protocol_positive_integer(protocol, fieldName, defaultValue)
+        if ~core.Firmware.struct_has_member(protocol, fieldName)
+            value = defaultValue;
+            return
+        end
+
+        value = protocol.(fieldName);
+        if isnumeric(value) && isscalar(value) && ...
+                isfinite(value) && value > 0 && value == round(value)
+            value = double(value);
+            return
+        end
+
+        error("SYSID:InvalidFirmwareProtocolContract", ...
+            "Firmware protocol field %s must be a positive integer.", ...
+            fieldName);
         end
     end
 end
