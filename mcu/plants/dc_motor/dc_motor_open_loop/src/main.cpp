@@ -7,12 +7,12 @@
 #include "WifiCommandServer.h"
 
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
-const int MOTOR_PWM_PIN = 12;
-const int MOTOR_AIN1_PIN = 22;
-const int MOTOR_AIN2_PIN = 23;
+const int MOTOR_PWM_PIN = 14;
+const int MOTOR_AIN1_PIN = 26;
+const int MOTOR_AIN2_PIN = 27;
 const uint8_t MOTOR_PWM_CHANNEL = 0;
-const int ENCODER_A_PIN = 32;
-const int ENCODER_B_PIN = 33;
+const int ENCODER_A_PIN = 36;
+const int ENCODER_B_PIN = 39;
 
 Motor motor(
   MOTOR_PWM_PIN,

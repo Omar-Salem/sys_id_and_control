@@ -39,11 +39,9 @@ sampleRateAudit = sampleRateAuditAnalysis.run();
 end
 
 function outputSanity = run_output_sanity(cfg, protocol)
-expectedResponseDirection = 1;
 outputSanityAnalysis = OutputSanityAnalysis( ...
     cfg, ...
-    protocol, ...
-    expectedResponseDirection);
+    protocol);
 outputSanity = outputSanityAnalysis.run();
 end
 
