@@ -102,10 +102,12 @@ classdef AeropendulumNoiseProfileAnalysis
         function inputLevels = build_safe_motor_levels(obj)
         baselineCommand = core.ActuatorInput.lower_limit(obj.Config.actuator);
         upperLimit = core.ActuatorInput.upper_limit(obj.Config.actuator);
-        commandMargin = obj.horizon_command_margin();
+        commandFraction = obj.validated_horizon_trigger_command_fraction();
+        horizonBoundedCommand = baselineCommand + ...
+            commandFraction * (obj.HorizonTriggerCommand - baselineCommand);
         safeUpperCommand = min( ...
             upperLimit, ...
-            obj.HorizonTriggerCommand - commandMargin);
+            horizonBoundedCommand);
 
         if safeUpperCommand <= baselineCommand
             error("Aeropendulum:NoiseProfileUnsafeCommandRange", ...
@@ -133,9 +135,17 @@ classdef AeropendulumNoiseProfileAnalysis
             "Aeropendulum noise profile needs at least two safe motor commands.");
         end
 
-        function margin = horizon_command_margin(obj)
-        calibrationCfg = obj.Config.systemDynamicsInput.horizonCalibration;
-        margin = max(10, calibrationCfg.stepIncrement);
+        function commandFraction = validated_horizon_trigger_command_fraction(obj)
+        commandFraction = obj.Config.noiseProfile.horizonTriggerCommandFraction;
+
+        if ~isscalar(commandFraction) || ...
+                ~isnumeric(commandFraction) || ...
+                ~isfinite(commandFraction) || ...
+                commandFraction <= 0 || ...
+                commandFraction >= 1
+            error("Aeropendulum:InvalidNoiseProfileCommandFraction", ...
+                "noiseProfile.horizonTriggerCommandFraction must be finite and inside (0, 1).");
+        end
         end
 
         function print_study_summary(obj, stageSpecs, settings)
