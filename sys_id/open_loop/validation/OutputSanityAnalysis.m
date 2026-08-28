@@ -523,12 +523,23 @@ classdef OutputSanityAnalysis
         end
 
         function warn_if_negative_response_polarity(result, cfg)
-        if result.Passed && result.Metrics.ObservedResponseDirection < 0
-            warning("OutputSanity:NegativeResponsePolarity", ...
-                "Output sanity passed with negative polarity: positive %s produced lower %s.", ...
-                cfg.actuator.units, ...
-                cfg.output.units);
+        if ~result.Passed || result.Metrics.ObservedResponseDirection >= 0
+            return
         end
+
+        fprintf("\n===================================================\n");
+        fprintf("    REVERSE POLARITY WARNING                         \n");
+        fprintf("===================================================\n");
+        fprintf("Output sanity PASSED, but polarity is reversed.\n");
+        fprintf("Positive %s produced lower %s.\n", ...
+            cfg.actuator.units, ...
+            cfg.output.units);
+        fprintf("Suggestion: flip one polarity pair, such as the motor leads or encoder A/B wires, then rerun validation.\n");
+        fprintf("Do not flip both, because that preserves the same measured polarity.\n");
+        fprintf("===================================================\n");
+
+        warning("OutputSanity:NegativeResponsePolarity", ...
+            "Output sanity passed with reversed polarity. Flip one polarity pair, such as motor leads or encoder A/B wires, then rerun validation.");
         end
 
         function print_result(statusText, label, detail)
