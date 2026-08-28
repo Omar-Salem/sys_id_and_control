@@ -41,13 +41,17 @@ classdef ProjectConfig
                 "Use actuator.operatingLimitPercent or explicit actuator limits, not both.");
         end
 
-        core.ProjectConfig.validate_symmetric_full_scale(actuatorCfg);
+        core.ProjectConfig.validate_full_scale_operating_span(actuatorCfg);
         operatingScale = core.ProjectConfig.validated_operating_scale(actuatorCfg);
+        [lowerLimit, upperLimit] = core.ProjectConfig.calculate_operating_limits( ...
+            actuatorCfg.fullScaleLowerLimit, ...
+            actuatorCfg.fullScaleUpperLimit, ...
+            operatingScale);
         actuatorCfg.lowerLimit = core.ProjectConfig.round_integer_limit_if_needed( ...
-            actuatorCfg.fullScaleLowerLimit * operatingScale, ...
+            lowerLimit, ...
             actuatorCfg.dataType);
         actuatorCfg.upperLimit = core.ProjectConfig.round_integer_limit_if_needed( ...
-            actuatorCfg.fullScaleUpperLimit * operatingScale, ...
+            upperLimit, ...
             actuatorCfg.dataType);
         cfg.actuator = actuatorCfg;
         end
@@ -76,7 +80,7 @@ classdef ProjectConfig
         tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
         end
 
-        function validate_symmetric_full_scale(actuatorCfg)
+        function validate_full_scale_operating_span(actuatorCfg)
         requiredFields = [
             "fullScaleLowerLimit"
             "fullScaleUpperLimit"
@@ -92,11 +96,9 @@ classdef ProjectConfig
 
         fullScaleLowerLimit = actuatorCfg.fullScaleLowerLimit;
         fullScaleUpperLimit = actuatorCfg.fullScaleUpperLimit;
-        fullScaleTolerance = 1.0e-9;
-        if fullScaleLowerLimit >= 0 || fullScaleUpperLimit <= 0 || ...
-                abs(fullScaleLowerLimit + fullScaleUpperLimit) > fullScaleTolerance
+        if fullScaleUpperLimit <= fullScaleLowerLimit
             error("SYSID:UnsupportedActuatorOperatingLimitPercent", ...
-                "actuator.operatingLimitPercent requires symmetric signed full-scale limits.");
+                "actuator.fullScaleUpperLimit must be greater than fullScaleLowerLimit.");
         end
         end
 
@@ -113,6 +115,29 @@ classdef ProjectConfig
         end
 
         operatingScale = operatingLimitPercent / 100;
+        end
+
+        function [lowerLimit, upperLimit] = calculate_operating_limits( ...
+                fullScaleLowerLimit, fullScaleUpperLimit, operatingScale)
+        if core.ProjectConfig.is_symmetric_signed_range( ...
+                fullScaleLowerLimit, ...
+                fullScaleUpperLimit)
+            lowerLimit = fullScaleLowerLimit * operatingScale;
+            upperLimit = fullScaleUpperLimit * operatingScale;
+            return
+        end
+
+        lowerLimit = fullScaleLowerLimit;
+        upperLimit = fullScaleLowerLimit + ...
+            (fullScaleUpperLimit - fullScaleLowerLimit) * operatingScale;
+        end
+
+        function tf = is_symmetric_signed_range( ...
+                fullScaleLowerLimit, fullScaleUpperLimit)
+        fullScaleTolerance = 1.0e-9;
+        tf = fullScaleLowerLimit < 0 && ...
+            fullScaleUpperLimit > 0 && ...
+            abs(fullScaleLowerLimit + fullScaleUpperLimit) <= fullScaleTolerance;
         end
 
         function limit = round_integer_limit_if_needed(limit, dataType)

@@ -17,7 +17,7 @@ bool Bmi160AngleSensor::begin() {
   return true;
 }
 
-float Bmi160AngleSensor::readPitchRad() {
+Bmi160AngleSensor::AnglesRad Bmi160AngleSensor::readAnglesRad() {
   int ax = 0;
   int ay = 0;
   int az = 0;
@@ -27,5 +27,17 @@ float Bmi160AngleSensor::readPitchRad() {
   const float ayG = static_cast<float>(ay) / accelerometerCountsPerG;
   const float azG = static_cast<float>(az) / accelerometerCountsPerG;
 
-  return atan2f(ayG, azG);
+  AnglesRad angles;
+  angles.pitchRad = atan2f(ayG, azG);
+  angles.rollRad = atan2f(-axG, azG);
+
+  return angles;
+}
+
+float Bmi160AngleSensor::readPitchRad() {
+  return readAnglesRad().pitchRad;
+}
+
+float Bmi160AngleSensor::readRollRad() {
+  return readAnglesRad().rollRad;
 }

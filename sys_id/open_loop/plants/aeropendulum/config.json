@@ -9,10 +9,9 @@
     "name": "escPulseWidth",
     "units": "us",
     "dataType": "uint16",
-    "lowerLimit": 1000,
-    "upperLimit": 2000,
     "fullScaleLowerLimit": 1000,
-    "fullScaleUpperLimit": 2000
+    "fullScaleUpperLimit": 2000,
+    "operatingLimitPercent": 90
   },
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,

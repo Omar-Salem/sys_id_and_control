@@ -96,13 +96,15 @@ def resolve_actuator_limits(
             raise ValueError(
                 f"{config_path}: use actuator.operatingLimitPercent or explicit actuator limits, not both")
 
-        validate_symmetric_full_scale(
+        validate_full_scale_operating_span(
             config_path,
             full_scale_lower_limit,
             full_scale_upper_limit)
         operating_scale = read_operating_scale(config_path, actuator_config)
-        lower_limit = full_scale_lower_limit * operating_scale
-        upper_limit = full_scale_upper_limit * operating_scale
+        lower_limit, upper_limit = calculate_operating_limits(
+            full_scale_lower_limit,
+            full_scale_upper_limit,
+            operating_scale)
 
         if actuator_data_type in INTEGER_TYPE_RANGES:
             lower_limit = round(lower_limit)
@@ -115,16 +117,37 @@ def resolve_actuator_limits(
     return lower_limit, upper_limit
 
 
-def validate_symmetric_full_scale(
+def validate_full_scale_operating_span(
         config_path, full_scale_lower_limit, full_scale_upper_limit):
-    full_scale_tolerance = 1e-9
-    if (
-            full_scale_lower_limit >= 0
-            or full_scale_upper_limit <= 0
-            or abs(full_scale_lower_limit + full_scale_upper_limit)
-            > full_scale_tolerance):
+    if full_scale_upper_limit <= full_scale_lower_limit:
         raise ValueError(
-            f"{config_path}: actuator.operatingLimitPercent requires symmetric signed full-scale limits")
+            f"{config_path}: actuator.fullScaleUpperLimit must be greater than fullScaleLowerLimit")
+
+
+def calculate_operating_limits(
+        full_scale_lower_limit,
+        full_scale_upper_limit,
+        operating_scale):
+    if is_symmetric_signed_range(
+            full_scale_lower_limit,
+            full_scale_upper_limit):
+        return (
+            full_scale_lower_limit * operating_scale,
+            full_scale_upper_limit * operating_scale)
+
+    return (
+        full_scale_lower_limit,
+        full_scale_lower_limit
+        + (full_scale_upper_limit - full_scale_lower_limit) * operating_scale)
+
+
+def is_symmetric_signed_range(full_scale_lower_limit, full_scale_upper_limit):
+    full_scale_tolerance = 1e-9
+    return (
+        full_scale_lower_limit < 0
+        and full_scale_upper_limit > 0
+        and abs(full_scale_lower_limit + full_scale_upper_limit)
+        <= full_scale_tolerance)
 
 
 def read_operating_scale(config_path, actuator_config):
