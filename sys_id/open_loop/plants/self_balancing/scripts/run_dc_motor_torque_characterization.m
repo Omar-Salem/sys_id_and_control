@@ -2,13 +2,20 @@ clc;
 clear;
 
 scriptRoot = fileparts(mfilename("fullpath"));
-plantRoot = fileparts(scriptRoot);
-configPath = fullfile(plantRoot, "config.json");
+selfBalancingPlantRoot = fileparts(scriptRoot);
+openLoopRoot = fileparts(fileparts(selfBalancingPlantRoot));
+identificationRoot = fullfile(openLoopRoot, "identification");
+dcMotorPlantRoot = fullfile(openLoopRoot, "plants", "dc_motor");
+dcMotorClassRoot = fullfile(dcMotorPlantRoot, "classes");
+addpath(openLoopRoot);
+addpath(identificationRoot);
+addpath(dcMotorClassRoot);
+configPath = fullfile(dcMotorPlantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 settings = build_experiment_settings();
-outputFolder = prepare_output_folder(plantRoot);
+outputFolder = prepare_output_folder(selfBalancingPlantRoot);
 
 
 %% Stage 1: estimate Kt from open-circuit generator voltage.

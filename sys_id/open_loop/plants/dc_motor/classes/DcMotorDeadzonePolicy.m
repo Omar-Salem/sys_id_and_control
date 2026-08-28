@@ -30,7 +30,8 @@ classdef DcMotorDeadzonePolicy < DeadzonePolicy
         if result.Summary.IsComplete
             DcMotorDeadzonePolicy.write_deadzone_parameters(cfg, result.Summary);
         else
-            fprintf('dc_motor_deadzone_parameters.txt was not written because the threshold set is incomplete.\n');
+            error("Deadzone:IncompleteThresholdSet", ...
+                "dc_motor_deadzone_parameters.txt was not written because the threshold set is incomplete. Fix the deadzone/stiction run before continuing to identification and controller code generation.");
         end
         end
     end

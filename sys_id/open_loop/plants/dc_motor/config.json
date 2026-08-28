@@ -11,7 +11,7 @@
     "dataType": "int16",
     "fullScaleLowerLimit": -255,
     "fullScaleUpperLimit": 255,
-    "operatingLimitPercent": 40
+    "operatingLimitPercent": 94
   },
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
@@ -56,7 +56,7 @@
     }
   },
   "closedLoopMCUProject": {
-    "path": "../../../mcu/plants/dc_motor/dc_motor_closed_loop",
+    "path": "../../../../mcu/plants/dc_motor/dc_motor_closed_loop",
     "pathComment": "Relative to this plant config file."
   }
 }

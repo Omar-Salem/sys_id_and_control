@@ -95,8 +95,8 @@ classdef LinearControllerRobustnessChecker
             diskMarginCheck.Passed;
         end
 
-        function check = check_plant_stability(~, plant)
-        plantIsStable = isstable(plant);
+        function check = check_plant_stability(obj, plant)
+        plantIsStable = obj.is_stable_for_analysis(plant);
         check = struct( ...
             "Name", "identified plant is stable", ...
             "Passed", plantIsStable, ...
@@ -215,7 +215,7 @@ classdef LinearControllerRobustnessChecker
         [gainMargin, phaseMargin] = margin(loopStateSpace);
 
         metrics = struct();
-        metrics.closedLoopStable = isstable(closedLoop);
+        metrics.closedLoopStable = obj.is_stable_for_analysis(closedLoop);
         metrics.gainMarginDb = obj.gain_margin_to_db(gainMargin);
         metrics.phaseMarginDeg = obj.phase_margin_value(phaseMargin);
         metrics.sensitivityPeak = obj.infinity_norm(sensitivity);
@@ -303,6 +303,15 @@ classdef LinearControllerRobustnessChecker
             metrics.gainLowerDb <= -requirements.diskGainMarginDb && ...
             metrics.gainUpperDb >= requirements.diskGainMarginDb && ...
             metrics.phaseMarginDeg >= requirements.diskPhaseMarginDeg;
+        end
+
+        function stable = is_stable_for_analysis(~, model)
+        stabilityModel = model;
+        if hasdelay(stabilityModel) && stabilityModel.Ts > 0
+            stabilityModel = absorbDelay(stabilityModel);
+        end
+
+        stable = isstable(stabilityModel);
         end
 
         function hasDirectFeedthrough = has_direct_feedthrough(~, plant, requirements)

@@ -181,7 +181,6 @@ private:
   static constexpr uint32_t timerBaseClockHz = 1000000;
   static constexpr uint32_t loopRateHz = LoopRateHz;
   static constexpr uint32_t loopPeriodUs = timerBaseClockHz / loopRateHz;
-  static constexpr uint32_t droppedTickThresholdUs = (loopPeriodUs * 3) / 2;
   static constexpr uint8_t hardwareTimerIndex = 0;
 
   hw_timer_t* timer = nullptr;
@@ -258,11 +257,6 @@ private:
     }
 
     if (plan.shouldStoreSample) {
-      if (plan.elapsedSinceLastTickUs > droppedTickThresholdUs) {
-        finishInvalid(plan.generation);
-        return;
-      }
-
       const Sample sample = derived().readSample(
         static_cast<uint32_t>(nowUs),
         plan.sampledCommand,
@@ -543,21 +537,6 @@ constexpr uint32_t OpenLoopExperimentRunner<
   LoopRateHz,
   CommandBufferCapacity,
   ResultBufferCapacity>::loopPeriodUs;
-
-template <
-  typename Derived,
-  typename CommandT,
-  typename SampleT,
-  uint32_t LoopRateHz,
-  size_t CommandBufferCapacity,
-  size_t ResultBufferCapacity>
-constexpr uint32_t OpenLoopExperimentRunner<
-  Derived,
-  CommandT,
-  SampleT,
-  LoopRateHz,
-  CommandBufferCapacity,
-  ResultBufferCapacity>::droppedTickThresholdUs;
 
 template <
   typename Derived,
