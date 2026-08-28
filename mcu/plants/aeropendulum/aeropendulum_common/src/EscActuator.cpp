@@ -2,8 +2,11 @@
 
 #include <math.h>
 
+EscActuator::EscActuator(int pulseOutputPin)
+  : pulsePin(pulseOutputPin) {}
+
 bool EscActuator::begin() {
-  esc.attach(escPin, fullScaleLowerLimitUs, fullScaleUpperLimitUs);
+  esc.attach(pulsePin, fullScaleLowerLimitUs, fullScaleUpperLimitUs);
   stop();
   delay(armDelayMs);
 

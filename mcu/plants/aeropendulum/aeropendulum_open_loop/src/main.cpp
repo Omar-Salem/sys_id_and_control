@@ -7,8 +7,9 @@
 #include "WifiTcpServer.h"
 
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
+const int ESC_PIN = 14;
 
-EscActuator esc;
+EscActuator esc(ESC_PIN);
 Bmi160AngleSensor angleSensor;
 ExperimentRunner experimentRunner(esc, angleSensor);
 WifiCommandServer commandServer;

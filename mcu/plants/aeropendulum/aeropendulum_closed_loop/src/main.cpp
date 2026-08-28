@@ -7,8 +7,9 @@
 #include "PitchStreamServer.h"
 
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
+const int ESC_PIN = 32;
 
-EscActuator esc;
+EscActuator esc(ESC_PIN);
 Bmi160AngleSensor angleSensor;
 PitchController pitchController(esc, angleSensor);
 PitchStreamServer pitchStreamServer;

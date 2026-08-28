@@ -23,12 +23,13 @@
 
 class EscActuator final : public Actuator {
 public:
+  explicit EscActuator(int pulseOutputPin);
+
   bool begin();
   void setInput(float input) override;
   void stop() override;
 
 private:
-  static constexpr int escPin = 32;
   static constexpr int armDelayMs = 5000;
   static constexpr int commandLowerLimitUs =
     AEROPENDULUM_ACTUATOR_INPUT_LOWER_LIMIT;
@@ -40,4 +41,5 @@ private:
     AEROPENDULUM_ACTUATOR_FULL_SCALE_UPPER_LIMIT;
 
   Servo esc;
+  const int pulsePin;
 };
