@@ -1,8 +1,13 @@
-import json
+import sys
 from math import isfinite
 from pathlib import Path
 
 Import("env")
+
+platformio_scripts_dir = (
+    Path(env.subst("$PROJECT_DIR")) / "../../../platformio_scripts")
+sys.path.insert(0, str(platformio_scripts_dir.resolve()))
+from project_config import read_project_config
 
 
 def get_required_project_option(name):
@@ -24,13 +29,6 @@ def resolve_project_path(raw_path):
         return path.resolve()
 
     return (Path(env.subst("$PROJECT_DIR")) / path).resolve()
-
-
-def read_project_config(config_path):
-    if not config_path.exists():
-        raise ValueError(f"Plant config file is required: {config_path}")
-
-    return json.loads(config_path.read_text())
 
 
 def read_object(config_path, config, key):

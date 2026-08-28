@@ -1,8 +1,13 @@
-import json
+import sys
 from math import isfinite
 from pathlib import Path
 
 Import("env")
+
+platformio_scripts_dir = (
+    Path(env.subst("$PROJECT_DIR")) / "../../../platformio_scripts")
+sys.path.insert(0, str(platformio_scripts_dir.resolve()))
+from project_config import read_project_config
 
 
 INTEGER_TYPE_RANGES = {
@@ -34,13 +39,6 @@ def resolve_project_path(raw_path):
         return path.resolve()
 
     return (Path(env.subst("$PROJECT_DIR")) / path).resolve()
-
-
-def read_project_config(config_path):
-    if not config_path.exists():
-        raise ValueError(f"Plant config file is required: {config_path}")
-
-    return json.loads(config_path.read_text())
 
 
 def read_object(config_path, config, key):
@@ -83,6 +81,29 @@ def read_positive_integer(config_path, config, key):
         raise ValueError(f"{config_path}: {key} must be a positive integer")
 
     return int(rounded_value)
+
+
+def read_optional_nested_finite_scalar(config_path, config, keys):
+    value = config
+    for key in keys:
+        if not isinstance(value, dict) or key not in value:
+            return None
+
+        value = value[key]
+
+    if isinstance(value, bool):
+        raise ValueError(f"{config_path}: {'.'.join(keys)} must be numeric")
+
+    try:
+        numeric_value = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f"{config_path}: {'.'.join(keys)} must be numeric") from error
+
+    if not isfinite(numeric_value):
+        raise ValueError(f"{config_path}: {'.'.join(keys)} must be finite")
+
+    return numeric_value
 
 
 def resolve_actuator_limits(
@@ -346,5 +367,15 @@ append_actuator_define(
     actuator_firmware_config["full_scale_upper_limit"],
     actuator_data_type,
     config_file)
+
+horizon_angle_rad = read_optional_nested_finite_scalar(
+    config_file,
+    project_config,
+    ["systemDynamicsInput", "horizonCalibration", "horizonAngleRad"])
+
+if horizon_angle_rad is not None:
+    append_define(
+        f"{define_prefix}_HORIZON_ANGLE_RAD",
+        format_float_literal(horizon_angle_rad, "single"))
 
 print(f"Loaded plant actuator limits and loop rate from {config_file}")

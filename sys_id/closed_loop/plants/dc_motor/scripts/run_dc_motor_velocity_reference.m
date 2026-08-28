@@ -7,7 +7,7 @@ closedLoopRoot = fileparts(plantsRoot);
 sysIdRoot = fileparts(closedLoopRoot);
 repoRoot = fileparts(sysIdRoot);
 addpath(fullfile(repoRoot, "sys_id", "open_loop"));
-configPath = fullfile(repoRoot, "sys_id", "open_loop", "plants", "dc_motor", "config.json");
+configPath = fullfile(repoRoot, "sys_id", "plants", "dc_motor", "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 
 initialReferenceVelocityRadPerSec = 10;

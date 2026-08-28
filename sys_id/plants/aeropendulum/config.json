@@ -1,0 +1,21 @@
+{
+  "mcu": {
+    "host": "aeropendulum.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 100
+  },
+  "actuator": {
+    "name": "escPulseWidth",
+    "units": "us",
+    "dataType": "uint16",
+    "fullScaleLowerLimit": 1000,
+    "fullScaleUpperLimit": 2000,
+    "operatingLimitPercent": 30
+  },
+  "output": {
+    "name": "pitchAngle",
+    "units": "rad",
+    "signalType": "direct"
+  }
+}

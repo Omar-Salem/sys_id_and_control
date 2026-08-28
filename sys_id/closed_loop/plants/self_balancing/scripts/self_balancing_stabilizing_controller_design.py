@@ -43,7 +43,6 @@ from pathlib import Path
 
 
 G = 9.80665
-DEFAULT_CONFIG_FILENAME = "config.json"
 DEFAULT_FIRMWARE_OUTPUT_RELATIVE_PATH = (
     "mcu/plants/self_balancing/self_balancing_closed_loop/src/"
     "generated_stabilizing_controller"
@@ -459,8 +458,52 @@ def load_json(path: Path) -> dict:
     return payload
 
 
+def load_config_json(path: Path) -> dict:
+    return load_config_json_with_stack(path.resolve(), [])
+
+
+def load_config_json_with_stack(path: Path, config_stack: list[Path]) -> dict:
+    if path in config_stack:
+        raise ValueError(f"Config extends cycle includes: {path}")
+
+    payload = load_json(path)
+    extends_path = payload.pop("extends", None)
+    if extends_path is None:
+        return payload
+
+    base_path = resolve_config_extends_path(path, extends_path)
+    base_payload = load_config_json_with_stack(
+        base_path,
+        [*config_stack, path],
+    )
+    return merge_config_payload(base_payload, payload)
+
+
+def resolve_config_extends_path(path: Path, extends_path: object) -> Path:
+    if not isinstance(extends_path, str) or not extends_path.strip():
+        raise ValueError(f"{path}: extends must be a nonempty path")
+
+    resolved_path = Path(extends_path.strip())
+    if not resolved_path.is_absolute():
+        resolved_path = path.parent / resolved_path
+
+    return resolved_path.resolve()
+
+
+def merge_config_payload(base_payload: dict, overlay_payload: dict) -> dict:
+    merged_payload = dict(base_payload)
+    for key, value in overlay_payload.items():
+        base_value = merged_payload.get(key)
+        if isinstance(base_value, dict) and isinstance(value, dict):
+            merged_payload[key] = merge_config_payload(base_value, value)
+        else:
+            merged_payload[key] = value
+
+    return merged_payload
+
+
 def read_sample_rate_hz(config_path: Path) -> float:
-    payload = load_json(config_path)
+    payload = load_config_json(config_path)
     sample_rate_hz = payload.get("mcu", {}).get("sampleRateHz")
     return require_positive_float(
         "config.mcu.sampleRateHz",
@@ -921,7 +964,12 @@ def format_vector(values: Vector) -> str:
 
 
 def default_config_path() -> Path:
-    return Path(__file__).resolve().parent.parent / DEFAULT_CONFIG_FILENAME
+    return (
+        Path(__file__).resolve().parents[4]
+        / "plants"
+        / "self_balancing"
+        / "config.json"
+    )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -946,8 +994,9 @@ def parser() -> argparse.ArgumentParser:
         default=str(default_config_path()),
         metavar="JSON",
         help=(
-            "Closed-loop config JSON containing mcu.sampleRateHz. "
-            "Defaults to the self-balancing plant config.json."
+            "Shared self-balancing plant config JSON containing "
+            "mcu.sampleRateHz. Defaults to sys_id/plants/self_balancing/"
+            "config.json."
         ),
     )
     argument_parser.add_argument(

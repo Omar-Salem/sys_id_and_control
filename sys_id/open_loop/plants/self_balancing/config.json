@@ -1,29 +1,11 @@
 {
-  "mcu": {
-    "host": "self-balancing.local",
-    "port": 4210,
-    "timeoutSeconds": 5,
-    "sampleRateHz": 300
-  },
+  "extends": "../../../plants/self_balancing/config.json",
   "actuator": {
-    "name": "pwm",
-    "units": "pwm",
-    "dataType": "int16",
-    "fullScaleLowerLimit": -255,
-    "fullScaleUpperLimit": 255,
     "operatingLimitPercent": 40
   },
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 5.0,
     "stepDurationSecondsComment": "Preserves the SystemDynamicsAnalysis timing: 1 s baseline followed by 5 s at the step command."
-  },
-  "output": {
-    "name": "angularVelocity",
-    "units": "rad/s",
-    "signalType": "differentiated",
-    "encoder": {
-      "countsPerRevolution": 105.6
-    }
   }
 }

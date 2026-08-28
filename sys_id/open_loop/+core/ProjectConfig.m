@@ -15,6 +15,14 @@ classdef ProjectConfig
     methods (Static, Access = private)
         function projectConfig = load_project_config(configPath)
         configPath = string(configPath);
+        projectConfig = core.ProjectConfig.load_project_config_with_stack( ...
+            configPath, ...
+            strings(0, 1));
+        end
+
+        function projectConfig = load_project_config_with_stack( ...
+                configPath, configStack)
+        configPath = core.ProjectConfig.canonical_config_path(configPath);
 
         if ~isfile(configPath)
             error("SYSID:MissingConfigFile", ...
@@ -22,7 +30,125 @@ classdef ProjectConfig
                 configPath);
         end
 
-        projectConfig = jsondecode(fileread(configPath));
+        if any(configStack == configPath)
+            error("SYSID:RecursiveConfigExtends", ...
+                "SysID config extends cycle includes: %s.", ...
+                configPath);
+        end
+
+        rawConfig = jsondecode(fileread(configPath));
+        if ~core.ProjectConfig.struct_has_member(rawConfig, "extends")
+            projectConfig = rawConfig;
+            return
+        end
+
+        baseConfigPath = core.ProjectConfig.resolve_extends_path( ...
+            configPath, ...
+            rawConfig.extends);
+        overlayConfig = rmfield(rawConfig, "extends");
+        baseConfig = core.ProjectConfig.load_project_config_with_stack( ...
+            baseConfigPath, ...
+            [configStack; configPath]);
+        projectConfig = core.ProjectConfig.merge_config_structs( ...
+            baseConfig, ...
+            overlayConfig);
+        end
+
+        function configPath = canonical_config_path(configPath)
+        configPath = string(configPath);
+        if ~core.ProjectConfig.is_absolute_path(configPath)
+            configPath = string(fullfile(pwd, char(configPath)));
+        end
+
+        configPath = core.ProjectConfig.normalize_path_segments(configPath);
+        end
+
+        function normalizedPath = normalize_path_segments(pathValue)
+        pathSeparator = string(filesep);
+        pathText = string(pathValue);
+        if ispc
+            pathText = replace(pathText, "/", pathSeparator);
+        else
+            pathText = replace(pathText, "\", pathSeparator);
+        end
+
+        segments = split(pathText, pathSeparator);
+        normalizedSegments = strings(numel(segments), 1);
+        normalizedSegmentCount = 0;
+        for segmentIndex = 1:numel(segments)
+            segment = segments(segmentIndex);
+            if strlength(segment) == 0 || segment == "."
+                continue
+            end
+
+            if segment == ".."
+                if normalizedSegmentCount > 0
+                    normalizedSegmentCount = normalizedSegmentCount - 1;
+                end
+                continue
+            end
+
+            normalizedSegmentCount = normalizedSegmentCount + 1;
+            normalizedSegments(normalizedSegmentCount) = segment;
+        end
+
+        if normalizedSegmentCount == 0
+            if startsWith(pathText, pathSeparator)
+                normalizedPath = pathSeparator;
+                return
+            end
+
+            normalizedPath = ".";
+            return
+        end
+
+        normalizedSegments = normalizedSegments(1:normalizedSegmentCount);
+        joinedPath = strjoin(normalizedSegments, pathSeparator);
+        if startsWith(pathText, pathSeparator)
+            normalizedPath = pathSeparator + joinedPath;
+            return
+        end
+
+        normalizedPath = joinedPath;
+        end
+
+        function extendsPath = resolve_extends_path(configPath, rawExtendsPath)
+        extendsPath = strtrim(string(rawExtendsPath));
+        if strlength(extendsPath) == 0
+            error("SYSID:InvalidConfigExtends", ...
+                "SysID config extends path must be nonempty.");
+        end
+
+        if ~core.ProjectConfig.is_absolute_path(extendsPath)
+            configFolder = fileparts(char(configPath));
+            extendsPath = string(fullfile(configFolder, char(extendsPath)));
+        end
+
+        extendsPath = core.ProjectConfig.canonical_config_path(extendsPath);
+        end
+
+        function mergedConfig = merge_config_structs(baseConfig, overlayConfig)
+        mergedConfig = baseConfig;
+        overlayFieldNames = fieldnames(overlayConfig);
+
+        for fieldIndex = 1:numel(overlayFieldNames)
+            fieldName = overlayFieldNames{fieldIndex};
+            overlayValue = overlayConfig.(fieldName);
+
+            if core.ProjectConfig.struct_has_member(mergedConfig, fieldName) && ...
+                    isstruct(mergedConfig.(fieldName)) && ...
+                    isstruct(overlayValue) && ...
+                    isscalar(mergedConfig.(fieldName)) && ...
+                    isscalar(overlayValue)
+                mergedConfig.(fieldName) = ...
+                    core.ProjectConfig.merge_config_structs( ...
+                    mergedConfig.(fieldName), ...
+                    overlayValue);
+                continue
+            end
+
+            mergedConfig.(fieldName) = overlayValue;
+        end
         end
 
         function cfg = resolve_actuator_operating_limits(cfg)
