@@ -1,0 +1,56 @@
+#pragma once
+
+#include <Arduino.h>
+#include <Bmi160AngleSensor.h>
+#include <Encoder.h>
+#include <EncoderVelocityEstimator.h>
+#include <Motor.h>
+#include <OpenLoopExperimentRunner.h>
+
+#include "ResultSample.h"
+
+#ifndef SELF_BALANCING_CONTROL_LOOP_RATE_HZ
+#error "SELF_BALANCING_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
+#endif
+
+class ExperimentRunner final
+  : public OpenLoopExperimentRunner<
+      ExperimentRunner,
+      ResultSample::ActuatorCommand,
+      ResultSample,
+      SELF_BALANCING_CONTROL_LOOP_RATE_HZ> {
+public:
+  using Base = OpenLoopExperimentRunner<
+    ExperimentRunner,
+    ResultSample::ActuatorCommand,
+    ResultSample,
+    SELF_BALANCING_CONTROL_LOOP_RATE_HZ>;
+  using Command = Base::Command;
+  using Sample = Base::Sample;
+
+  ExperimentRunner(
+    Motor& motorA,
+    Motor& motorB,
+    Encoder& encoderA,
+    Encoder& encoderB,
+    Bmi160AngleSensor& angleSensor);
+
+private:
+  friend Base;
+
+  Motor& motorA;
+  Motor& motorB;
+  Encoder& encoderA;
+  Encoder& encoderB;
+  Bmi160AngleSensor& angleSensor;
+  EncoderVelocityEstimator motorAVelocityEstimator;
+  EncoderVelocityEstimator motorBVelocityEstimator;
+
+  void primeSensor(uint32_t loopPeriodUs);
+  Sample readSample(
+    uint32_t timestampUs,
+    Command sampledCommand,
+    uint32_t elapsedSinceLastTickUs);
+  void applyCommand(Command command);
+  void stopActuator();
+};

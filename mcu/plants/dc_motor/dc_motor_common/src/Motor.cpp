@@ -1,5 +1,22 @@
 #include "Motor.h"
 
+Motor::Motor()
+  : Motor(
+      defaultPwmPin,
+      defaultAin1,
+      defaultAin2,
+      defaultPwmChannel) {}
+
+Motor::Motor(
+    int newPwmPin,
+    int newAin1,
+    int newAin2,
+    uint8_t newPwmChannel)
+  : pwmPin(newPwmPin),
+    ain1(newAin1),
+    ain2(newAin2),
+    pwmChannel(newPwmChannel) {}
+
 bool Motor::begin() {
   const double configuredFrequency =
     ledcSetup(pwmChannel, frequency, resolution);

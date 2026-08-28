@@ -4,8 +4,8 @@
 
 #include "Encoder.h"
 
-#ifndef DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION
-#define DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION 105.6f
+#ifndef SYS_ID_ENCODER_COUNTS_PER_REVOLUTION
+#error "SYS_ID_ENCODER_COUNTS_PER_REVOLUTION must be set from the active encoder config."
 #endif
 
 class EncoderVelocityEstimator final {
@@ -22,7 +22,7 @@ private:
 
   static constexpr float radiansPerRevolution = 6.28318530718f;
   static constexpr float countsPerRevolution =
-    DC_MOTOR_ENCODER_COUNTS_PER_REVOLUTION;
+    SYS_ID_ENCODER_COUNTS_PER_REVOLUTION;
   static constexpr float microsecondsPerSecond = 1000000.0f;
   static constexpr float radiansPerCount =
     radiansPerRevolution / countsPerRevolution;

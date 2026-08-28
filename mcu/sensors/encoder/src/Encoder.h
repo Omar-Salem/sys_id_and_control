@@ -4,6 +4,9 @@
 
 class Encoder final {
 public:
+  Encoder();
+  Encoder(int newPinA, int newPinB);
+
   struct Snapshot {
     int64_t count = 0;
     uint32_t lastPulseTimeUs = 0;
@@ -18,8 +21,11 @@ public:
   Snapshot readSnapshot();
 
 private:
-  static constexpr int pinA = 32;
-  static constexpr int pinB = 33;
+  static constexpr int defaultPinA = 32;
+  static constexpr int defaultPinB = 33;
+
+  const int pinA;
+  const int pinB;
 
   volatile int64_t encoderCount = 0;
   volatile uint32_t lastPulseTimeUs = 0;
@@ -33,5 +39,6 @@ private:
   static void ARDUINO_ISR_ATTR isrHandler(void* argument);
   void ARDUINO_ISR_ATTR handlePulse();
   int8_t ARDUINO_ISR_ATTR readPulseDirection() const;
+  static bool pinSupportsInternalPullup(int pin);
   static uint32_t elapsedMicros(uint32_t startUs, uint32_t endUs);
 };

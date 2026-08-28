@@ -1,5 +1,12 @@
 #include "Encoder.h"
 
+Encoder::Encoder()
+  : Encoder(defaultPinA, defaultPinB) {}
+
+Encoder::Encoder(int newPinA, int newPinB)
+  : pinA(newPinA),
+    pinB(newPinB) {}
+
 void ARDUINO_ISR_ATTR Encoder::isrHandler(void* argument) {
   Encoder* encoder = static_cast<Encoder*>(argument);
 
@@ -45,8 +52,8 @@ void Encoder::begin() {
   hasPulsePeriod = false;
   portEXIT_CRITICAL(&encoderStateMux);
 
-  pinMode(pinA, INPUT_PULLUP);
-  pinMode(pinB, INPUT_PULLUP);
+  pinMode(pinA, pinSupportsInternalPullup(pinA) ? INPUT_PULLUP : INPUT);
+  pinMode(pinB, pinSupportsInternalPullup(pinB) ? INPUT_PULLUP : INPUT);
   attachInterruptArg(digitalPinToInterrupt(pinA), isrHandler, this, RISING);
 }
 
@@ -66,6 +73,10 @@ Encoder::Snapshot Encoder::readSnapshot() {
   portEXIT_CRITICAL(&encoderStateMux);
 
   return snapshot;
+}
+
+bool Encoder::pinSupportsInternalPullup(int pin) {
+  return pin < 34 || pin > 39;
 }
 
 uint32_t Encoder::elapsedMicros(uint32_t startUs, uint32_t endUs) {

@@ -184,21 +184,6 @@ def read_actuator_firmware_config(config_path, actuator_config):
     }
 
 
-def read_encoder_firmware_config(config_path, encoder_config):
-    counts_per_revolution = read_finite_scalar(
-        config_path,
-        encoder_config,
-        "countsPerRevolution")
-
-    if counts_per_revolution <= 0:
-        raise ValueError(
-            f"{config_path}: output.encoder.countsPerRevolution must be positive")
-
-    return {
-        "counts_per_revolution": counts_per_revolution,
-    }
-
-
 def canonical_actuator_data_type(config_path, actuator_config):
     if "dataType" not in actuator_config:
         raise ValueError(f"{config_path}: missing actuator.dataType")
@@ -269,8 +254,6 @@ define_prefix = get_required_project_option("custom_cpp_define_prefix")
 project_config = read_project_config(config_file)
 mcu_config = read_object(config_file, project_config, "mcu")
 actuator_config = read_object(config_file, project_config, "actuator")
-output_config = read_object(config_file, project_config, "output")
-encoder_config = read_object(config_file, output_config, "encoder")
 
 control_loop_rate_hz = read_positive_integer(
     config_file,
@@ -312,14 +295,33 @@ append_actuator_define(
     actuator_firmware_config["full_scale_upper_limit"],
     actuator_data_type,
     config_file)
-
-encoder_firmware_config = read_encoder_firmware_config(
-    config_file,
-    encoder_config)
-append_define(
-    f"{define_prefix}_ENCODER_COUNTS_PER_REVOLUTION",
-    format_float_literal(
-        encoder_firmware_config["counts_per_revolution"],
-        "single"))
+append_actuator_define(
+    "SYS_ID",
+    "INPUT_LOWER_LIMIT",
+    "lowerLimit",
+    actuator_firmware_config["input_lower_limit"],
+    actuator_data_type,
+    config_file)
+append_actuator_define(
+    "SYS_ID",
+    "INPUT_UPPER_LIMIT",
+    "upperLimit",
+    actuator_firmware_config["input_upper_limit"],
+    actuator_data_type,
+    config_file)
+append_actuator_define(
+    "SYS_ID",
+    "FULL_SCALE_LOWER_LIMIT",
+    "fullScaleLowerLimit",
+    actuator_firmware_config["full_scale_lower_limit"],
+    actuator_data_type,
+    config_file)
+append_actuator_define(
+    "SYS_ID",
+    "FULL_SCALE_UPPER_LIMIT",
+    "fullScaleUpperLimit",
+    actuator_firmware_config["full_scale_upper_limit"],
+    actuator_data_type,
+    config_file)
 
 print(f"Loaded plant actuator limits and loop rate from {config_file}")

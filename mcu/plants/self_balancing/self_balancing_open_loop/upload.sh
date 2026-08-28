@@ -3,7 +3,7 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-firmware_dir="$script_dir/../../dc_motor/dc_motor_open_loop"
+firmware_dir="$script_dir"
 mode="${1:-ota}"
 
 case "$mode" in
