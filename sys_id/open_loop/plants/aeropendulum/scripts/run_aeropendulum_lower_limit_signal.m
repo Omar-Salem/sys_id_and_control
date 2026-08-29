@@ -9,7 +9,7 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
-durationSeconds = 5.0;
+durationSeconds = 1.0;
 
 lowerLimitInput = build_lower_limit_input( ...
     cfg.actuator, ...

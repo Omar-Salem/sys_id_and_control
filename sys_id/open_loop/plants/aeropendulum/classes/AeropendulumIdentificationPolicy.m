@@ -1,9 +1,4 @@
 classdef AeropendulumIdentificationPolicy < IdentificationPolicy
-    properties (Constant, Access = private)
-        OperatingHorizonSpanFraction = 0.35
-        ExtrapolationHorizonSpanFraction = 0.70
-    end
-
     properties (Access = private)
         HorizonTriggerCommand
     end
@@ -17,46 +12,20 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         obj.HorizonTriggerCommand = horizonTriggerCommand;
         end
 
-        function operatingInputBounds = operating_envelope_limits(obj, cfg)
-        operatingInputBounds = obj.horizon_bounded_limits( ...
+        function operatingInputBounds = operating_envelope_limits( ...
+                obj, cfg, systemDynamics)
+        operatingInputBounds = AeropendulumCommandEnvelope.operating_bounds( ...
             cfg, ...
-            AeropendulumIdentificationPolicy.OperatingHorizonSpanFraction);
+            systemDynamics, ...
+            obj.HorizonTriggerCommand);
         end
 
-        function extrapolationInputBounds = extrapolation_envelope_limits(obj, cfg)
-        extrapolationInputBounds = obj.horizon_bounded_limits( ...
+        function extrapolationInputBounds = extrapolation_envelope_limits( ...
+                obj, cfg, systemDynamics)
+        extrapolationInputBounds = AeropendulumCommandEnvelope.extrapolation_bounds( ...
             cfg, ...
-            AeropendulumIdentificationPolicy.ExtrapolationHorizonSpanFraction);
-        end
-    end
-
-    methods (Access = private)
-        function inputBounds = horizon_bounded_limits(obj, cfg, horizonSpanFraction)
-        inputLower = core.ActuatorInput.lower_limit(cfg.actuator);
-        horizonTriggerCommand = obj.HorizonTriggerCommand;
-
-        if horizonTriggerCommand <= inputLower
-            error("Aeropendulum:InvalidHorizonTriggerCommand", ...
-                "Aeropendulum horizon trigger %.0f must exceed baseline %.0f.", ...
-                horizonTriggerCommand, ...
-                inputLower);
-        end
-
-        inputUpper = inputLower + horizonSpanFraction * ...
-            (horizonTriggerCommand - inputLower);
-        inputBounds = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
-            [inputLower, inputUpper]);
-        inputBounds = inputBounds(:).';
-
-        if inputBounds(2) > inputBounds(1) && ...
-                inputBounds(2) < horizonTriggerCommand
-            return
-        end
-
-        error("Aeropendulum:InvalidIdentificationInputBounds", ...
-            "No identification input range found below horizon trigger %.0f.", ...
-            horizonTriggerCommand);
+            systemDynamics, ...
+            obj.HorizonTriggerCommand);
         end
     end
 end

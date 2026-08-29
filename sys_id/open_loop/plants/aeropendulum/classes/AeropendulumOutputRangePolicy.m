@@ -6,10 +6,13 @@ classdef AeropendulumOutputRangePolicy < OutputRangePolicy
             inputStepFraction);
         end
 
-        function stopCondition = stop_condition(~, ~)
+        function stopCondition = stop_condition(~, cfg)
+        horizonCutoffAngleRad = cfg.mcuSafety.horizonCutoffAngleRad;
         stopCondition = OutputRangePolicy.output_floor_stop_condition( ...
-            0.174533, ...
-            "stop when pitch angle reaches 0.174533 rad");
+            horizonCutoffAngleRad, ...
+            sprintf( ...
+            "stop when pitch angle reaches MCU cutoff %.4g rad", ...
+            horizonCutoffAngleRad));
         end
     end
 end
