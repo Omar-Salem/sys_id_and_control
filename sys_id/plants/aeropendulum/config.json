@@ -9,8 +9,8 @@
     }
   },
   "mcuSafety": {
-    "horizonSignChangeDeadbandPercent": 1.0,
-    "horizonSignChangeDeadbandPercentComment": "Percent magnitude of the vertical-to-horizontal pitch span around 0 rad. Firmware latches the starting sign outside this deadband and kills the rotor when pitch enters the deadband or reaches the opposite sign."
+    "horizonSignChangeDeadbandPercentOfVerticalToHorizontal": 6.0,
+    "horizonSignChangeDeadbandPercentOfVerticalToHorizontalComment": "100% is pi/2 rad: the pitch span from vertical-down rest to the horizontal horizon. Firmware latches the starting sign outside this deadband and kills the rotor when pitch enters the deadband or reaches the opposite sign."
   },
   "actuator": {
     "name": "escPulseWidth",

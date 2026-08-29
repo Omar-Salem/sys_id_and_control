@@ -382,7 +382,7 @@ if define_prefix == "AEROPENDULUM":
         read_finite_scalar(
             config_file,
             mcu_safety_config,
-            "horizonSignChangeDeadbandPercent")
+            "horizonSignChangeDeadbandPercentOfVerticalToHorizontal")
         / 100.0
         * (pi / 2.0))
     append_define(
