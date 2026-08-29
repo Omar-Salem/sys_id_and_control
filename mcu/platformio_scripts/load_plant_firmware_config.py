@@ -377,16 +377,16 @@ append_actuator_define(
     config_file)
 
 if define_prefix == "AEROPENDULUM":
-    mcu_safety_config = read_object(config_file, project_config, "mcuSafety")
-    horizon_sign_change_deadband_rad = (
+    horizon_config = read_object(config_file, project_config, "horizon")
+    horizon_threshold_rad = (
         read_finite_scalar(
             config_file,
-            mcu_safety_config,
-            "horizonSignChangeDeadbandPercentOfVerticalToHorizontal")
+            horizon_config,
+            "thresholdPercentOfVerticalToHorizontal")
         / 100.0
         * (pi / 2.0))
     append_define(
-        f"{define_prefix}_HORIZON_SIGN_CHANGE_DEADBAND_RAD",
-        format_float_literal(horizon_sign_change_deadband_rad, "single"))
+        f"{define_prefix}_HORIZON_THRESHOLD_RAD",
+        format_float_literal(horizon_threshold_rad, "single"))
 
 print(f"Loaded plant firmware config from {config_file}")

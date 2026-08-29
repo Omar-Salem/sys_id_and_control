@@ -4,8 +4,8 @@
 
 #include "Actuator.h"
 
-#ifndef AEROPENDULUM_HORIZON_SIGN_CHANGE_DEADBAND_RAD
-#error "AEROPENDULUM_HORIZON_SIGN_CHANGE_DEADBAND_RAD must be set from the active plant config."
+#ifndef AEROPENDULUM_HORIZON_THRESHOLD_RAD
+#error "AEROPENDULUM_HORIZON_THRESHOLD_RAD must be set from the active plant config."
 #endif
 
 class HorizonProtectedActuator final : public Actuator {

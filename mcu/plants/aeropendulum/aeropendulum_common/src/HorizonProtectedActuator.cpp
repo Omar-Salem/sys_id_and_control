@@ -3,10 +3,9 @@
 #include <cmath>
 
 namespace {
-int pitchSignOutsideDeadband(float pitchRad) {
-  constexpr float deadbandRad =
-      AEROPENDULUM_HORIZON_SIGN_CHANGE_DEADBAND_RAD;
-  if (std::fabs(pitchRad) <= deadbandRad) {
+int pitchSignOutsideHorizonThreshold(float pitchRad) {
+  constexpr float horizonThresholdRad = AEROPENDULUM_HORIZON_THRESHOLD_RAD;
+  if (std::fabs(pitchRad) <= horizonThresholdRad) {
     return 0;
   }
 
@@ -41,7 +40,7 @@ float HorizonProtectedActuator::appliedInput() const {
 }
 
 bool HorizonProtectedActuator::isPastHorizon(float pitchRad) {
-  const int pitchSign = pitchSignOutsideDeadband(pitchRad);
+  const int pitchSign = pitchSignOutsideHorizonThreshold(pitchRad);
   if (pitchSign == 0) {
     return horizonReferenceSign != 0;
   }
