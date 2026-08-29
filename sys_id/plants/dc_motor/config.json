@@ -3,7 +3,14 @@
     "host": "dc-motor.local",
     "port": 4210,
     "timeoutSeconds": 5,
-    "sampleRateHz": 300
+    "sampleRateHz": 300,
+    "pins": {
+      "motorPwm": 14,
+      "motorIn1": 26,
+      "motorIn2": 27,
+      "encoderA": 36,
+      "encoderB": 39
+    }
   },
   "actuator": {
     "name": "pwm",

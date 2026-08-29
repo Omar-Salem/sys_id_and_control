@@ -3,7 +3,19 @@
     "host": "self-balancing.local",
     "port": 4210,
     "timeoutSeconds": 5,
-    "sampleRateHz": 300
+    "sampleRateHz": 300,
+    "pins": {
+      "encoderA1": 36,
+      "encoderA2": 39,
+      "encoderB1": 34,
+      "encoderB2": 35,
+      "motorAPwm": 14,
+      "motorAIn1": 26,
+      "motorAIn2": 27,
+      "motorBPwm": 32,
+      "motorBIn1": 25,
+      "motorBIn2": 33
+    }
   },
   "actuator": {
     "name": "pwm",

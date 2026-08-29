@@ -83,6 +83,16 @@ def read_positive_integer(config_path, config, key):
     return int(rounded_value)
 
 
+def read_integer(config_path, config, key):
+    value = read_finite_scalar(config_path, config, key)
+    rounded_value = round(value)
+
+    if abs(value - rounded_value) > 1e-9:
+        raise ValueError(f"{config_path}: {key} must be an integer")
+
+    return int(rounded_value)
+
+
 def resolve_actuator_limits(
         config_path,
         actuator_config,
@@ -269,6 +279,26 @@ def append_actuator_define(
         format_actuator_literal(config_path, actuator_data_type, config_key, value))
 
 
+def pin_define_suffix(pin_name):
+    suffix = ""
+    for char in pin_name:
+        if char.isupper() and suffix:
+            suffix += "_"
+
+        suffix += char.upper()
+
+    return suffix
+
+
+def append_pin_defines(prefix, config_path, mcu_config):
+    pins_config = read_object(config_path, mcu_config, "pins")
+
+    for pin_name in pins_config:
+        append_define(
+            f"{prefix}_{pin_define_suffix(pin_name)}_PIN",
+            str(read_integer(config_path, pins_config, pin_name)))
+
+
 config_file = resolve_project_path(
     get_required_project_option("custom_plant_config_file"))
 define_prefix = get_required_project_option("custom_cpp_define_prefix")
@@ -288,6 +318,7 @@ actuator_data_type = actuator_firmware_config["data_type"]
 append_define(
     f"{define_prefix}_CONTROL_LOOP_RATE_HZ",
     f"{control_loop_rate_hz}u")
+append_pin_defines(define_prefix, config_file, mcu_config)
 append_actuator_define(
     define_prefix,
     "INPUT_LOWER_LIMIT",
@@ -345,16 +376,17 @@ append_actuator_define(
     actuator_data_type,
     config_file)
 
-mcu_safety_config = read_object(config_file, project_config, "mcuSafety")
-horizon_sign_change_deadband_rad = (
-    read_finite_scalar(
-        config_file,
-        mcu_safety_config,
-        "horizonSignChangeDeadbandPercent")
-    / 100.0
-    * (pi / 2.0))
-append_define(
-    f"{define_prefix}_HORIZON_SIGN_CHANGE_DEADBAND_RAD",
-    format_float_literal(horizon_sign_change_deadband_rad, "single"))
+if define_prefix == "AEROPENDULUM":
+    mcu_safety_config = read_object(config_file, project_config, "mcuSafety")
+    horizon_sign_change_deadband_rad = (
+        read_finite_scalar(
+            config_file,
+            mcu_safety_config,
+            "horizonSignChangeDeadbandPercent")
+        / 100.0
+        * (pi / 2.0))
+    append_define(
+        f"{define_prefix}_HORIZON_SIGN_CHANGE_DEADBAND_RAD",
+        format_float_literal(horizon_sign_change_deadband_rad, "single"))
 
-print(f"Loaded plant actuator limits and loop rate from {config_file}")
+print(f"Loaded plant firmware config from {config_file}")

@@ -9,33 +9,22 @@
 
 static constexpr uint32_t wifiConnectTimeoutMs = 15000;
 
-static constexpr int encoderAPin1 = 36;
-static constexpr int encoderAPin2 = 39;
-static constexpr int encoderBPin1 = 34;
-static constexpr int encoderBPin2 = 35;
-
-static constexpr int motorAPwmPin = 14;
-static constexpr int motorAIn1Pin = 26;
-static constexpr int motorAIn2Pin = 27;
 static constexpr uint8_t motorAPwmChannel = 0;
 
-static constexpr int motorBPwmPin = 32;
-static constexpr int motorBIn1Pin = 25;
-static constexpr int motorBIn2Pin = 33;
 static constexpr uint8_t motorBPwmChannel = 1;
 
 Motor motorA(
-  motorAPwmPin,
-  motorAIn1Pin,
-  motorAIn2Pin,
+  SELF_BALANCING_MOTOR_A_PWM_PIN,
+  SELF_BALANCING_MOTOR_A_IN1_PIN,
+  SELF_BALANCING_MOTOR_A_IN2_PIN,
   motorAPwmChannel);
 Motor motorB(
-  motorBPwmPin,
-  motorBIn1Pin,
-  motorBIn2Pin,
+  SELF_BALANCING_MOTOR_B_PWM_PIN,
+  SELF_BALANCING_MOTOR_B_IN1_PIN,
+  SELF_BALANCING_MOTOR_B_IN2_PIN,
   motorBPwmChannel);
-Encoder encoderA(encoderAPin1, encoderAPin2);
-Encoder encoderB(encoderBPin1, encoderBPin2);
+Encoder encoderA(SELF_BALANCING_ENCODER_A1_PIN, SELF_BALANCING_ENCODER_A2_PIN);
+Encoder encoderB(SELF_BALANCING_ENCODER_B1_PIN, SELF_BALANCING_ENCODER_B2_PIN);
 Bmi160AngleSensor angleSensor;
 ExperimentRunner experimentRunner(
   motorA,
