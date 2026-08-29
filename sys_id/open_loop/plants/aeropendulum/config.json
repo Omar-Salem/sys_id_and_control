@@ -1,5 +1,5 @@
 {
-  "extends": "../../../plants/aeropendulum/config.json",
+  "extends": "../../../../plants/aeropendulum/config.json",
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 3.0,

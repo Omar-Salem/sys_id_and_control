@@ -1,5 +1,5 @@
 {
-  "extends": "../../../plants/dc_motor/config.json",
+  "extends": "../../../../plants/dc_motor/config.json",
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 5.0,

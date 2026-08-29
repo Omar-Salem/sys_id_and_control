@@ -965,7 +965,7 @@ def format_vector(values: Vector) -> str:
 
 def default_config_path() -> Path:
     return (
-        Path(__file__).resolve().parents[4]
+        Path(__file__).resolve().parents[5]
         / "plants"
         / "self_balancing"
         / "config.json"
@@ -995,7 +995,7 @@ def parser() -> argparse.ArgumentParser:
         metavar="JSON",
         help=(
             "Shared self-balancing plant config JSON containing "
-            "mcu.sampleRateHz. Defaults to sys_id/plants/self_balancing/"
+            "mcu.sampleRateHz. Defaults to plants/self_balancing/"
             "config.json."
         ),
     )
