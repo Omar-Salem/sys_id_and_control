@@ -1,0 +1,85 @@
+clc;
+clear;
+close all;
+
+scriptRoot = fileparts(mfilename("fullpath"));
+plantRoot = fileparts(scriptRoot);
+configPath = fullfile(plantRoot, "config.json");
+
+cfg = core.ProjectConfig.build_cfg(configPath);
+protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+
+durationSeconds = 5.0;
+
+lowerLimitInput = build_lower_limit_input( ...
+    cfg.actuator, ...
+    cfg.mcu.sampleRateHz, ...
+    durationSeconds);
+
+rawRun = core.RunAcquisition.acquire_raw_run( ...
+    cfg, ...
+    protocol, ...
+    lowerLimitInput, ...
+    "aeropendulum lower limit esc pulse width");
+
+print_output_summary(rawRun, cfg);
+plot_lower_limit_run(rawRun, cfg);
+
+function lowerLimitInput = build_lower_limit_input( ...
+        actuatorCfg, sampleRateHz, durationSeconds)
+sampleCount = round(durationSeconds * sampleRateHz);
+
+if sampleCount < 1
+    error("AeropendulumLowerLimit:InvalidDuration", ...
+        "Lower-limit signal duration must contain at least one sample.");
+end
+
+lowerLimitInput = core.ActuatorInput.cast_actuator_input_values( ...
+    actuatorCfg, ...
+    repmat(actuatorCfg.lowerLimit, sampleCount, 1));
+end
+
+function print_output_summary(rawRun, cfg)
+output = rawRun.y(:);
+finiteOutput = output(isfinite(output));
+
+fprintf("\n===================================================\n");
+fprintf("    AEROPENDULUM LOWER-LIMIT OUTPUT                \n");
+fprintf("===================================================\n");
+fprintf("Command                   : %.0f %s\n", ...
+    cfg.actuator.lowerLimit, ...
+    cfg.actuator.units);
+fprintf("Sample count              : %.0f\n", numel(output));
+fprintf("Finite output samples     : %.0f/%.0f\n", ...
+    numel(finiteOutput), ...
+    numel(output));
+
+if isempty(finiteOutput)
+    fprintf("Output summary            : no finite samples\n");
+else
+    fprintf("Output min/median/max     : %.6g / %.6g / %.6g %s\n", ...
+        min(finiteOutput), ...
+        median(finiteOutput), ...
+        max(finiteOutput), ...
+        cfg.output.units);
+end
+
+fprintf("===================================================\n");
+end
+
+function plot_lower_limit_run(rawRun, cfg)
+tSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
+
+figure("Name", "Aeropendulum Lower-Limit Signal", "NumberTitle", "off");
+
+subplot(2, 1, 1);
+plot(tSeconds, rawRun.u(:), "LineWidth", 1.2);
+ylabel(sprintf("Command (%s)", cfg.actuator.units));
+grid on;
+
+subplot(2, 1, 2);
+plot(tSeconds, rawRun.y(:), "LineWidth", 1.2);
+xlabel("Time (seconds)");
+ylabel(sprintf("Pitch angle (%s)", cfg.output.units));
+grid on;
+end

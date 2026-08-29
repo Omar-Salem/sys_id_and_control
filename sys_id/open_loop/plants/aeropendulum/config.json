@@ -13,10 +13,6 @@
       "maximumTriggerStdComment": "20 us command spread; larger spread means horizon trigger detection is not repeatable at useful command resolution."
     }
   },
-  "noiseProfile": {
-    "horizonTriggerCommandFraction": 0.70,
-    "horizonTriggerCommandFractionComment": "Noise-profile motor commands stop at baseline + this fraction of the calibrated baseline-to-horizon command range."
-  },
   "output": {
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,

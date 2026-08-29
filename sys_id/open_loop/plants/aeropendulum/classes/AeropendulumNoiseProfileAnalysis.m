@@ -2,21 +2,21 @@ classdef AeropendulumNoiseProfileAnalysis
     properties (Access = private)
         Config
         Protocol
-        HorizonTriggerCommand
+        CommandLimit
     end
 
     methods
         function obj = AeropendulumNoiseProfileAnalysis( ...
-                cfg, protocol, horizonTriggerCommand)
+                cfg, protocol, commandLimit)
         arguments
             cfg
             protocol
-            horizonTriggerCommand
+            commandLimit
         end
 
         obj.Config = cfg;
         obj.Protocol = protocol;
-        obj.HorizonTriggerCommand = horizonTriggerCommand;
+        obj.CommandLimit = commandLimit;
         end
 
         function result = run(obj)
@@ -70,7 +70,7 @@ classdef AeropendulumNoiseProfileAnalysis
 
         function stageSpecs = build_stage_specs(obj)
         baselineCommand = core.ActuatorInput.lower_limit(obj.Config.actuator);
-        activeInputLevels = obj.build_safe_motor_levels();
+        activeInputLevels = obj.build_command_limited_motor_levels();
 
         stageSpecs(1) = obj.make_stage_spec( ...
             "baseline lower-limit command", ...
@@ -103,28 +103,21 @@ classdef AeropendulumNoiseProfileAnalysis
             "RequiresSetupConfirmation", requiresSetupConfirmation);
         end
 
-        function inputLevels = build_safe_motor_levels(obj)
+        function inputLevels = build_command_limited_motor_levels(obj)
         baselineCommand = core.ActuatorInput.lower_limit(obj.Config.actuator);
-        upperLimit = core.ActuatorInput.upper_limit(obj.Config.actuator);
-        commandFraction = obj.validated_horizon_trigger_command_fraction();
-        horizonBoundedCommand = baselineCommand + ...
-            commandFraction * (obj.HorizonTriggerCommand - baselineCommand);
-        safeUpperCommand = min( ...
-            upperLimit, ...
-            horizonBoundedCommand);
+        commandLimit = obj.CommandLimit;
 
-        if safeUpperCommand <= baselineCommand
+        if ~isnumeric(commandLimit) || ~isscalar(commandLimit) || ...
+                ~isfinite(commandLimit) || commandLimit <= baselineCommand
             error("Aeropendulum:NoiseProfileUnsafeCommandRange", ...
-                "Horizon trigger %.0f %s leaves no safe noise-profile motor range above baseline %.0f %s.", ...
-                obj.HorizonTriggerCommand, ...
-                obj.Config.actuator.units, ...
+                "Injected command limit leaves no noise-profile motor range above baseline %.0f %s.", ...
                 baselineCommand, ...
                 obj.Config.actuator.units);
         end
 
         inputFractions = [0, 0.50, 1.00];
         rawInputLevels = baselineCommand + ...
-            inputFractions * (safeUpperCommand - baselineCommand);
+            inputFractions * (commandLimit - baselineCommand);
         inputLevels = unique( ...
             core.ActuatorInput.cast_actuator_input_values( ...
             obj.Config.actuator, ...
@@ -137,19 +130,6 @@ classdef AeropendulumNoiseProfileAnalysis
 
         error("Aeropendulum:NoiseProfileInsufficientCommands", ...
             "Aeropendulum noise profile needs at least two safe motor commands.");
-        end
-
-        function commandFraction = validated_horizon_trigger_command_fraction(obj)
-        commandFraction = obj.Config.noiseProfile.horizonTriggerCommandFraction;
-
-        if ~isscalar(commandFraction) || ...
-                ~isnumeric(commandFraction) || ...
-                ~isfinite(commandFraction) || ...
-                commandFraction <= 0 || ...
-                commandFraction >= 1
-            error("Aeropendulum:InvalidNoiseProfileCommandFraction", ...
-                "noiseProfile.horizonTriggerCommandFraction must be finite and inside (0, 1).");
-        end
         end
 
         function print_study_summary(obj, stageSpecs, settings)
@@ -170,6 +150,10 @@ classdef AeropendulumNoiseProfileAnalysis
             settings.HoldDurationSeconds);
         fprintf("Steady window             : final %.0f%% of each hold\n", ...
             100 * settings.SteadyWindowFraction);
+        fprintf("Command bound             : %.0f -> %.0f %s\n", ...
+            core.ActuatorInput.lower_limit(obj.Config.actuator), ...
+            obj.CommandLimit, ...
+            obj.Config.actuator.units);
         fprintf("Stages                    : %.0f\n", numel(stageSpecs));
         fprintf("===================================================\n");
         end
