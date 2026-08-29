@@ -6,4 +6,5 @@ public:
 
   virtual void setInput(float input) = 0;
   virtual void stop() = 0;
+  virtual float appliedInput() const = 0;
 };

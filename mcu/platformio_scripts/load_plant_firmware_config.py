@@ -368,14 +368,14 @@ append_actuator_define(
     actuator_data_type,
     config_file)
 
-horizon_angle_rad = read_optional_nested_finite_scalar(
+horizon_cutoff_angle_rad = read_optional_nested_finite_scalar(
     config_file,
     project_config,
-    ["systemDynamicsInput", "horizonCalibration", "horizonAngleRad"])
+    ["mcuSafety", "horizonCutoffAngleRad"])
 
-if horizon_angle_rad is not None:
+if horizon_cutoff_angle_rad is not None:
     append_define(
-        f"{define_prefix}_HORIZON_ANGLE_RAD",
-        format_float_literal(horizon_angle_rad, "single"))
+        f"{define_prefix}_HORIZON_CUTOFF_ANGLE_RAD",
+        format_float_literal(horizon_cutoff_angle_rad, "single"))
 
 print(f"Loaded plant actuator limits and loop rate from {config_file}")

@@ -28,6 +28,7 @@ public:
   bool begin();
   void setInput(float input) override;
   void stop() override;
+  float appliedInput() const override;
 
 private:
   static constexpr int armDelayMs = 5000;
@@ -42,4 +43,5 @@ private:
 
   Servo esc;
   const int pulsePin;
+  float currentInput = commandLowerLimitUs;
 };

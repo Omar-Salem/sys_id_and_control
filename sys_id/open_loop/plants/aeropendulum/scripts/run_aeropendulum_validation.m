@@ -78,12 +78,14 @@ fprintf("Full-scale actuator range : %.0f -> %.0f %s\n", ...
     cfg.actuator.units);
 fprintf("Operating limit           : %.2f%%\n", ...
     cfg.actuator.operatingLimitPercent);
-fprintf("Horizon threshold         : %.4f rad\n", ...
-    cfg.systemDynamicsInput.horizonCalibration.horizonAngleRad);
+fprintf("Calibration target        : %.4f rad\n", ...
+    cfg.systemDynamicsInput.horizonCalibration.targetPitchAngleRad);
+fprintf("MCU safety cutoff         : %.4f rad\n", ...
+    cfg.mcuSafety.horizonCutoffAngleRad);
 fprintf("Later validation stages were not run because they need a measured horizon trigger.\n");
 fprintf("\nCheck before retrying:\n");
 fprintf("  1. Confirm ESC/motor power and propeller direction.\n");
-fprintf("  2. Confirm pitch sign moves toward the configured horizon threshold.\n");
+fprintf("  2. Confirm pitch sign moves toward the configured calibration target.\n");
 fprintf("  3. Increase actuator.operatingLimitPercent only if the rig is safe at the higher command.\n");
 fprintf("===================================================\n");
 end

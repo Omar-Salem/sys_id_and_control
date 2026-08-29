@@ -21,8 +21,14 @@ void EscActuator::setInput(float input) {
     commandUpperLimitUs);
 
   esc.writeMicroseconds(boundedPulseUs);
+  currentInput = boundedPulseUs;
 }
 
 void EscActuator::stop() {
   esc.writeMicroseconds(commandLowerLimitUs);
+  currentInput = commandLowerLimitUs;
+}
+
+float EscActuator::appliedInput() const {
+  return currentInput;
 }

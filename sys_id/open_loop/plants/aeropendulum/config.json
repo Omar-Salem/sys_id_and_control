@@ -7,8 +7,8 @@
       "rampDurationSeconds": 15.0,
       "recoveryRampDownDurationSeconds": 3.0,
       "runCount": 2,
-      "horizonAngleRad": -0.0873,
-      "horizonAngleRadComment": "-0.0873 rad is -5 degrees, the horizon threshold used as the safety trigger.",
+      "targetPitchAngleRad": -0.0873,
+      "targetPitchAngleRadComment": "-0.0873 rad is -5 degrees, the experiment target used to estimate the near-horizontal command. This is not the MCU safety cutoff.",
       "maximumTriggerStd": 20,
       "maximumTriggerStdComment": "20 us command spread; larger spread means horizon trigger detection is not repeatable at useful command resolution."
     }
@@ -22,7 +22,7 @@
       "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,
       "isolatedSpikeJumpFloor": 0.0873,
-      "isolatedSpikeJumpFloorComment": "0.0873 rad is 5 degrees, matching the horizon threshold magnitude."
+      "isolatedSpikeJumpFloorComment": "0.0873 rad is 5 degrees."
     }
   }
 }

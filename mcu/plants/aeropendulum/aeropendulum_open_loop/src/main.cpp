@@ -3,6 +3,7 @@
 #include "Bmi160AngleSensor.h"
 #include "EscActuator.h"
 #include "ExperimentRunner.h"
+#include "HorizonProtectedActuator.h"
 #include "WifiCommandServer.h"
 #include "WifiTcpServer.h"
 
@@ -11,11 +12,12 @@ const int ESC_PIN = 14;
 
 EscActuator esc(ESC_PIN);
 Bmi160AngleSensor angleSensor;
-ExperimentRunner experimentRunner(esc, angleSensor);
+HorizonProtectedActuator protectedEsc(esc, angleSensor);
+ExperimentRunner experimentRunner(protectedEsc, angleSensor);
 WifiCommandServer commandServer;
 
 void halt() {
-  esc.stop();
+  protectedEsc.stop();
 
   while (true) {
     delay(1000);
@@ -33,7 +35,7 @@ void setup() {
     halt();
   }
 
-  esc.stop();
+  protectedEsc.stop();
   experimentRunner.begin();
 
   commandServer.begin(

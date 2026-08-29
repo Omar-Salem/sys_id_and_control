@@ -5,6 +5,10 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 100
   },
+  "mcuSafety": {
+    "horizonCutoffAngleRad": 0.083,
+    "horizonCutoffAngleRadComment": "Firmware safety cutoff, kill rotor if passed 5°"
+  },
   "actuator": {
     "name": "escPulseWidth",
     "units": "us",
