@@ -20,9 +20,7 @@
   "output": {
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,
-      "isolatedSpikeOutputSpanFraction": 0.10,
-      "isolatedSpikeJumpFloor": 0.0873,
-      "isolatedSpikeJumpFloorComment": "0.0873 rad is 5 degrees."
+      "isolatedSpikeOutputSpanFraction": 0.10
     }
   }
 }
