@@ -9,15 +9,11 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
-minimumPwm = -240;
-maximumPwm = 240;
 halfPeriodSeconds = 5.0;
 
 triangleInput = build_triangle_input( ...
     cfg.actuator, ...
     cfg.mcu.sampleRateHz, ...
-    minimumPwm, ...
-    maximumPwm, ...
     halfPeriodSeconds);
 
 rawRun = core.RunAcquisition.acquire_raw_run( ...
@@ -29,16 +25,19 @@ rawRun = core.RunAcquisition.acquire_raw_run( ...
 plot_triangle_run(rawRun, cfg);
 
 function triangleInput = build_triangle_input( ...
-        actuatorCfg, sampleRateHz, minimumPwm, maximumPwm, halfPeriodSeconds)
+        actuatorCfg, sampleRateHz, halfPeriodSeconds)
 edgeSampleCount = round(halfPeriodSeconds * sampleRateHz);
+inputLimits = core.ActuatorInput.configured_input_limits(actuatorCfg);
+minimumInput = inputLimits(1);
+maximumInput = inputLimits(2);
 
 if edgeSampleCount < 2
     error("DcMotorTriangle:InvalidDuration", ...
         "Triangle edge duration must contain at least two samples.");
 end
 
-risingInput = linspace(minimumPwm, maximumPwm, edgeSampleCount).';
-fallingInput = linspace(maximumPwm, minimumPwm, edgeSampleCount).';
+risingInput = linspace(minimumInput, maximumInput, edgeSampleCount).';
+fallingInput = linspace(maximumInput, minimumInput, edgeSampleCount).';
 triangleInput = core.ActuatorInput.cast_actuator_input_values( ...
     actuatorCfg, ...
     [risingInput; fallingInput]);
