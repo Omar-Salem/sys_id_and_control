@@ -10,6 +10,10 @@
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 const int ESC_PIN = 32;
 
+extern "C" bool btInUse() {
+  return false;
+}
+
 EscActuator esc(ESC_PIN);
 Bmi160AngleSensor angleSensor;
 HorizonProtectedActuator protectedEsc(esc, angleSensor);

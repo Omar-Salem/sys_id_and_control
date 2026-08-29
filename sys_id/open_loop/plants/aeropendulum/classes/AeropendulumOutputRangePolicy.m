@@ -6,15 +6,10 @@ classdef AeropendulumOutputRangePolicy < OutputRangePolicy
             inputStepFraction);
         end
 
-        function responseDirection = expected_response_direction(~, ~)
-        responseDirection = -1;
-        end
-
         function stopCondition = stop_condition(~, ~)
-        stopCondition = OutputRangePolicy.output_threshold_stop_condition( ...
-            -0.174533, ...
-            -1, ...
-            "stop when pitch angle reaches -0.174533 rad");
+        stopCondition = OutputRangePolicy.output_floor_stop_condition( ...
+            0.174533, ...
+            "stop when pitch angle reaches 0.174533 rad");
         end
     end
 end

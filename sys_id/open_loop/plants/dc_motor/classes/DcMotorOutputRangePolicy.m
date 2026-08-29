@@ -6,10 +6,6 @@ classdef DcMotorOutputRangePolicy < OutputRangePolicy
             inputStepFraction);
         end
 
-        function responseDirection = expected_response_direction(~, ~)
-        responseDirection = 1;
-        end
-
         function stopCondition = stop_condition(~, ~)
         stopCondition = OutputRangePolicy.no_stop_condition();
         end

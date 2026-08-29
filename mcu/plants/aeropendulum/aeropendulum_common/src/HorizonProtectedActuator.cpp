@@ -26,11 +26,5 @@ float HorizonProtectedActuator::appliedInput() const {
 }
 
 bool HorizonProtectedActuator::isPastHorizon(float pitchRad) const {
-  constexpr float horizonCutoffAngleRad = AEROPENDULUM_HORIZON_CUTOFF_ANGLE_RAD;
-
-  if (horizonCutoffAngleRad < 0.0f) {
-    return pitchRad <= horizonCutoffAngleRad;
-  }
-
-  return pitchRad >= horizonCutoffAngleRad;
+  return pitchRad >= AEROPENDULUM_HORIZON_CUTOFF_ANGLE_RAD;
 }

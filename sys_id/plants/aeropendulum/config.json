@@ -7,7 +7,7 @@
   },
   "mcuSafety": {
     "horizonCutoffAngleRad": 0.083,
-    "horizonCutoffAngleRadComment": "Firmware safety cutoff, kill rotor if passed 5°"
+    "horizonCutoffAngleRadComment": "Firmware safety cutoff near horizontal. The pendulum starts near +1.5 rad; kill rotor when pitch is <= this value."
   },
   "actuator": {
     "name": "escPulseWidth",
@@ -15,7 +15,7 @@
     "dataType": "uint16",
     "fullScaleLowerLimit": 1000,
     "fullScaleUpperLimit": 2000,
-    "operatingLimitPercent": 16
+    "operatingLimitPercent": 20
   },
   "output": {
     "name": "pitchAngle",
