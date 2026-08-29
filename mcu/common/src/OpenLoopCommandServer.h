@@ -5,6 +5,10 @@
 #include "OpenLoopBinary.h"
 #include "WifiTcpServer.h"
 
+#ifndef OPEN_LOOP_COMMAND_INGRESS_BATCH_COUNT
+#define OPEN_LOOP_COMMAND_INGRESS_BATCH_COUNT 128
+#endif
+
 template <typename Runner, typename ResultCodec>
 class OpenLoopCommandServer final {
 public:
@@ -46,7 +50,8 @@ private:
   static constexpr uint32_t schemaId = ResultCodec::schemaId;
   static constexpr size_t requestHeaderSize = 20;
   static constexpr size_t responseHeaderSize = 20;
-  static constexpr size_t commandIngressBatchCount = 128;
+  static constexpr size_t commandIngressBatchCount =
+    OPEN_LOOP_COMMAND_INGRESS_BATCH_COUNT;
   static constexpr size_t resultBatchSampleCount = 32;
   static constexpr size_t serializedResultSize =
     ResultCodec::serializedResultSize;

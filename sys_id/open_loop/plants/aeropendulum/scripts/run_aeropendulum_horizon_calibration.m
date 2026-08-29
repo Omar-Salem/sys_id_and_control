@@ -15,7 +15,7 @@ if isempty(horizonTriggerCommand)
     return
 end
 
-fprintf("\nHorizon trigger command: %.0f %s\n", ...
+fprintf("\nHorizon command: %.0f %s\n", ...
     horizonTriggerCommand, ...
     cfg.actuator.units);
 
@@ -36,7 +36,7 @@ end
 function horizonTriggerCommand = run_horizon_calibration(cfg, protocol)
 baselineCommand = cfg.actuator.lowerLimit;
 calibrator = AeropendulumHorizonCalibrator(cfg, protocol);
-horizonTriggerCommand = calibrator.run(baselineCommand);
+horizonTriggerCommand = calibrator.run_manual(baselineCommand);
 end
 
 function tf = is_horizon_calibration_error(calibrationError)

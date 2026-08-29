@@ -1015,22 +1015,138 @@ end
 
 function matches = calibration_signatures_match(cachedSignature, signature)
 if ~isstruct(cachedSignature) || ~isstruct(signature)
+    fprintf("Calibration signature mismatch: cached and required signatures must be structs.\n");
     matches = false;
     return
 end
 
-cachedFields = string(fieldnames(cachedSignature));
-signatureFields = fieldnames(signature);
-matches = true;
+differences = calibration_signature_differences( ...
+    cachedSignature, ...
+    signature, ...
+    "signature");
+matches = isempty(differences);
 
-for fieldIndex = 1:numel(signatureFields)
-    fieldName = signatureFields{fieldIndex};
-    if ~any(cachedFields == string(fieldName)) || ...
-            ~isequaln(cachedSignature.(fieldName), signature.(fieldName))
-        matches = false;
-        return
+if ~matches
+    fprintf("Calibration signature changed:\n");
+    for differenceIndex = 1:numel(differences)
+        fprintf("  - %s\n", differences(differenceIndex));
     end
 end
+end
+
+function differences = calibration_signature_differences( ...
+        cachedValue, requiredValue, valuePath)
+if isstruct(cachedValue) && isstruct(requiredValue)
+    differences = calibration_signature_struct_differences( ...
+        cachedValue, ...
+        requiredValue, ...
+        valuePath);
+    return
+end
+
+differences = strings(0, 1);
+if ~isequaln(cachedValue, requiredValue)
+    differences = append_calibration_signature_difference( ...
+        differences, ...
+        sprintf( ...
+        "%s changed (cached %s, required %s)", ...
+        valuePath, ...
+        calibration_signature_value_text(cachedValue), ...
+        calibration_signature_value_text(requiredValue)));
+end
+end
+
+function differences = calibration_signature_struct_differences( ...
+        cachedStruct, requiredStruct, valuePath)
+differences = strings(0, 1);
+
+if ~isequal(size(cachedStruct), size(requiredStruct))
+    differences = append_calibration_signature_difference( ...
+        differences, ...
+        sprintf( ...
+        "%s size changed (cached %s, required %s)", ...
+        valuePath, ...
+        mat2str(size(cachedStruct)), ...
+        mat2str(size(requiredStruct))));
+end
+
+cachedFields = string(fieldnames(cachedStruct));
+requiredFields = fieldnames(requiredStruct);
+comparisonCount = min(numel(cachedStruct), numel(requiredStruct));
+
+for fieldIndex = 1:numel(requiredFields)
+    fieldName = requiredFields{fieldIndex};
+    fieldPath = calibration_signature_field_path(valuePath, fieldName);
+
+    if ~any(cachedFields == string(fieldName))
+        differences = append_calibration_signature_difference( ...
+            differences, ...
+            sprintf("%s missing from cache", fieldPath));
+        continue
+    end
+
+    if comparisonCount == 0
+        continue
+    end
+
+    if isscalar(cachedStruct) && isscalar(requiredStruct)
+        differences = append_calibration_signature_differences( ...
+            differences, ...
+            calibration_signature_differences( ...
+            cachedStruct.(fieldName), ...
+            requiredStruct.(fieldName), ...
+            fieldPath));
+        continue
+    end
+
+    for valueIndex = 1:comparisonCount
+        indexedFieldPath = calibration_signature_field_path( ...
+            calibration_signature_index_path(valuePath, valueIndex), ...
+            fieldName);
+        differences = append_calibration_signature_differences( ...
+            differences, ...
+            calibration_signature_differences( ...
+            cachedStruct(valueIndex).(fieldName), ...
+            requiredStruct(valueIndex).(fieldName), ...
+            indexedFieldPath));
+    end
+end
+end
+
+function differences = append_calibration_signature_difference( ...
+        differences, difference)
+differences = [differences; string(difference)];
+end
+
+function differences = append_calibration_signature_differences( ...
+        differences, newDifferences)
+if isempty(newDifferences)
+    return
+end
+
+differences = [differences; newDifferences(:)];
+end
+
+function fieldPath = calibration_signature_field_path(valuePath, fieldName)
+fieldPath = valuePath + "." + string(fieldName);
+end
+
+function indexedPath = calibration_signature_index_path(valuePath, valueIndex)
+indexedPath = sprintf("%s(%d)", valuePath, valueIndex);
+end
+
+function text = calibration_signature_value_text(value)
+if isnumeric(value) || islogical(value)
+    text = string(mat2str(value, 8));
+    return
+end
+
+if isstring(value) || ischar(value) || isstruct(value)
+    text = string(jsonencode(value));
+    return
+end
+
+text = sprintf("%s size %s", class(value), mat2str(size(value)));
 end
 
 function characterization = run_torque_characterization(experimentResult)

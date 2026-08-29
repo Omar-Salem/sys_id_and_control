@@ -4,8 +4,9 @@
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 3.0,
     "horizonCalibration": {
-      "rampStepPercentOfFullScale": 0.2,
-      "rampStepDurationSeconds": 0.4,
+      "commandStepPercent": 1.0,
+      "commandUpdatePeriodSeconds": 0.1,
+      "maximumManualDurationSeconds": 60.0,
       "recoveryRampDownDurationSeconds": 3.0,
       "runCount": 2
     }

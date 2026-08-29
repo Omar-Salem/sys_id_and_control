@@ -1,8 +1,5 @@
 {
   "extends": "../../../../plants/self_balancing/config.json",
-  "actuator": {
-    "operatingLimitPercent": 40
-  },
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 5.0,
