@@ -303,14 +303,17 @@ classdef OutputRangeAnalysis
 
         function comparison = validated_stop_comparison(comparison)
         comparison = string(comparison);
-        validComparisons = ["above_or_equal", "below_or_equal"];
+        validComparisons = [ ...
+            "above_or_equal", ...
+            "below_or_equal", ...
+            "absolute_below_or_equal"];
 
         if isscalar(comparison) && any(comparison == validComparisons)
             return
         end
 
         error("OutputRange:InvalidStopCondition", ...
-            "Output range stop comparison must be above_or_equal or below_or_equal.");
+            "Output range stop comparison must be above_or_equal, below_or_equal, or absolute_below_or_equal.");
         end
 
         function rangeMetrics = analyze_acquisition( ...
@@ -364,8 +367,14 @@ classdef OutputRangeAnalysis
         end
 
         function text = stop_comparison_text(comparison)
-        if string(comparison) == "above_or_equal"
+        comparison = string(comparison);
+        if comparison == "above_or_equal"
             text = ">=";
+            return
+        end
+
+        if comparison == "absolute_below_or_equal"
+            text = "abs <=";
             return
         end
 
@@ -592,6 +601,14 @@ classdef OutputRangeAnalysis
         if stopCondition.Comparison == "above_or_equal"
             stopReached = any(finiteOutputValues >= stopCondition.OutputThreshold);
             stopOutput = max(finiteOutputValues);
+            return
+        end
+
+        if stopCondition.Comparison == "absolute_below_or_equal"
+            absoluteOutputValues = abs(finiteOutputValues);
+            stopReached = any(absoluteOutputValues <= stopCondition.OutputThreshold);
+            [~, stopOutputIndex] = min(absoluteOutputValues);
+            stopOutput = finiteOutputValues(stopOutputIndex);
             return
         end
 

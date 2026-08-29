@@ -7,8 +7,8 @@
       "rampDurationSeconds": 15.0,
       "recoveryRampDownDurationSeconds": 3.0,
       "runCount": 2,
-      "targetPitchAngleRad": -0.0873,
-      "targetPitchAngleRadComment": "0.0873 rad is 5 degrees above horizontal, used to estimate the near-horizontal command. This is not the MCU safety cutoff."
+      "targetPitchMagnitudePercent": 1.0,
+      "targetPitchMagnitudePercentComment": "Percent magnitude of the vertical-to-horizontal pitch span around 0 rad. MATLAB calibration stops when abs(pitch) is within this resolved target."
     }
   },
   "output": {

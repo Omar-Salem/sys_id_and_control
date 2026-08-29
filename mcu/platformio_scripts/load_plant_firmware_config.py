@@ -1,5 +1,5 @@
 import sys
-from math import isfinite
+from math import isfinite, pi
 from pathlib import Path
 
 Import("env")
@@ -81,29 +81,6 @@ def read_positive_integer(config_path, config, key):
         raise ValueError(f"{config_path}: {key} must be a positive integer")
 
     return int(rounded_value)
-
-
-def read_optional_nested_finite_scalar(config_path, config, keys):
-    value = config
-    for key in keys:
-        if not isinstance(value, dict) or key not in value:
-            return None
-
-        value = value[key]
-
-    if isinstance(value, bool):
-        raise ValueError(f"{config_path}: {'.'.join(keys)} must be numeric")
-
-    try:
-        numeric_value = float(value)
-    except (TypeError, ValueError) as error:
-        raise ValueError(
-            f"{config_path}: {'.'.join(keys)} must be numeric") from error
-
-    if not isfinite(numeric_value):
-        raise ValueError(f"{config_path}: {'.'.join(keys)} must be finite")
-
-    return numeric_value
 
 
 def resolve_actuator_limits(
@@ -368,14 +345,16 @@ append_actuator_define(
     actuator_data_type,
     config_file)
 
-horizon_cutoff_angle_rad = read_optional_nested_finite_scalar(
-    config_file,
-    project_config,
-    ["mcuSafety", "horizonCutoffAngleRad"])
-
-if horizon_cutoff_angle_rad is not None:
-    append_define(
-        f"{define_prefix}_HORIZON_CUTOFF_ANGLE_RAD",
-        format_float_literal(horizon_cutoff_angle_rad, "single"))
+mcu_safety_config = read_object(config_file, project_config, "mcuSafety")
+horizon_sign_change_deadband_rad = (
+    read_finite_scalar(
+        config_file,
+        mcu_safety_config,
+        "horizonSignChangeDeadbandPercent")
+    / 100.0
+    * (pi / 2.0))
+append_define(
+    f"{define_prefix}_HORIZON_SIGN_CHANGE_DEADBAND_RAD",
+    format_float_literal(horizon_sign_change_deadband_rad, "single"))
 
 print(f"Loaded plant actuator limits and loop rate from {config_file}")
