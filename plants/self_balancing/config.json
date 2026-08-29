@@ -24,7 +24,7 @@
     "dataType": "int16",
     "fullScaleLowerLimit": -255,
     "fullScaleUpperLimit": 255,
-    "operatingLimitPercent": 48
+    "operatingLimitPercent": 40
   },
   "output": {
     "name": "angularVelocity",
