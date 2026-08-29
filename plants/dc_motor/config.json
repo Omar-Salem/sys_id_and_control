@@ -5,11 +5,11 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 300,
     "pins": {
-      "motorPwm": 14,
-      "motorIn1": 26,
-      "motorIn2": 27,
-      "encoderA": 36,
-      "encoderB": 39
+      "motorPwm": 32,
+      "motorIn1": 25,
+      "motorIn2": 33,
+      "encoderA": 34,
+      "encoderB": 35
     }
   },
   "actuator": {
