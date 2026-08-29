@@ -7,7 +7,7 @@
       "rampDurationSeconds": 15.0,
       "recoveryRampDownDurationSeconds": 3.0,
       "runCount": 2,
-      "targetPitchMagnitudePercentOfVerticalToHorizontal": 6.0,
+      "targetPitchMagnitudePercentOfVerticalToHorizontal": 10.0,
       "targetPitchMagnitudePercentOfVerticalToHorizontalComment": "100% is pi/2 rad: the pitch span from vertical-down rest to the horizontal horizon. MATLAB calibration stops when abs(pitch) is inside this percent band around 0 rad."
     }
   },
