@@ -4,6 +4,8 @@ close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(scriptRoot);
+openLoopRoot = fileparts(fileparts(plantRoot));
+resourceRoot = fullfile(openLoopRoot, "resources", "dc_motor");
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
@@ -11,6 +13,7 @@ protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
 %% Stage 1: fit the low-order step response used to size later experiments.
 systemDynamics = run_system_dynamics(cfg, protocol);
+save_system_dynamics_cache(resourceRoot, cfg, systemDynamics);
 
 %% Stage 2: find the DC motor breakaway and hold commands.
 deadzone = run_deadzone(cfg, protocol, systemDynamics);
@@ -66,6 +69,32 @@ end
 controllerCodegen = run_pid_controller_codegen(cfg, controller);
 controller_codegen_path = controllerCodegen.Path;
 controller_codegen = controllerCodegen.Data;
+
+function save_system_dynamics_cache(resourceRoot, cfg, systemDynamics)
+if ~isfolder(resourceRoot)
+    mkdir(resourceRoot);
+end
+
+systemDynamicsSignature = build_system_dynamics_signature(cfg);
+cachePath = fullfile(resourceRoot, "dc_motor_system_dynamics.mat");
+save(cachePath, "systemDynamics", "systemDynamicsSignature");
+fprintf("Saved DC motor system dynamics cache: %s\n", cachePath);
+end
+
+function signature = build_system_dynamics_signature(cfg)
+signature = struct( ...
+    "CacheVersion", 1, ...
+    "SampleRateHz", cfg.mcu.sampleRateHz, ...
+    "ActuatorLowerLimit", cfg.actuator.lowerLimit, ...
+    "ActuatorUpperLimit", cfg.actuator.upperLimit, ...
+    "ActuatorUnits", string(cfg.actuator.units), ...
+    "ActuatorDataType", string(cfg.actuator.dataType), ...
+    "SystemDynamicsPolicy", "DcMotorSystemDynamicsInputPolicy", ...
+    "SystemDynamicsPreStepDurationSeconds", ...
+    cfg.systemDynamicsInput.preStepDurationSeconds, ...
+    "SystemDynamicsStepDurationSeconds", ...
+    cfg.systemDynamicsInput.stepDurationSeconds);
+end
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
