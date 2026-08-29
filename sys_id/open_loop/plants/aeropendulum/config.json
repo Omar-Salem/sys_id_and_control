@@ -4,8 +4,9 @@
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 3.0,
     "horizonCalibration": {
-      "rampDurationSeconds": 60.0,
-      "runCount": 5,
+      "rampDurationSeconds": 15.0,
+      "recoveryRampDownDurationSeconds": 3.0,
+      "runCount": 2,
       "horizonAngleRad": -0.0873,
       "horizonAngleRadComment": "-0.0873 rad is -5 degrees, the horizon threshold used as the safety trigger.",
       "maximumTriggerStd": 20,
