@@ -4,7 +4,8 @@
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 3.0,
     "horizonCalibration": {
-      "rampDurationSeconds": 15.0,
+      "rampStepPercentOfFullScale": 0.2,
+      "rampStepDurationSeconds": 0.4,
       "recoveryRampDownDurationSeconds": 3.0,
       "runCount": 2
     }
