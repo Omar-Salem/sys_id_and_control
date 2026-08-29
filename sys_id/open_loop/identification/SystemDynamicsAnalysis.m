@@ -3,19 +3,22 @@ classdef SystemDynamicsAnalysis
         InputPolicy
         Config
         Protocol
+        RunAcquirer
     end
 
     methods
-        function obj = SystemDynamicsAnalysis(inputPolicy, cfg, protocol)
+        function obj = SystemDynamicsAnalysis(inputPolicy, cfg, protocol, runAcquirer)
         arguments
             inputPolicy
             cfg
             protocol
+            runAcquirer = OpenLoopRunAcquirer()
         end
 
         obj.InputPolicy = inputPolicy;
         obj.Config = cfg;
         obj.Protocol = protocol;
+        obj.RunAcquirer = runAcquirer;
         end
 
         function result = run(obj)
@@ -38,16 +41,16 @@ classdef SystemDynamicsAnalysis
 
         for stepCommandIndex = 1:numel(stepCommands)
             stepCommand = stepCommands(stepCommandIndex);
-            [appliedInput, commandDelta] = obj.build_step_input( ...
+            [scalarInput, commandDelta] = obj.build_step_input( ...
                 timeVector, ...
                 inputTiming.StepStartTimeSeconds, ...
                 baselineCommand, ...
                 stepCommand);
 
-            rawRun = core.RunAcquisition.acquire_validated_run( ...
+            rawRun = obj.RunAcquirer.acquire_validated_run( ...
                 cfg, ...
                 obj.Protocol, ...
-                appliedInput, ...
+                scalarInput, ...
                 sprintf("system dynamics step %.0f", stepCommand));
 
             try
@@ -87,9 +90,8 @@ classdef SystemDynamicsAnalysis
     end
 
     methods (Access = private)
-        function [appliedInput, commandDelta] = build_step_input(obj, ...
+        function [scalarInput, commandDelta] = build_step_input(~, ...
                 timeVector, stepStartTime, baselineCommand, stepCommand)
-        cfg = obj.Config;
         commandDelta = stepCommand - baselineCommand;
 
         if commandDelta == 0
@@ -99,7 +101,7 @@ classdef SystemDynamicsAnalysis
 
         rawInput = ones(size(timeVector)) * baselineCommand;
         rawInput(timeVector >= stepStartTime) = stepCommand;
-        appliedInput = core.ActuatorInput.cast_actuator_input_values(cfg.actuator, rawInput);
+        scalarInput = rawInput(:);
         end
 
         function retry = should_retry_step_fit(~, fitError)

@@ -4,21 +4,25 @@ classdef DeadzoneAnalysis
         Config
         Protocol
         SystemDynamics
+        RunAcquirer
     end
 
     methods
-        function obj = DeadzoneAnalysis(policy, cfg, protocol, systemDynamics)
+        function obj = DeadzoneAnalysis( ...
+                policy, cfg, protocol, systemDynamics, runAcquirer)
         arguments
             policy
             cfg
             protocol
             systemDynamics
+            runAcquirer = OpenLoopRunAcquirer()
         end
 
         obj.Policy = policy;
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.SystemDynamics = systemDynamics;
+        obj.RunAcquirer = runAcquirer;
         end
 
         function result = run(obj)
@@ -380,20 +384,16 @@ classdef DeadzoneAnalysis
         fprintf("done\n");
         end
 
-        function summary = acquire_sequence(~, ...
+        function summary = acquire_sequence(obj, ...
                 cfg, protocol, inputSequence, samplesPerLevel, measureSampleCount, ...
                 runName)
         inputSequence = inputSequence(:);
-        appliedInput = repelem(inputSequence, samplesPerLevel);
-        appliedInput = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
-            appliedInput);
-        rawRun = core.RunAcquisition.acquire_raw_run( ...
+        scalarInput = repelem(inputSequence, samplesPerLevel);
+        rawRun = obj.RunAcquirer.acquire_raw_run( ...
             cfg, ...
             protocol, ...
-            appliedInput, ...
+            scalarInput, ...
             runName);
-        core.RunValidator.validate_finite_vector(rawRun.y, "y", runName);
 
         levelCount = numel(inputSequence);
         output = zeros(levelCount, 1);
