@@ -19,6 +19,26 @@
     "safetyAbortAngleDegreesFromHorizon": 40.0,
     "steadyWindowFraction": 0.25
   },
+  "noiseProfile": {
+    "thrustIncrementPercent": 20.0,
+    "preRampDurationSeconds": 1.0,
+    "rampDurationSeconds": 60.0,
+    "idleSettleDurationSeconds": 3.0,
+    "recoveryCommandSampleCount": 128,
+    "commandLeadSampleCount": 1,
+    "safetyAbortAngleDegreesFromHorizon": 40.0,
+    "steadyWindowFraction": 0.25
+  },
+  "notchDesign": {
+    "minimumFrequencyHz": 5.0,
+    "maximumFrequencyNyquistFraction": 0.80,
+    "aliasRiskNyquistFraction": 0.70,
+    "minimumSamplesPerCycle": 6.0,
+    "minimumPeakToFloorRatio": 4.0,
+    "qualityFactor": 12.0,
+    "maximumCandidateCount": 5,
+    "minimumPsdSampleCount": 128
+  },
   "output": {
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,
