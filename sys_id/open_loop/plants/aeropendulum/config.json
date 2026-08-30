@@ -4,6 +4,21 @@
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 3.0
   },
+  "staticThrustMap": {
+    "commandIncrementPercent": 20.0,
+    "holdDurationSeconds": 3.0
+  },
+  "guidedAcquisition": {
+    "thrustIncrementPercent": 20.0,
+    "preStepDurationSeconds": 1.0,
+    "stepDurationSeconds": 3.0,
+    "idleSettleDurationSeconds": 3.0,
+    "recoveryCommandSampleCount": 128,
+    "commandLeadSampleCount": 1,
+    "settledStopAngleDegreesFromHorizon": 50.0,
+    "safetyAbortAngleDegreesFromHorizon": 40.0,
+    "steadyWindowFraction": 0.25
+  },
   "output": {
     "sanity": {
       "maximumAcquisitionAttemptCount": 3,
