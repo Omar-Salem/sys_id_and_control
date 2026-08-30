@@ -3,7 +3,7 @@
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 5.0,
-    "stepDurationSecondsComment": "Preserves the previous SystemDynamicsAnalysis timing: 1 s baseline followed by 5 s at the step command."
+    "stepDurationSecondsComment": "Preserves the previous system dynamics timing: 1 s baseline followed by 5 s at the step command."
   },
   "output": {
     "sanity": {

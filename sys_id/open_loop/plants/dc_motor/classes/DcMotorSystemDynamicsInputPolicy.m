@@ -5,7 +5,13 @@ classdef DcMotorSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
         end
 
         function stepCommand = step_command(~, cfg, ~, ~)
-        stepCommand = cfg.actuator.upperLimit;
+        maximumInputFraction = 0.90;
+        inputSpan = core.ActuatorInput.calculate_actuator_input_span(cfg.actuator);
+        stepCommand = core.ActuatorInput.lower_limit(cfg.actuator) + ...
+            maximumInputFraction * inputSpan;
+        stepCommand = core.ActuatorInput.cast_actuator_input_values( ...
+            cfg.actuator, ...
+            stepCommand);
         end
     end
 end

@@ -4,9 +4,6 @@ close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(scriptRoot);
-openLoopRoot = fileparts(fileparts(plantRoot));
-addpath(openLoopRoot);
-addpath(plantRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);

@@ -98,8 +98,10 @@ end
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
-systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
-systemDynamics = systemDynamicsAnalysis.run();
+systemDynamics = run_system_dynamics_experiment( ...
+    systemDynamicsPolicy, ...
+    cfg, ...
+    protocol);
 end
 
 function deadzone = run_deadzone(cfg, protocol, systemDynamics)
