@@ -1,0 +1,119 @@
+function deadzone = run_deadzone_experiment( ...
+        policy, cfg, protocol, systemDynamics, runAcquirer)
+arguments
+    policy
+    cfg
+    protocol
+    systemDynamics
+    runAcquirer = OpenLoopRunAcquirer()
+end
+
+planner = DeadzonePlanner(policy, cfg, systemDynamics);
+acquisition = DeadzoneAcquisition(cfg, protocol, runAcquirer);
+analysis = DeadzoneAnalysis(cfg);
+plan = planner.run();
+
+results = repmat(analysis.empty_result(), plan.ResultCount, 1);
+runSummaries = cell(plan.ResultCount, 1);
+resultIndex = 0;
+
+for sweepIndex = 1:plan.SweepCount
+    sweep = plan.Sweeps(sweepIndex);
+    analysis.print_header(plan, sweep);
+
+    for sweepRunIndex = 1:plan.Profile.RepeatCount
+        resultIndex = resultIndex + 1;
+        fprintf( ...
+            '\n%s sweep %.0f/%.0f\n', ...
+            char(sweep.Name), ...
+            sweepRunIndex, ...
+            plan.Profile.RepeatCount);
+        [runSummaries{resultIndex}, results(resultIndex)] = ...
+            run_deadzone_sweep( ...
+            planner, ...
+            acquisition, ...
+            analysis, ...
+            plan, ...
+            sweep, ...
+            sweepRunIndex);
+        analysis.print_run_summary(results(resultIndex));
+    end
+end
+
+deadzone = analysis.summarize(plan, results, runSummaries);
+policy.handle_result(cfg, deadzone);
+end
+
+function [summary, result] = run_deadzone_sweep( ...
+        planner, acquisition, analysis, plan, sweep, runIndex)
+levelCount = numel(sweep.InputLevels);
+searchSettings = sweep.SearchSettings;
+confirmationCount = plan.Profile.ConfirmationCount;
+peakIndex = min(levelCount, 1 + searchSettings.SearchChunkCount);
+
+while true
+    analysis.print_sweep_progress( ...
+        "search", ...
+        sweep.InputLevels(peakIndex), ...
+        peakIndex);
+    searchPlan = planner.search_sequence(plan, sweep, peakIndex, runIndex);
+    searchSummary = acquisition.run_sequence(searchPlan);
+    fprintf("analyzing...");
+    searchResult = analysis.analyze_search( ...
+        searchSummary, ...
+        sweep, ...
+        searchSettings);
+    fprintf("done\n");
+
+    if isfinite(searchResult.BreakawayIndex) || peakIndex == levelCount
+        break
+    end
+
+    peakIndex = min(levelCount, peakIndex + searchSettings.SearchChunkCount);
+end
+
+if ~isfinite(searchResult.BreakawayIndex)
+    summary = searchSummary;
+    result = analysis.make_result( ...
+        runIndex, ...
+        sweep.InputLevels(peakIndex), ...
+        searchResult.Threshold, ...
+        sweep);
+    return
+end
+
+peakIndex = min(levelCount, ...
+    searchResult.BreakawayIndex + confirmationCount);
+
+while true
+    analysis.print_sweep_progress( ...
+        "final", ...
+        sweep.InputLevels(peakIndex), ...
+        2 * peakIndex);
+    finalPlan = planner.final_sequence(plan, sweep, peakIndex, runIndex);
+    summary = acquisition.run_sequence(finalPlan);
+    fprintf("analyzing...");
+    threshold = analysis.movement_threshold( ...
+        summary.Samples{1}, ...
+        sweep.OneStepOutput, ...
+        searchSettings.NoiseSigmaMultiplier);
+    result = analysis.analyze_final( ...
+        summary, ...
+        runIndex, ...
+        threshold, ...
+        sweep, ...
+        confirmationCount);
+    fprintf("done\n");
+
+    if isfinite(result.UpBreakawayCommand) && ...
+            isfinite(result.DownHoldCommand)
+        return
+    end
+
+    if peakIndex == levelCount
+        return
+    end
+
+    peakIndex = min(levelCount, peakIndex + confirmationCount);
+end
+end

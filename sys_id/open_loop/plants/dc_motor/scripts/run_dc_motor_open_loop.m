@@ -106,8 +106,11 @@ end
 
 function deadzone = run_deadzone(cfg, protocol, systemDynamics)
 deadzonePolicy = DcMotorDeadzonePolicy();
-deadzoneAnalysis = DeadzoneAnalysis(deadzonePolicy, cfg, protocol, systemDynamics);
-deadzone = deadzoneAnalysis.run();
+deadzone = run_deadzone_experiment( ...
+    deadzonePolicy, ...
+    cfg, ...
+    protocol, ...
+    systemDynamics);
 end
 
 function identification = run_identification(cfg, protocol, systemDynamics)
