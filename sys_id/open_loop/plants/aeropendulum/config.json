@@ -2,14 +2,7 @@
   "extends": "../../../../plants/aeropendulum/config.json",
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
-    "stepDurationSeconds": 3.0,
-    "horizonCalibration": {
-      "commandStepPercent": 1.0,
-      "commandUpdatePeriodSeconds": 0.1,
-      "maximumManualDurationSeconds": 60.0,
-      "recoveryRampDownDurationSeconds": 3.0,
-      "runCount": 2
-    }
+    "stepDurationSeconds": 3.0
   },
   "output": {
     "sanity": {

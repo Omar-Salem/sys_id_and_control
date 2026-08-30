@@ -1,15 +1,15 @@
 classdef AeropendulumIdentificationPolicy < IdentificationPolicy
     properties (Access = private)
-        HorizonTriggerCommand
+        CommandLimit
     end
 
     methods
-        function obj = AeropendulumIdentificationPolicy(horizonTriggerCommand)
+        function obj = AeropendulumIdentificationPolicy(commandLimit)
         arguments
-            horizonTriggerCommand
+            commandLimit
         end
 
-        obj.HorizonTriggerCommand = horizonTriggerCommand;
+        obj.CommandLimit = commandLimit;
         end
 
         function operatingInputBounds = operating_envelope_limits( ...
@@ -17,7 +17,7 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         operatingInputBounds = AeropendulumCommandEnvelope.operating_bounds( ...
             cfg, ...
             systemDynamics, ...
-            obj.HorizonTriggerCommand);
+            obj.CommandLimit);
         end
 
         function extrapolationInputBounds = extrapolation_envelope_limits( ...
@@ -25,7 +25,7 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         extrapolationInputBounds = AeropendulumCommandEnvelope.extrapolation_bounds( ...
             cfg, ...
             systemDynamics, ...
-            obj.HorizonTriggerCommand);
+            obj.CommandLimit);
         end
     end
 end

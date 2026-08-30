@@ -1,22 +1,22 @@
 classdef AeropendulumRepeatabilityPolicy < RepeatabilityPolicy
     properties (Access = private)
-        HorizonTriggerCommand
+        CommandLimit
     end
 
     methods
-        function obj = AeropendulumRepeatabilityPolicy(horizonTriggerCommand)
+        function obj = AeropendulumRepeatabilityPolicy(commandLimit)
         arguments
-            horizonTriggerCommand
+            commandLimit
         end
 
-        obj.HorizonTriggerCommand = horizonTriggerCommand;
+        obj.CommandLimit = commandLimit;
         end
 
         function activeInput = active_input(obj, cfg, tSeconds, systemDynamics, sampleRateHz)
         inputBounds = AeropendulumCommandEnvelope.operating_bounds( ...
             cfg, ...
             systemDynamics, ...
-            obj.HorizonTriggerCommand);
+            obj.CommandLimit);
         activeInput = obj.bounded_two_tone_input( ...
             cfg, ...
             tSeconds, ...

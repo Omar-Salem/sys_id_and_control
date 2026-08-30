@@ -1,15 +1,15 @@
 classdef AeropendulumSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
     properties (Access = private)
-        HorizonTriggerCommand
+        CommandLimit
     end
 
     methods
-        function obj = AeropendulumSystemDynamicsInputPolicy(horizonTriggerCommand)
+        function obj = AeropendulumSystemDynamicsInputPolicy(commandLimit)
         arguments
-            horizonTriggerCommand
+            commandLimit
         end
 
-        obj.HorizonTriggerCommand = horizonTriggerCommand;
+        obj.CommandLimit = commandLimit;
         end
 
         function baselineCommand = baseline_command(~, cfg)
@@ -20,7 +20,7 @@ classdef AeropendulumSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
         stepCommandGenerator = AeropendulumStepCommandGenerator(cfg);
         stepCommand = stepCommandGenerator.run( ...
             baselineCommand, ...
-            obj.HorizonTriggerCommand);
+            obj.CommandLimit);
         end
     end
 end

@@ -10,7 +10,7 @@
   },
   "horizon": {
     "thresholdPercentOfVerticalToHorizontal": 5.0,
-    "thresholdPercentOfVerticalToHorizontalComment": "100% is pi/2 rad: the pitch span from vertical-down rest to the horizontal horizon. MATLAB calibration and firmware horizon protection both use this band around 0 rad."
+    "thresholdPercentOfVerticalToHorizontalComment": "100% is pi/2 rad: the pitch span from vertical-down rest to the horizontal horizon. Firmware horizon protection uses this band around 0 rad."
   },
   "actuator": {
     "name": "escPulseWidth",

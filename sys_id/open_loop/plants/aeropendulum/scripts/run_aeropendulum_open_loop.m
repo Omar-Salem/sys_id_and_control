@@ -18,18 +18,18 @@ configPath = fullfile(plantRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
 
-%% Stage 0: calibrate the pitch horizon trigger command.
-horizonTriggerCommand = run_horizon_calibration(cfg, protocol);
+%% Stage 0: use the configured actuator command limit.
+commandLimit = configured_command_limit(cfg);
 
-%% Stage 1: fit the low-order step response from horizon-bounded candidates.
-systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerCommand);
+%% Stage 1: fit the low-order step response from bounded candidates.
+systemDynamics = run_system_dynamics(cfg, protocol, commandLimit);
 
-%% Stage 2: acquire horizon-bounded identification datasets.
+%% Stage 2: acquire bounded identification datasets.
 identification = run_identification( ...
     cfg, ...
     protocol, ...
     systemDynamics, ...
-    horizonTriggerCommand);
+    commandLimit);
 training = identification.Training;
 validation = identification.Validation;
 extrapolation = identification.Extrapolation;
@@ -46,21 +46,23 @@ candidateRows = modelFit.Candidates;
 bestCandidate = modelFit.BestCandidate;
 best_model = modelFit.BestModel;
 
-function horizonTriggerCommand = run_horizon_calibration(cfg, protocol)
-baselineCommand = cfg.actuator.lowerLimit;
-calibrator = AeropendulumHorizonCalibrator(cfg, protocol);
-horizonTriggerCommand = calibrator.run(baselineCommand);
+function commandLimit = configured_command_limit(cfg)
+commandLimit = core.ActuatorInput.upper_limit(cfg.actuator);
+fprintf( ...
+    "Aeropendulum command limit: %.0f %s (configured actuator upper limit).\n", ...
+    commandLimit, ...
+    char(string(cfg.actuator.units)));
 end
 
-function systemDynamics = run_system_dynamics(cfg, protocol, horizonTriggerCommand)
-systemDynamicsPolicy = AeropendulumSystemDynamicsInputPolicy(horizonTriggerCommand);
+function systemDynamics = run_system_dynamics(cfg, protocol, commandLimit)
+systemDynamicsPolicy = AeropendulumSystemDynamicsInputPolicy(commandLimit);
 systemDynamicsAnalysis = SystemDynamicsAnalysis(systemDynamicsPolicy, cfg, protocol);
 systemDynamics = systemDynamicsAnalysis.run();
 end
 
 function identification = run_identification( ...
-        cfg, protocol, systemDynamics, horizonTriggerCommand)
-identificationPolicy = AeropendulumIdentificationPolicy(horizonTriggerCommand);
+        cfg, protocol, systemDynamics, commandLimit)
+identificationPolicy = AeropendulumIdentificationPolicy(commandLimit);
 identificationAnalysis = IdentificationAnalysis( ...
     identificationPolicy, ...
     cfg, ...
