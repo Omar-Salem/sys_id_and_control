@@ -8,9 +8,14 @@
       "esc": 14
     }
   },
-  "horizon": {
-    "thresholdPercentOfVerticalToHorizontal": 5.0,
-    "thresholdPercentOfVerticalToHorizontalComment": "100% is pi/2 rad: the pitch span from vertical-down rest to the horizontal horizon. Firmware horizon protection uses this band around 0 rad."
+  "rig": {
+    "massKg": 0.0,
+    "centerOfMassArmMeters": 0.0,
+    "motorMomentArmMeters": 0.0,
+    "gravityMetersPerSecondSquared": 9.80665
+  },
+  "power": {
+    "supplyVoltageVolts": 12.0
   },
   "actuator": {
     "name": "escPulseWidth",

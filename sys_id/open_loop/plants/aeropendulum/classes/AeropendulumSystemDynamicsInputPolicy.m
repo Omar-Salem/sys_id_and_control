@@ -16,10 +16,9 @@ classdef AeropendulumSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
         baselineCommand = cfg.actuator.lowerLimit;
         end
 
-        function stepCommand = step_command(obj, cfg, ~, baselineCommand)
-        stepCommandGenerator = AeropendulumStepCommandGenerator(cfg);
-        stepCommand = stepCommandGenerator.run( ...
-            baselineCommand, ...
+        function stepCommand = step_command(obj, ~, ~, ~)
+        error("Aeropendulum:UseGuidedSystemDynamicsPipeline", ...
+            "Aeropendulum system dynamics must use run_aeropendulum_open_loop so commands are planned from the static thrust map and rig physics. Ignoring legacy command limit %.0f.", ...
             obj.CommandLimit);
         end
     end

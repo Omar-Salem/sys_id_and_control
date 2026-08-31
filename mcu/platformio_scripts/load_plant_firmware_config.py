@@ -1,5 +1,5 @@
 import sys
-from math import isfinite, pi
+from math import isfinite
 from pathlib import Path
 
 Import("env")
@@ -81,6 +81,14 @@ def read_positive_integer(config_path, config, key):
         raise ValueError(f"{config_path}: {key} must be a positive integer")
 
     return int(rounded_value)
+
+
+def read_positive_scalar(config_path, config, key):
+    value = read_finite_scalar(config_path, config, key)
+    if value <= 0:
+        raise ValueError(f"{config_path}: {key} must be positive")
+
+    return value
 
 
 def read_integer(config_path, config, key):
@@ -299,6 +307,31 @@ def append_pin_defines(prefix, config_path, mcu_config):
             str(read_integer(config_path, pins_config, pin_name)))
 
 
+def derived_horizon_threshold_rad(config_path, project_config):
+    mcu_config = read_object(config_path, project_config, "mcu")
+    rig_config = read_object(config_path, project_config, "rig")
+    sample_rate_hz = read_positive_scalar(config_path, mcu_config, "sampleRateHz")
+    center_of_mass_arm_m = read_positive_scalar(
+        config_path,
+        rig_config,
+        "centerOfMassArmMeters")
+    gravity_m_s2 = read_positive_scalar(
+        config_path,
+        rig_config,
+        "gravityMetersPerSecondSquared")
+    detection_to_stop_seconds = 2.0 / sample_rate_hz
+    return 0.5 * gravity_m_s2 / center_of_mass_arm_m * (
+        detection_to_stop_seconds ** 2)
+
+
+def should_emit_horizon_threshold(define_prefix):
+    if define_prefix != "AEROPENDULUM":
+        return False
+
+    project_dir = Path(env.subst("$PROJECT_DIR")).resolve()
+    return project_dir.name != "aeropendulum_static_thrust"
+
+
 config_file = resolve_project_path(
     get_required_project_option("custom_plant_config_file"))
 define_prefix = get_required_project_option("custom_cpp_define_prefix")
@@ -376,15 +409,10 @@ append_actuator_define(
     actuator_data_type,
     config_file)
 
-if define_prefix == "AEROPENDULUM":
-    horizon_config = read_object(config_file, project_config, "horizon")
-    horizon_threshold_rad = (
-        read_finite_scalar(
-            config_file,
-            horizon_config,
-            "thresholdPercentOfVerticalToHorizontal")
-        / 100.0
-        * (pi / 2.0))
+if should_emit_horizon_threshold(define_prefix):
+    horizon_threshold_rad = derived_horizon_threshold_rad(
+        config_file,
+        project_config)
     append_define(
         f"{define_prefix}_HORIZON_THRESHOLD_RAD",
         format_float_literal(horizon_threshold_rad, "single"))
