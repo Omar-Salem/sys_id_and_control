@@ -11,8 +11,7 @@
   "rig": {
     "massKg": 0.0,
     "centerOfMassArmMeters": 0.0,
-    "motorMomentArmMeters": 0.0,
-    "gravityMetersPerSecondSquared": 9.80665
+    "motorMomentArmMeters": 0.0
   },
   "power": {
     "supplyVoltageVolts": 12.5
@@ -22,8 +21,7 @@
     "units": "us",
     "dataType": "uint16",
     "fullScaleLowerLimit": 1000,
-    "fullScaleUpperLimit": 2000,
-    "operatingLimitPercent": 16.0
+    "fullScaleUpperLimit": 2000
   },
   "output": {
     "name": "pitchAngle",

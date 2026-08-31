@@ -18,6 +18,7 @@ INTEGER_TYPE_RANGES = {
     "int16": (-32768, 32767),
     "int32": (-2147483648, 2147483647),
 }
+GRAVITY_METERS_PER_SECOND_SQUARED = 9.80665
 
 
 def get_required_project_option(name):
@@ -30,6 +31,28 @@ def get_required_project_option(name):
         raise ValueError(f"PlatformIO option {name} is required")
 
     return value
+
+
+def get_project_option(name, default_value):
+    value = env.GetProjectOption(name)
+    if value is None:
+        return default_value
+
+    value = str(value).strip()
+    if not value:
+        return default_value
+
+    return value
+
+
+def read_project_option_choice(name, allowed_values, default_value):
+    value = get_project_option(name, default_value).lower()
+    if value in allowed_values:
+        return value
+
+    allowed_text = ", ".join(sorted(allowed_values))
+    raise ValueError(
+        f"PlatformIO option {name} must be one of: {allowed_text}")
 
 
 def resolve_project_path(raw_path):
@@ -128,6 +151,10 @@ def resolve_actuator_limits(
 
         return lower_limit, upper_limit
 
+    if "lowerLimit" not in actuator_config or "upperLimit" not in actuator_config:
+        raise ValueError(
+            f"{config_path}: actuator operating limits are missing. Run the plant's static thrust/actuator mapping step to derive actuator.operatingLimitPercent, or provide explicit actuator.lowerLimit and actuator.upperLimit.")
+
     lower_limit = read_finite_scalar(config_path, actuator_config, "lowerLimit")
     upper_limit = read_finite_scalar(config_path, actuator_config, "upperLimit")
     return lower_limit, upper_limit
@@ -179,7 +206,8 @@ def read_operating_scale(config_path, actuator_config):
     return operating_limit_percent / 100
 
 
-def read_actuator_firmware_config(config_path, actuator_config):
+def read_actuator_firmware_config(
+        config_path, actuator_config, use_full_scale_input_limits):
     actuator_data_type = canonical_actuator_data_type(
         config_path,
         actuator_config)
@@ -191,12 +219,16 @@ def read_actuator_firmware_config(config_path, actuator_config):
         config_path,
         actuator_config,
         "fullScaleUpperLimit")
-    lower_limit, upper_limit = resolve_actuator_limits(
-        config_path,
-        actuator_config,
-        actuator_data_type,
-        full_scale_lower_limit,
-        full_scale_upper_limit)
+    if use_full_scale_input_limits:
+        lower_limit = full_scale_lower_limit
+        upper_limit = full_scale_upper_limit
+    else:
+        lower_limit, upper_limit = resolve_actuator_limits(
+            config_path,
+            actuator_config,
+            actuator_data_type,
+            full_scale_lower_limit,
+            full_scale_upper_limit)
 
     if upper_limit < lower_limit:
         raise ValueError(
@@ -315,21 +347,40 @@ def derived_horizon_threshold_rad(config_path, project_config):
         config_path,
         rig_config,
         "centerOfMassArmMeters")
-    gravity_m_s2 = read_positive_scalar(
-        config_path,
-        rig_config,
-        "gravityMetersPerSecondSquared")
     detection_to_stop_seconds = 2.0 / sample_rate_hz
-    return 0.5 * gravity_m_s2 / center_of_mass_arm_m * (
-        detection_to_stop_seconds ** 2)
+    return (
+        0.5 * GRAVITY_METERS_PER_SECOND_SQUARED
+        / center_of_mass_arm_m
+        * (detection_to_stop_seconds ** 2))
 
 
-def should_emit_horizon_threshold(define_prefix):
+def read_actuator_limit_source():
+    return read_project_option_choice(
+        "custom_actuator_limit_source",
+        {"configured", "full_scale"},
+        "configured")
+
+
+def read_horizon_threshold_source(define_prefix):
+    default_value = "none"
     if define_prefix != "AEROPENDULUM":
-        return False
+        return read_project_option_choice(
+            "custom_horizon_threshold_source",
+            {"none"},
+            default_value)
 
-    project_dir = Path(env.subst("$PROJECT_DIR")).resolve()
-    return project_dir.name != "aeropendulum_static_thrust"
+    return read_project_option_choice(
+        "custom_horizon_threshold_source",
+        {"derived", "none"},
+        "derived")
+
+
+def should_emit_horizon_threshold(horizon_threshold_source):
+    return horizon_threshold_source == "derived"
+
+
+def use_full_scale_input_limits(actuator_limit_source):
+    return actuator_limit_source == "full_scale"
 
 
 config_file = resolve_project_path(
@@ -338,6 +389,8 @@ define_prefix = get_required_project_option("custom_cpp_define_prefix")
 project_config = read_project_config(config_file)
 mcu_config = read_object(config_file, project_config, "mcu")
 actuator_config = read_object(config_file, project_config, "actuator")
+actuator_limit_source = read_actuator_limit_source()
+horizon_threshold_source = read_horizon_threshold_source(define_prefix)
 
 control_loop_rate_hz = read_positive_integer(
     config_file,
@@ -345,7 +398,8 @@ control_loop_rate_hz = read_positive_integer(
     "sampleRateHz")
 actuator_firmware_config = read_actuator_firmware_config(
     config_file,
-    actuator_config)
+    actuator_config,
+    use_full_scale_input_limits(actuator_limit_source))
 actuator_data_type = actuator_firmware_config["data_type"]
 
 append_define(
@@ -409,7 +463,7 @@ append_actuator_define(
     actuator_data_type,
     config_file)
 
-if should_emit_horizon_threshold(define_prefix):
+if should_emit_horizon_threshold(horizon_threshold_source):
     horizon_threshold_rad = derived_horizon_threshold_rad(
         config_file,
         project_config)

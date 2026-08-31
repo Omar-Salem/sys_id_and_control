@@ -1,6 +1,5 @@
 classdef TorqueExperiment
     properties (Constant, Access = private)
-        GravityMetersPerSecondSquared = 9.80665
         BaselineCacheVersion = 3
     end
 
@@ -872,7 +871,7 @@ classdef TorqueExperiment
 
         function torqueNm = calculate_load_torque_nm(obj, massKg)
         torqueNm = massKg * ...
-            obj.GravityMetersPerSecondSquared * ...
+            core.PhysicalConstants.GravityMetersPerSecondSquared * ...
             obj.WheelRadiusM;
         end
 
