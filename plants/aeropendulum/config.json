@@ -15,7 +15,7 @@
     "gravityMetersPerSecondSquared": 9.80665
   },
   "power": {
-    "supplyVoltageVolts": 12.0
+    "supplyVoltageVolts": 12.5
   },
   "actuator": {
     "name": "escPulseWidth",
