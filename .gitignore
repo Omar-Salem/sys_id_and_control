@@ -8,6 +8,9 @@
 *.slx.r*
 *.mdl.r*
 *.xml
+!resources/
+!resources/project/
+!resources/project/**
 sys_id/resources/
 !sys_id/resources/
 sys_id/resources/*

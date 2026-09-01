@@ -11,7 +11,7 @@
   "rig": {
     "_comment": "centerOfMassArmEstimateMeters is measured from the pivot axis to the combined center of mass of the moving pendulum assembly.",
     "massKg": 0.19662,
-    "centerOfMassArmEstimateMeters": 0.09,
+    "centerOfMassArmEstimateMeters": 0.1,
     "motorMomentArmMeters": 0.15755
   },
   "power": {
