@@ -19,15 +19,15 @@
   },
   "staticThrustMap": {
     "holdDurationSeconds": 5,
-    "commandIncrementPercent": 5
+    "commandIncrementPercent": 2.5,
+    "repeatCount": 3
   },
   "actuator": {
     "name": "escPulseWidth",
     "units": "us",
     "dataType": "uint16",
     "fullScaleLowerLimit": 1000,
-    "fullScaleUpperLimit": 2000,
-    "operatingLimitPercent": 16.3
+    "fullScaleUpperLimit": 2000
   },
   "output": {
     "name": "pitchAngle",

@@ -157,17 +157,40 @@ classdef ProjectConfig
         end
 
         actuatorCfg = cfg.actuator;
-        if ~core.ProjectConfig.struct_has_member(actuatorCfg, "operatingLimitPercent")
-            return
-        end
+        hasOperatingLimitPercent = ...
+            core.ProjectConfig.struct_has_member( ...
+            actuatorCfg, ...
+            "operatingLimitPercent");
+        hasLowerLimit = core.ProjectConfig.struct_has_member( ...
+            actuatorCfg, ...
+            "lowerLimit");
+        hasUpperLimit = core.ProjectConfig.struct_has_member( ...
+            actuatorCfg, ...
+            "upperLimit");
 
-        if core.ProjectConfig.struct_has_member(actuatorCfg, "lowerLimit") || ...
-                core.ProjectConfig.struct_has_member(actuatorCfg, "upperLimit")
+        if hasOperatingLimitPercent && (hasLowerLimit || hasUpperLimit)
             error("SYSID:AmbiguousActuatorLimits", ...
                 "Use actuator.operatingLimitPercent or explicit actuator limits, not both.");
         end
 
         core.ProjectConfig.validate_full_scale_operating_span(actuatorCfg);
+
+        if ~hasOperatingLimitPercent
+            if hasLowerLimit || hasUpperLimit
+                core.ProjectConfig.validate_explicit_actuator_limits( ...
+                    actuatorCfg, ...
+                    hasLowerLimit, ...
+                    hasUpperLimit);
+                cfg.actuator = actuatorCfg;
+                return
+            end
+
+            actuatorCfg.lowerLimit = actuatorCfg.fullScaleLowerLimit;
+            actuatorCfg.upperLimit = actuatorCfg.fullScaleUpperLimit;
+            cfg.actuator = actuatorCfg;
+            return
+        end
+
         operatingScale = core.ProjectConfig.validated_operating_scale(actuatorCfg);
         [lowerLimit, upperLimit] = core.ProjectConfig.calculate_operating_limits( ...
             actuatorCfg.fullScaleLowerLimit, ...
@@ -215,7 +238,7 @@ classdef ProjectConfig
         for fieldIndex = 1:numel(requiredFields)
             if ~core.ProjectConfig.struct_has_member(actuatorCfg, requiredFields(fieldIndex))
                 error("SYSID:MissingActuatorFullScaleLimit", ...
-                    "actuator.%s is required with actuator.operatingLimitPercent.", ...
+                    "actuator.%s is required to derive actuator input limits.", ...
                     requiredFields(fieldIndex));
             end
         end
@@ -225,6 +248,25 @@ classdef ProjectConfig
         if fullScaleUpperLimit <= fullScaleLowerLimit
             error("SYSID:UnsupportedActuatorOperatingLimitPercent", ...
                 "actuator.fullScaleUpperLimit must be greater than fullScaleLowerLimit.");
+        end
+        end
+
+        function validate_explicit_actuator_limits( ...
+                actuatorCfg, hasLowerLimit, hasUpperLimit)
+        if ~(hasLowerLimit && hasUpperLimit)
+            error("SYSID:IncompleteActuatorLimits", ...
+                "Use both actuator.lowerLimit and actuator.upperLimit, or neither.");
+        end
+
+        if actuatorCfg.upperLimit < actuatorCfg.lowerLimit
+            error("SYSID:InvalidActuatorLimits", ...
+                "actuator.upperLimit must be greater than or equal to actuator.lowerLimit.");
+        end
+
+        if actuatorCfg.lowerLimit < actuatorCfg.fullScaleLowerLimit || ...
+                actuatorCfg.upperLimit > actuatorCfg.fullScaleUpperLimit
+            error("SYSID:InvalidActuatorLimits", ...
+                "Explicit actuator limits must be inside the full-scale actuator range.");
         end
         end
 

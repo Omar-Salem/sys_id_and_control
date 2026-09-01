@@ -273,9 +273,10 @@ classdef Firmware
                 timeoutSeconds);
         catch connectionError
             error("SYSID:McuConnectionFailed", ...
-                "Could not connect to MCU endpoint %s:%d. Last error: %s", ...
+                "Could not connect to MCU endpoint %s:%d. %s Last error: %s", ...
                 endpoint, ...
                 port, ...
+                core.Firmware.connection_failure_advice(endpoint), ...
                 connectionError.message);
         end
         end
@@ -293,6 +294,18 @@ classdef Firmware
             error("SYSID:MissingMcuEndpoint", ...
                 "MCU config must define a nonempty mcu.host.");
         end
+        end
+
+        function advice = connection_failure_advice(endpoint)
+        endpoint = lower(string(endpoint));
+        if endsWith(endpoint, ".local")
+            advice = ...
+                "The .local hostname did not resolve; make sure the MCU is powered, flashed with the expected firmware, connected to the same WiFi network, and reporting its IP address on Serial Monitor. If mDNS is unreliable, set mcu.host to that IP address in the plant config.";
+            return
+        end
+
+        advice = ...
+            "Make sure the MCU is powered, flashed with the expected firmware, connected to the same WiFi network, and listening on the configured port.";
         end
 
         function tf = struct_has_member(value, fieldName)

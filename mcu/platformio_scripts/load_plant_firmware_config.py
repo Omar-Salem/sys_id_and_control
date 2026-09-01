@@ -152,9 +152,14 @@ def resolve_actuator_limits(
 
         return lower_limit, upper_limit
 
-    if "lowerLimit" not in actuator_config or "upperLimit" not in actuator_config:
+    has_lower_limit = "lowerLimit" in actuator_config
+    has_upper_limit = "upperLimit" in actuator_config
+    if not has_lower_limit and not has_upper_limit:
+        return full_scale_lower_limit, full_scale_upper_limit
+
+    if not has_lower_limit or not has_upper_limit:
         raise ValueError(
-            f"{config_path}: actuator operating limits are missing. Run the plant's static thrust/actuator mapping step to derive actuator.operatingLimitPercent, or provide explicit actuator.lowerLimit and actuator.upperLimit.")
+            f"{config_path}: use both actuator.lowerLimit and actuator.upperLimit, or neither")
 
     lower_limit = read_finite_scalar(config_path, actuator_config, "lowerLimit")
     upper_limit = read_finite_scalar(config_path, actuator_config, "upperLimit")
