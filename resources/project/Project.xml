@@ -1043,6 +1043,13 @@
                                     </Category>
                                 </Info>
                             </File>
+                            <File Location="AeropendulumProtectedRunValidator.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
                             <File Location="AeropendulumRepeatabilityPolicy.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
@@ -1350,13 +1357,27 @@
                 </File>
             </File>
         </File>
+        <File Location="setup_sys_id_paths.m">
+            <Info>
+                <Category UUID="FileClassCategory">
+                    <Label UUID="design"/>
+                </Category>
+            </Info>
+        </File>
+        <File Location="project_startup.m">
+            <Info>
+                <Category UUID="FileClassCategory">
+                    <Label UUID="design"/>
+                </Category>
+            </Info>
+        </File>
     </Files>
     <Info Location="ProjectData">
         <Info Name="sys_id_and_control"/>
     </Info>
     <WorkingFolders Location="Root">
         <Reference Location="ProjectStartupFolder">
-            <Info Ref="sys_id" Type="Relative"/>
+            <Info Ref="." Type="Relative"/>
         </Reference>
     </WorkingFolders>
     <Root Location="Extensions">
@@ -1408,4 +1429,9 @@
             <Info Ref="sys_id/open_loop/validation" Type="Relative"/>
         </Reference>
     </ProjectPath>
+    <EntryPoints Location="Root">
+        <EntryPoint Location="26fe3c6c-5790-4697-ad34-548c32bbfbc5">
+            <Info File="project_startup.m" GroupUUID="default" Icon="" Name="project_startup" Type="StartUp" Visible="0"/>
+        </EntryPoint>
+    </EntryPoints>
 </project>

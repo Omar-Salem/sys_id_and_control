@@ -317,6 +317,7 @@ for runIndex = 1:plannedRunCount
         cfg, ...
         protocol, ...
         profile, ...
+        settings, ...
         runName, ...
         momentumGuard);
     momentumObservation = momentumGuard.observe_profile_run( ...
@@ -399,19 +400,31 @@ rawRun = core.RunAcquisition.acquire_raw_run( ...
 core.RunValidator.validate_finite_vector(rawRun.y, "y", runName);
 end
 
-function rawRun = acquire_profile_run(cfg, protocol, profile, runName)
-rawRun = core.RunAcquisition.acquire_raw_run( ...
-    cfg, ...
+function rawRun = acquire_protected_profile_run( ...
+        cfg, protocol, profile, settings, runName)
+rawRun = core.Firmware.read_hardware_run( ...
+    cfg.mcu, ...
     protocol, ...
     profile.InputVector, ...
     runName);
-core.RunValidator.validate_finite_vector(rawRun.y, "y", runName);
+rawRun = AeropendulumProtectedRunValidator.validate_free_profile_run( ...
+    rawRun, ...
+    profile.InputVector, ...
+    cfg, ...
+    protocol, ...
+    settings, ...
+    runName);
 end
 
 function rawRun = acquire_safe_free_profile_run( ...
-        cfg, protocol, profile, runName, momentumGuard)
+        cfg, protocol, profile, settings, runName, momentumGuard)
 momentumGuard.reset_run();
-rawRun = acquire_profile_run(cfg, protocol, profile, runName);
+rawRun = acquire_protected_profile_run( ...
+    cfg, ...
+    protocol, ...
+    profile, ...
+    settings, ...
+    runName);
 end
 
 function summary = summarize_free_step_run( ...
@@ -464,25 +477,49 @@ end
 
 function output = active_step_output(rawRun, profile)
 lastStepSampleIndex = min(profile.StepEndSampleIndex, numel(rawRun.y));
-if interactive_recovery_started(rawRun)
+if protected_stop_started(rawRun)
     lastStepSampleIndex = min( ...
         lastStepSampleIndex, ...
-        rawRun.recoveryStartSampleIndex - 1);
+        protected_stop_sample_index(rawRun) - 1);
+end
+
+if lastStepSampleIndex < profile.StepStartSampleIndex
+    output = zeros(0, 1);
+    return
 end
 
 firstStepSampleIndex = min(profile.StepStartSampleIndex, lastStepSampleIndex);
 output = rawRun.y(firstStepSampleIndex:lastStepSampleIndex);
 end
 
-function started = interactive_recovery_started(rawRun)
+function started = protected_stop_started(rawRun)
 started = false;
-if ~struct_has_member(rawRun, "recoveryStarted")
+if struct_has_member(rawRun, "protectedStopStarted")
+    protectedStopStarted = logical(rawRun.protectedStopStarted);
+    if isscalar(protectedStopStarted)
+        started = protectedStopStarted;
+    end
     return
 end
 
+if ~struct_has_member(rawRun, "recoveryStarted")
+    return
+end
 recoveryStarted = logical(rawRun.recoveryStarted);
 if isscalar(recoveryStarted)
     started = recoveryStarted;
+end
+end
+
+function sampleIndex = protected_stop_sample_index(rawRun)
+sampleIndex = NaN;
+if struct_has_member(rawRun, "protectedStopSampleIndex")
+    sampleIndex = rawRun.protectedStopSampleIndex;
+    return
+end
+
+if struct_has_member(rawRun, "recoveryStartSampleIndex")
+    sampleIndex = rawRun.recoveryStartSampleIndex;
 end
 end
 
