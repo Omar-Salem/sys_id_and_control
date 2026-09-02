@@ -14,12 +14,12 @@ classdef SelfBalancingMotorTorqueAdapter < OpenLoopRunAcquirer
 
         function appliedInput = build_applied_input(obj, cfg, ~, scalarInput)
         scalarInput = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
+            obj.actuator_config(cfg), ...
             scalarInput(:));
-        appliedInput = zeros(numel(scalarInput), 2);
+        appliedInput = zeros(numel(scalarInput), numel(cfg.actuators));
         appliedInput(:, obj.Target.CommandColumn) = scalarInput;
         appliedInput = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
+            cfg.actuators, ...
             appliedInput);
         end
 
@@ -53,11 +53,23 @@ classdef SelfBalancingMotorTorqueAdapter < OpenLoopRunAcquirer
     end
 
     methods (Static, Access = private)
+        function actuatorCfg = actuator_config_for_target(cfg, target)
+        actuatorCfg = cfg.actuators(target.CommandColumn);
+        end
+
         function target = make_target(name, commandColumn, outputColumn)
         target = struct( ...
             "Name", string(name), ...
             "CommandColumn", commandColumn, ...
             "OutputColumn", outputColumn);
+        end
+    end
+
+    methods (Access = private)
+        function actuatorCfg = actuator_config(obj, cfg)
+        actuatorCfg = SelfBalancingMotorTorqueAdapter.actuator_config_for_target( ...
+            cfg, ...
+            obj.Target);
         end
     end
 end

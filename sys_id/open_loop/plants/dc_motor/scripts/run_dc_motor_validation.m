@@ -2,30 +2,49 @@ clc;
 clear;
 close all;
 
-scriptRoot = fileparts(mfilename("fullpath"));
-plantRoot = fileparts(scriptRoot);
-configPath = fullfile(plantRoot, "config.json");
+scriptTimer = tic;
 
-cfg = core.ProjectConfig.build_cfg(configPath);
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+try
+    scriptRoot = fileparts(mfilename("fullpath"));
+    plantRoot = fileparts(scriptRoot);
+    configPath = fullfile(plantRoot, "config.json");
 
-%% Stage 1: validate output signal sanity against a monotonic staircase.
-outputSanity = run_output_sanity(cfg, protocol);
+    cfg = core.ProjectConfig.build_cfg(configPath);
+    protocol = core.Firmware.build_firmware_protocol_contract( ...
+        cfg.actuators, ...
+        cfg.outputs);
 
-%% Stage 2: quantify steady sensor noise before identification work.
-noiseProfile = run_noise_profile(cfg, protocol);
+    %% Stage 1: validate output signal sanity against a monotonic staircase.
+    outputSanity = run_output_sanity(cfg, protocol);
 
-%% Stage 3: fit the low-order dynamics required to size validation inputs.
-systemDynamics = run_system_dynamics(cfg, protocol);
+    %% Stage 2: quantify steady sensor noise before identification work.
+    noiseProfile = run_noise_profile(cfg, protocol);
 
-%% Stage 4: audit the configured sample rate against fitted dynamics.
-sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics);
+    %% Stage 3: fit the low-order dynamics required to size validation inputs.
+    systemDynamics = run_system_dynamics(cfg, protocol);
 
-%% Stage 5: audit repeatability under the DC motor dynamic validation command.
-repeatability = run_repeatability(cfg, protocol, systemDynamics);
+    %% Stage 4: audit the configured sample rate against fitted dynamics.
+    sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics);
 
-%% Stage 6: map output range across the DC motor actuator envelope.
-outputRange = run_output_range(cfg, protocol, systemDynamics);
+    %% Stage 5: audit repeatability under the DC motor dynamic validation command.
+    repeatability = run_repeatability(cfg, protocol, systemDynamics);
+
+    %% Stage 6: map output range across the DC motor actuator envelope.
+    outputRange = run_output_range(cfg, protocol, systemDynamics);
+
+    print_script_elapsed_time("DC motor validation", scriptTimer, "completed");
+catch scriptError
+    print_script_elapsed_time("DC motor validation", scriptTimer, "failed");
+    rethrow(scriptError);
+end
+
+function print_script_elapsed_time(scriptName, scriptTimer, completionState)
+elapsedSeconds = toc(scriptTimer);
+fprintf("\n%s %s in %.2f seconds.\n", ...
+    scriptName, ...
+    completionState, ...
+    elapsedSeconds);
+end
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
 systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();

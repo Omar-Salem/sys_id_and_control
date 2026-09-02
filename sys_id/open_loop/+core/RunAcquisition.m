@@ -24,7 +24,7 @@ classdef RunAcquisition
         end
 
         function rawRun = acquire_validated_raw_run(cfg, runName, rawRunProvider)
-        outputSanity = cfg.output.sanity;
+        outputSanity = cfg.validation.outputSanity;
         maximumAttemptCount = outputSanity.maximumAcquisitionAttemptCount;
 
         for attemptIndex = 1:maximumAttemptCount

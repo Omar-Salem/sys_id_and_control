@@ -42,7 +42,7 @@ classdef AeropendulumCommandEnvelope
     methods (Static, Access = private)
         function inputUpper = command_limited_upper_command( ...
                 cfg, inputLower, commandLimit)
-        inputUpperLimit = core.ActuatorInput.upper_limit(cfg.actuator);
+        inputUpperLimit = core.ActuatorInput.upper_limit(cfg.actuators);
 
         if commandLimit <= inputLower
             error("Aeropendulum:InvalidCommandLimit", ...
@@ -57,14 +57,14 @@ classdef AeropendulumCommandEnvelope
         end
 
         commandResolution = AeropendulumCommandEnvelope.command_resolution( ...
-            cfg.actuator);
+            cfg.actuators);
         inputUpper = double(commandLimit) - commandResolution;
         end
 
         function inputBounds = cast_and_validate_bounds( ...
                 cfg, inputLower, inputUpper, commandLimit, rangeName)
         inputBounds = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
+            cfg.actuators, ...
             [inputLower, inputUpper]);
         inputBounds = inputBounds(:).';
 
@@ -81,7 +81,7 @@ classdef AeropendulumCommandEnvelope
 
         function command = system_dynamics_command(cfg, rawCommand)
         command = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
+            cfg.actuators, ...
             rawCommand);
         command = command(1);
         end

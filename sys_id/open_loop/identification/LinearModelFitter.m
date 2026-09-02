@@ -63,6 +63,11 @@ classdef LinearModelFitter
         function candidateRows = search_transfer_function_models(obj, ...
                 candidateRows, training, validation, extrapolation, maximumSearchOrder, ...
                 inputDelayCandidates)
+        if obj.is_multi_channel_data(training)
+            fprintf("Skipping transfer-function grid for multi-channel data.\n");
+            return
+        end
+
         fprintf("Searching transfer-function models");
         for poleCount = 1:maximumSearchOrder
             for zeroCount = 0:(poleCount - 1)
@@ -98,6 +103,11 @@ classdef LinearModelFitter
         for outputOrder = 1:maximumSearchOrder
             for inputOrder = 1:maximumSearchOrder
                 for inputDelay = inputDelayCandidates
+                    orderSpec = obj.build_arx_order_spec( ...
+                        training, ...
+                        outputOrder, ...
+                        inputOrder, ...
+                        inputDelay);
                     candidateName = sprintf( ...
                         "arx na=%d nb=%d nk=%d", ...
                         outputOrder, ...
@@ -106,7 +116,7 @@ classdef LinearModelFitter
                     candidateRows = obj.try_add_candidate( ...
                         candidateRows, ...
                         candidateName, ...
-                        @() arx(training, [outputOrder inputOrder inputDelay]), ...
+                        @() arx(training, orderSpec), ...
                         validation, ...
                         extrapolation);
                 end
@@ -335,13 +345,25 @@ classdef LinearModelFitter
 
         function worstLag = worst_residual_lag1(obj, residualData)
         residuals = residualData.OutputData;
+        if ~iscell(residuals)
+            residuals = {residuals};
+        end
+
         worstLag = 0;
 
         for experimentIndex = 1:numel(residuals)
-            residual = residuals{experimentIndex};
-            residual = residual(:);
-            lag = obj.local_corr(residual(1:end - 1), residual(2:end));
-            worstLag = max(worstLag, abs(lag));
+            residual = obj.as_sample_matrix(residuals{experimentIndex});
+            if size(residual, 1) < 2
+                continue
+            end
+
+            for outputIndex = 1:size(residual, 2)
+                outputResidual = residual(:, outputIndex);
+                lag = obj.local_corr( ...
+                    outputResidual(1:end - 1), ...
+                    outputResidual(2:end));
+                worstLag = max(worstLag, abs(lag));
+            end
         end
         end
 
@@ -361,6 +383,32 @@ classdef LinearModelFitter
         directFeedthroughTolerance = 1.0e-9;
         [~, ~, ~, directMatrix] = ssdata(ss(model));
         hasDirectFeedthrough = any(abs(directMatrix(:)) > directFeedthroughTolerance);
+        end
+
+        function orderSpec = build_arx_order_spec(~, ...
+                data, outputOrder, inputOrder, inputDelay)
+        outputCount = numel(data.OutputName);
+        inputCount = numel(data.InputName);
+
+        if outputCount == 1 && inputCount == 1
+            orderSpec = [outputOrder inputOrder inputDelay];
+            return
+        end
+
+        outputOrders = outputOrder * ones(outputCount, outputCount);
+        inputOrders = inputOrder * ones(outputCount, inputCount);
+        inputDelays = inputDelay * ones(outputCount, inputCount);
+        orderSpec = [outputOrders inputOrders inputDelays];
+        end
+
+        function isMultiChannel = is_multi_channel_data(~, data)
+        isMultiChannel = numel(data.InputName) > 1 || numel(data.OutputName) > 1;
+        end
+
+        function samples = as_sample_matrix(~, samples)
+        if isvector(samples)
+            samples = samples(:);
+        end
         end
     end
 end

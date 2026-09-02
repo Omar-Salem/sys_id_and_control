@@ -1,5 +1,8 @@
 #include "EncoderVelocityEstimator.h"
 
+EncoderVelocityEstimator::EncoderVelocityEstimator(float countsPerRevolution)
+  : radiansPerCount(calculateRadiansPerCount(countsPerRevolution)) {}
+
 float EncoderVelocityEstimator::estimateAngularVelocity(
     Encoder& encoder,
     uint32_t samplePeriodUs) {
@@ -118,6 +121,15 @@ uint32_t EncoderVelocityEstimator::stalePulseAgeLimitUs(
       : pulsePeriodUs * stalePulsePeriodMultiplier;
 
   return maximumUint32(scaledPulseAgeUs, minimumStoppedPulseAgeUs);
+}
+
+float EncoderVelocityEstimator::calculateRadiansPerCount(
+    float countsPerRevolution) {
+  if (countsPerRevolution <= 0.0f) {
+    return 0.0f;
+  }
+
+  return radiansPerRevolution / countsPerRevolution;
 }
 
 uint32_t EncoderVelocityEstimator::maximumUint32(

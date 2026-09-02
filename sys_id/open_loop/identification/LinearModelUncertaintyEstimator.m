@@ -87,6 +87,14 @@ classdef LinearModelUncertaintyEstimator
         end
 
         function gain = model_gain(~, model, frequencyRadPerSecond)
+        [outputCount, inputCount] = size(ss(model));
+        if outputCount ~= 1 || inputCount ~= 1
+            error("ModelUncertainty:MimoPlantUnsupported", ...
+                "Linear gain-spread uncertainty supports SISO plants only; model has %.0f outputs and %.0f inputs.", ...
+                outputCount, ...
+                inputCount);
+        end
+
         frequencyResponse = freqresp(tf(model), frequencyRadPerSecond);
         gain = abs(frequencyResponse(1));
 

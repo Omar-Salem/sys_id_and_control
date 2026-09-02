@@ -45,7 +45,28 @@ def merge_project_config(base_config, overlay_config):
         base_value = merged_config.get(key)
         if isinstance(base_value, dict) and isinstance(value, dict):
             merged_config[key] = merge_project_config(base_value, value)
+        elif can_merge_object_lists(base_value, value):
+            merged_config[key] = merge_object_lists(base_value, value)
         else:
             merged_config[key] = value
 
     return merged_config
+
+
+def can_merge_object_lists(base_value, overlay_value):
+    if not isinstance(base_value, list) or not isinstance(overlay_value, list):
+        return False
+
+    if len(base_value) != len(overlay_value):
+        return False
+
+    return all(
+        isinstance(base_item, dict) and isinstance(overlay_item, dict)
+        for base_item, overlay_item in zip(base_value, overlay_value))
+
+
+def merge_object_lists(base_value, overlay_value):
+    return [
+        merge_project_config(base_item, overlay_item)
+        for base_item, overlay_item in zip(base_value, overlay_value)
+    ]

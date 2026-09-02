@@ -7,6 +7,7 @@ classdef ProjectConfig
 
         configPath = core.ProjectConfig.canonical_config_path(configPath);
         cfg = core.ProjectConfig.load_project_config(configPath);
+        cfg = core.ProjectConfig.validate_channel_config_members(cfg);
         cfg = core.ProjectConfig.resolve_actuator_operating_limits(cfg);
         cfg = core.ProjectConfig.resolve_config_relative_paths(cfg, configPath);
         cfg = core.ProjectConfig.normalize_numeric_values(cfg);
@@ -136,13 +137,12 @@ classdef ProjectConfig
             fieldName = overlayFieldNames{fieldIndex};
             overlayValue = overlayConfig.(fieldName);
 
-            if core.ProjectConfig.struct_has_member(mergedConfig, fieldName) && ...
-                    isstruct(mergedConfig.(fieldName)) && ...
-                    isstruct(overlayValue) && ...
-                    isscalar(mergedConfig.(fieldName)) && ...
-                    isscalar(overlayValue)
+            if core.ProjectConfig.can_merge_struct_values( ...
+                    mergedConfig, ...
+                    fieldName, ...
+                    overlayValue)
                 mergedConfig.(fieldName) = ...
-                    core.ProjectConfig.merge_config_structs( ...
+                    core.ProjectConfig.merge_struct_values( ...
                     mergedConfig.(fieldName), ...
                     overlayValue);
                 continue
@@ -152,12 +152,136 @@ classdef ProjectConfig
         end
         end
 
-        function cfg = resolve_actuator_operating_limits(cfg)
-        if ~core.ProjectConfig.struct_has_member(cfg, "actuator")
+        function tf = can_merge_struct_values(mergedConfig, fieldName, overlayValue)
+        if ~core.ProjectConfig.struct_has_member(mergedConfig, fieldName)
+            tf = false;
             return
         end
 
-        actuatorCfg = cfg.actuator;
+        baseValue = mergedConfig.(fieldName);
+        tf = isstruct(baseValue) && ...
+            isstruct(overlayValue) && ...
+            isequal(size(baseValue), size(overlayValue));
+        end
+
+        function mergedValue = merge_struct_values(baseValue, overlayValue)
+        if isscalar(baseValue)
+            mergedValue = core.ProjectConfig.merge_config_structs( ...
+                baseValue, ...
+                overlayValue);
+            return
+        end
+
+        mergedValue = baseValue;
+        for valueIndex = 1:numel(baseValue)
+            mergedValue(valueIndex) = core.ProjectConfig.merge_config_structs( ...
+                baseValue(valueIndex), ...
+                overlayValue(valueIndex));
+        end
+        end
+
+        function cfg = validate_channel_config_members(cfg)
+        if core.ProjectConfig.struct_has_member(cfg, "actuator") || ...
+                core.ProjectConfig.struct_has_member(cfg, "output")
+            error("SYSID:LegacyChannelConfig", ...
+                "Plant config must use actuators and outputs arrays; actuator/output are not supported.");
+        end
+
+        cfg.actuators = core.ProjectConfig.normalize_channel_array( ...
+            cfg, ...
+            "actuators");
+        cfg.outputs = core.ProjectConfig.normalize_channel_array( ...
+            cfg, ...
+            "outputs");
+        end
+
+        function channels = normalize_channel_array(cfg, fieldName)
+        if ~core.ProjectConfig.struct_has_member(cfg, fieldName)
+            error("SYSID:MissingChannelConfig", ...
+                "Plant config must define %s.", ...
+                fieldName);
+        end
+
+        channels = cfg.(char(fieldName));
+        if isstruct(channels) && ~isempty(channels)
+            channels = channels(:);
+            return
+        end
+
+        if iscell(channels)
+            channels = core.ProjectConfig.cell_channel_array_to_struct_array( ...
+                channels, ...
+                fieldName);
+            return
+        end
+
+        error("SYSID:InvalidChannelConfig", ...
+            "Plant config %s must be a nonempty array of objects.", ...
+            fieldName);
+        end
+
+        function channels = cell_channel_array_to_struct_array( ...
+                channelCells, fieldName)
+        channelCells = channelCells(:);
+        if isempty(channelCells)
+            error("SYSID:InvalidChannelConfig", ...
+                "Plant config %s must be a nonempty array of objects.", ...
+                fieldName);
+        end
+
+        channelFieldNames = strings(0, 1);
+        for channelIndex = 1:numel(channelCells)
+            channel = channelCells{channelIndex};
+            if isstruct(channel) && isscalar(channel)
+                channelFieldNames = unique( ...
+                    [channelFieldNames; string(fieldnames(channel))], ...
+                    "stable");
+                continue
+            end
+
+            error("SYSID:InvalidChannelConfig", ...
+                "Plant config %s channel %.0f must be an object.", ...
+                fieldName, ...
+                channelIndex);
+        end
+
+        channelTemplate = core.ProjectConfig.empty_channel_template( ...
+            channelFieldNames);
+        channels = repmat(channelTemplate, numel(channelCells), 1);
+        for channelIndex = 1:numel(channelCells)
+            channel = channelCells{channelIndex};
+            channelFieldNames = fieldnames(channel);
+            for fieldIndex = 1:numel(channelFieldNames)
+                fieldName = channelFieldNames{fieldIndex};
+                channels(channelIndex).(fieldName) = channel.(fieldName);
+            end
+        end
+        end
+
+        function channelTemplate = empty_channel_template(channelFieldNames)
+        channelTemplate = struct();
+        for fieldIndex = 1:numel(channelFieldNames)
+            fieldName = char(channelFieldNames(fieldIndex));
+            channelTemplate.(fieldName) = [];
+        end
+        end
+
+        function cfg = resolve_actuator_operating_limits(cfg)
+        actuatorCfg = cfg.actuators;
+        resolvedActuatorCfg = ...
+            core.ProjectConfig.resolve_single_actuator_operating_limits( ...
+            actuatorCfg(1));
+        for actuatorIndex = 2:numel(actuatorCfg)
+            resolvedActuatorCfg(actuatorIndex) = ...
+                core.ProjectConfig.resolve_single_actuator_operating_limits( ...
+                actuatorCfg(actuatorIndex));
+        end
+
+        cfg.actuators = resolvedActuatorCfg;
+        end
+
+        function actuatorCfg = resolve_single_actuator_operating_limits( ...
+                actuatorCfg)
         hasOperatingLimitPercent = ...
             core.ProjectConfig.struct_has_member( ...
             actuatorCfg, ...
@@ -182,13 +306,11 @@ classdef ProjectConfig
                     actuatorCfg, ...
                     hasLowerLimit, ...
                     hasUpperLimit);
-                cfg.actuator = actuatorCfg;
                 return
             end
 
             actuatorCfg.lowerLimit = actuatorCfg.fullScaleLowerLimit;
             actuatorCfg.upperLimit = actuatorCfg.fullScaleUpperLimit;
-            cfg.actuator = actuatorCfg;
             return
         end
 
@@ -203,7 +325,6 @@ classdef ProjectConfig
         actuatorCfg.upperLimit = core.ProjectConfig.round_integer_limit_if_needed( ...
             upperLimit, ...
             actuatorCfg.dataType);
-        cfg.actuator = actuatorCfg;
         end
 
         function cfg = resolve_config_relative_paths(cfg, configPath)
@@ -256,7 +377,7 @@ classdef ProjectConfig
         for fieldIndex = 1:numel(requiredFields)
             if ~core.ProjectConfig.struct_has_member(actuatorCfg, requiredFields(fieldIndex))
                 error("SYSID:MissingActuatorFullScaleLimit", ...
-                    "actuator.%s is required to derive actuator input limits.", ...
+                    "actuators[].%s is required to derive actuator input limits.", ...
                     requiredFields(fieldIndex));
             end
         end
@@ -265,7 +386,7 @@ classdef ProjectConfig
         fullScaleUpperLimit = actuatorCfg.fullScaleUpperLimit;
         if fullScaleUpperLimit <= fullScaleLowerLimit
             error("SYSID:UnsupportedActuatorOperatingLimitPercent", ...
-                "actuator.fullScaleUpperLimit must be greater than fullScaleLowerLimit.");
+                "actuators[].fullScaleUpperLimit must be greater than fullScaleLowerLimit.");
         end
         end
 
@@ -273,12 +394,12 @@ classdef ProjectConfig
                 actuatorCfg, hasLowerLimit, hasUpperLimit)
         if ~(hasLowerLimit && hasUpperLimit)
             error("SYSID:IncompleteActuatorLimits", ...
-                "Use both actuator.lowerLimit and actuator.upperLimit, or neither.");
+                "Use both actuators[].lowerLimit and actuators[].upperLimit, or neither.");
         end
 
         if actuatorCfg.upperLimit < actuatorCfg.lowerLimit
             error("SYSID:InvalidActuatorLimits", ...
-                "actuator.upperLimit must be greater than or equal to actuator.lowerLimit.");
+                "actuators[].upperLimit must be greater than or equal to actuators[].lowerLimit.");
         end
 
         if actuatorCfg.lowerLimit < actuatorCfg.fullScaleLowerLimit || ...
@@ -297,7 +418,7 @@ classdef ProjectConfig
                 operatingLimitPercent <= 0 || ...
                 operatingLimitPercent > 100
             error("SYSID:InvalidActuatorOperatingLimitPercent", ...
-                "actuator.operatingLimitPercent must be finite and inside (0, 100].");
+                "actuators[].operatingLimitPercent must be finite and inside (0, 100].");
         end
 
         operatingScale = operatingLimitPercent / 100;

@@ -10,7 +10,11 @@ ExperimentRunner::ExperimentRunner(
     motorB(newMotorB),
     encoderA(newEncoderA),
     encoderB(newEncoderB),
-    angleSensor(newAngleSensor) {}
+    angleSensor(newAngleSensor),
+    motorAVelocityEstimator(
+      SELF_BALANCING_OUTPUT_1_ENCODER_COUNTS_PER_REVOLUTION),
+    motorBVelocityEstimator(
+      SELF_BALANCING_OUTPUT_2_ENCODER_COUNTS_PER_REVOLUTION) {}
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
   motorAVelocityEstimator.estimateAngularVelocity(

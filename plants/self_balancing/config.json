@@ -18,20 +18,45 @@
       "encoderB2": 35
     }
   },
-  "actuator": {
-    "name": "pwm",
-    "units": "pwm",
-    "dataType": "int16",
-    "fullScaleLowerLimit": -255,
-    "fullScaleUpperLimit": 255,
-    "operatingLimitPercent": 40
-  },
-  "output": {
-    "name": "angularVelocity",
-    "units": "rad/s",
-    "signalType": "differentiated",
-    "encoder": {
-      "countsPerRevolution": 105.6
+  "actuators": [
+    {
+      "name": "motorACommand",
+      "units": "pwm",
+      "dataType": "int16",
+      "fullScaleLowerLimit": -255,
+      "fullScaleUpperLimit": 255,
+      "operatingLimitPercent": 40
+    },
+    {
+      "name": "motorBCommand",
+      "units": "pwm",
+      "dataType": "int16",
+      "fullScaleLowerLimit": -255,
+      "fullScaleUpperLimit": 255,
+      "operatingLimitPercent": 40
     }
-  }
+  ],
+  "outputs": [
+    {
+      "name": "motorAVelocity",
+      "units": "rad/s",
+      "signalType": "differentiated",
+      "encoder": {
+        "countsPerRevolution": 105.6
+      }
+    },
+    {
+      "name": "motorBVelocity",
+      "units": "rad/s",
+      "signalType": "differentiated",
+      "encoder": {
+        "countsPerRevolution": 105.6
+      }
+    },
+    {
+      "name": "pitchAngle",
+      "units": "rad",
+      "signalType": "direct"
+    }
+  ]
 }

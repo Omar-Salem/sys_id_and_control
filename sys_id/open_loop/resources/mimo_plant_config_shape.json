@@ -1,0 +1,52 @@
+{
+  "mcu": {
+    "host": "mimo-plant.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 300,
+    "pins": {
+      "actuator1": 32,
+      "actuator2": 33,
+      "output1": 34,
+      "output2": 35
+    }
+  },
+  "actuators": [
+    {
+      "name": "actuator1Command",
+      "units": "pwm",
+      "dataType": "int16",
+      "fullScaleLowerLimit": -255,
+      "fullScaleUpperLimit": 255,
+      "operatingLimitPercent": 80
+    },
+    {
+      "name": "actuator2Command",
+      "units": "pwm",
+      "dataType": "int16",
+      "fullScaleLowerLimit": -255,
+      "fullScaleUpperLimit": 255,
+      "operatingLimitPercent": 80
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output1",
+      "units": "rad/s",
+      "signalType": "direct"
+    },
+    {
+      "name": "output2",
+      "units": "rad/s",
+      "signalType": "direct"
+    }
+  ],
+  "validation": {
+    "outputSanity": {
+      "maximumAcquisitionAttemptCount": 3,
+      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeJumpFloor": 1.0
+    }
+  },
+  "mimoConfigShapeComment": "Use actuators and outputs arrays for channel metadata. validation.outputSanity is the shared output-validation policy."
+}

@@ -27,7 +27,7 @@ classdef AeropendulumRepeatabilityPolicy < RepeatabilityPolicy
         end
 
         function resetCommand = reset_command(~, cfg)
-        resetCommand = cfg.actuator.lowerLimit;
+        resetCommand = core.SignalConfig.primary_input_lower_limit(cfg);
         end
     end
 end

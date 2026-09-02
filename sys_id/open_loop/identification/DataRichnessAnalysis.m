@@ -189,23 +189,31 @@ classdef DataRichnessAnalysis
         end
         end
 
-        function conditionNumber = calculate_information_matrix_condition(~, ...
+        function conditionNumber = calculate_information_matrix_condition(obj, ...
                 inputExperiments, hankelRows, dataSetName)
         hankelBlocks = cell(numel(inputExperiments), 1);
 
         for experimentIndex = 1:numel(inputExperiments)
-            input = inputExperiments{experimentIndex};
-            input = input(:);
-            if numel(input) < hankelRows
+            input = obj.as_sample_matrix( ...
+                inputExperiments{experimentIndex});
+            if size(input, 1) < hankelRows
                 error("SYSID:RichnessExperimentTooShort", ...
                     "%s experiment %.0f has %.0f samples, but Hankel rows is %.0f.", ...
                     dataSetName, ...
                     experimentIndex, ...
-                    numel(input), ...
+                    size(input, 1), ...
                     hankelRows);
             end
 
-            hankelBlocks{experimentIndex} = hankel(input(1:hankelRows), input(hankelRows:end));
+            channelBlocks = cell(size(input, 2), 1);
+            for channelIndex = 1:size(input, 2)
+                inputChannel = input(:, channelIndex);
+                channelBlocks{channelIndex} = hankel( ...
+                    inputChannel(1:hankelRows), ...
+                    inputChannel(hankelRows:end));
+            end
+
+            hankelBlocks{experimentIndex} = vertcat(channelBlocks{:});
         end
 
         informationMatrix = [hankelBlocks{:}];
@@ -225,24 +233,35 @@ classdef DataRichnessAnalysis
         end
         end
 
-        function powerRatioPercent = calculate_high_frequency_power_ratio_percent(~, ...
+        function powerRatioPercent = calculate_high_frequency_power_ratio_percent(obj, ...
                 inputExperiments, sampleTimeSeconds, bandwidthHz)
+        bandwidthHz = obj.representative_bandwidth_hz( ...
+            bandwidthHz);
         corePower = 0;
         highFrequencyPower = 0;
 
         for experimentIndex = 1:numel(inputExperiments)
-            input = inputExperiments{experimentIndex};
-            input = input(:);
-            [powerSpectralDensity, frequencyVector] = ...
-                periodogram(input, [], [], 1 / sampleTimeSeconds);
+            input = obj.as_sample_matrix( ...
+                inputExperiments{experimentIndex});
 
-            coreBandMask = frequencyVector > 0 & frequencyVector <= bandwidthHz;
-            highFrequencyBandMask = ...
-                frequencyVector > bandwidthHz & frequencyVector <= 3 * bandwidthHz;
+            for channelIndex = 1:size(input, 2)
+                [powerSpectralDensity, frequencyVector] = ...
+                    periodogram( ...
+                    input(:, channelIndex), ...
+                    [], ...
+                    [], ...
+                    1 / sampleTimeSeconds);
 
-            corePower = corePower + sum(powerSpectralDensity(coreBandMask));
-            highFrequencyPower = ...
-                highFrequencyPower + sum(powerSpectralDensity(highFrequencyBandMask));
+                coreBandMask = frequencyVector > 0 & ...
+                    frequencyVector <= bandwidthHz;
+                highFrequencyBandMask = ...
+                    frequencyVector > bandwidthHz & ...
+                    frequencyVector <= 3 * bandwidthHz;
+
+                corePower = corePower + sum(powerSpectralDensity(coreBandMask));
+                highFrequencyPower = highFrequencyPower + ...
+                    sum(powerSpectralDensity(highFrequencyBandMask));
+            end
         end
 
         if corePower > 0
@@ -270,6 +289,25 @@ classdef DataRichnessAnalysis
         else
             overallCheck = "PASS";
         end
+        end
+
+        function samples = as_sample_matrix(~, samples)
+        if isvector(samples)
+            samples = samples(:);
+        end
+        end
+
+        function bandwidthHz = representative_bandwidth_hz(~, bandwidthHz)
+        bandwidthHz = bandwidthHz(:);
+        bandwidthHz = bandwidthHz(isfinite(bandwidthHz) & bandwidthHz > 0);
+
+        if ~isempty(bandwidthHz)
+            bandwidthHz = max(bandwidthHz);
+            return
+        end
+
+        error("SYSID:InvalidBandwidth", ...
+            "System dynamics bandwidth must contain at least one finite positive value.");
         end
 
         function print_order_verdict(~, result)

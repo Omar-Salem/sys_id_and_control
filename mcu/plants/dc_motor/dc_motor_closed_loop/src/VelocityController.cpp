@@ -67,7 +67,8 @@ VelocityController::VelocityController(
     Actuator& actuator,
     Encoder& encoder)
   : actuator(actuator),
-    encoder(encoder) {}
+    encoder(encoder),
+    velocityEstimator(DC_MOTOR_OUTPUT_1_ENCODER_COUNTS_PER_REVOLUTION) {}
 
 void VelocityController::begin() {
   activeController = this;

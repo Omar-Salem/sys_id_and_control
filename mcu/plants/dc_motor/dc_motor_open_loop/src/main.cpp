@@ -13,7 +13,9 @@ Motor motor(
   DC_MOTOR_MOTOR_PWM_PIN,
   DC_MOTOR_MOTOR_IN1_PIN,
   DC_MOTOR_MOTOR_IN2_PIN,
-  MOTOR_PWM_CHANNEL);
+  MOTOR_PWM_CHANNEL,
+  DC_MOTOR_ACTUATOR_1_INPUT_LOWER_LIMIT,
+  DC_MOTOR_ACTUATOR_1_INPUT_UPPER_LIMIT);
 Encoder encoder(DC_MOTOR_ENCODER_A_PIN, DC_MOTOR_ENCODER_B_PIN);
 ExperimentRunner experimentRunner(motor, encoder);
 WifiCommandServer commandServer;

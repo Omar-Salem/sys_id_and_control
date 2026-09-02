@@ -97,7 +97,7 @@ classdef DeadzoneAnalysis
         fprintf('Command range              : %.6g -> %.6g %s\n', ...
             sweep.InputLevels(1), ...
             sweep.InputLevels(end), ...
-            cfg.actuator.units);
+            core.SignalConfig.primary_input_units(cfg));
         fprintf('Command step               : %s\n', profile.CommandStepDescription);
         fprintf('Repeats                    : %.0f\n', profile.RepeatCount);
         fprintf('Confirming levels          : %.0f\n', profile.ConfirmationCount);
@@ -108,7 +108,7 @@ classdef DeadzoneAnalysis
             timing.MeasureSampleCount);
         fprintf('One-step fitted response   : %.6g %s\n', ...
             sweep.OneStepOutput, ...
-            cfg.output.units);
+            core.SignalConfig.primary_output_units(cfg));
         fprintf('Noise threshold reference  : %.3g sigma\n', ...
             searchSettings.NoiseSigmaMultiplier);
         fprintf('===================================================\n');
@@ -256,16 +256,16 @@ classdef DeadzoneAnalysis
         fprintf('===================================================\n');
         fprintf('Forward breakaway command : %.6g %s\n', ...
             summary.ForwardBreakawayCommand, ...
-            cfg.actuator.units);
+            core.SignalConfig.primary_input_units(cfg));
         fprintf('Forward running hold      : %.6g %s\n', ...
             summary.ForwardHoldCommand, ...
-            cfg.actuator.units);
+            core.SignalConfig.primary_input_units(cfg));
         fprintf('Forward dropout command   : %.6g %s\n', ...
             summary.ForwardDropoutCommand, ...
-            cfg.actuator.units);
+            core.SignalConfig.primary_input_units(cfg));
         fprintf('Forward hysteresis        : %.6g %s\n', ...
             summary.ForwardDeadzoneHysteresisCommand, ...
-            cfg.actuator.units);
+            core.SignalConfig.primary_input_units(cfg));
         fprintf('Forward breakaway detects : %.0f/%.0f\n', ...
             summary.BreakawayDetectionCount, ...
             repeatCount);
@@ -276,16 +276,16 @@ classdef DeadzoneAnalysis
         if summary.HasReverseSweep
             fprintf('Reverse breakaway command : %.6g %s\n', ...
                 summary.ReverseBreakawayCommand, ...
-                cfg.actuator.units);
+                core.SignalConfig.primary_input_units(cfg));
             fprintf('Reverse running hold      : %.6g %s\n', ...
                 summary.ReverseHoldCommand, ...
-                cfg.actuator.units);
+                core.SignalConfig.primary_input_units(cfg));
             fprintf('Reverse dropout command   : %.6g %s\n', ...
                 summary.ReverseDropoutCommand, ...
-                cfg.actuator.units);
+                core.SignalConfig.primary_input_units(cfg));
             fprintf('Reverse hysteresis        : %.6g %s\n', ...
                 summary.ReverseDeadzoneHysteresisCommand, ...
-                cfg.actuator.units);
+                core.SignalConfig.primary_input_units(cfg));
             fprintf('Reverse breakaway detects : %.0f/%.0f\n', ...
                 summary.ReverseBreakawayDetectionCount, ...
                 repeatCount);
@@ -296,7 +296,7 @@ classdef DeadzoneAnalysis
 
         fprintf('Stopped output threshold  : %.6g %s\n', ...
             summary.StoppedOutputThreshold, ...
-            cfg.output.units);
+            core.SignalConfig.primary_output_units(cfg));
         fprintf('===================================================\n');
         end
 
@@ -333,8 +333,8 @@ classdef DeadzoneAnalysis
             '-m', ...
             'Reverse breakaway');
         title('Breakaway From Rest Trials');
-        xlabel(sprintf('Command (%s)', cfg.actuator.units));
-        ylabel(sprintf('Output (%s)', cfg.output.units));
+        xlabel(sprintf('Command (%s)', core.SignalConfig.primary_input_units(cfg)));
+        ylabel(sprintf('Output (%s)', core.SignalConfig.primary_output_units(cfg)));
         grid on;
 
         subplot(3, 1, 2);
@@ -377,8 +377,8 @@ classdef DeadzoneAnalysis
             ':m', ...
             'Reverse dropout');
         title('Running Hold Trials');
-        xlabel(sprintf('Command (%s)', cfg.actuator.units));
-        ylabel(sprintf('Output (%s)', cfg.output.units));
+        xlabel(sprintf('Command (%s)', core.SignalConfig.primary_input_units(cfg)));
+        ylabel(sprintf('Output (%s)', core.SignalConfig.primary_output_units(cfg)));
         grid on;
 
         subplot(3, 1, 3);
@@ -409,7 +409,7 @@ classdef DeadzoneAnalysis
             'Dropout');
         title('DC Motor Friction Profile Map: Stiction vs Coulomb');
         xlabel('Sweep');
-        ylabel(sprintf('Command (%s)', cfg.actuator.units));
+        ylabel(sprintf('Command (%s)', core.SignalConfig.primary_input_units(cfg)));
         legend('Location', 'best');
         grid on;
         end

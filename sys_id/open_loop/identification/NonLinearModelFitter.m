@@ -192,15 +192,19 @@ classdef NonLinearModelFitter
         worstLag = 0;
 
         for experimentIndex = 1:numel(residualExperiments)
-            residual = residualExperiments{experimentIndex};
-            residual = residual(:);
+            residual = obj.as_sample_matrix(residualExperiments{experimentIndex});
 
-            if numel(residual) < 2
+            if size(residual, 1) < 2
                 continue
             end
 
-            lag = obj.local_corr(residual(1:end - 1), residual(2:end));
-            worstLag = max(worstLag, abs(lag));
+            for outputIndex = 1:size(residual, 2)
+                outputResidual = residual(:, outputIndex);
+                lag = obj.local_corr( ...
+                    outputResidual(1:end - 1), ...
+                    outputResidual(2:end));
+                worstLag = max(worstLag, abs(lag));
+            end
         end
         end
 
@@ -223,6 +227,12 @@ classdef NonLinearModelFitter
         end
 
         correlation = (firstValues.' * secondValues) / denominator;
+        end
+
+        function samples = as_sample_matrix(~, samples)
+        if isvector(samples)
+            samples = samples(:);
+        end
         end
 
         function print_model_summary(obj, summaryTitle, candidate)

@@ -1,26 +1,49 @@
 classdef ActuatorInput
     methods (Static)
         function inputSpan = calculate_actuator_input_span(actuatorCfg)
-        inputLimits = core.ActuatorInput.configured_input_limits(actuatorCfg);
-        inputSpan = inputLimits(2) - inputLimits(1);
+        inputSpan = core.ActuatorInput.upper_limit(actuatorCfg) - ...
+            core.ActuatorInput.lower_limit(actuatorCfg);
         end
 
         function inputLimits = configured_input_limits(actuatorCfg)
         inputLimits = [ ...
-            core.ActuatorInput.lower_limit(actuatorCfg), ...
-            core.ActuatorInput.upper_limit(actuatorCfg)];
+            core.ActuatorInput.lower_limit(actuatorCfg).', ...
+            core.ActuatorInput.upper_limit(actuatorCfg).'];
         end
 
         function inputLower = lower_limit(actuatorCfg)
-        inputLower = actuatorCfg.lowerLimit;
+        inputLower = core.ActuatorInput.channel_numeric_field( ...
+            actuatorCfg, ...
+            "lowerLimit");
         end
 
         function inputUpper = upper_limit(actuatorCfg)
-        inputUpper = actuatorCfg.upperLimit;
+        inputUpper = core.ActuatorInput.channel_numeric_field( ...
+            actuatorCfg, ...
+            "upperLimit");
+        end
+
+        function inputDataType = common_input_data_type(actuatorCfg)
+        core.ActuatorInput.validate_nonempty_actuator_config(actuatorCfg);
+        inputDataTypes = strings(1, numel(actuatorCfg));
+
+        for actuatorIndex = 1:numel(actuatorCfg)
+            inputDataTypes(actuatorIndex) = ...
+                core.InputDataType.canonical_input_data_type( ...
+                actuatorCfg(actuatorIndex).dataType);
+        end
+
+        inputDataType = inputDataTypes(1);
+        if all(inputDataTypes == inputDataType)
+            return
+        end
+
+        error("SYSID:MixedActuatorWireDataTypes", ...
+            "All MIMO actuator channels must use the same firmware command data type.");
         end
 
         function inputValues = cast_actuator_input_values(actuatorCfg, inputValues)
-        inputDataType = core.InputDataType.canonical_input_data_type(actuatorCfg.dataType);
+        inputDataType = core.ActuatorInput.common_input_data_type(actuatorCfg);
 
         if any(~isfinite(inputValues(:)))
             error("SYSID:InvalidInputValue", ...
@@ -64,19 +87,103 @@ classdef ActuatorInput
     end
 
     methods (Static, Access = private)
+        function validate_nonempty_actuator_config(actuatorCfg)
+        if isstruct(actuatorCfg) && ~isempty(actuatorCfg)
+            return
+        end
+
+        error("SYSID:InvalidActuatorConfig", ...
+            "Actuator config must be a nonempty struct or struct array.");
+        end
+
+        function values = channel_numeric_field(actuatorCfg, fieldName)
+        core.ActuatorInput.validate_nonempty_actuator_config(actuatorCfg);
+        values = zeros(1, numel(actuatorCfg));
+
+        for actuatorIndex = 1:numel(actuatorCfg)
+            if ~core.ActuatorInput.struct_has_member( ...
+                    actuatorCfg(actuatorIndex), ...
+                    fieldName)
+                error("SYSID:MissingActuatorChannelField", ...
+                    "Actuator channel %.0f must define %s.", ...
+                    actuatorIndex, ...
+                    fieldName);
+            end
+
+            value = actuatorCfg(actuatorIndex).(char(fieldName));
+            if isnumeric(value) && isscalar(value) && isfinite(value)
+                values(actuatorIndex) = value;
+                continue
+            end
+
+            error("SYSID:InvalidActuatorChannelField", ...
+                "Actuator channel %.0f field %s must be a finite numeric scalar.", ...
+                actuatorIndex, ...
+                fieldName);
+        end
+
+        if isscalar(values)
+            values = values(1);
+        end
+        end
+
         function enforce_configured_input_range(actuatorCfg, inputValues)
         lowerLimit = core.ActuatorInput.lower_limit(actuatorCfg);
         upperLimit = core.ActuatorInput.upper_limit(actuatorCfg);
-        numericInputValues = inputValues(:);
+        numericInputValues = double(inputValues);
 
-        if any(numericInputValues < lowerLimit) || any(numericInputValues > upperLimit)
-            error("SYSID:InputValueOutsideConfiguredRange", ...
-                "Input values %.2f -> %.2f exceed configured actuator limits %.2f -> %.2f.", ...
-                min(numericInputValues), ...
-                max(numericInputValues), ...
+        if isempty(numericInputValues)
+            return
+        end
+
+        if isscalar(actuatorCfg)
+            core.ActuatorInput.enforce_scalar_configured_input_range( ...
+                numericInputValues, ...
                 lowerLimit, ...
                 upperLimit);
+            return
         end
+
+        if ~ismatrix(numericInputValues) || ...
+                size(numericInputValues, 2) ~= numel(actuatorCfg)
+            error("SYSID:InvalidMimoInputShape", ...
+                "MIMO input commands must be an N-by-%.0f matrix.", ...
+                numel(actuatorCfg));
+        end
+
+        lowerLimit = lowerLimit(:).';
+        upperLimit = upperLimit(:).';
+        belowLimit = numericInputValues < lowerLimit;
+        aboveLimit = numericInputValues > upperLimit;
+        if ~any(belowLimit(:)) && ~any(aboveLimit(:))
+            return
+        end
+
+        [~, failingColumn] = max(any(belowLimit | aboveLimit, 1));
+        error("SYSID:InputValueOutsideConfiguredRange", ...
+            "Input channel %.0f values %.2f -> %.2f exceed configured actuator limits %.2f -> %.2f.", ...
+            failingColumn, ...
+            min(numericInputValues(:, failingColumn)), ...
+            max(numericInputValues(:, failingColumn)), ...
+            lowerLimit(failingColumn), ...
+            upperLimit(failingColumn));
+        end
+
+        function enforce_scalar_configured_input_range( ...
+                numericInputValues, lowerLimit, upperLimit)
+        numericInputValues = numericInputValues(:);
+
+        if all(numericInputValues >= lowerLimit) && ...
+                all(numericInputValues <= upperLimit)
+            return
+        end
+
+        error("SYSID:InputValueOutsideConfiguredRange", ...
+            "Input values %.2f -> %.2f exceed configured actuator limits %.2f -> %.2f.", ...
+            min(numericInputValues), ...
+            max(numericInputValues), ...
+            lowerLimit, ...
+            upperLimit);
         end
 
         function inputValues = cast_integer_input_values( ...
@@ -92,6 +199,10 @@ classdef ActuatorInput
                 inputDataType);
         end
 
+        end
+
+        function tf = struct_has_member(value, fieldName)
+        tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
         end
     end
 end

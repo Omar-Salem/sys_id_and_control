@@ -22,14 +22,17 @@ struct AeropendulumResultCodec final {
     offset = OpenLoopBinary::encodeUint16(
       buffer,
       offset,
-      sample.actuatorCommand);
+      sample.actuatorCommand.escPulseWidthUs);
 
     uint32_t rawPitch = 0;
-    std::memcpy(&rawPitch, &sample.rawPitchRad, sizeof(rawPitch));
+    std::memcpy(&rawPitch, &sample.output.rawPitchRad, sizeof(rawPitch));
     offset = OpenLoopBinary::encodeUint32(buffer, offset, rawPitch);
 
     uint32_t filteredPitch = 0;
-    std::memcpy(&filteredPitch, &sample.filteredPitchRad, sizeof(filteredPitch));
+    std::memcpy(
+      &filteredPitch,
+      &sample.output.filteredPitchRad,
+      sizeof(filteredPitch));
     offset = OpenLoopBinary::encodeUint32(buffer, offset, filteredPitch);
 
     return offset;

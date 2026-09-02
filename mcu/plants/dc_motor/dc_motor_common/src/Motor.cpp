@@ -4,11 +4,15 @@ Motor::Motor(
     int pwmOutputPin,
     int directionPin1,
     int directionPin2,
-    uint8_t pwmOutputChannel)
+    uint8_t pwmOutputChannel,
+    float minimumInput,
+    float maximumInput)
   : pwmPin(pwmOutputPin),
     ain1(directionPin1),
     ain2(directionPin2),
-    pwmChannel(pwmOutputChannel) {}
+    pwmChannel(pwmOutputChannel),
+    minimumCommand(minimumInput),
+    maximumCommand(maximumInput) {}
 
 bool Motor::begin() {
   const double configuredFrequency =
@@ -26,7 +30,7 @@ bool Motor::begin() {
 }
 
 void Motor::setInput(float input) {
-  const float boundedInput = constrain(input, minimumInput, maximumInput);
+  const float boundedInput = constrain(input, minimumCommand, maximumCommand);
   const float dutyInput = boundedInput < 0.0f ? -boundedInput : boundedInput;
 
   if (boundedInput > 0.0f) {

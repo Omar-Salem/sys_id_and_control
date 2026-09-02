@@ -7,12 +7,14 @@ plantRoot = fileparts(scriptRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+protocol = core.Firmware.build_firmware_protocol_contract( ...
+    cfg.actuators, ...
+    cfg.outputs);
 
 halfPeriodSeconds = 5.0;
 
 triangleInput = build_triangle_input( ...
-    cfg.actuator, ...
+    cfg.actuators, ...
     cfg.mcu.sampleRateHz, ...
     halfPeriodSeconds);
 
@@ -50,12 +52,12 @@ figure("Name", "DC Motor Triangle Signal", "NumberTitle", "off");
 
 subplot(2, 1, 1);
 plot(tSeconds, rawRun.u(:), "LineWidth", 1.2);
-ylabel(sprintf("Command (%s)", cfg.actuator.units));
+ylabel(sprintf("Command (%s)", core.SignalConfig.primary_input_units(cfg)));
 grid on;
 
 subplot(2, 1, 2);
 plot(tSeconds, rawRun.y(:), "LineWidth", 1.2);
 xlabel("Time (seconds)");
-ylabel(sprintf("Velocity (%s)", cfg.output.units));
+ylabel(sprintf("Velocity (%s)", core.SignalConfig.primary_output_units(cfg)));
 grid on;
 end

@@ -6,7 +6,7 @@ classdef (Abstract) IdentificationPolicy
     methods
         function extrapolationInputBounds = extrapolation_envelope_limits(~, cfg, ~)
         extrapolationInputBounds = core.ActuatorInput.configured_input_limits( ...
-            cfg.actuator);
+            cfg.actuators);
         end
     end
 end

@@ -84,8 +84,8 @@ classdef SystemDynamicsAnalysis
         fprintf('\nFitted plant dynamics:\n');
         fprintf('  gain       : %.4f %s per %s\n', ...
             result.Gain, ...
-            char(string(cfg.output.units)), ...
-            char(string(cfg.actuator.units)));
+            char(string(core.SignalConfig.primary_output_units(cfg))), ...
+            char(string(core.SignalConfig.primary_input_units(cfg))));
         fprintf('  inputDelay : %.4f s\n', result.InputDelay);
         fprintf('  tau        : %.4f s\n', result.Tau);
         fprintf('  settling   : %.4f s\n', result.SettlingTime);
@@ -166,13 +166,13 @@ classdef SystemDynamicsAnalysis
         plot(result.TimeSeconds, result.Residual, 'k', 'LineWidth', 0.8);
         yline(0, ':');
         title('FOPDT Residual vs Time');
-        ylabel(sprintf('Residual (%s)', char(string(cfg.output.units))));
+        ylabel(sprintf('Residual (%s)', char(string(core.SignalConfig.primary_output_units(cfg)))));
         grid on;
 
         nexttile;
         histogram(result.Residual);
         title('FOPDT Residual Distribution');
-        xlabel(sprintf('Residual (%s)', char(string(cfg.output.units))));
+        xlabel(sprintf('Residual (%s)', char(string(core.SignalConfig.primary_output_units(cfg)))));
         ylabel('Sample count');
         grid on;
         end
@@ -180,15 +180,15 @@ classdef SystemDynamicsAnalysis
         function label = build_input_label(~, cfg)
         label = sprintf( ...
             '%s (%s)', ...
-            char(string(cfg.actuator.name)), ...
-            char(string(cfg.actuator.units)));
+            char(string(core.SignalConfig.primary_input_name(cfg))), ...
+            char(string(core.SignalConfig.primary_input_units(cfg))));
         end
 
         function label = build_output_label(~, cfg)
         label = sprintf( ...
             '%s (%s)', ...
-            char(string(cfg.output.name)), ...
-            char(string(cfg.output.units)));
+            char(string(core.SignalConfig.primary_output_name(cfg))), ...
+            char(string(core.SignalConfig.primary_output_units(cfg))));
         end
     end
 

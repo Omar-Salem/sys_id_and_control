@@ -4,12 +4,10 @@
 
 #include "Encoder.h"
 
-#ifndef SYS_ID_ENCODER_COUNTS_PER_REVOLUTION
-#error "SYS_ID_ENCODER_COUNTS_PER_REVOLUTION must be set from the active encoder config."
-#endif
-
 class EncoderVelocityEstimator final {
 public:
+  explicit EncoderVelocityEstimator(float countsPerRevolution);
+
   float estimateAngularVelocity(
     Encoder& encoder,
     uint32_t samplePeriodUs);
@@ -21,18 +19,16 @@ private:
   };
 
   static constexpr float radiansPerRevolution = 6.28318530718f;
-  static constexpr float countsPerRevolution =
-    SYS_ID_ENCODER_COUNTS_PER_REVOLUTION;
   static constexpr float microsecondsPerSecond = 1000000.0f;
-  static constexpr float radiansPerCount =
-    radiansPerRevolution / countsPerRevolution;
   static constexpr float countQuantizationUncertaintyCounts = 0.5f;
   static constexpr float pulsePeriodQuantizationUncertaintyUs = 1.0f;
   static constexpr uint32_t stalePulsePeriodMultiplier = 4;
   static constexpr uint32_t minimumStoppedPulseAgeUs = 100000;
 
+  const float radiansPerCount;
   int64_t lastSampleEncoderCount = 0;
 
+  static float calculateRadiansPerCount(float countsPerRevolution);
   float estimateFromSnapshot(
     uint32_t nowUs,
     uint32_t samplePeriodUs,

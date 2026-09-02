@@ -1,21 +1,22 @@
 classdef SelfBalancingOpenLoopIO
     methods (Static)
         function protocol = build_protocol(cfg)
-        inputDataType = core.InputDataType.canonical_input_data_type(cfg.actuator.dataType);
+        inputDataType = core.ActuatorInput.common_input_data_type(cfg.actuators);
 
         if inputDataType ~= "int16"
             error("SelfBalancingOpenLoop:UnsupportedActuatorDataType", ...
                 "Self-balancing open-loop firmware currently expects int16 actuator commands.");
         end
 
-        inputByteCount = core.InputDataType.input_data_type_byte_count(inputDataType);
-        protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+        if numel(cfg.actuators) ~= 2 || numel(cfg.outputs) ~= 3
+            error("SelfBalancingOpenLoop:InvalidChannelCount", ...
+                "Self-balancing open-loop firmware expects 2 actuator channels and 3 output channels.");
+        end
+
+        protocol = core.Firmware.build_firmware_protocol_contract( ...
+            cfg.actuators, ...
+            cfg.outputs);
         protocol.schemaId = hex2dec("53424F31");
-        protocol.commandColumnCount = 2;
-        protocol.outputColumnCount = 3;
-        protocol.commandByteCount = inputByteCount * protocol.commandColumnCount;
-        protocol.sampleByteCount = 4 + protocol.commandByteCount + ...
-            4 * protocol.outputColumnCount;
         end
 
         function segmentPlan = build_segment( ...
@@ -53,7 +54,7 @@ classdef SelfBalancingOpenLoopIO
 
         function rawRun = acquire_run(cfg, protocol, commandMatrix, runName)
         commandMatrix = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
+            cfg.actuators, ...
             commandMatrix);
         rawRun = core.Firmware.read_hardware_run( ...
             cfg.mcu, ...

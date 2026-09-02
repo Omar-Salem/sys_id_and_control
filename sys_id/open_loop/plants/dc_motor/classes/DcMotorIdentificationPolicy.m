@@ -1,8 +1,8 @@
 classdef DcMotorIdentificationPolicy < IdentificationPolicy
     methods
         function operatingInputBounds = operating_envelope_limits(~, cfg, ~)
-        inputLower = core.ActuatorInput.lower_limit(cfg.actuator);
-        inputSpan = core.ActuatorInput.calculate_actuator_input_span(cfg.actuator);
+        inputLower = core.ActuatorInput.lower_limit(cfg.actuators);
+        inputSpan = core.ActuatorInput.calculate_actuator_input_span(cfg.actuators);
         operatingInputBounds = [ ...
             inputLower + 0.25 * inputSpan, ...
             inputLower + 0.85 * inputSpan];

@@ -7,12 +7,14 @@ plantRoot = fileparts(scriptRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+protocol = core.Firmware.build_firmware_protocol_contract( ...
+    cfg.actuators, ...
+    cfg.outputs);
 
 durationSeconds = 2.0;
 
 constantInput = build_constant_input( ...
-    cfg.actuator, ...
+    cfg.actuators, ...
     cfg.mcu.sampleRateHz, ...
     durationSeconds);
 
@@ -45,12 +47,12 @@ figure("Name", "Constant Signal", "NumberTitle", "off");
 
 subplot(2, 1, 1);
 plot(tSeconds, rawRun.u(:), "LineWidth", 1.2);
-ylabel(sprintf("Command (%s)", cfg.actuator.units));
+ylabel(sprintf("Command (%s)", core.SignalConfig.primary_input_units(cfg)));
 grid on;
 
 subplot(2, 1, 2);
 plot(tSeconds, rawRun.y(:), "LineWidth", 1.2);
 xlabel("Time (seconds)");
-ylabel(sprintf("Angular velocity (%s)", cfg.output.units));
+ylabel(sprintf("Angular velocity (%s)", core.SignalConfig.primary_output_units(cfg)));
 grid on;
 end

@@ -22,16 +22,25 @@
     "commandIncrementPercent": 2.5,
     "repeatCount": 3
   },
-  "actuator": {
-    "name": "escPulseWidth",
-    "units": "us",
-    "dataType": "uint16",
-    "fullScaleLowerLimit": 1000,
-    "fullScaleUpperLimit": 2000
-  },
-  "output": {
-    "name": "pitchAngle",
-    "units": "rad",
-    "signalType": "direct"
-  }
+  "actuators": [
+    {
+      "name": "escPulseWidth",
+      "units": "us",
+      "dataType": "uint16",
+      "fullScaleLowerLimit": 1000,
+      "fullScaleUpperLimit": 2000
+    }
+  ],
+  "outputs": [
+    {
+      "name": "rawPitchAngle",
+      "units": "rad",
+      "signalType": "direct"
+    },
+    {
+      "name": "filteredPitchAngle",
+      "units": "rad",
+      "signalType": "direct"
+    }
+  ]
 }

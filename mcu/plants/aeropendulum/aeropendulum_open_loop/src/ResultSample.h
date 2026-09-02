@@ -3,18 +3,31 @@
 #include <Arduino.h>
 
 struct ResultSample {
-  using ActuatorCommand = uint16_t;
+  struct ActuatorCommand {
+    uint16_t escPulseWidthUs;
+  };
+
+  struct OutputSample {
+    float rawPitchRad;
+    float filteredPitchRad;
+  };
 
   static constexpr uint32_t schemaId = 0x41504F32;
   static constexpr size_t serializedSize =
-    sizeof(uint32_t) + sizeof(ActuatorCommand) + sizeof(float) +
-    sizeof(float);
+    sizeof(uint32_t) + sizeof(ActuatorCommand) + sizeof(OutputSample);
 
   uint32_t timestampUs;
   ActuatorCommand actuatorCommand;
-  float rawPitchRad;
-  float filteredPitchRad;
+  OutputSample output;
 };
+
+static_assert(
+  sizeof(ResultSample::ActuatorCommand) == sizeof(uint16_t),
+  "Aeropendulum command packet must contain exactly one uint16 channel");
+
+static_assert(
+  sizeof(ResultSample::OutputSample) == 2 * sizeof(float),
+  "Aeropendulum output packet must contain exactly two float channels");
 
 static_assert(
   ResultSample::serializedSize == 14,

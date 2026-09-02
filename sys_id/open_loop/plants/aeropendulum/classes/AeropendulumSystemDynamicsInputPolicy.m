@@ -13,7 +13,7 @@ classdef AeropendulumSystemDynamicsInputPolicy < SystemDynamicsInputPolicy
         end
 
         function baselineCommand = baseline_command(~, cfg)
-        baselineCommand = cfg.actuator.lowerLimit;
+        baselineCommand = core.SignalConfig.primary_input_lower_limit(cfg);
         end
 
         function stepCommand = step_command(obj, ~, ~, ~)

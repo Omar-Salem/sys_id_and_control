@@ -1,7 +1,7 @@
 classdef DcMotorRepeatabilityPolicy < RepeatabilityPolicy
     methods
         function activeInput = active_input(obj, cfg, tSeconds, systemDynamics, sampleRateHz)
-        inputLimits = core.ActuatorInput.configured_input_limits(cfg.actuator);
+        inputLimits = core.ActuatorInput.configured_input_limits(cfg.actuators);
         inputLower = inputLimits(1);
         inputUpper = inputLimits(2);
         activeInput = obj.bounded_two_tone_input( ...

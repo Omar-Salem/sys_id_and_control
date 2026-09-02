@@ -66,8 +66,8 @@ print_deadzone_summary(deadzone.Parameters, deadzone.OutputPaths);
 end
 
 function settings = build_deadzone_settings(cfg)
-limits = core.ActuatorInput.configured_input_limits(cfg.actuator);
-maximumMagnitude = min(abs(limits));
+limits = core.ActuatorInput.configured_input_limits(cfg.actuators);
+maximumMagnitude = min(abs(limits(:)));
 
 settings = struct( ...
     "MaximumSearchCommand", round(maximumMagnitude), ...
@@ -78,8 +78,11 @@ settings = struct( ...
     "MovementVelocityFloorRadPerSec", 0.25);
 
 core.ActuatorInput.cast_actuator_input_values( ...
-    cfg.actuator, ...
-    [-settings.MaximumSearchCommand; settings.MaximumSearchCommand]);
+    cfg.actuators, ...
+    [
+    -settings.MaximumSearchCommand, -settings.MaximumSearchCommand
+    settings.MaximumSearchCommand, settings.MaximumSearchCommand
+    ]);
 
 if settings.MaximumSearchCommand < settings.MinimumCommandStep
     error("SelfBalancingOpenLoop:InvalidDeadzoneSearchRange", ...
@@ -364,14 +367,18 @@ settings = struct( ...
 end
 
 function driveCommand = build_drive_command(cfg, deadzoneParameters)
-maximumMagnitude = min(abs(core.ActuatorInput.configured_input_limits(cfg.actuator)));
+limits = core.ActuatorInput.configured_input_limits(cfg.actuators);
+maximumMagnitude = min(abs(limits(:)));
 driveCommand = min( ...
     maximumMagnitude, ...
     max(1, round(deadzoneParameters.SymmetricBreakawayMagnitude)));
 driveCommand = abs(driveCommand);
 core.ActuatorInput.cast_actuator_input_values( ...
-    cfg.actuator, ...
-    [-driveCommand; driveCommand]);
+    cfg.actuators, ...
+    [
+    -driveCommand, -driveCommand
+    driveCommand, driveCommand
+    ]);
 end
 
 function segmentPlan = build_open_loop_segment_plan(cfg, settings)

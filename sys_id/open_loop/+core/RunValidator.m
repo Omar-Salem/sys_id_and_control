@@ -53,13 +53,21 @@ classdef RunValidator
         end
 
         function validate_output_sanity(rawRun, runName, outputSanity)
-        y = rawRun.y(:);
+        y = core.RunValidator.as_channel_matrix(rawRun.y);
         core.RunValidator.validate_finite_vector(y, "y", runName);
-        core.RunValidator.validate_no_gross_isolated_spikes(y, "y", runName);
-        core.RunValidator.validate_no_robust_isolated_output_spikes( ...
-            y, ...
-            runName, ...
-            outputSanity);
+
+        for channelIndex = 1:size(y, 2)
+            fieldName = sprintf("y(:,%.0f)", channelIndex);
+            core.RunValidator.validate_no_gross_isolated_spikes( ...
+                y(:, channelIndex), ...
+                fieldName, ...
+                runName);
+            core.RunValidator.validate_no_robust_isolated_output_spikes( ...
+                y(:, channelIndex), ...
+                fieldName, ...
+                runName, ...
+                outputSanity);
+        end
         end
 
         function isOutputSanityException = is_output_sanity_exception(exception)
@@ -169,6 +177,12 @@ classdef RunValidator
             runName);
         end
 
+        function values = as_channel_matrix(values)
+        if isvector(values)
+            values = values(:);
+        end
+        end
+
         function dt = calculate_uint32_elapsed_diff(t)
         t = t(:);
         previousTimestamp = t(1:(end - 1));
@@ -225,7 +239,8 @@ classdef RunValidator
         end
         end
 
-        function validate_no_robust_isolated_output_spikes(values, runName, outputSanity)
+        function validate_no_robust_isolated_output_spikes( ...
+                values, fieldName, runName, outputSanity)
         values = values(:);
         if numel(values) < 5
             return
@@ -261,8 +276,9 @@ classdef RunValidator
             if leftJump > jumpLimit && rightJump > jumpLimit && ...
                     neighborJump <= 0.25 * max(leftJump, rightJump)
                 error("SYSID:RobustIsolatedOutputSpike", ...
-                    "Run '%s' output has a material isolated spike near sample %.0f.", ...
+                    "Run '%s' field '%s' has a material isolated spike near sample %.0f.", ...
                     runName, ...
+                    fieldName, ...
                     k);
             end
         end

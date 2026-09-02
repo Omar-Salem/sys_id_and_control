@@ -16,7 +16,7 @@ protocol = AeropendulumOpenLoopIO.build_protocol(cfg);
 durationSeconds = 1.0;
 
 lowerLimitInput = build_lower_limit_input( ...
-    cfg.actuator, ...
+    cfg.actuators, ...
     cfg.mcu.sampleRateHz, ...
     durationSeconds);
 
@@ -54,8 +54,8 @@ fprintf("\n===================================================\n");
 fprintf("    AEROPENDULUM LOWER-LIMIT OUTPUT                \n");
 fprintf("===================================================\n");
 fprintf("Command                   : %.0f %s\n", ...
-    cfg.actuator.lowerLimit, ...
-    cfg.actuator.units);
+    core.SignalConfig.primary_input_lower_limit(cfg), ...
+    core.SignalConfig.primary_input_units(cfg));
 fprintf("Sample count              : %.0f\n", numel(output));
 fprintf("Finite output samples     : %.0f/%.0f\n", ...
     numel(finiteOutput), ...
@@ -68,7 +68,7 @@ else
         min(finiteOutput), ...
         median(finiteOutput), ...
         max(finiteOutput), ...
-        cfg.output.units);
+        core.SignalConfig.primary_output_units(cfg));
 end
 
 if ~isempty(finiteFilteredOutput)
@@ -76,7 +76,7 @@ if ~isempty(finiteFilteredOutput)
         min(finiteFilteredOutput), ...
         median(finiteFilteredOutput), ...
         max(finiteFilteredOutput), ...
-        cfg.output.units);
+        core.SignalConfig.primary_output_units(cfg));
 end
 
 fprintf("===================================================\n");
@@ -89,7 +89,7 @@ figure("Name", "Aeropendulum Lower-Limit Signal", "NumberTitle", "off");
 
 subplot(2, 1, 1);
 plot(tSeconds, rawRun.u(:), "LineWidth", 1.2);
-ylabel(sprintf("Command (%s)", cfg.actuator.units));
+ylabel(sprintf("Command (%s)", core.SignalConfig.primary_input_units(cfg)));
 grid on;
 
 subplot(2, 1, 2);
@@ -97,7 +97,7 @@ plot(tSeconds, rawRun.rawPitchRad, "LineWidth", 1.2);
 hold on;
 plot(tSeconds, rawRun.filteredPitchRad, "LineWidth", 1.0);
 xlabel("Time (seconds)");
-ylabel(sprintf("Pitch angle (%s)", cfg.output.units));
+ylabel(sprintf("Pitch angle (%s)", core.SignalConfig.primary_output_units(cfg)));
 legend(["raw", "filtered"], "Location", "best");
 grid on;
 end

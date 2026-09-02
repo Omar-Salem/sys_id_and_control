@@ -18,6 +18,12 @@ INTEGER_TYPE_RANGES = {
     "int16": (-32768, 32767),
     "int32": (-2147483648, 2147483647),
 }
+ACTUATOR_DEFINE_FIELDS = (
+    ("INPUT_LOWER_LIMIT", "lowerLimit", "input_lower_limit"),
+    ("INPUT_UPPER_LIMIT", "upperLimit", "input_upper_limit"),
+    ("FULL_SCALE_LOWER_LIMIT", "fullScaleLowerLimit", "full_scale_lower_limit"),
+    ("FULL_SCALE_UPPER_LIMIT", "fullScaleUpperLimit", "full_scale_upper_limit"),
+)
 GRAVITY_METERS_PER_SECOND_SQUARED = 9.80665
 CENTER_OF_MASS_ARM_MARGIN_FRACTION = 0.10
 
@@ -74,6 +80,25 @@ def read_object(config_path, config, key):
         raise ValueError(f"{config_path}: {key} must be an object")
 
     return value
+
+
+def read_actuator_configs(config_path, project_config):
+    if "actuators" not in project_config:
+        raise ValueError(f"{config_path}: missing actuators array")
+
+    actuator_configs = project_config["actuators"]
+    if not isinstance(actuator_configs, list) or not actuator_configs:
+        raise ValueError(
+            f"{config_path}: actuators must be a nonempty array of objects")
+
+    for actuator_index, actuator_config in enumerate(actuator_configs, start=1):
+        if isinstance(actuator_config, dict):
+            continue
+
+        raise ValueError(
+            f"{config_path}: actuators[{actuator_index}] must be an object")
+
+    return actuator_configs
 
 
 def read_finite_scalar(config_path, config, key):
@@ -134,7 +159,7 @@ def resolve_actuator_limits(
     if "operatingLimitPercent" in actuator_config:
         if "lowerLimit" in actuator_config or "upperLimit" in actuator_config:
             raise ValueError(
-                f"{config_path}: use actuator.operatingLimitPercent or explicit actuator limits, not both")
+                f"{config_path}: use actuators[].operatingLimitPercent or explicit limits, not both")
 
         validate_full_scale_operating_span(
             config_path,
@@ -156,11 +181,11 @@ def resolve_actuator_limits(
     has_upper_limit = "upperLimit" in actuator_config
     if not has_lower_limit and not has_upper_limit:
         raise ValueError(
-            f"{config_path}: actuator.operatingLimitPercent or explicit actuator.lowerLimit/upperLimit is required")
+            f"{config_path}: actuators[].operatingLimitPercent or explicit lowerLimit/upperLimit is required")
 
     if not has_lower_limit or not has_upper_limit:
         raise ValueError(
-            f"{config_path}: use both actuator.lowerLimit and actuator.upperLimit, or neither")
+            f"{config_path}: use both lowerLimit and upperLimit, or neither")
 
     lower_limit = read_finite_scalar(config_path, actuator_config, "lowerLimit")
     upper_limit = read_finite_scalar(config_path, actuator_config, "upperLimit")
@@ -171,7 +196,7 @@ def validate_full_scale_operating_span(
         config_path, full_scale_lower_limit, full_scale_upper_limit):
     if full_scale_upper_limit <= full_scale_lower_limit:
         raise ValueError(
-            f"{config_path}: actuator.fullScaleUpperLimit must be greater than fullScaleLowerLimit")
+            f"{config_path}: actuators[].fullScaleUpperLimit must be greater than fullScaleLowerLimit")
 
 
 def calculate_operating_limits(
@@ -208,7 +233,7 @@ def read_operating_scale(config_path, actuator_config):
 
     if operating_limit_percent <= 0 or operating_limit_percent > 100:
         raise ValueError(
-            f"{config_path}: actuator.operatingLimitPercent must be inside (0, 100]")
+            f"{config_path}: actuators[].operatingLimitPercent must be inside (0, 100]")
 
     return operating_limit_percent / 100
 
@@ -239,19 +264,19 @@ def read_actuator_firmware_config(
 
     if upper_limit < lower_limit:
         raise ValueError(
-            f"{config_path}: actuator.upperLimit must be >= lowerLimit")
+            f"{config_path}: actuators[].upperLimit must be >= lowerLimit")
 
     if full_scale_upper_limit < full_scale_lower_limit:
         raise ValueError(
-            f"{config_path}: actuator.fullScaleUpperLimit must be >= fullScaleLowerLimit")
+            f"{config_path}: actuators[].fullScaleUpperLimit must be >= fullScaleLowerLimit")
 
     if lower_limit < full_scale_lower_limit:
         raise ValueError(
-            f"{config_path}: actuator.lowerLimit must be inside the full-scale range")
+            f"{config_path}: actuators[].lowerLimit must be inside the full-scale range")
 
     if upper_limit > full_scale_upper_limit:
         raise ValueError(
-            f"{config_path}: actuator.upperLimit must be inside the full-scale range")
+            f"{config_path}: actuators[].upperLimit must be inside the full-scale range")
 
     return {
         "data_type": actuator_data_type,
@@ -262,9 +287,36 @@ def read_actuator_firmware_config(
     }
 
 
+def read_actuator_firmware_configs(
+        config_path, actuator_configs, use_full_scale_input_limits):
+    return [
+        read_actuator_firmware_config(
+            config_path,
+            actuator_config,
+            use_full_scale_input_limits)
+        for actuator_config in actuator_configs
+    ]
+
+
+def common_actuator_data_type(config_path, actuator_firmware_configs):
+    actuator_data_type = actuator_firmware_configs[0]["data_type"]
+
+    for actuator_index, actuator_firmware_config in enumerate(
+            actuator_firmware_configs,
+            start=1):
+        if actuator_firmware_config["data_type"] == actuator_data_type:
+            continue
+
+        raise ValueError(
+            f"{config_path}: actuators[{actuator_index}] uses "
+            "a different dataType; MIMO command channels must share one wire type")
+
+    return actuator_data_type
+
+
 def canonical_actuator_data_type(config_path, actuator_config):
     if "dataType" not in actuator_config:
-        raise ValueError(f"{config_path}: missing actuator.dataType")
+        raise ValueError(f"{config_path}: missing actuators[].dataType")
 
     data_type = str(actuator_config["dataType"]).strip().lower()
 
@@ -274,7 +326,7 @@ def canonical_actuator_data_type(config_path, actuator_config):
     if data_type in {"float", "float32"}:
         return "single"
 
-    raise ValueError(f"{config_path}: unsupported actuator.dataType {data_type!r}")
+    raise ValueError(f"{config_path}: unsupported actuators[].dataType {data_type!r}")
 
 
 def format_actuator_literal(config_path, actuator_data_type, key, value):
@@ -288,14 +340,14 @@ def format_integer_literal(config_path, actuator_data_type, key, value):
     rounded_value = round(value)
 
     if abs(value - rounded_value) > 1e-9:
-        raise ValueError(f"{config_path}: actuator.{key} must be an integer")
+        raise ValueError(f"{config_path}: actuators[].{key} must be an integer")
 
     lower_bound, upper_bound = INTEGER_TYPE_RANGES[actuator_data_type]
     integer_value = int(rounded_value)
 
     if integer_value < lower_bound or integer_value > upper_bound:
         raise ValueError(
-            f"{config_path}: actuator.{key} does not fit {actuator_data_type}")
+            f"{config_path}: actuators[].{key} does not fit {actuator_data_type}")
 
     if actuator_data_type.startswith("uint"):
         return f"{integer_value}u"
@@ -319,11 +371,37 @@ def append_define(name, value):
     env.Append(CPPDEFINES=[(name, value)])
 
 
-def append_actuator_define(
-        prefix, define_suffix, config_key, value, actuator_data_type, config_path):
+def append_indexed_actuator_define(
+        prefix,
+        actuator_index,
+        define_suffix,
+        config_key,
+        value,
+        actuator_data_type,
+        config_path):
     append_define(
-        f"{prefix}_ACTUATOR_{define_suffix}",
+        f"{prefix}_ACTUATOR_{actuator_index}_{define_suffix}",
         format_actuator_literal(config_path, actuator_data_type, config_key, value))
+
+
+def append_actuator_defines(
+        prefix, actuator_firmware_configs, actuator_data_type, config_path):
+    append_define(
+        f"{prefix}_ACTUATOR_COUNT",
+        f"{len(actuator_firmware_configs)}u")
+
+    for actuator_index, actuator_firmware_config in enumerate(
+            actuator_firmware_configs,
+            start=1):
+        for define_suffix, config_key, firmware_key in ACTUATOR_DEFINE_FIELDS:
+            append_indexed_actuator_define(
+                prefix,
+                actuator_index,
+                define_suffix,
+                config_key,
+                actuator_firmware_config[firmware_key],
+                actuator_data_type,
+                config_path)
 
 
 def pin_define_suffix(pin_name):
@@ -398,7 +476,7 @@ config_file = resolve_project_path(
 define_prefix = get_required_project_option("custom_cpp_define_prefix")
 project_config = read_project_config(config_file)
 mcu_config = read_object(config_file, project_config, "mcu")
-actuator_config = read_object(config_file, project_config, "actuator")
+actuator_configs = read_actuator_configs(config_file, project_config)
 actuator_limit_source = read_actuator_limit_source()
 horizon_threshold_source = read_horizon_threshold_source(define_prefix)
 
@@ -406,70 +484,26 @@ control_loop_rate_hz = read_positive_integer(
     config_file,
     mcu_config,
     "sampleRateHz")
-actuator_firmware_config = read_actuator_firmware_config(
+actuator_firmware_configs = read_actuator_firmware_configs(
     config_file,
-    actuator_config,
+    actuator_configs,
     use_full_scale_input_limits(actuator_limit_source))
-actuator_data_type = actuator_firmware_config["data_type"]
+actuator_data_type = common_actuator_data_type(
+    config_file,
+    actuator_firmware_configs)
 
 append_define(
     f"{define_prefix}_CONTROL_LOOP_RATE_HZ",
     f"{control_loop_rate_hz}u")
 append_pin_defines(define_prefix, config_file, mcu_config)
-append_actuator_define(
+append_actuator_defines(
     define_prefix,
-    "INPUT_LOWER_LIMIT",
-    "lowerLimit",
-    actuator_firmware_config["input_lower_limit"],
+    actuator_firmware_configs,
     actuator_data_type,
     config_file)
-append_actuator_define(
-    define_prefix,
-    "INPUT_UPPER_LIMIT",
-    "upperLimit",
-    actuator_firmware_config["input_upper_limit"],
-    actuator_data_type,
-    config_file)
-append_actuator_define(
-    define_prefix,
-    "FULL_SCALE_LOWER_LIMIT",
-    "fullScaleLowerLimit",
-    actuator_firmware_config["full_scale_lower_limit"],
-    actuator_data_type,
-    config_file)
-append_actuator_define(
-    define_prefix,
-    "FULL_SCALE_UPPER_LIMIT",
-    "fullScaleUpperLimit",
-    actuator_firmware_config["full_scale_upper_limit"],
-    actuator_data_type,
-    config_file)
-append_actuator_define(
+append_actuator_defines(
     "SYS_ID",
-    "INPUT_LOWER_LIMIT",
-    "lowerLimit",
-    actuator_firmware_config["input_lower_limit"],
-    actuator_data_type,
-    config_file)
-append_actuator_define(
-    "SYS_ID",
-    "INPUT_UPPER_LIMIT",
-    "upperLimit",
-    actuator_firmware_config["input_upper_limit"],
-    actuator_data_type,
-    config_file)
-append_actuator_define(
-    "SYS_ID",
-    "FULL_SCALE_LOWER_LIMIT",
-    "fullScaleLowerLimit",
-    actuator_firmware_config["full_scale_lower_limit"],
-    actuator_data_type,
-    config_file)
-append_actuator_define(
-    "SYS_ID",
-    "FULL_SCALE_UPPER_LIMIT",
-    "fullScaleUpperLimit",
-    actuator_firmware_config["full_scale_upper_limit"],
+    actuator_firmware_configs,
     actuator_data_type,
     config_file)
 

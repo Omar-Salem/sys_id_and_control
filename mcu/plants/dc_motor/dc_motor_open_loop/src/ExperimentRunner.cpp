@@ -4,7 +4,8 @@ ExperimentRunner::ExperimentRunner(
     Actuator& newActuator,
     Encoder& newEncoder)
   : actuator(newActuator),
-    encoder(newEncoder) {}
+    encoder(newEncoder),
+    velocityEstimator(DC_MOTOR_OUTPUT_1_ENCODER_COUNTS_PER_REVOLUTION) {}
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
   velocityEstimator.estimateAngularVelocity(
@@ -23,14 +24,14 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
   const Sample sample = {
     timestampUs,
     sampledCommand,
-    velocityRadPerSec
+    { velocityRadPerSec }
   };
 
   return sample;
 }
 
 void ExperimentRunner::applyCommand(Command command) {
-  actuator.setInput(static_cast<float>(command));
+  actuator.setInput(static_cast<float>(command.pwm));
 }
 
 void ExperimentRunner::stopActuator() {

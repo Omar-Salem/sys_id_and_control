@@ -2,73 +2,92 @@ clc;
 clear;
 close all;
 
-scriptRoot = fileparts(mfilename("fullpath"));
-plantRoot = fileparts(scriptRoot);
-openLoopRoot = fileparts(fileparts(plantRoot));
-resourceRoot = fullfile(openLoopRoot, "resources", "dc_motor");
-configPath = fullfile(plantRoot, "config.json");
+scriptTimer = tic;
 
-cfg = core.ProjectConfig.build_cfg(configPath);
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+try
+    scriptRoot = fileparts(mfilename("fullpath"));
+    plantRoot = fileparts(scriptRoot);
+    openLoopRoot = fileparts(fileparts(plantRoot));
+    resourceRoot = fullfile(openLoopRoot, "resources", "dc_motor");
+    configPath = fullfile(plantRoot, "config.json");
 
-%% Stage 1: fit the low-order step response used to size later experiments.
-systemDynamics = run_system_dynamics(cfg, protocol);
-save_system_dynamics_cache(resourceRoot, cfg, systemDynamics);
+    cfg = core.ProjectConfig.build_cfg(configPath);
+    protocol = core.Firmware.build_firmware_protocol_contract( ...
+        cfg.actuators, ...
+        cfg.outputs);
 
-%% Stage 2: find the DC motor breakaway and hold commands.
-deadzone = run_deadzone(cfg, protocol, systemDynamics);
+    %% Stage 1: fit the low-order step response used to size later experiments.
+    systemDynamics = run_system_dynamics(cfg, protocol);
+    save_system_dynamics_cache(resourceRoot, cfg, systemDynamics);
 
-%% Stage 3: acquire training, validation, and extrapolation datasets.
-identification = run_identification(cfg, protocol, systemDynamics);
-training = identification.Training;
-validation = identification.Validation;
-extrapolation = identification.Extrapolation;
+    %% Stage 2: find the DC motor breakaway and hold commands.
+    deadzone = run_deadzone(cfg, protocol, systemDynamics);
 
-%% Stage 4: verify dataset richness and discover the model order candidate.
-richness = run_data_richness(identification, systemDynamics);
-estimated_order = richness.EstimatedOrder;
-richness_check_table = richness.CheckTable;
-richness_diagnosis_table = richness.DiagnosisTable;
+    %% Stage 3: acquire training, validation, and extrapolation datasets.
+    identification = run_identification(cfg, protocol, systemDynamics);
+    training = identification.Training;
+    validation = identification.Validation;
+    extrapolation = identification.Extrapolation;
 
-%% Stage 5: fit and rank linear model candidates.
-modelFit = run_model_fitting(identification, richness);
-candidateRows = modelFit.Candidates;
-bestCandidate = modelFit.BestCandidate;
-best_model = modelFit.BestModel;
+    %% Stage 4: verify dataset richness and discover the model order candidate.
+    richness = run_data_richness(identification, systemDynamics);
+    estimated_order = richness.EstimatedOrder;
+    richness_check_table = richness.CheckTable;
+    richness_diagnosis_table = richness.DiagnosisTable;
 
-%% Stage 6: tune the linear PIDF controller.
-controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics);
-plant = controller.Plant;
-pidController = controller.PidController;
-loop = controller.Loop;
-controller_tuning_target = controller.TuningTarget;
+    %% Stage 5: fit and rank linear model candidates.
+    modelFit = run_model_fitting(identification, richness);
+    candidateRows = modelFit.Candidates;
+    bestCandidate = modelFit.BestCandidate;
+    best_model = modelFit.BestModel;
 
-%% Stage 7: estimate plant gain uncertainty from fitted model-family spread.
-modelUncertainty = run_linear_model_uncertainty_estimation(modelFit, controller);
-plant_gain_tolerance = modelUncertainty.PlantGainTolerance;
+    %% Stage 6: tune the linear PIDF controller.
+    controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics);
+    plant = controller.Plant;
+    pidController = controller.PidController;
+    loop = controller.Loop;
+    controller_tuning_target = controller.TuningTarget;
 
-%% Stage 8: check whether the linear controller is deployable.
-controllerRobustness = run_linear_controller_robustness( ...
-    cfg, ...
-    controller, ...
-    modelUncertainty);
-plant_is_stable = controllerRobustness.PlantIsStable;
-plant_has_direct_feedthrough = controllerRobustness.PlantHasDirectFeedthrough;
-nominal_metrics = controllerRobustness.NominalMetrics;
-nominal_is_robust = controllerRobustness.NominalIsRobust;
-monte_carlo_result = controllerRobustness.MonteCarloResult;
-disk_metrics = controllerRobustness.DiskMetrics;
-controller_is_deployable = controllerRobustness.ControllerIsDeployable;
+    %% Stage 7: estimate plant gain uncertainty from fitted model-family spread.
+    modelUncertainty = run_linear_model_uncertainty_estimation(modelFit, controller);
+    plant_gain_tolerance = modelUncertainty.PlantGainTolerance;
 
-%% Stage 9: generate firmware controller code only after robustness passes.
-if ~controllerRobustness.ControllerIsDeployable
-    error("ControllerCodegen:RobustnessChecksFailed", ...
-        "Refusing to generate PID controller code. See controller robustness summary above.");
+    %% Stage 8: check whether the linear controller is deployable.
+    controllerRobustness = run_linear_controller_robustness( ...
+        cfg, ...
+        controller, ...
+        modelUncertainty);
+    plant_is_stable = controllerRobustness.PlantIsStable;
+    plant_has_direct_feedthrough = controllerRobustness.PlantHasDirectFeedthrough;
+    nominal_metrics = controllerRobustness.NominalMetrics;
+    nominal_is_robust = controllerRobustness.NominalIsRobust;
+    monte_carlo_result = controllerRobustness.MonteCarloResult;
+    disk_metrics = controllerRobustness.DiskMetrics;
+    controller_is_deployable = controllerRobustness.ControllerIsDeployable;
+
+    %% Stage 9: generate firmware controller code only after robustness passes.
+    if ~controllerRobustness.ControllerIsDeployable
+        error("ControllerCodegen:RobustnessChecksFailed", ...
+            "Refusing to generate PID controller code. See controller robustness summary above.");
+    end
+
+    controllerCodegen = run_pid_controller_codegen(cfg, controller);
+    controller_codegen_path = controllerCodegen.Path;
+    controller_codegen = controllerCodegen.Data;
+
+    print_script_elapsed_time("DC motor open-loop", scriptTimer, "completed");
+catch scriptError
+    print_script_elapsed_time("DC motor open-loop", scriptTimer, "failed");
+    rethrow(scriptError);
 end
 
-controllerCodegen = run_pid_controller_codegen(cfg, controller);
-controller_codegen_path = controllerCodegen.Path;
-controller_codegen = controllerCodegen.Data;
+function print_script_elapsed_time(scriptName, scriptTimer, completionState)
+elapsedSeconds = toc(scriptTimer);
+fprintf("\n%s %s in %.2f seconds.\n", ...
+    scriptName, ...
+    completionState, ...
+    elapsedSeconds);
+end
 
 function save_system_dynamics_cache(resourceRoot, cfg, systemDynamics)
 if ~isfolder(resourceRoot)
@@ -85,10 +104,10 @@ function signature = build_system_dynamics_signature(cfg)
 signature = struct( ...
     "CacheVersion", 1, ...
     "SampleRateHz", cfg.mcu.sampleRateHz, ...
-    "ActuatorLowerLimit", cfg.actuator.lowerLimit, ...
-    "ActuatorUpperLimit", cfg.actuator.upperLimit, ...
-    "ActuatorUnits", string(cfg.actuator.units), ...
-    "ActuatorDataType", string(cfg.actuator.dataType), ...
+    "ActuatorLowerLimit", core.SignalConfig.primary_input_lower_limit(cfg), ...
+    "ActuatorUpperLimit", core.SignalConfig.primary_input_upper_limit(cfg), ...
+    "ActuatorUnits", string(core.SignalConfig.primary_input_units(cfg)), ...
+    "ActuatorDataType", string(core.SignalConfig.primary_input_data_type(cfg)), ...
     "SystemDynamicsPolicy", "DcMotorSystemDynamicsInputPolicy", ...
     "SystemDynamicsPreStepDurationSeconds", ...
     cfg.systemDynamicsInput.preStepDurationSeconds, ...

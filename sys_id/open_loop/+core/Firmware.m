@@ -1,7 +1,12 @@
 classdef Firmware
     methods (Static)
-        function protocol = build_firmware_protocol_contract(actuatorCfg)
-        inputDataType = core.InputDataType.canonical_input_data_type(actuatorCfg.dataType);
+        function protocol = build_firmware_protocol_contract(actuatorCfg, outputCfg)
+        arguments
+            actuatorCfg
+            outputCfg
+        end
+
+        inputDataType = core.ActuatorInput.common_input_data_type(actuatorCfg);
         inputByteCount = core.InputDataType.input_data_type_byte_count(inputDataType);
 
         protocol = struct();
@@ -13,8 +18,8 @@ classdef Firmware
         protocol.requestHeaderByteCount = 20;
         protocol.responseHeaderByteCount = 20;
         protocol.commandDataType = inputDataType;
-        protocol.commandColumnCount = 1;
-        protocol.outputColumnCount = 1;
+        protocol.commandColumnCount = numel(actuatorCfg);
+        protocol.outputColumnCount = core.Firmware.output_column_count(outputCfg);
         protocol.commandByteCount = inputByteCount * protocol.commandColumnCount;
         protocol.sampleByteCount = 4 + protocol.commandByteCount + ...
             4 * protocol.outputColumnCount;
@@ -54,6 +59,16 @@ classdef Firmware
     end
 
     methods (Static, Access = private)
+        function columnCount = output_column_count(outputCfg)
+        if isstruct(outputCfg) && ~isempty(outputCfg)
+            columnCount = numel(outputCfg);
+            return
+        end
+
+        error("SYSID:InvalidOutputConfig", ...
+            "Output config must be a nonempty struct or struct array.");
+        end
+
         function rawRun = read_hardware_run_impl( ...
                 mcu, protocol, appliedCommand, runName)
         tcpClient = core.Firmware.open_mcu_tcp_client(mcu);

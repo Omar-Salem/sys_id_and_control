@@ -22,16 +22,18 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
   const float filteredPitchRad = notchFilter.update(rawPitchRad);
   const Sample sample = {
     timestampUs,
-    static_cast<Command>(actuator.appliedInput()),
-    rawPitchRad,
-    filteredPitchRad
+    { static_cast<uint16_t>(actuator.appliedInput()) },
+    {
+      rawPitchRad,
+      filteredPitchRad
+    }
   };
 
   return sample;
 }
 
 void ExperimentRunner::applyCommand(Command command) {
-  actuator.setInput(static_cast<float>(command));
+  actuator.setInput(static_cast<float>(command.escPulseWidthUs));
 }
 
 void ExperimentRunner::stopActuator() {

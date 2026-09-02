@@ -164,9 +164,9 @@ classdef AeropendulumThrustPlanner
             calibrationPulseWidthUs, ...
             targetThrustN);
         pulseWidthUs = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
+            cfg.actuators, ...
             rawPulseWidthUs);
-        baselineCommand = core.ActuatorInput.lower_limit(cfg.actuator);
+        baselineCommand = core.ActuatorInput.lower_limit(cfg.actuators);
         activeRows = pulseWidthUs(:) > baselineCommand;
         targetThrustN = targetThrustN(activeRows);
         pulseWidthUs = pulseWidthUs(activeRows);
@@ -235,9 +235,9 @@ classdef AeropendulumThrustPlanner
 
         upperPulseWidthUs = max(calibrationPulseWidthUs(safeRows));
         upperPulseWidthUs = core.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuator, ...
+            cfg.actuators, ...
             upperPulseWidthUs);
-        actuatorCfg = cfg.actuator;
+        actuatorCfg = cfg.actuators;
         actuatorCfg.upperLimit = upperPulseWidthUs(1);
         if actuatorCfg.upperLimit <= core.ActuatorInput.lower_limit(actuatorCfg)
             error("Aeropendulum:InvalidStaticThrustCommandLimit", ...
@@ -416,7 +416,7 @@ classdef AeropendulumThrustPlanner
                 "Static thrust map needs an upward sweep for dynamic command planning.");
         end
 
-        baselineCommand = core.ActuatorInput.lower_limit(cfg.actuator);
+        baselineCommand = core.ActuatorInput.lower_limit(cfg.actuators);
         thrustN = staticThrustMap.ThrustN(upRows);
         pulseWidthUs = staticThrustMap.PulseWidthUs(upRows);
         validRows = isfinite(thrustN) & isfinite(pulseWidthUs) & ...
