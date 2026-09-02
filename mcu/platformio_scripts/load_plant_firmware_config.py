@@ -35,7 +35,7 @@ def get_required_project_option(name):
 
 
 def get_project_option(name, default_value):
-    value = env.GetProjectOption(name)
+    value = env.GetProjectOption(name, default_value)
     if value is None:
         return default_value
 
@@ -155,7 +155,8 @@ def resolve_actuator_limits(
     has_lower_limit = "lowerLimit" in actuator_config
     has_upper_limit = "upperLimit" in actuator_config
     if not has_lower_limit and not has_upper_limit:
-        return full_scale_lower_limit, full_scale_upper_limit
+        raise ValueError(
+            f"{config_path}: actuator.operatingLimitPercent or explicit actuator.lowerLimit/upperLimit is required")
 
     if not has_lower_limit or not has_upper_limit:
         raise ValueError(

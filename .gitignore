@@ -65,6 +65,7 @@ mcu/wifi_credentials.txt
 
 # Generated firmware inputs
 mcu/plants/dc_motor/dc_motor_deadzone_parameters.txt
+plants/aeropendulum/config.generated.json
 
 # Generated controller code
 mcu/plants/dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
