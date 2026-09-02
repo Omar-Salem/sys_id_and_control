@@ -7,6 +7,10 @@
 #include "WifiCommandServer.h"
 #include "WifiTcpServer.h"
 
+#ifndef AEROPENDULUM_HORIZON_THRESHOLD_RAD
+#error "AEROPENDULUM_HORIZON_THRESHOLD_RAD must be set for open-loop protection."
+#endif
+
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 
 extern "C" bool btInUse() {
@@ -15,7 +19,10 @@ extern "C" bool btInUse() {
 
 EscActuator esc(AEROPENDULUM_ESC_PIN);
 Bmi160AngleSensor angleSensor;
-HorizonProtectedActuator protectedEsc(esc, angleSensor);
+HorizonProtectedActuator protectedEsc(
+  esc,
+  angleSensor,
+  AEROPENDULUM_HORIZON_THRESHOLD_RAD);
 ExperimentRunner experimentRunner(protectedEsc, angleSensor);
 WifiCommandServer commandServer;
 

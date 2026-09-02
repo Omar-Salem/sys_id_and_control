@@ -4,13 +4,12 @@
 
 #include "Actuator.h"
 
-#ifndef AEROPENDULUM_HORIZON_THRESHOLD_RAD
-#error "AEROPENDULUM_HORIZON_THRESHOLD_RAD must be set from the active plant config."
-#endif
-
 class HorizonProtectedActuator final : public Actuator {
 public:
-  HorizonProtectedActuator(Actuator& actuator, Bmi160AngleSensor& angleSensor);
+  HorizonProtectedActuator(
+    Actuator& actuator,
+    Bmi160AngleSensor& angleSensor,
+    float horizonThresholdRad);
 
   void setInput(float input) override;
   void stop() override;
@@ -19,8 +18,9 @@ public:
 private:
   Actuator& actuator;
   Bmi160AngleSensor& angleSensor;
+  const float horizonThresholdRad;
   bool horizonProtectionTripped = false;
   int horizonReferenceSign = 0;
 
-  bool isPastHorizon(float pitchRad);
+  bool crossedHorizonDeadband(float pitchRad);
 };

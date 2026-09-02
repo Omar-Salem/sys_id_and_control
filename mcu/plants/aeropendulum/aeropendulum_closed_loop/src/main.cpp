@@ -1,7 +1,6 @@
 #include <Arduino.h>
 #include <Bmi160AngleSensor.h>
 #include <EscActuator.h>
-#include <HorizonProtectedActuator.h>
 #include <WifiTcpServer.h>
 
 #include "PitchController.h"
@@ -15,12 +14,11 @@ extern "C" bool btInUse() {
 
 EscActuator esc(AEROPENDULUM_ESC_PIN);
 Bmi160AngleSensor angleSensor;
-HorizonProtectedActuator protectedEsc(esc, angleSensor);
-PitchController pitchController(protectedEsc, angleSensor);
+PitchController pitchController(esc, angleSensor);
 PitchStreamServer pitchStreamServer;
 
 void halt() {
-  protectedEsc.stop();
+  esc.stop();
 
   while (true) {
     delay(1000);
@@ -38,7 +36,7 @@ void setup() {
     halt();
   }
 
-  protectedEsc.stop();
+  esc.stop();
   pitchController.begin();
 
   pitchStreamServer.begin(

@@ -3,8 +3,9 @@
 #include <cmath>
 
 namespace {
-int pitchSignOutsideHorizonThreshold(float pitchRad) {
-  constexpr float horizonThresholdRad = AEROPENDULUM_HORIZON_THRESHOLD_RAD;
+int pitchSignOutsideHorizonDeadband(
+    float pitchRad,
+    float horizonThresholdRad) {
   if (std::fabs(pitchRad) <= horizonThresholdRad) {
     return 0;
   }
@@ -15,12 +16,15 @@ int pitchSignOutsideHorizonThreshold(float pitchRad) {
 
 HorizonProtectedActuator::HorizonProtectedActuator(
     Actuator& newActuator,
-    Bmi160AngleSensor& newAngleSensor)
+    Bmi160AngleSensor& newAngleSensor,
+    float newHorizonThresholdRad)
   : actuator(newActuator),
-    angleSensor(newAngleSensor) {}
+    angleSensor(newAngleSensor),
+    horizonThresholdRad(newHorizonThresholdRad) {}
 
 void HorizonProtectedActuator::setInput(float input) {
-  if (horizonProtectionTripped || isPastHorizon(angleSensor.readPitchRad())) {
+  if (horizonProtectionTripped ||
+      crossedHorizonDeadband(angleSensor.readPitchRad())) {
     horizonProtectionTripped = true;
     actuator.stop();
     return;
@@ -39,10 +43,12 @@ float HorizonProtectedActuator::appliedInput() const {
   return actuator.appliedInput();
 }
 
-bool HorizonProtectedActuator::isPastHorizon(float pitchRad) {
-  const int pitchSign = pitchSignOutsideHorizonThreshold(pitchRad);
+bool HorizonProtectedActuator::crossedHorizonDeadband(float pitchRad) {
+  const int pitchSign = pitchSignOutsideHorizonDeadband(
+    pitchRad,
+    horizonThresholdRad);
   if (pitchSign == 0) {
-    return horizonReferenceSign != 0;
+    return false;
   }
 
   if (horizonReferenceSign == 0) {
