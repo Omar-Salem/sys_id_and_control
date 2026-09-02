@@ -8,6 +8,7 @@ ExperimentRunner::ExperimentRunner(
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
   static_cast<void>(loopPeriodUs);
+  notchFilter.reset();
   static_cast<void>(angleSensor.readPitchRad());
 }
 
@@ -17,11 +18,13 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
     uint32_t elapsedSinceLastTickUs) {
   static_cast<void>(sampledCommand);
   static_cast<void>(elapsedSinceLastTickUs);
-  const float pitchRad = angleSensor.readPitchRad();
+  const float rawPitchRad = angleSensor.readPitchRad();
+  const float filteredPitchRad = notchFilter.update(rawPitchRad);
   const Sample sample = {
     timestampUs,
     static_cast<Command>(actuator.appliedInput()),
-    pitchRad
+    rawPitchRad,
+    filteredPitchRad
   };
 
   return sample;

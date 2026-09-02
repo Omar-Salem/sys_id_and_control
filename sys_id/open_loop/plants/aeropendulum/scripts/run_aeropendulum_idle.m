@@ -4,10 +4,14 @@ close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(scriptRoot);
+openLoopRoot = fileparts(fileparts(plantRoot));
+classRoot = fullfile(plantRoot, "classes");
+addpath(openLoopRoot);
+addpath(classRoot);
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = core.ProjectConfig.build_cfg(configPath);
-protocol = core.Firmware.build_firmware_protocol_contract(cfg.actuator);
+protocol = AeropendulumOpenLoopIO.build_protocol(cfg);
 
 durationSeconds = 1.0;
 
@@ -21,6 +25,7 @@ rawRun = core.RunAcquisition.acquire_raw_run( ...
     protocol, ...
     lowerLimitInput, ...
     "aeropendulum lower limit esc pulse width");
+rawRun = AeropendulumOpenLoopIO.attach_named_pitch_outputs(rawRun);
 
 print_output_summary(rawRun, cfg);
 plot_lower_limit_run(rawRun, cfg);
@@ -40,8 +45,10 @@ lowerLimitInput = core.ActuatorInput.cast_actuator_input_values( ...
 end
 
 function print_output_summary(rawRun, cfg)
-output = rawRun.y(:);
+output = rawRun.rawPitchRad(:);
+filteredOutput = rawRun.filteredPitchRad(:);
 finiteOutput = output(isfinite(output));
+finiteFilteredOutput = filteredOutput(isfinite(filteredOutput));
 
 fprintf("\n===================================================\n");
 fprintf("    AEROPENDULUM LOWER-LIMIT OUTPUT                \n");
@@ -64,6 +71,14 @@ else
         cfg.output.units);
 end
 
+if ~isempty(finiteFilteredOutput)
+    fprintf("Filtered min/median/max   : %.6g / %.6g / %.6g %s\n", ...
+        min(finiteFilteredOutput), ...
+        median(finiteFilteredOutput), ...
+        max(finiteFilteredOutput), ...
+        cfg.output.units);
+end
+
 fprintf("===================================================\n");
 end
 
@@ -78,8 +93,11 @@ ylabel(sprintf("Command (%s)", cfg.actuator.units));
 grid on;
 
 subplot(2, 1, 2);
-plot(tSeconds, rawRun.y(:), "LineWidth", 1.2);
+plot(tSeconds, rawRun.rawPitchRad, "LineWidth", 1.2);
+hold on;
+plot(tSeconds, rawRun.filteredPitchRad, "LineWidth", 1.0);
 xlabel("Time (seconds)");
 ylabel(sprintf("Pitch angle (%s)", cfg.output.units));
+legend(["raw", "filtered"], "Location", "best");
 grid on;
 end

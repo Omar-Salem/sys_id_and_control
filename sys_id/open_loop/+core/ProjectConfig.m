@@ -5,6 +5,7 @@ classdef ProjectConfig
             configPath
         end
 
+        configPath = core.ProjectConfig.canonical_config_path(configPath);
         cfg = core.ProjectConfig.load_project_config(configPath);
         cfg = core.ProjectConfig.resolve_actuator_operating_limits(cfg);
         cfg = core.ProjectConfig.resolve_config_relative_paths(cfg, configPath);
@@ -206,23 +207,40 @@ classdef ProjectConfig
         end
 
         function cfg = resolve_config_relative_paths(cfg, configPath)
-        if ~core.ProjectConfig.struct_has_member(cfg, "closedLoopMCUProject")
+        projectMembers = [
+            "closedLoopMCUProject"
+            "openLoopMCUProject"
+        ];
+
+        for memberIndex = 1:numel(projectMembers)
+            cfg = core.ProjectConfig.resolve_config_relative_project_path( ...
+                cfg, ...
+                configPath, ...
+                projectMembers(memberIndex));
+        end
+        end
+
+        function cfg = resolve_config_relative_project_path( ...
+                cfg, configPath, projectMember)
+        if ~core.ProjectConfig.struct_has_member(cfg, projectMember)
             return
         end
 
-        closedLoopProject = cfg.closedLoopMCUProject;
-        if ~core.ProjectConfig.struct_has_member(closedLoopProject, "path")
+        projectConfig = cfg.(char(projectMember));
+        if ~core.ProjectConfig.struct_has_member(projectConfig, "path")
             return
         end
 
-        projectPath = strtrim(string(closedLoopProject.path));
+        projectPath = strtrim(string(projectConfig.path));
         if strlength(projectPath) == 0 || ...
                 core.ProjectConfig.is_absolute_path(projectPath)
             return
         end
 
         configFolder = fileparts(char(configPath));
-        cfg.closedLoopMCUProject.path = fullfile(configFolder, projectPath);
+        cfg.(char(projectMember)).path = char( ...
+            core.ProjectConfig.normalize_path_segments( ...
+            fullfile(configFolder, char(projectPath))));
         end
 
         function tf = struct_has_member(value, fieldName)

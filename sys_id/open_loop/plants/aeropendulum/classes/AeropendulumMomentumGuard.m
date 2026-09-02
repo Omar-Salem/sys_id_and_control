@@ -119,8 +119,41 @@ classdef AeropendulumMomentumGuard < handle
             idleCommandSampleIndex
         end
 
+        observation = obj.observe_planned_transition_run( ...
+            rawRun, ...
+            runName, ...
+            idleCommandSampleIndex, ...
+            "planned_idle");
+        end
+
+        function observation = observe_planned_return_run( ...
+                obj, rawRun, runName, returnCommandSampleIndex)
+        arguments
+            obj
+            rawRun
+            runName
+            returnCommandSampleIndex
+        end
+
+        observation = obj.observe_planned_transition_run( ...
+            rawRun, ...
+            runName, ...
+            returnCommandSampleIndex, ...
+            "planned_return");
+        end
+
+        function observation = observe_planned_transition_run( ...
+                obj, rawRun, runName, commandSampleIndex, triggerName)
+        arguments
+            obj
+            rawRun
+            runName
+            commandSampleIndex
+            triggerName
+        end
+
         if obj.PendingDecision.Recorded && ...
-                obj.PendingDecision.SampleIndex < idleCommandSampleIndex
+                obj.PendingDecision.SampleIndex < commandSampleIndex
             observation = obj.observe_run(rawRun, runName);
             return
         end
@@ -128,13 +161,13 @@ classdef AeropendulumMomentumGuard < handle
         [timeSeconds, output, command] = ...
             AeropendulumMomentumGuard.run_vectors(rawRun);
         sampleCount = numel(output);
-        if sampleCount == 0 || idleCommandSampleIndex > sampleCount
+        if sampleCount == 0 || commandSampleIndex > sampleCount
             observation = AeropendulumMomentumGuard.empty_observation();
             obj.reset_run();
             return
         end
 
-        decisionIndex = max(1, round(idleCommandSampleIndex));
+        decisionIndex = max(1, round(commandSampleIndex));
         distanceFromHorizonRad = abs(output);
         velocityTowardHorizonRadPerSecond = ...
             obj.estimate_velocity_toward_horizon( ...
@@ -145,7 +178,7 @@ classdef AeropendulumMomentumGuard < handle
             distanceFromHorizonRad(decisionIndex));
         decision = struct( ...
             "Recorded", true, ...
-            "Trigger", "planned_idle", ...
+            "Trigger", string(triggerName), ...
             "SampleIndex", decisionIndex, ...
             "AngleRad", output(decisionIndex), ...
             "DistanceFromHorizonRad", ...
@@ -517,11 +550,11 @@ classdef AeropendulumMomentumGuard < handle
         end
 
         timeSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
-        outputMatrix = rawRun.y;
+        outputVector = AeropendulumOpenLoopIO.raw_pitch_rad(rawRun);
         commandMatrix = rawRun.u;
         sampleCount = min([ ...
             numel(timeSeconds), ...
-            size(outputMatrix, 1), ...
+            numel(outputVector), ...
             size(commandMatrix, 1)]);
 
         if sampleCount == 0
@@ -532,7 +565,7 @@ classdef AeropendulumMomentumGuard < handle
         end
 
         timeSeconds = timeSeconds(1:sampleCount);
-        output = outputMatrix(1:sampleCount, 1);
+        output = outputVector(1:sampleCount);
         command = commandMatrix(1:sampleCount, 1);
         finiteRows = isfinite(timeSeconds) & isfinite(output) & ...
             isfinite(command);

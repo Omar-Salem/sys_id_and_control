@@ -6,6 +6,7 @@
 #include "Actuator.h"
 #include "Bmi160AngleSensor.h"
 #include "ResultSample.h"
+#include "generated_notch_filter/AeropendulumNotchFilter.h"
 
 #ifndef AEROPENDULUM_CONTROL_LOOP_RATE_HZ
 #error "AEROPENDULUM_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
@@ -33,6 +34,7 @@ private:
 
   Actuator& actuator;
   Bmi160AngleSensor& angleSensor;
+  AeropendulumNotchFilter notchFilter;
 
   void primeSensor(uint32_t loopPeriodUs);
   Sample readSample(

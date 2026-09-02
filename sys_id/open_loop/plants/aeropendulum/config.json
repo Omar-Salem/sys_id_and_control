@@ -1,3 +1,7 @@
 {
-  "extends": "../../../../plants/aeropendulum/config.json"
+  "extends": "../../../../plants/aeropendulum/config.json",
+  "openLoopMCUProject": {
+    "path": "../../../../mcu/plants/aeropendulum/aeropendulum_open_loop",
+    "pathComment": "Relative to this plant config file."
+  }
 }
