@@ -19,7 +19,7 @@
   },
   "staticThrustMap": {
     "holdDurationSeconds": 5,
-    "commandIncrementPercent": 2.5,
+    "commandIncrementPercent": 1,
     "repeatCount": 3
   },
   "actuators": [
