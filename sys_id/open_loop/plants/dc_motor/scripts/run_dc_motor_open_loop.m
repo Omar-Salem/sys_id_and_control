@@ -41,18 +41,20 @@ try
     bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;
 
-    %% Stage 6: tune the linear PIDF controller.
+    %% Stage 6: estimate plant uncertainty across the identified frequency band.
+    modelUncertainty = run_linear_model_uncertainty_estimation( ...
+        modelFit, ...
+        identification);
+    worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
+
+    %% Stage 7: tune the linear PIDF controller.
     controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics);
     plant = controller.Plant;
     pidController = controller.PidController;
     loop = controller.Loop;
     controller_tuning_target = controller.TuningTarget;
 
-    %% Stage 7: estimate plant gain uncertainty from fitted model-family spread.
-    modelUncertainty = run_linear_model_uncertainty_estimation(modelFit, controller);
-    plant_gain_tolerance = modelUncertainty.PlantGainTolerance;
-
-    %% Stage 8: check whether the linear controller is deployable.
+    %% Stage 8: check mathematical controller robustness.
     controllerRobustness = run_linear_controller_robustness( ...
         cfg, ...
         controller, ...
@@ -63,15 +65,31 @@ try
     nominal_is_robust = controllerRobustness.NominalIsRobust;
     monte_carlo_result = controllerRobustness.MonteCarloResult;
     disk_metrics = controllerRobustness.DiskMetrics;
-    controller_is_deployable = controllerRobustness.ControllerIsDeployable;
+    controller_is_robust = controllerRobustness.ControllerIsRobust;
 
-    %% Stage 9: generate firmware controller code only after robustness passes.
-    if ~controllerRobustness.ControllerIsDeployable
-        error("ControllerCodegen:RobustnessChecksFailed", ...
-            "Refusing to generate PID controller code. See controller robustness summary above.");
+    %% Stage 9: check the implemented controller against MCU constraints.
+    controllerCodeGenerator = PidControllerCodeGenerator();
+    controllerImplementation = controllerCodeGenerator.prepare_controller_data( ...
+        cfg, ...
+        controller);
+    deploymentReadiness = run_controller_deployment_readiness( ...
+        cfg, ...
+        controller, ...
+        controllerRobustness, ...
+        controllerImplementation);
+    controller_is_deployment_ready = ...
+        deploymentReadiness.ControllerIsDeploymentReady;
+
+    %% Stage 10: generate firmware controller code after readiness passes.
+    if ~deploymentReadiness.ControllerIsDeploymentReady
+        error("ControllerCodegen:DeploymentReadinessChecksFailed", ...
+            "Refusing to generate PID controller code. See deployment readiness summary above.");
     end
 
-    controllerCodegen = run_pid_controller_codegen(cfg, controller);
+    controllerCodegen = run_pid_controller_codegen( ...
+        cfg, ...
+        controllerCodeGenerator, ...
+        controllerImplementation);
     controller_codegen_path = controllerCodegen.Path;
     controller_codegen = controllerCodegen.Data;
 
@@ -157,9 +175,10 @@ controllerTuner = LinearControllerTuner();
 controller = controllerTuner.run(modelFit, systemDynamics, cfg.controller.tuning);
 end
 
-function modelUncertainty = run_linear_model_uncertainty_estimation(modelFit, controller)
+function modelUncertainty = run_linear_model_uncertainty_estimation( ...
+        modelFit, identification)
 modelUncertaintyEstimator = LinearModelUncertaintyEstimator();
-modelUncertainty = modelUncertaintyEstimator.run(modelFit, controller);
+modelUncertainty = modelUncertaintyEstimator.run(modelFit, identification);
 end
 
 function controllerRobustness = run_linear_controller_robustness( ...
@@ -171,7 +190,17 @@ controllerRobustness = robustnessChecker.run( ...
     modelUncertainty);
 end
 
-function controllerCodegen = run_pid_controller_codegen(cfg, controller)
-controllerCodeGenerator = PidControllerCodeGenerator();
-controllerCodegen = controllerCodeGenerator.run(cfg, controller);
+function readiness = run_controller_deployment_readiness( ...
+        cfg, controller, controllerRobustness, controllerImplementation)
+readinessChecker = ControllerDeploymentReadinessChecker();
+readiness = readinessChecker.run( ...
+    cfg, ...
+    controller, ...
+    controllerRobustness, ...
+    controllerImplementation);
+end
+
+function controllerCodegen = run_pid_controller_codegen( ...
+        cfg, controllerCodeGenerator, controllerImplementation)
+controllerCodegen = controllerCodeGenerator.run(cfg, controllerImplementation);
 end

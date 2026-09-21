@@ -8,12 +8,15 @@ classdef PidControllerCodeGenerator
     end
 
     methods
-        function result = run(obj, cfg, controller)
-        codegenPath = obj.build_pid_controller_codegen_path( ...
-            cfg.closedLoopMCUProject.path);
+        function controllerData = prepare_controller_data(obj, cfg, controller)
         controllerData = obj.make_pid_controller_block_data( ...
             controller.PidController, ...
             cfg);
+        end
+
+        function result = run(obj, cfg, controllerData)
+        codegenPath = obj.build_pid_controller_codegen_path( ...
+            cfg.closedLoopMCUProject.path);
 
         fprintf("Controller codegen: running Simulink Coder PID Controller block...\n");
         obj.run_simulink_pid_controller_codegen(controllerData, codegenPath);
@@ -56,7 +59,21 @@ classdef PidControllerCodeGenerator
             "sampleTimeSeconds", single(sampleTimeSeconds), ...
             "integratorMethod", obj.pid_formula_to_block_method(discreteController.IFormula), ...
             "filterMethod", obj.pid_formula_to_block_method(discreteController.DFormula), ...
-            "antiWindupMode", obj.AntiWindupMode);
+            "antiWindupMode", obj.AntiWindupMode, ...
+            "discreteController", obj.quantize_controller( ...
+                discreteController, ...
+                filterCoefficient));
+        end
+
+        function implementedController = quantize_controller(~, ...
+                discreteController, filterCoefficient)
+        implementedController = discreteController;
+        implementedController.Kp = double(single(discreteController.Kp));
+        implementedController.Ki = double(single(discreteController.Ki));
+        implementedController.Kd = double(single(discreteController.Kd));
+        if implementedController.Kd ~= 0
+            implementedController.Tf = 1 / double(single(filterCoefficient));
+        end
         end
 
         function discreteController = make_discrete_controller(~, pidController, sampleTimeSeconds)
