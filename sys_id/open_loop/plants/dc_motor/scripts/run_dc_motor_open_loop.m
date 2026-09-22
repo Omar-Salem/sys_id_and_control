@@ -63,7 +63,7 @@ try
     plant_has_direct_feedthrough = controllerRobustness.PlantHasDirectFeedthrough;
     nominal_metrics = controllerRobustness.NominalMetrics;
     nominal_is_robust = controllerRobustness.NominalIsRobust;
-    monte_carlo_result = controllerRobustness.MonteCarloResult;
+    model_family_result = controllerRobustness.ModelFamilyResult;
     disk_metrics = controllerRobustness.DiskMetrics;
     controller_is_robust = controllerRobustness.ControllerIsRobust;
 

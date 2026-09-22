@@ -104,7 +104,7 @@ classdef LinearModelUncertaintyEstimator
         uniqueFamilyNames = unique(familyNames, "stable");
         if numel(uniqueFamilyNames) < 2
             error("ModelUncertainty:InsufficientModelFamilies", ...
-                "At least two fitted model families are required to estimate plant gain uncertainty.");
+                "At least two fitted model families are required to estimate plant uncertainty.");
         end
 
         familyBestCandidates = repmat(candidateRows(1), numel(uniqueFamilyNames), 1);
