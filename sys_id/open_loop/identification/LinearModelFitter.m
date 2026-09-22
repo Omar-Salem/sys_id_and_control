@@ -35,6 +35,7 @@ classdef LinearModelFitter
         obj.print_best_family_summary(candidateRows);
         obj.print_model_summary("Selected model", bestCandidate);
         obj.print_experiment_fit_summary(bestCandidate);
+        obj.diagnose_validation_runs(bestCandidate, validation);
         obj.plot_selected_model_diagnostics(bestCandidate.model, validation);
         end
     end
@@ -290,9 +291,95 @@ classdef LinearModelFitter
                 'ValidationFitPercent', ...
                 'ExtrapolationFitPercent'});
 
-        fprintf("\nSelected model per-experiment fits: %s\n", ...
+        fprintf("\nSelected model fit by acquired run: %s\n", ...
             candidate.name);
         disp(fitTable);
+        end
+
+        function diagnose_validation_runs(obj, candidate, validation)
+        fitValues = candidate.validationExperimentFits(:);
+        [~, worstRunIndex] = min(fitValues);
+        outputRuns = obj.as_experiment_cells(validation.OutputData);
+        inputRuns = obj.as_experiment_cells(validation.InputData);
+        runCount = numel(outputRuns);
+        run = (1:runCount).';
+        fitPercent = fitValues;
+        initialOutputMean = zeros(runCount, 1);
+        outputMean = zeros(runCount, 1);
+        outputStandardDeviation = zeros(runCount, 1);
+        inputDifferenceRms = zeros(runCount, 1);
+        referenceInput = inputRuns{1};
+
+        for runIndex = 1:runCount
+            output = obj.as_sample_matrix(outputRuns{runIndex});
+            initialSampleCount = max(1, round(0.05 * size(output, 1)));
+            initialOutputMean(runIndex) = mean(output(1:initialSampleCount, 1));
+            outputMean(runIndex) = mean(output(:, 1));
+            outputStandardDeviation(runIndex) = std(output(:, 1));
+            inputDifference = double(inputRuns{runIndex}) - double(referenceInput);
+            inputDifferenceRms(runIndex) = sqrt(mean(inputDifference(:).^2));
+        end
+
+        diagnosticTable = table( ...
+            run, ...
+            fitPercent, ...
+            initialOutputMean, ...
+            outputMean, ...
+            outputStandardDeviation, ...
+            inputDifferenceRms, ...
+            'VariableNames', { ...
+                'ValidationRun', ...
+                'FitPercent', ...
+                'InitialOutputMean', ...
+                'OutputMean', ...
+                'OutputStandardDeviation', ...
+                'InputDifferenceRms'});
+
+        fprintf("\nValidation-run repeatability diagnostics:\n");
+        disp(diagnosticTable);
+        fprintf("Worst validation run: %.0f (fit %.2f%%).\n", ...
+            worstRunIndex, ...
+            fitValues(worstRunIndex));
+
+        obj.plot_validation_output_overlay(validation, outputRuns, worstRunIndex);
+
+        worstValidationRun = getexp(validation, worstRunIndex);
+        figure(Name="Worst Validation Run Compare", NumberTitle="off");
+        compare(worstValidationRun, candidate.model);
+        grid on;
+
+        figure(Name="Worst Validation Run Residuals", NumberTitle="off");
+        resid(worstValidationRun, candidate.model);
+        end
+
+        function plot_validation_output_overlay(obj, validation, outputRuns, worstRunIndex)
+        figure(Name="Validation Run Output Repeatability", NumberTitle="off");
+        hold on;
+
+        for runIndex = 1:numel(outputRuns)
+            output = obj.as_sample_matrix(outputRuns{runIndex});
+            timeSeconds = (0:size(output, 1) - 1).' * validation.Ts{runIndex};
+            lineWidth = 1;
+            if runIndex == worstRunIndex
+                lineWidth = 2;
+            end
+            plot( ...
+                timeSeconds, ...
+                output(:, 1), ...
+                "LineWidth", ...
+                lineWidth, ...
+                "DisplayName", ...
+                sprintf("Validation %02d", runIndex));
+        end
+
+        hold off;
+        grid on;
+        legend("Location", "best");
+        xlabel("Time (s)");
+        ylabel(validation.OutputName{1});
+        title(sprintf( ...
+            "Validation Output Repeatability (worst run: %02d)", ...
+            worstRunIndex));
         end
 
         function plot_selected_model_diagnostics(~, bestModel, validation)
@@ -413,6 +500,15 @@ classdef LinearModelFitter
         if isvector(samples)
             samples = samples(:);
         end
+        end
+
+        function experiments = as_experiment_cells(~, samples)
+        if iscell(samples)
+            experiments = samples;
+            return
+        end
+
+        experiments = {samples};
         end
     end
 end
