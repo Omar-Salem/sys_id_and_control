@@ -101,7 +101,7 @@ classdef DataRichnessAnalysis
         frequencyDiagnoses = strings(dataSetCount, 1);
         overallChecks = strings(dataSetCount, 1);
 
-        fprintf("\nDataset inputs are detrended before richness checks to remove DC operating offsets.\n");
+        fprintf("\nDataset inputs are mean-centered before richness checks to remove constant operating-point offsets.\n");
 
         for dataSetIndex = 1:dataSetCount
             dataSetCheck = obj.check_data_set( ...
