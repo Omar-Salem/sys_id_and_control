@@ -3,6 +3,7 @@ repoRoot = fileparts(mfilename("fullpath"));
 add_measurement_filtering_paths(repoRoot);
 add_open_loop_paths(repoRoot);
 add_closed_loop_script_paths(repoRoot);
+add_firmware_script_paths(repoRoot);
 end
 
 function add_measurement_filtering_paths(repoRoot)
@@ -26,6 +27,18 @@ plantFolders = visible_child_folders(closedLoopPlantsRoot);
 
 for plantIndex = 1:numel(plantFolders)
     add_path_if_folder(fullfile(plantFolders(plantIndex), "scripts"));
+end
+end
+
+function add_firmware_script_paths(repoRoot)
+firmwarePlantsRoot = fullfile(repoRoot, "firmware", "plants");
+plantFolders = visible_child_folders(firmwarePlantsRoot);
+
+for plantIndex = 1:numel(plantFolders)
+    applicationFolders = visible_child_folders(plantFolders(plantIndex));
+    for applicationIndex = 1:numel(applicationFolders)
+        add_path_if_folder(fullfile(applicationFolders(applicationIndex), "scripts"));
+    end
 end
 end
 

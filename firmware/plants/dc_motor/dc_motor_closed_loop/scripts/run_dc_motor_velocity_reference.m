@@ -1,14 +1,14 @@
 % clear; clc; close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
-plantRoot = fileparts(scriptRoot);
-plantsRoot = fileparts(plantRoot);
-closedLoopRoot = fileparts(plantsRoot);
-sysIdRoot = fileparts(closedLoopRoot);
-repoRoot = fileparts(sysIdRoot);
+firmwareProjectRoot = fileparts(scriptRoot);
+dcMotorFirmwareRoot = fileparts(firmwareProjectRoot);
+firmwarePlantsRoot = fileparts(dcMotorFirmwareRoot);
+firmwareRoot = fileparts(firmwarePlantsRoot);
+repoRoot = fileparts(firmwareRoot);
+sysIdRoot = fullfile(repoRoot, "sys_id");
 addpath(fullfile(repoRoot, "sys_id", "open_loop"));
-configPath = fullfile( ...
-    repoRoot, "firmware", "plants", "dc_motor", "config.json");
+configPath = fullfile(dcMotorFirmwareRoot, "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 
 referenceProfile = discover_reference_profile(cfg, sysIdRoot);

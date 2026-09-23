@@ -371,6 +371,15 @@
                         <File Location="platformio.ini">
                             <Info/>
                         </File>
+                        <File Location="scripts">
+                            <Info/>
+                            <DIR_SIGNIFIER Location="1">
+                                <Info/>
+                            </DIR_SIGNIFIER>
+                            <File Location="run_dc_motor_velocity_reference.m">
+                                <Info/>
+                            </File>
+                        </File>
                         <File Location="src">
                             <Info/>
                             <DIR_SIGNIFIER Location="1">
@@ -737,25 +746,6 @@
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
                     </DIR_SIGNIFIER>
-                    <File Location="dc_motor">
-                        <Info/>
-                        <DIR_SIGNIFIER Location="1">
-                            <Info/>
-                        </DIR_SIGNIFIER>
-                        <File Location="scripts">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1">
-                                <Info/>
-                            </DIR_SIGNIFIER>
-                            <File Location="run_dc_motor_velocity_reference.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                        </File>
-                    </File>
                     <File Location="self_balancing">
                         <Info/>
                         <DIR_SIGNIFIER Location="1">
@@ -1414,7 +1404,7 @@
     </Root>
     <ProjectPath Location="Root">
         <Reference Location="85e17f19-7984-438e-b552-ff34fe0a3b8c">
-            <Info Ref="sys_id/closed_loop/plants/dc_motor/scripts" Type="Relative"/>
+            <Info Ref="firmware/plants/dc_motor/dc_motor_closed_loop/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="ccf045e6-808f-4920-ad8b-047da8e0b3e5">
             <Info Ref="sys_id/closed_loop/plants/self_balancing/scripts" Type="Relative"/>
