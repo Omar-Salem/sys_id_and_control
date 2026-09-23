@@ -1,5 +1,5 @@
 {
-  "extends": "../../../../plants/dc_motor/config.json",
+  "extends": "../../../../firmware/plants/dc_motor/config.json",
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 5.0,
@@ -35,11 +35,7 @@
     }
   },
   "closedLoopMCUProject": {
-    "path": "../../../../mcu/plants/dc_motor/dc_motor_closed_loop",
-    "pathComment": "Relative to this plant config file."
-  },
-  "openLoopMCUProject": {
-    "path": "../../../../mcu/plants/dc_motor/dc_motor_open_loop",
+    "path": "../../../../firmware/plants/dc_motor/dc_motor_closed_loop",
     "pathComment": "Relative to this plant config file."
   }
 }

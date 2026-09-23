@@ -42,7 +42,7 @@
         <File Location="install_requirements.sh">
             <Info/>
         </File>
-        <File Location="mcu">
+        <File Location="firmware">
             <Info/>
             <DIR_SIGNIFIER Location="1">
                 <Info/>

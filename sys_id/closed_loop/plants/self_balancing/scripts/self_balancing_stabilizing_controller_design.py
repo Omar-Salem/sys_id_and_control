@@ -44,7 +44,7 @@ from pathlib import Path
 
 G = 9.80665
 DEFAULT_FIRMWARE_OUTPUT_RELATIVE_PATH = (
-    "mcu/plants/self_balancing/self_balancing_closed_loop/src/"
+    "firmware/plants/self_balancing/self_balancing_closed_loop/src/"
     "generated_stabilizing_controller"
 )
 GENERATED_CONTROLLER_HEADER_NAME = (
@@ -966,6 +966,7 @@ def format_vector(values: Vector) -> str:
 def default_config_path() -> Path:
     return (
         Path(__file__).resolve().parents[5]
+        / "firmware"
         / "plants"
         / "self_balancing"
         / "config.json"
@@ -995,7 +996,7 @@ def parser() -> argparse.ArgumentParser:
         metavar="JSON",
         help=(
             "Shared self-balancing plant config JSON containing "
-            "mcu.sampleRateHz. Defaults to plants/self_balancing/"
+            "mcu.sampleRateHz. Defaults to firmware/plants/self_balancing/"
             "config.json."
         ),
     )

@@ -10,7 +10,6 @@
       "motorAIn2": 27,
       "encoderA1": 36,
       "encoderA2": 39,
-      
       "motorBPwm": 32,
       "motorBIn1": 25,
       "motorBIn2": 33,

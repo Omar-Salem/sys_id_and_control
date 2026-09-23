@@ -1,5 +1,5 @@
 {
-  "extends": "../../../../plants/self_balancing/config.json",
+  "extends": "../../../../firmware/plants/self_balancing/config.json",
   "systemDynamicsInput": {
     "preStepDurationSeconds": 1.0,
     "stepDurationSeconds": 5.0,

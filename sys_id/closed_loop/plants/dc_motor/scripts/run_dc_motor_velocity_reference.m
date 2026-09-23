@@ -7,7 +7,8 @@ closedLoopRoot = fileparts(plantsRoot);
 sysIdRoot = fileparts(closedLoopRoot);
 repoRoot = fileparts(sysIdRoot);
 addpath(fullfile(repoRoot, "sys_id", "open_loop"));
-configPath = fullfile(repoRoot, "plants", "dc_motor", "config.json");
+configPath = fullfile( ...
+    repoRoot, "firmware", "plants", "dc_motor", "config.json");
 cfg = core.ProjectConfig.build_cfg(configPath);
 
 referenceProfile = discover_reference_profile(cfg, sysIdRoot);
