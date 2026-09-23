@@ -16,8 +16,8 @@ cfg = core.ProjectConfig.build_cfg(configPath);
 protocol = core.Firmware.build_firmware_protocol_contract( ...
     cfg.actuators, cfg.outputs);
 
-noiseProfile = run_noise_profile(cfg, protocol);
 systemDynamics = run_system_dynamics(cfg, protocol);
+noiseProfile = run_noise_profile(cfg, protocol);
 
 designer = MeasurementFilterDesigner();
 filterDesign = designer.run(cfg, noiseProfile, systemDynamics);

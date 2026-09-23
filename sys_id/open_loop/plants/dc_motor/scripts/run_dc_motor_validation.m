@@ -17,12 +17,12 @@ try
     %% Stage 1: validate output signal sanity against a monotonic staircase.
     outputSanity = run_output_sanity(cfg, protocol);
 
-    %% Stage 2: quantify steady sensor noise before identification work.
+    %% Stage 2: fit the low-order dynamics required to size validation inputs.
+    systemDynamics = run_system_dynamics(cfg, protocol);
+
+    %% Stage 3: quantify steady sensor noise across operating points.
     noiseProfile = run_noise_profile(cfg, protocol);
     require_clean_signal(noiseProfile);
-
-    %% Stage 3: fit the low-order dynamics required to size validation inputs.
-    systemDynamics = run_system_dynamics(cfg, protocol);
 
     %% Stage 4: audit the configured sample rate against fitted dynamics.
     sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics);
