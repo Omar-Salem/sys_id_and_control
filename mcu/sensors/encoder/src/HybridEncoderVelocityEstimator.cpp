@@ -1,9 +1,10 @@
-#include "EncoderVelocityEstimator.h"
+#include "HybridEncoderVelocityEstimator.h"
 
-EncoderVelocityEstimator::EncoderVelocityEstimator(float countsPerRevolution)
+HybridEncoderVelocityEstimator::HybridEncoderVelocityEstimator(
+    float countsPerRevolution)
   : radiansPerCount(calculateRadiansPerCount(countsPerRevolution)) {}
 
-float EncoderVelocityEstimator::estimateAngularVelocity(
+float HybridEncoderVelocityEstimator::estimateAngularVelocity(
     Encoder& encoder,
     uint32_t samplePeriodUs) {
   return estimateFromSnapshot(
@@ -12,7 +13,7 @@ float EncoderVelocityEstimator::estimateAngularVelocity(
     encoder.readSnapshot());
 }
 
-float EncoderVelocityEstimator::estimateFromSnapshot(
+float HybridEncoderVelocityEstimator::estimateFromSnapshot(
     uint32_t nowUs,
     uint32_t samplePeriodUs,
     const Encoder::Snapshot& snapshot) {
@@ -40,8 +41,8 @@ float EncoderVelocityEstimator::estimateFromSnapshot(
     samplePeriodUs);
 }
 
-EncoderVelocityEstimator::PeriodVelocity
-EncoderVelocityEstimator::calculatePeriodVelocity(
+HybridEncoderVelocityEstimator::PeriodVelocity
+HybridEncoderVelocityEstimator::calculatePeriodVelocity(
     uint32_t nowUs,
     const Encoder::Snapshot& snapshot) const {
   PeriodVelocity estimate;
@@ -67,14 +68,14 @@ EncoderVelocityEstimator::calculatePeriodVelocity(
   return estimate;
 }
 
-float EncoderVelocityEstimator::calculateCountVelocity(
+float HybridEncoderVelocityEstimator::calculateCountVelocity(
     int64_t deltaCount,
     uint32_t samplePeriodUs) const {
   return static_cast<float>(deltaCount) * radiansPerCount *
     microsecondsPerSecond / static_cast<float>(samplePeriodUs);
 }
 
-float EncoderVelocityEstimator::blendVelocity(
+float HybridEncoderVelocityEstimator::blendVelocity(
     float periodVelocityRadPerSec,
     float countVelocityRadPerSec,
     uint32_t pulsePeriodUs,
@@ -93,13 +94,13 @@ float EncoderVelocityEstimator::blendVelocity(
     countWeight * countVelocityRadPerSec;
 }
 
-float EncoderVelocityEstimator::calculateCountVelocityUncertainty(
+float HybridEncoderVelocityEstimator::calculateCountVelocityUncertainty(
     uint32_t samplePeriodUs) const {
   return countQuantizationUncertaintyCounts * radiansPerCount *
     microsecondsPerSecond / static_cast<float>(samplePeriodUs);
 }
 
-float EncoderVelocityEstimator::calculatePeriodVelocityUncertainty(
+float HybridEncoderVelocityEstimator::calculatePeriodVelocityUncertainty(
     uint32_t pulsePeriodUs) const {
   const float pulsePeriod = static_cast<float>(pulsePeriodUs);
 
@@ -107,13 +108,13 @@ float EncoderVelocityEstimator::calculatePeriodVelocityUncertainty(
     microsecondsPerSecond / (pulsePeriod * pulsePeriod);
 }
 
-uint32_t EncoderVelocityEstimator::elapsedMicros(
+uint32_t HybridEncoderVelocityEstimator::elapsedMicros(
     uint32_t startUs,
     uint32_t endUs) {
   return endUs - startUs;
 }
 
-uint32_t EncoderVelocityEstimator::stalePulseAgeLimitUs(
+uint32_t HybridEncoderVelocityEstimator::stalePulseAgeLimitUs(
     uint32_t pulsePeriodUs) {
   const uint32_t scaledPulseAgeUs =
     pulsePeriodUs > (0xFFFFFFFFu / stalePulsePeriodMultiplier)
@@ -123,7 +124,7 @@ uint32_t EncoderVelocityEstimator::stalePulseAgeLimitUs(
   return maximumUint32(scaledPulseAgeUs, minimumStoppedPulseAgeUs);
 }
 
-float EncoderVelocityEstimator::calculateRadiansPerCount(
+float HybridEncoderVelocityEstimator::calculateRadiansPerCount(
     float countsPerRevolution) {
   if (countsPerRevolution <= 0.0f) {
     return 0.0f;
@@ -132,7 +133,7 @@ float EncoderVelocityEstimator::calculateRadiansPerCount(
   return radiansPerRevolution / countsPerRevolution;
 }
 
-uint32_t EncoderVelocityEstimator::maximumUint32(
+uint32_t HybridEncoderVelocityEstimator::maximumUint32(
     uint32_t firstValue,
     uint32_t secondValue) {
   if (firstValue > secondValue) {

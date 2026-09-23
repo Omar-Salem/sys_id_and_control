@@ -7,7 +7,7 @@
 
 #include <Actuator.h>
 #include <Encoder.h>
-#include <EncoderVelocityEstimator.h>
+#include <ConfiguredEncoderVelocityEstimator.h>
 
 #include "PidControllerWrapper.h"
 
@@ -32,7 +32,7 @@ private:
 
   Actuator& actuator;
   Encoder& encoder;
-  EncoderVelocityEstimator velocityEstimator;
+  ConfiguredEncoderVelocityEstimator velocityEstimator;
   PidControllerWrapper controller;
 
   hw_timer_t* timer = nullptr;

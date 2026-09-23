@@ -3,7 +3,7 @@
 #include <Arduino.h>
 #include <Bmi160AngleSensor.h>
 #include <Encoder.h>
-#include <EncoderVelocityEstimator.h>
+#include <ConfiguredEncoderVelocityEstimator.h>
 #include <Motor.h>
 #include <OpenLoopExperimentRunner.h>
 
@@ -43,8 +43,8 @@ private:
   Encoder& encoderA;
   Encoder& encoderB;
   Bmi160AngleSensor& angleSensor;
-  EncoderVelocityEstimator motorAVelocityEstimator;
-  EncoderVelocityEstimator motorBVelocityEstimator;
+  ConfiguredEncoderVelocityEstimator motorAVelocityEstimator;
+  ConfiguredEncoderVelocityEstimator motorBVelocityEstimator;
 
   void primeSensor(uint32_t loopPeriodUs);
   Sample readSample(
