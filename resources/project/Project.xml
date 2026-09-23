@@ -1419,6 +1419,15 @@
         <Reference Location="ccf045e6-808f-4920-ad8b-047da8e0b3e5">
             <Info Ref="sys_id/closed_loop/plants/self_balancing/scripts" Type="Relative"/>
         </Reference>
+        <Reference Location="2c81582f-5908-4ebc-9a58-0a37ee330c81">
+            <Info Ref="sys_id/measurement_filtering" Type="Relative"/>
+        </Reference>
+        <Reference Location="8000b1fa-8141-48c5-877b-e69ace7f196c">
+            <Info Ref="sys_id/measurement_filtering/codegen" Type="Relative"/>
+        </Reference>
+        <Reference Location="c943e63c-59b0-49c6-a18d-f59759a93855">
+            <Info Ref="sys_id/measurement_filtering/strategies" Type="Relative"/>
+        </Reference>
         <Reference Location="1434448b-5779-42f5-88b6-4dcf635acc5a">
             <Info Ref="sys_id/open_loop" Type="Relative"/>
         </Reference>

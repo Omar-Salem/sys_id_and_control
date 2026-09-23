@@ -82,10 +82,6 @@ classdef NoiseProfileAnalysis
             core.SignalConfig.primary_input_units(cfg), ...
             core.SignalConfig.primary_output_units(cfg));
 
-        if ~signalIsClean
-            error("NoiseProfile:SignalNotClean", ...
-                "The measured signal is not clean enough to use. See summary above.");
-        end
         end
     end
 

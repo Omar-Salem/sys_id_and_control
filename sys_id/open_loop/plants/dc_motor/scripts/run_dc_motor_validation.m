@@ -19,6 +19,7 @@ try
 
     %% Stage 2: quantify steady sensor noise before identification work.
     noiseProfile = run_noise_profile(cfg, protocol);
+    require_clean_signal(noiseProfile);
 
     %% Stage 3: fit the low-order dynamics required to size validation inputs.
     systemDynamics = run_system_dynamics(cfg, protocol);
@@ -73,6 +74,15 @@ noiseProfileAnalysis = NoiseProfileAnalysis( ...
     cfg, ...
     protocol);
 noiseProfile = noiseProfileAnalysis.run();
+end
+
+function require_clean_signal(noiseProfile)
+if noiseProfile.SignalIsClean
+    return
+end
+
+error("NoiseProfile:SignalNotClean", ...
+    "The measured signal is not clean enough to use. Run the measurement-filter design script.");
 end
 
 function repeatability = run_repeatability(cfg, protocol, systemDynamics)

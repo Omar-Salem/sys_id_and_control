@@ -1,0 +1,23 @@
+classdef HighPassFilterStrategy < MeasurementFilterStrategy
+    methods
+        function candidates = generate(~, context)
+        candidates = MeasurementFilterCandidate.empty();
+        lowerUsefulFrequencyHz = context.UsefulFrequencyBandHz(1);
+        if lowerUsefulFrequencyHz <= 0
+            return
+        end
+
+        cutoffCandidates = logspace( ...
+            log10(max(lowerUsefulFrequencyHz / 100, eps)), ...
+            log10(lowerUsefulFrequencyHz), ...
+            context.HighPassCandidateCount);
+        for cutoffHz = cutoffCandidates
+            candidates(end + 1) = MeasurementFilterCandidate.make( ...
+                "high-pass", ...
+                sprintf("high-pass %.4g Hz", cutoffHz), ...
+                DigitalFilterMath.high_pass_section( ...
+                    cutoffHz, context.SampleRateHz)); %#ok<AGROW>
+        end
+        end
+    end
+end

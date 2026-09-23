@@ -1,7 +1,15 @@
 function setup_sys_id_paths()
 repoRoot = fileparts(mfilename("fullpath"));
+add_measurement_filtering_paths(repoRoot);
 add_open_loop_paths(repoRoot);
 add_closed_loop_script_paths(repoRoot);
+end
+
+function add_measurement_filtering_paths(repoRoot)
+filteringRoot = fullfile(repoRoot, "sys_id", "measurement_filtering");
+add_path_if_folder(filteringRoot);
+add_path_if_folder(fullfile(filteringRoot, "strategies"));
+add_path_if_folder(fullfile(filteringRoot, "codegen"));
 end
 
 function add_open_loop_paths(repoRoot)

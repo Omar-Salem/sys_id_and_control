@@ -1,0 +1,46 @@
+classdef DigitalFilterMath
+    methods (Static)
+        function section = low_pass_section(cutoffHz, sampleRateHz)
+        omega = 2 * pi * cutoffHz / sampleRateHz;
+        cosine = cos(omega);
+        alpha = sin(omega) / sqrt(2);
+        denominator = 1 + alpha;
+        section = [(1 - cosine) / (2 * denominator), ...
+            (1 - cosine) / denominator, ...
+            (1 - cosine) / (2 * denominator), ...
+            -2 * cosine / denominator, (1 - alpha) / denominator];
+        end
+
+        function section = high_pass_section(cutoffHz, sampleRateHz)
+        omega = 2 * pi * cutoffHz / sampleRateHz;
+        cosine = cos(omega);
+        alpha = sin(omega) / sqrt(2);
+        denominator = 1 + alpha;
+        section = [(1 + cosine) / (2 * denominator), ...
+            -(1 + cosine) / denominator, ...
+            (1 + cosine) / (2 * denominator), ...
+            -2 * cosine / denominator, (1 - alpha) / denominator];
+        end
+
+        function section = notch_section(centerHz, qualityFactor, sampleRateHz)
+        omega = 2 * pi * centerHz / sampleRateHz;
+        cosine = cos(omega);
+        alpha = sin(omega) / (2 * qualityFactor);
+        denominator = 1 + alpha;
+        section = [1 / denominator, -2 * cosine / denominator, ...
+            1 / denominator, -2 * cosine / denominator, ...
+            (1 - alpha) / denominator];
+        end
+
+        function response = frequency_response(sections, frequencyHz, sampleRateHz)
+        response = ones(size(frequencyHz));
+        delay = exp(-1i * 2 * pi * frequencyHz / sampleRateHz);
+        for sectionIndex = 1:size(sections, 1)
+            section = sections(sectionIndex, :);
+            response = response .* ...
+                (section(1) + section(2) .* delay + section(3) .* delay .^ 2) ./ ...
+                (1 + section(4) .* delay + section(5) .* delay .^ 2);
+        end
+        end
+    end
+end
