@@ -79,7 +79,6 @@ classdef NoiseProfileAnalysis
         obj.print_summary(result);
         NoiseProfileAnalysis.plot_noise_diagnostics( ...
             result, ...
-            core.SignalConfig.primary_input_units(cfg), ...
             core.SignalConfig.primary_output_units(cfg));
 
         end
@@ -936,21 +935,9 @@ classdef NoiseProfileAnalysis
         text = strjoin(parts, " -> ");
         end
 
-        function plot_noise_diagnostics(result, actuatorUnits, outputUnits)
-        segmentStats = result.SegmentStats;
-        figure("Name", "Sensor Noise Diagnostics", "NumberTitle", "off");
-        layout = tiledlayout(3, 1, "TileSpacing", "compact");
-
-        magnitudeAxes = nexttile(layout);
-        barLabels = string([segmentStats.InputLevel].') + " r" + ...
-            string([segmentStats.RepeatIndex].');
-        bar(magnitudeAxes, ...
-            categorical(barLabels), ...
-            [segmentStats.RobustSigma].');
-        xlabel(magnitudeAxes, sprintf("Input and repeat (%s)", actuatorUnits));
-        ylabel(magnitudeAxes, sprintf("Robust sigma (%s)", outputUnits));
-        title(magnitudeAxes, "Does Noise Magnitude Change With Operating Point?");
-        grid(magnitudeAxes, "on");
+        function plot_noise_diagnostics(result, outputUnits)
+        figure("Name", "Sensor Noise Spectrum", "NumberTitle", "off");
+        layout = tiledlayout(2, 1, "TileSpacing", "compact");
 
         NoiseProfileAnalysis.plot_noise_spectrum( ...
             nexttile(layout), result, outputUnits);
@@ -1007,9 +994,7 @@ classdef NoiseProfileAnalysis
 
         xlabel(axesHandle, "Frequency (Hz)");
         ylabel(axesHandle, sprintf("PSD (%s^2/Hz)", outputUnits));
-        title(axesHandle, sprintf( ...
-            "Is the Noise White or Coloured? Peak %.4g Hz", ...
-            spectrum.PeakFrequencyHz));
+        title(axesHandle, "Noise Power Spectral Density");
         grid(axesHandle, "on");
 
         if isempty(segmentLine)
@@ -1054,7 +1039,7 @@ classdef NoiseProfileAnalysis
         axis(axesHandle, "tight");
         xlabel(axesHandle, "Acquisition time (s)");
         ylabel(axesHandle, "Frequency (Hz)");
-        title(axesHandle, "Does the Noise Spectrum Change Over Time?");
+        title(axesHandle, "Noise Spectrogram");
         colorScale = colorbar(axesHandle);
         colorScale.Label.String = sprintf("PSD (dB %s^2/Hz)", outputUnits);
         colormap(axesHandle, "turbo");
