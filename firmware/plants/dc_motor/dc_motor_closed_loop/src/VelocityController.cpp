@@ -72,6 +72,7 @@ VelocityController::VelocityController(
 
 void VelocityController::begin() {
   activeController = this;
+  measurementFilter.reset();
   timerSemaphore = xSemaphoreCreateBinary();
   xTaskCreate(runTask, "ControlLoop", 4096, this, 10, nullptr);
   const uint16_t timerDivider =
@@ -129,10 +130,12 @@ void VelocityController::controlTask() {
 
 void VelocityController::tick() {
   const ControlStateSnapshot controlState = readControlStateForTick();
-  const float velocityRadPerSec =
+  const float estimatedVelocityRadPerSec =
     velocityEstimator.estimateAngularVelocity(
       encoder,
       loopPeriodUs);
+  const float velocityRadPerSec =
+    measurementFilter.update(estimatedVelocityRadPerSec);
 
   if (controlState.referenceRadPerSec == 0.0f) {
     actuator.setInput(0.0f);

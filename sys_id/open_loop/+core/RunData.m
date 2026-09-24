@@ -15,5 +15,15 @@ classdef RunData
         validMask = isfinite(numerator) & isfinite(denominator) & denominator ~= 0;
         ratio(validMask) = numerator(validMask) ./ denominator(validMask);
         end
+
+        function output = primary_output(rawRun)
+        outputMatrix = rawRun.y;
+        if isvector(outputMatrix)
+            output = outputMatrix(:);
+            return
+        end
+
+        output = outputMatrix(:, 1);
+        end
     end
 end

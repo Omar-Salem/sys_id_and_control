@@ -231,7 +231,7 @@ classdef IdentificationDataAcquirer
             inputCommand, ...
             runName);
 
-        outputSamples = IdentificationDataAcquirer.as_sample_matrix(rawRun.y);
+        outputSamples = core.RunData.primary_output(rawRun);
         inputSamples = IdentificationDataAcquirer.as_sample_matrix(rawRun.u);
         timeSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
         fprintf("done\n");

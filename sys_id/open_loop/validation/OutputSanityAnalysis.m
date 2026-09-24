@@ -54,7 +54,7 @@ classdef OutputSanityAnalysis
 
         tSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
         uMeasured = rawRun.u(:);
-        yMeasured = rawRun.y(:);
+        yMeasured = core.RunData.primary_output(rawRun);
 
         [steadyMedians, steadyRobustSigmas, steadyThreeSigmaCoverage, steadyStarts, steadyEnds] = ...
             OutputSanityAnalysis.calculate_steady_plateau_stats( ...

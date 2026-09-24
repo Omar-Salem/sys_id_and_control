@@ -24,12 +24,17 @@
   ],
   "outputs": [
     {
-      "name": "angularVelocity",
+      "name": "filteredVelocityRadPerSec",
       "units": "rad/s",
       "signalType": "differentiated",
       "encoder": {
         "countsPerRevolution": 105.6
       }
+    },
+    {
+      "name": "rawVelocityEstimateRadPerSec",
+      "units": "rad/s",
+      "signalType": "diagnostic"
     }
   ]
 }

@@ -4,6 +4,7 @@
 #include <Actuator.h>
 #include <Encoder.h>
 #include <ConfiguredEncoderVelocityEstimator.h>
+#include <MeasurementFilter.h>
 #include <OpenLoopExperimentRunner.h>
 
 #include "ResultSample.h"
@@ -35,6 +36,7 @@ private:
   Actuator& actuator;
   Encoder& encoder;
   ConfiguredEncoderVelocityEstimator velocityEstimator;
+  MeasurementFilter measurementFilter;
 
   void primeSensor(uint32_t loopPeriodUs);
   Sample readSample(

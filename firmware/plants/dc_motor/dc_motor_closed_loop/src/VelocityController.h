@@ -8,6 +8,7 @@
 #include <Actuator.h>
 #include <Encoder.h>
 #include <ConfiguredEncoderVelocityEstimator.h>
+#include <MeasurementFilter.h>
 
 #include "PidControllerWrapper.h"
 
@@ -33,6 +34,7 @@ private:
   Actuator& actuator;
   Encoder& encoder;
   ConfiguredEncoderVelocityEstimator velocityEstimator;
+  MeasurementFilter measurementFilter;
   PidControllerWrapper controller;
 
   hw_timer_t* timer = nullptr;

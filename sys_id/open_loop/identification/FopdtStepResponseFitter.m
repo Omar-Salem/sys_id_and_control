@@ -59,7 +59,7 @@ classdef FopdtStepResponseFitter
         function fitData = prepare_fit_data(obj, ...
                 rawRun, commandDelta, stepStartTime, stepDuration)
         timeSeconds = core.RunData.elapsed_time_seconds(rawRun.t);
-        output = rawRun.y(:);
+        output = core.RunData.primary_output(rawRun);
         preStepIndices = find(timeSeconds < stepStartTime);
 
         if isempty(preStepIndices)

@@ -8,10 +8,11 @@ struct ResultSample {
   };
 
   struct OutputSample {
-    float velocityRadPerSec;
+    float rawVelocityEstimateRadPerSec;
+    float filteredVelocityRadPerSec;
   };
 
-  static constexpr uint32_t schemaId = 0x53594435;
+  static constexpr uint32_t schemaId = 0x53594436;
   static constexpr size_t serializedSize =
     sizeof(uint32_t) + sizeof(ActuatorCommand) + sizeof(OutputSample);
 
@@ -25,9 +26,9 @@ static_assert(
   "DC motor command packet must contain exactly one int16 channel");
 
 static_assert(
-  sizeof(ResultSample::OutputSample) == sizeof(float),
-  "DC motor output packet must contain exactly one float channel");
+  sizeof(ResultSample::OutputSample) == 2 * sizeof(float),
+  "DC motor output packet must contain exactly two float channels");
 
 static_assert(
-  ResultSample::serializedSize == 10,
-  "ResultSample packet size must be exactly 10 bytes");
+  ResultSample::serializedSize == 14,
+  "ResultSample packet size must be exactly 14 bytes");

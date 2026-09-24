@@ -14,7 +14,7 @@ classdef Firmware
         protocol.requestMagic = hex2dec('53595136');
         protocol.responseMagic = hex2dec('53595236');
         protocol.endianMarker = hex2dec('01020304');
-        protocol.schemaId = hex2dec('53594435');
+        protocol.schemaId = hex2dec('53594436');
         protocol.requestHeaderByteCount = 20;
         protocol.responseHeaderByteCount = 20;
         protocol.commandDataType = inputDataType;

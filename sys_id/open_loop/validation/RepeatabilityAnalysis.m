@@ -158,7 +158,7 @@ classdef RepeatabilityAnalysis
 
             rawRuns{runIndex} = rawRun;
             analysisRuns{runIndex} = analysisRun;
-            yMatrix(:, runIndex) = analysisRun.y(:);
+            yMatrix(:, runIndex) = core.RunData.primary_output(analysisRun);
 
             RepeatabilityAnalysis.apply_cooldown_between_runs( ...
                 settings.CooldownSecondsBetweenRuns, ...
@@ -292,7 +292,7 @@ classdef RepeatabilityAnalysis
 
         function slicedRun = slice_raw_run_samples(rawRun, sampleIndices)
         slicedRun = rawRun;
-        sampleCount = numel(rawRun.y);
+        sampleCount = size(rawRun.y, 1);
         fieldNames = string(fieldnames(rawRun));
 
         for fieldIndex = 1:numel(fieldNames)
@@ -300,11 +300,11 @@ classdef RepeatabilityAnalysis
             fieldValue = rawRun.(fieldName);
 
             if ~(isnumeric(fieldValue) || islogical(fieldValue)) || ...
-                    ~isvector(fieldValue) || numel(fieldValue) ~= sampleCount
+                    size(fieldValue, 1) ~= sampleCount
                 continue
             end
 
-            slicedRun.(fieldName) = fieldValue(sampleIndices);
+            slicedRun.(fieldName) = fieldValue(sampleIndices, :);
         end
         end
 

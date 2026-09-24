@@ -29,7 +29,7 @@ classdef DeadzoneAcquisition
 
         output = zeros(numel(inputSequence), 1);
         samples = cell(numel(inputSequence), 1);
-        y = rawRun.y(:);
+        y = core.RunData.primary_output(rawRun);
 
         for levelIndex = 1:numel(inputSequence)
             levelEnd = levelIndex * sequencePlan.SamplesPerLevel;

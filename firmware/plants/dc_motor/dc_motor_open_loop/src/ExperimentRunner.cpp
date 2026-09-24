@@ -8,23 +8,27 @@ ExperimentRunner::ExperimentRunner(
     velocityEstimator(DC_MOTOR_OUTPUT_1_ENCODER_COUNTS_PER_REVOLUTION) {}
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
-  velocityEstimator.estimateAngularVelocity(
-    encoder,
-    loopPeriodUs);
+  measurementFilter.reset();
+  measurementFilter.update(
+    velocityEstimator.estimateAngularVelocity(
+      encoder,
+      loopPeriodUs));
 }
 
 ExperimentRunner::Sample ExperimentRunner::readSample(
     uint32_t timestampUs,
     Command sampledCommand,
     uint32_t elapsedSinceLastTickUs) {
-  const float velocityRadPerSec =
+  const float estimatedVelocityRadPerSec =
     velocityEstimator.estimateAngularVelocity(
       encoder,
       elapsedSinceLastTickUs);
+  const float filteredVelocityRadPerSec =
+    measurementFilter.update(estimatedVelocityRadPerSec);
   const Sample sample = {
     timestampUs,
     sampledCommand,
-    { velocityRadPerSec }
+    { estimatedVelocityRadPerSec, filteredVelocityRadPerSec }
   };
 
   return sample;
