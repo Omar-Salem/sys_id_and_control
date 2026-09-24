@@ -1,33 +1,18 @@
 function setup_sys_id_paths()
 repoRoot = fileparts(mfilename("fullpath"));
-add_measurement_filtering_paths(repoRoot);
+addpath(repoRoot);
 add_open_loop_paths(repoRoot);
-add_closed_loop_script_paths(repoRoot);
 add_firmware_script_paths(repoRoot);
-end
-
-function add_measurement_filtering_paths(repoRoot)
-filteringRoot = fullfile(repoRoot, "sys_id", "measurement_filtering");
-add_path_if_folder(filteringRoot);
-add_path_if_folder(fullfile(filteringRoot, "strategies"));
-add_path_if_folder(fullfile(filteringRoot, "codegen"));
 end
 
 function add_open_loop_paths(repoRoot)
 openLoopRoot = fullfile(repoRoot, "sys_id", "open_loop");
 add_path_if_folder(openLoopRoot);
+add_path_if_folder(fullfile(openLoopRoot, "deadzone"));
 add_path_if_folder(fullfile(openLoopRoot, "identification"));
+add_path_if_folder(fullfile(openLoopRoot, "system_dynamics"));
 add_path_if_folder(fullfile(openLoopRoot, "validation"));
 add_plant_paths(fullfile(openLoopRoot, "plants"));
-end
-
-function add_closed_loop_script_paths(repoRoot)
-closedLoopPlantsRoot = fullfile(repoRoot, "sys_id", "closed_loop", "plants");
-plantFolders = visible_child_folders(closedLoopPlantsRoot);
-
-for plantIndex = 1:numel(plantFolders)
-    add_path_if_folder(fullfile(plantFolders(plantIndex), "scripts"));
-end
 end
 
 function add_firmware_script_paths(repoRoot)

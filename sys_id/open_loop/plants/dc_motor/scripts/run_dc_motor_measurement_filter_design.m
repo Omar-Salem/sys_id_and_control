@@ -12,16 +12,16 @@ measurementFilterLibraryPath = fullfile( ...
     "plants", ...
     "dc_motor", ...
     "dc_motor_common");
-cfg = core.ProjectConfig.build_cfg(configPath);
-protocol = core.Firmware.build_firmware_protocol_contract( ...
+cfg = config.ProjectConfig.build_cfg(configPath);
+protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
     cfg.actuators, cfg.outputs);
-generator = MeasurementFilterCodeGenerator();
+generator = measurement_filtering.codegen.MeasurementFilterCodeGenerator();
 generator.clear_generated_filter(measurementFilterLibraryPath);
 
 systemDynamics = run_system_dynamics(cfg, protocol);
 noiseProfile = run_noise_profile(cfg, protocol);
 
-designer = MeasurementFilterDesigner();
+designer = measurement_filtering.MeasurementFilterDesigner();
 filterDesign = designer.run(cfg, noiseProfile, systemDynamics);
 
 filterCodegen = generator.run( ...

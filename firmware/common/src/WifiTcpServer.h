@@ -4,6 +4,9 @@
 #include <ArduinoOTA.h>
 #include <WiFi.h>
 
+#include "WifiTcpServerConfig.h"
+#include "WifiTcpServerEvent.h"
+
 #ifndef SYS_ID_WIFI_SSID
 #error "SYS_ID_WIFI_SSID must be set from wifi_credentials.txt."
 #endif
@@ -19,21 +22,6 @@
 #ifndef SYS_ID_TCP_PORT
 #error "SYS_ID_TCP_PORT must be set from the active plant PlatformIO config."
 #endif
-
-struct WifiTcpServerConfig {
-  const char* ssid = nullptr;
-  const char* password = nullptr;
-  const char* hostname = nullptr;
-  const char* serviceName = nullptr;
-  uint16_t port = 0;
-};
-
-enum class WifiTcpServerEvent : uint8_t {
-  none,
-  connected,
-  disconnected,
-  connectionTimeout
-};
 
 class WifiTcpServer final {
 public:

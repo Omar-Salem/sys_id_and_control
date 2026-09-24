@@ -1,0 +1,108 @@
+classdef DeadzoneDiscovery
+    properties (Access = private)
+        Policy
+        Config
+        Planner
+        Acquisition
+        Analysis
+    end
+
+    methods
+        function obj = DeadzoneDiscovery(policy, cfg, protocol, systemDynamics)
+        arguments
+            policy
+            cfg
+            protocol
+            systemDynamics
+        end
+
+        obj.Policy = policy;
+        obj.Config = cfg;
+        obj.Planner = DeadzonePlanner(policy, cfg, systemDynamics);
+        obj.Acquisition = DeadzoneAcquisition(cfg, protocol);
+        obj.Analysis = DeadzoneAnalysis(cfg);
+        end
+
+        function deadzone = run(obj)
+        plan = obj.Planner.run();
+        results = repmat(obj.Analysis.empty_result(), plan.ResultCount, 1);
+        runSummaries = cell(plan.ResultCount, 1);
+        resultIndex = 0;
+
+        for sweepIndex = 1:plan.SweepCount
+            sweep = plan.Sweeps(sweepIndex);
+            obj.Analysis.print_header(plan, sweep);
+
+            for runIndex = 1:plan.Profile.RepeatCount
+                resultIndex = resultIndex + 1;
+                fprintf('\n%s sweep %.0f/%.0f\n', ...
+                    char(sweep.Name), runIndex, plan.Profile.RepeatCount);
+                [runSummaries{resultIndex}, results(resultIndex)] = ...
+                    obj.run_sweep(plan, sweep, runIndex);
+                obj.Analysis.print_run_summary(results(resultIndex));
+            end
+        end
+
+        deadzone = obj.Analysis.summarize(plan, results, runSummaries);
+        obj.Policy.handle_result(obj.Config, deadzone);
+        end
+    end
+
+    methods (Access = private)
+        function [summary, result] = run_sweep(obj, plan, sweep, runIndex)
+        levelCount = numel(sweep.InputLevels);
+        searchSettings = sweep.SearchSettings;
+        confirmationCount = plan.Profile.ConfirmationCount;
+        peakIndex = min(levelCount, 1 + searchSettings.SearchChunkCount);
+
+        while true
+            obj.Analysis.print_sweep_progress( ...
+                "search", sweep.InputLevels(peakIndex), peakIndex);
+            searchPlan = obj.Planner.search_sequence( ...
+                plan, sweep, peakIndex, runIndex);
+            searchSummary = obj.Acquisition.run_sequence(searchPlan);
+            fprintf("analyzing...");
+            searchResult = obj.Analysis.analyze_search( ...
+                searchSummary, sweep, searchSettings);
+            fprintf("done\n");
+
+            if isfinite(searchResult.BreakawayIndex) || peakIndex == levelCount
+                break
+            end
+            peakIndex = min( ...
+                levelCount, peakIndex + searchSettings.SearchChunkCount);
+        end
+
+        if ~isfinite(searchResult.BreakawayIndex)
+            summary = searchSummary;
+            result = obj.Analysis.make_result( ...
+                runIndex, sweep.InputLevels(peakIndex), ...
+                searchResult.Threshold, sweep);
+            return
+        end
+
+        peakIndex = min( ...
+            levelCount, searchResult.BreakawayIndex + confirmationCount);
+        while true
+            obj.Analysis.print_sweep_progress( ...
+                "final", sweep.InputLevels(peakIndex), 2 * peakIndex);
+            finalPlan = obj.Planner.final_sequence( ...
+                plan, sweep, peakIndex, runIndex);
+            summary = obj.Acquisition.run_sequence(finalPlan);
+            fprintf("analyzing...");
+            threshold = obj.Analysis.movement_threshold( ...
+                summary.Samples{1}, sweep.OneStepOutput, ...
+                searchSettings.NoiseSigmaMultiplier);
+            result = obj.Analysis.analyze_final( ...
+                summary, runIndex, threshold, sweep, confirmationCount);
+            fprintf("done\n");
+
+            if (isfinite(result.UpBreakawayCommand) && ...
+                    isfinite(result.DownHoldCommand)) || peakIndex == levelCount
+                return
+            end
+            peakIndex = min(levelCount, peakIndex + confirmationCount);
+        end
+        end
+    end
+end

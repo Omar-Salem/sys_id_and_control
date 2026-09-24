@@ -9,8 +9,8 @@ try
     plantRoot = fileparts(scriptRoot);
     configPath = fullfile(plantRoot, "config.json");
 
-    cfg = core.ProjectConfig.build_cfg(configPath);
-    protocol = core.Firmware.build_firmware_protocol_contract( ...
+    cfg = config.ProjectConfig.build_cfg(configPath);
+    protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
         cfg.actuators, ...
         cfg.outputs);
 

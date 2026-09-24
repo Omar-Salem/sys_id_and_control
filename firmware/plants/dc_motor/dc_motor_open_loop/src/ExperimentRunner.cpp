@@ -28,14 +28,14 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
   const Sample sample = {
     timestampUs,
     sampledCommand,
-    { estimatedVelocityRadPerSec, filteredVelocityRadPerSec }
+    { filteredVelocityRadPerSec, estimatedVelocityRadPerSec }
   };
 
   return sample;
 }
 
 void ExperimentRunner::applyCommand(Command command) {
-  actuator.setInput(static_cast<float>(command.pwm));
+  actuator.setInput(static_cast<float>(command[0]));
 }
 
 void ExperimentRunner::stopActuator() {

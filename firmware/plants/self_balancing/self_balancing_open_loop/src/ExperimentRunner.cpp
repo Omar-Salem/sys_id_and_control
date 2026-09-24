@@ -42,17 +42,19 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
   const Sample sample = {
     timestampUs,
     sampledCommand,
-    motorAVelocityRadPerSec,
-    motorBVelocityRadPerSec,
-    angleSensor.readPitchRad()
+    {
+      motorAVelocityRadPerSec,
+      motorBVelocityRadPerSec,
+      angleSensor.readPitchRad()
+    }
   };
 
   return sample;
 }
 
 void ExperimentRunner::applyCommand(Command command) {
-  motorA.setInput(static_cast<float>(command.motorA));
-  motorB.setInput(static_cast<float>(command.motorB));
+  motorA.setInput(static_cast<float>(command[0]));
+  motorB.setInput(static_cast<float>(command[1]));
 }
 
 void ExperimentRunner::stopActuator() {

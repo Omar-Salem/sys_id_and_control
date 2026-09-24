@@ -37,8 +37,6 @@ helpsearch*/
 slprj/
 sccprj/
 codegen/
-!sys_id/measurement_filtering/codegen/
-!sys_id/measurement_filtering/codegen/*.m
 
 # Cache files
 *.slxc

@@ -7,23 +7,25 @@
 #include <Motor.h>
 #include <OpenLoopExperimentRunner.h>
 
-#include "ResultSample.h"
+#include <ResultSample.h>
 
 #ifndef SELF_BALANCING_CONTROL_LOOP_RATE_HZ
 #error "SELF_BALANCING_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
 #endif
 
+using ExperimentResultSample = ResultSample<int16_t, 2, 3>;
+
 class ExperimentRunner final
   : public OpenLoopExperimentRunner<
       ExperimentRunner,
-      ResultSample::ActuatorCommand,
-      ResultSample,
+      ExperimentResultSample::Input,
+      ExperimentResultSample,
       SELF_BALANCING_CONTROL_LOOP_RATE_HZ> {
 public:
   using Base = OpenLoopExperimentRunner<
     ExperimentRunner,
-    ResultSample::ActuatorCommand,
-    ResultSample,
+    ExperimentResultSample::Input,
+    ExperimentResultSample,
     SELF_BALANCING_CONTROL_LOOP_RATE_HZ>;
   using Command = Base::Command;
   using Sample = Base::Sample;
