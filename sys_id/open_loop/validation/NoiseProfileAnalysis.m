@@ -299,21 +299,22 @@ classdef NoiseProfileAnalysis
 
         function plot_spectrum(result, outputUnits)
         spectrum = result.Spectrum;
-        figure("Name", "Sensor Noise Spectrum", "NumberTitle", "off");
-        layout = tiledlayout(2, 1, "TileSpacing", "compact");
-        spectrumAxes = nexttile(layout);
-        semilogy(spectrumAxes, spectrum.FrequencyHz, ...
-            spectrum.SegmentPowerDensity, "Color", [0.75 0.75 0.75]);
+        meanPowerDensityDb = 10 * log10(max( ...
+            spectrum.MeanPowerDensity, realmin));
+
+        figure("Name", "Noise Power Spectral Density", "NumberTitle", "off");
+        spectrumAxes = axes();
+        plot(spectrumAxes, spectrum.FrequencyHz, ...
+            meanPowerDensityDb, "LineWidth", 1.5);
         hold(spectrumAxes, "on");
-        semilogy(spectrumAxes, spectrum.FrequencyHz, ...
-            spectrum.MeanPowerDensity, "b", "LineWidth", 1.8);
         xline(spectrumAxes, spectrum.PeakFrequencyHz, "--r");
         xlabel(spectrumAxes, "Frequency (Hz)");
-        ylabel(spectrumAxes, sprintf("PSD (%s^2/Hz)", outputUnits));
-        title(spectrumAxes, "Noise Power Spectral Density");
+        ylabel(spectrumAxes, sprintf("PSD (dB %s^2/Hz)", outputUnits));
+        title(spectrumAxes, "Power Spectral Density");
         grid(spectrumAxes, "on");
 
-        spectrogramAxes = nexttile(layout);
+        figure("Name", "Noise Spectrogram", "NumberTitle", "off");
+        spectrogramAxes = axes();
         imagesc(spectrogramAxes, spectrum.SpectrogramTimeSeconds, ...
             spectrum.SpectrogramFrequencyHz, ...
             10 * log10(max(spectrum.SpectrogramPowerDensity, realmin)));

@@ -988,13 +988,6 @@
                             </Category>
                         </Info>
                     </File>
-                    <File Location="run_system_dynamics_experiment.m">
-                        <Info>
-                            <Category UUID="FileClassCategory">
-                                <Label UUID="design"/>
-                            </Category>
-                        </Info>
-                    </File>
                 </File>
                 <File Location="plants">
                     <Info/>

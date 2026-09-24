@@ -48,11 +48,12 @@ fprintf("\n%s %s in %.2f seconds.\n", ...
 end
 
 function systemDynamics = run_system_dynamics(cfg, protocol)
-systemDynamicsPolicy = DcMotorSystemDynamicsInputPolicy();
-systemDynamics = run_system_dynamics_experiment( ...
-    systemDynamicsPolicy, ...
-    cfg, ...
-    protocol);
+planner = SystemDynamicsPlanner( ...
+    DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
+acquisition = SystemDynamicsAcquisition(cfg, protocol);
+analysis = SystemDynamicsAnalysis(cfg);
+plan = planner.run();
+systemDynamics = analysis.run_candidates(plan, acquisition);
 end
 
 function sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics)

@@ -38,6 +38,10 @@ result = analysis.run();
 end
 
 function result = run_system_dynamics(cfg, protocol)
-policy = DcMotorSystemDynamicsInputPolicy();
-result = run_system_dynamics_experiment(policy, cfg, protocol);
+planner = SystemDynamicsPlanner( ...
+    DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
+acquisition = SystemDynamicsAcquisition(cfg, protocol);
+analysis = SystemDynamicsAnalysis(cfg);
+plan = planner.run();
+result = analysis.run_candidates(plan, acquisition);
 end
