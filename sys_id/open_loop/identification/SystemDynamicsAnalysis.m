@@ -103,7 +103,11 @@ classdef SystemDynamicsAnalysis
             result.BandwidthLowerConfidenceHz, ...
             result.BandwidthUpperConfidenceHz);
         fprintf('Fit quality:\n');
-        fprintf('  response SNR    : %.2fx\n', result.FitQuality.ResponseSnr);
+        if isinf(result.FitQuality.ResponseSnr)
+            fprintf('  response SNR    : Inf (baseline noise below numerical resolution)\n');
+        else
+            fprintf('  response SNR    : %.2fx\n', result.FitQuality.ResponseSnr);
+        end
         fprintf('  R-squared       : %.4f\n', result.FitQuality.RSquared);
         fprintf('  normalized RMSE : %.4f\n', result.FitQuality.NormalizedRmse);
         fprintf('  tau samples     : %.2f\n', result.FitQuality.TauSampleCount);
