@@ -172,9 +172,9 @@ classdef LinearModelFitter
             end
 
             [validationFit, validationLag, validationExperimentFits] = ...
-                obj.evaluate_model(validation, candidateModel);
+                ModelFitMetrics.evaluate(validation, candidateModel);
             [extrapolationFit, extrapolationLag, extrapolationExperimentFits] = ...
-                obj.evaluate_model(extrapolation, candidateModel);
+                ModelFitMetrics.evaluate(extrapolation, candidateModel);
 
             candidateRows(end + 1).name = string(candidateName);
             candidateRows(end).model = candidateModel;
@@ -187,7 +187,7 @@ classdef LinearModelFitter
             candidateRows(end).extrapolationLag = extrapolationLag;
             candidateRows(end).aic = aic(candidateModel, "AIC");
             candidateRows(end).bic = aic(candidateModel, "BIC");
-            candidateRows(end).score = obj.score_candidate( ...
+            candidateRows(end).score = ModelFitMetrics.score( ...
                 validationFit, ...
                 extrapolationFit, ...
                 validationLag, ...
@@ -205,13 +205,6 @@ classdef LinearModelFitter
 
         [~, sortIndex] = sort([candidateRows.score], "descend");
         sortedCandidates = candidateRows(sortIndex);
-        end
-
-        function score = score_candidate(~, validationFit, extrapolationFit, ...
-                validationLag, extrapolationLag)
-        worstFit = min(validationFit, extrapolationFit);
-        worstLag = max(validationLag, extrapolationLag);
-        score = worstFit - 10 * worstLag;
         end
 
         function print_model_summary(obj, summaryTitle, candidate)
@@ -407,67 +400,6 @@ classdef LinearModelFitter
         nyquist(plantModel);
         grid on;
         title("Selected Plant Nyquist Plot");
-        end
-
-        function [fit, worstResidualLag, fitValues] = evaluate_model(obj, ...
-                data, model)
-        [~, fitOutput] = compare(data, model);
-        fitValues = obj.extract_fit_values(fitOutput);
-        fit = min(fitValues);
-        residualData = resid(data, model);
-        worstResidualLag = obj.worst_residual_lag1(residualData);
-        end
-
-        function fitValues = extract_fit_values(~, fitOutput)
-        if iscell(fitOutput)
-            fitValues = cell2mat(fitOutput(:));
-        else
-            fitValues = fitOutput(:);
-        end
-
-        fitValues = fitValues(isfinite(fitValues));
-        if ~isempty(fitValues)
-            return
-        end
-
-        error("SYSID:EmptyModelFit", ...
-            "Model validation returned no finite fit values.");
-        end
-
-        function worstLag = worst_residual_lag1(obj, residualData)
-        residuals = residualData.OutputData;
-        if ~iscell(residuals)
-            residuals = {residuals};
-        end
-
-        worstLag = 0;
-
-        for experimentIndex = 1:numel(residuals)
-            residual = obj.as_sample_matrix(residuals{experimentIndex});
-            if size(residual, 1) < 2
-                continue
-            end
-
-            for outputIndex = 1:size(residual, 2)
-                outputResidual = residual(:, outputIndex);
-                lag = obj.local_corr( ...
-                    outputResidual(1:end - 1), ...
-                    outputResidual(2:end));
-                worstLag = max(worstLag, abs(lag));
-            end
-        end
-        end
-
-        function correlation = local_corr(~, firstValues, secondValues)
-        firstValues = firstValues(:) - mean(firstValues);
-        secondValues = secondValues(:) - mean(secondValues);
-        denominator = norm(firstValues) * norm(secondValues);
-        if denominator <= eps
-            correlation = 0;
-            return
-        end
-
-        correlation = (firstValues.' * secondValues) / denominator;
         end
 
         function hasDirectFeedthrough = has_direct_feedthrough(~, model)

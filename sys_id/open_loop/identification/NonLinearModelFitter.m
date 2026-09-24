@@ -106,10 +106,10 @@ classdef NonLinearModelFitter
                 candidateFamily, candidateName, modelFactory, validation, extrapolation)
         try
             candidateModel = modelFactory();
-            [validationFit, validationLag] = obj.evaluate_model( ...
+            [validationFit, validationLag] = ModelFitMetrics.evaluate( ...
                 validation, ...
                 candidateModel);
-            [extrapolationFit, extrapolationLag] = obj.evaluate_model( ...
+            [extrapolationFit, extrapolationLag] = ModelFitMetrics.evaluate( ...
                 extrapolation, ...
                 candidateModel);
 
@@ -126,7 +126,7 @@ classdef NonLinearModelFitter
             candidateRows(end).bic = obj.safe_information_criterion( ...
                 candidateModel, ...
                 "BIC");
-            candidateRows(end).score = obj.score_candidate( ...
+            candidateRows(end).score = ModelFitMetrics.score( ...
                 validationFit, ...
                 extrapolationFit, ...
                 validationLag, ...
@@ -149,89 +149,11 @@ classdef NonLinearModelFitter
         sortedCandidates = candidateRows(sortIndex);
         end
 
-        function score = score_candidate(~, validationFit, extrapolationFit, ...
-                validationLag, extrapolationLag)
-        worstFit = min(validationFit, extrapolationFit);
-        worstLag = max(validationLag, extrapolationLag);
-        score = worstFit - 10 * worstLag;
-        end
-
         function criterion = safe_information_criterion(~, model, criterionName)
         try
             criterion = aic(model, char(criterionName));
         catch
             criterion = nan;
-        end
-        end
-
-        function [fit, worstResidualLag] = evaluate_model(obj, data, model)
-        [~, fitOutput] = compare(data, model);
-        fitValues = obj.extract_fit_values(fitOutput);
-        fit = min(fitValues);
-        residualData = resid(data, model);
-        worstResidualLag = obj.worst_residual_lag1(residualData);
-        end
-
-        function fitValues = extract_fit_values(~, fitOutput)
-        if iscell(fitOutput)
-            fitValues = cell2mat(fitOutput(:));
-        else
-            fitValues = fitOutput(:);
-        end
-
-        fitValues = fitValues(isfinite(fitValues));
-
-        if isempty(fitValues)
-            error("SYSID:NonlinearModelFitNotFinite", ...
-                "Nonlinear model validation fit returned no finite fit values.");
-        end
-        end
-
-        function worstLag = worst_residual_lag1(obj, residualData)
-        residualExperiments = obj.extract_output_experiments(residualData);
-        worstLag = 0;
-
-        for experimentIndex = 1:numel(residualExperiments)
-            residual = obj.as_sample_matrix(residualExperiments{experimentIndex});
-
-            if size(residual, 1) < 2
-                continue
-            end
-
-            for outputIndex = 1:size(residual, 2)
-                outputResidual = residual(:, outputIndex);
-                lag = obj.local_corr( ...
-                    outputResidual(1:end - 1), ...
-                    outputResidual(2:end));
-                worstLag = max(worstLag, abs(lag));
-            end
-        end
-        end
-
-        function experiments = extract_output_experiments(~, data)
-        outputData = data.OutputData;
-        if iscell(outputData)
-            experiments = outputData(:);
-        else
-            experiments = {outputData};
-        end
-        end
-
-        function correlation = local_corr(~, firstValues, secondValues)
-        firstValues = firstValues(:) - mean(firstValues);
-        secondValues = secondValues(:) - mean(secondValues);
-        denominator = norm(firstValues) * norm(secondValues);
-        if denominator <= eps
-            correlation = 0;
-            return
-        end
-
-        correlation = (firstValues.' * secondValues) / denominator;
-        end
-
-        function samples = as_sample_matrix(~, samples)
-        if isvector(samples)
-            samples = samples(:);
         end
         end
 

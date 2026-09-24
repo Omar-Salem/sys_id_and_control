@@ -24,13 +24,14 @@ classdef OutputRangeAnalysis
         function result = run(obj)
         cfg = obj.Config;
         settings = obj.build_settings();
-        inputLevels = obj.validated_input_levels( ...
+        inputLevels = core.ActuatorInput.cast_actuator_input_values( ...
+            cfg.actuators, ...
             obj.Policy.input_levels(cfg, settings.InputStepFraction));
-        stopCondition = OutputRangeAnalysis.validated_stop_condition( ...
-            obj.Policy.stop_condition(cfg));
+        inputLevels = unique(inputLevels(:), "stable");
+        stopCondition = obj.Policy.stop_condition(cfg);
 
         obj.print_acquisition_summary(inputLevels, settings, stopCondition);
-        acquisition = obj.acquire_output_range(inputLevels, settings, stopCondition);
+        acquisition = obj.acquire_levels(inputLevels, settings, stopCondition);
         rangeMetrics = OutputRangeAnalysis.analyze_acquisition( ...
             acquisition, ...
             settings);
@@ -60,20 +61,6 @@ classdef OutputRangeAnalysis
             "SteadyWindowFraction", steadyWindowFraction, ...
             "PlateauDurationSeconds", ...
             settlingTimeMultiplier * obj.SystemDynamics.SettlingTime);
-        end
-
-        function inputLevels = validated_input_levels(obj, inputLevels)
-        inputLevels = core.ActuatorInput.cast_actuator_input_values( ...
-            obj.Config.actuators, ...
-            inputLevels);
-        inputLevels = unique(inputLevels(:), "stable");
-
-        if numel(inputLevels) >= 1
-            return
-        end
-
-        error("OutputRange:EmptyInputLevels", ...
-            "Output range policy must provide at least one command level.");
         end
 
         function print_acquisition_summary(obj, inputLevels, settings, stopCondition)
@@ -113,48 +100,7 @@ classdef OutputRangeAnalysis
         fprintf("===================================================\n\n");
         end
 
-        function acquisition = acquire_output_range(obj, inputLevels, settings, stopCondition)
-        runName = "output range staircase";
-
-        if stopCondition.Enabled
-            acquisition = obj.acquire_stopped_staircase( ...
-                inputLevels, ...
-                settings, ...
-                stopCondition, ...
-                runName);
-            return
-        end
-
-        acquisition = obj.acquire_full_staircase(inputLevels, settings, runName);
-        end
-
-        function acquisition = acquire_full_staircase(obj, inputLevels, settings, runName)
-        staircase = OutputRangeAnalysis.build_staircase( ...
-            inputLevels, ...
-            settings.PlateauDurationSeconds, ...
-            settings.SampleRateHz, ...
-            runName);
-        rawRun = core.RunAcquisition.acquire_raw_run( ...
-            obj.Config, ...
-            obj.Protocol, ...
-            staircase.InputVector, ...
-            runName);
-        OutputRangeAnalysis.report_output_sanity_warning( ...
-            rawRun, ...
-            runName, ...
-            obj.Config.validation.outputSanity);
-
-        acquisition = struct( ...
-            "RawRuns", {{rawRun}}, ...
-            "Staircase", staircase, ...
-            "TimeSeconds", core.RunData.elapsed_time_seconds(rawRun.t), ...
-            "MeasuredInput", rawRun.u(:), ...
-            "MeasuredOutput", core.RunData.primary_output(rawRun), ...
-            "StopSummary", OutputRangeAnalysis.make_stop_summary(false, "", nan));
-        end
-
-        function acquisition = acquire_stopped_staircase( ...
-                obj, inputLevels, settings, stopCondition, runName)
+        function acquisition = acquire_levels(obj, inputLevels, settings, stopCondition)
         samplesPerLevel = max(1, ceil( ...
             settings.PlateauDurationSeconds * settings.SampleRateHz));
         rawRuns = cell(numel(inputLevels), 1);
@@ -162,7 +108,6 @@ classdef OutputRangeAnalysis
         outputSegments = cell(numel(inputLevels), 1);
         acquiredInputLevels = zeros(numel(inputLevels), 1);
         samplesPerInput = zeros(numel(inputLevels), 1);
-        acquiredLevelCount = 0;
         stopReached = false;
         stopOutput = nan;
 
@@ -172,8 +117,7 @@ classdef OutputRangeAnalysis
                 obj.Config.actuators, ...
                 repmat(inputLevel, samplesPerLevel, 1));
             levelRunName = sprintf( ...
-                "%s command %.0f", ...
-                runName, ...
+                "output range command %.0f", ...
                 inputLevel);
             rawRun = core.RunAcquisition.acquire_raw_run( ...
                 obj.Config, ...
@@ -185,16 +129,16 @@ classdef OutputRangeAnalysis
                 levelRunName, ...
                 obj.Config.validation.outputSanity);
 
-            acquiredLevelCount = acquiredLevelCount + 1;
-            rawRuns{acquiredLevelCount} = rawRun;
-            inputSegments{acquiredLevelCount} = rawRun.u(:);
-            outputSegments{acquiredLevelCount} = ...
+            rawRuns{inputIndex} = rawRun;
+            inputSegments{inputIndex} = rawRun.u(:);
+            outputSegments{inputIndex} = ...
                 core.RunData.primary_output(rawRun);
-            acquiredInputLevels(acquiredLevelCount) = inputLevel;
-            samplesPerInput(acquiredLevelCount) = size(rawRun.y, 1);
-            [stopReached, stopOutput] = OutputRangeAnalysis.output_stop_reached( ...
-                core.RunData.primary_output(rawRun), ...
-                stopCondition);
+            acquiredInputLevels(inputIndex) = inputLevel;
+            samplesPerInput(inputIndex) = size(rawRun.y, 1);
+            if stopCondition.Enabled
+                [stopReached, stopOutput] = OutputRangeAnalysis.output_stop_reached( ...
+                    outputSegments{inputIndex}, stopCondition);
+            end
 
             if stopReached
                 fprintf("Output range stop reached at command %.0f %s; output %.6g %s.\n", ...
@@ -206,6 +150,7 @@ classdef OutputRangeAnalysis
             end
         end
 
+        acquiredLevelCount = find(~cellfun(@isempty, rawRuns), 1, "last");
         rawRuns = rawRuns(1:acquiredLevelCount);
         inputSegments = inputSegments(1:acquiredLevelCount);
         outputSegments = outputSegments(1:acquiredLevelCount);
@@ -214,7 +159,7 @@ classdef OutputRangeAnalysis
         measuredInput = vertcat(inputSegments{:});
         measuredOutput = vertcat(outputSegments{:});
         staircase = OutputRangeAnalysis.build_segmented_staircase( ...
-            runName, ...
+            "output range staircase", ...
             measuredInput, ...
             acquiredInputLevels, ...
             samplesPerInput);
@@ -268,55 +213,6 @@ classdef OutputRangeAnalysis
     end
 
     methods (Static, Access = private)
-        function stopCondition = validated_stop_condition(stopCondition)
-        requiredNames = ["Enabled"; "OutputThreshold"; "Comparison"; "Description"];
-        actualNames = string(fieldnames(stopCondition));
-        missingNames = setdiff(requiredNames, actualNames);
-
-        if ~isempty(missingNames)
-            error("OutputRange:InvalidStopCondition", ...
-                "Output range stop condition is missing field '%s'.", ...
-                missingNames(1));
-        end
-
-        stopCondition.Enabled = logical(stopCondition.Enabled);
-        stopCondition.Description = string(stopCondition.Description);
-
-        if ~isscalar(stopCondition.Enabled)
-            error("OutputRange:InvalidStopCondition", ...
-                "Output range stop condition Enabled field must be scalar.");
-        end
-
-        if ~stopCondition.Enabled
-            stopCondition.OutputThreshold = nan;
-            stopCondition.Comparison = "none";
-            return
-        end
-
-        if ~isfinite(stopCondition.OutputThreshold)
-            error("OutputRange:InvalidStopCondition", ...
-                "Enabled output range stop condition needs a finite threshold.");
-        end
-
-        stopCondition.Comparison = OutputRangeAnalysis.validated_stop_comparison( ...
-            stopCondition.Comparison);
-        end
-
-        function comparison = validated_stop_comparison(comparison)
-        comparison = string(comparison);
-        validComparisons = [ ...
-            "above_or_equal", ...
-            "below_or_equal", ...
-            "absolute_below_or_equal"];
-
-        if isscalar(comparison) && any(comparison == validComparisons)
-            return
-        end
-
-        error("OutputRange:InvalidStopCondition", ...
-            "Output range stop comparison must be above_or_equal, below_or_equal, or absolute_below_or_equal.");
-        end
-
         function rangeMetrics = analyze_acquisition( ...
                 acquisition, settings)
         [discoveredInputs, discoveredOutputs] = ...
@@ -380,54 +276,6 @@ classdef OutputRangeAnalysis
         end
 
         text = "<=";
-        end
-
-        function staircase = build_staircase( ...
-                inputLevels, levelDurationsSeconds, sampleRateHz, staircaseName)
-        inputLevels = inputLevels(:);
-        levelCount = numel(inputLevels);
-
-        if levelCount < 1
-            error("OutputRange:EmptyStaircase", ...
-                "Output range staircase '%s' requires at least one command level.", ...
-                char(staircaseName));
-        end
-
-        if ~isfinite(sampleRateHz) || sampleRateHz <= 0
-            error("OutputRange:InvalidStaircaseSampleRate", ...
-                "Output range staircase '%s' sampleRateHz must be positive and finite.", ...
-                char(staircaseName));
-        end
-
-        levelDurationsSeconds = levelDurationsSeconds(:);
-        if isscalar(levelDurationsSeconds)
-            levelDurationsSeconds = repmat(levelDurationsSeconds, levelCount, 1);
-        end
-
-        if numel(levelDurationsSeconds) ~= levelCount || ...
-                any(~isfinite(levelDurationsSeconds)) || any(levelDurationsSeconds <= 0)
-            error("OutputRange:InvalidStaircaseDurations", ...
-                "Output range staircase '%s' durations must be positive finite values for every command level.", ...
-                char(staircaseName));
-        end
-
-        samplesPerLevel = ceil(levelDurationsSeconds * sampleRateHz);
-        sampleCount = sum(samplesPerLevel);
-        inputVector = zeros(sampleCount, 1, class(inputLevels));
-        writeIndex = 1;
-
-        for levelIndex = 1:levelCount
-            levelSampleCount = samplesPerLevel(levelIndex);
-            inputVector(writeIndex:(writeIndex + levelSampleCount - 1)) = ...
-                inputLevels(levelIndex);
-            writeIndex = writeIndex + levelSampleCount;
-        end
-
-        staircase = OutputRangeAnalysis.build_segmented_staircase( ...
-            staircaseName, ...
-            inputVector, ...
-            inputLevels(:), ...
-            samplesPerLevel);
         end
 
         function staircase = build_segmented_staircase( ...
@@ -519,10 +367,9 @@ classdef OutputRangeAnalysis
                 baselineValues, allOutputValues)
         baselineValues = baselineValues(:);
         baselineRelativeValues = baselineValues - median(baselineValues);
-        robustStd = OutputRangeAnalysis.robust_std_from_mad(baselineRelativeValues);
-        p95AbsoluteDeviation = OutputRangeAnalysis.local_percentile( ...
-            abs(baselineRelativeValues), ...
-            95);
+        robustStd = 1.4826 * median(abs( ...
+            baselineRelativeValues - median(baselineRelativeValues)));
+        p95AbsoluteDeviation = prctile(abs(baselineRelativeValues), 95);
         observedOutputStep = OutputRangeAnalysis.smallest_nonzero_observed_step(baselineValues);
         allOutputValues = allOutputValues(:);
         outputSpan = max(allOutputValues) - min(allOutputValues);
@@ -536,38 +383,6 @@ classdef OutputRangeAnalysis
             1.5 * p95AbsoluteDeviation, ...
             2 * observedOutputStep, ...
             numericalFloor]);
-        end
-
-        function robustStd = robust_std_from_mad(values)
-        values = values(:);
-        absoluteDeviation = abs(values - median(values));
-        robustStd = 1.4826 * median(absoluteDeviation);
-        end
-
-        function value = local_percentile(values, percentile)
-        values = sort(values(:), "ascend");
-
-        if isempty(values)
-            value = nan;
-            return
-        end
-
-        if isscalar(values)
-            value = values(1);
-            return
-        end
-
-        position = 1 + (numel(values) - 1) * percentile / 100;
-        lowerIndex = floor(position);
-        upperIndex = ceil(position);
-
-        if lowerIndex == upperIndex
-            value = values(lowerIndex);
-            return
-        end
-
-        fraction = position - lowerIndex;
-        value = values(lowerIndex) + fraction * (values(upperIndex) - values(lowerIndex));
         end
 
         function observedOutputStep = smallest_nonzero_observed_step(values)

@@ -91,67 +91,22 @@ classdef DataRichnessAnalysis
         function [checkTable, diagnosisTable] = check_data_sets(obj, ...
                 dataSets, dataSetNames, hankelRows, bandwidthHz)
         dataSetCount = numel(dataSets);
-        experimentCounts = zeros(dataSetCount, 1);
-        sampleTimesSeconds = zeros(dataSetCount, 1);
-        informationMatrixConditions = zeros(dataSetCount, 1);
-        matrixChecks = strings(dataSetCount, 1);
-        matrixDiagnoses = strings(dataSetCount, 1);
-        highFrequencyPowerRatiosPercent = zeros(dataSetCount, 1);
-        frequencyChecks = strings(dataSetCount, 1);
-        frequencyDiagnoses = strings(dataSetCount, 1);
-        overallChecks = strings(dataSetCount, 1);
-
         fprintf("\nDataset inputs are mean-centered before richness checks to remove constant operating-point offsets.\n");
-
+        rows = repmat(struct(), dataSetCount, 1);
         for dataSetIndex = 1:dataSetCount
-            dataSetCheck = obj.check_data_set( ...
+            rows(dataSetIndex) = obj.check_data_set( ...
                 dataSets{dataSetIndex}, ...
                 dataSetNames(dataSetIndex), ...
                 hankelRows, ...
                 bandwidthHz);
-
-            experimentCounts(dataSetIndex) = dataSetCheck.ExperimentCount;
-            sampleTimesSeconds(dataSetIndex) = dataSetCheck.SampleTimeSeconds;
-            informationMatrixConditions(dataSetIndex) = ...
-                dataSetCheck.InformationMatrixCondition;
-            matrixChecks(dataSetIndex) = dataSetCheck.MatrixCheck;
-            matrixDiagnoses(dataSetIndex) = dataSetCheck.MatrixDiagnosis;
-            highFrequencyPowerRatiosPercent(dataSetIndex) = ...
-                dataSetCheck.HighFrequencyPowerRatioPercent;
-            frequencyChecks(dataSetIndex) = dataSetCheck.FrequencyCheck;
-            frequencyDiagnoses(dataSetIndex) = dataSetCheck.FrequencyDiagnosis;
-            overallChecks(dataSetIndex) = dataSetCheck.OverallCheck;
         end
-
-        checkTable = table( ...
-            dataSetNames, ...
-            experimentCounts, ...
-            sampleTimesSeconds, ...
-            repmat(hankelRows, dataSetCount, 1), ...
-            informationMatrixConditions, ...
-            matrixChecks, ...
-            highFrequencyPowerRatiosPercent, ...
-            frequencyChecks, ...
-            overallChecks, ...
-            'VariableNames', { ...
-                'Dataset', ...
-                'Experiments', ...
-                'TsSeconds', ...
-                'HankelRows', ...
-                'MatrixConditionNumber', ...
-                'MatrixCheck', ...
-                'HighFreqPowerRatioPercent', ...
-                'FrequencyCheck', ...
-                'OverallCheck'});
-
-        diagnosisTable = table( ...
-            dataSetNames, ...
-            matrixDiagnoses, ...
-            frequencyDiagnoses, ...
-            'VariableNames', { ...
-                'Dataset', ...
-                'MatrixDiagnosis', ...
-                'FrequencyDiagnosis'});
+        resultTable = struct2table(rows, "AsArray", true);
+        checkTable = resultTable(:, [ ...
+            "Dataset", "Experiments", "TsSeconds", "HankelRows", ...
+            "MatrixConditionNumber", "MatrixCheck", ...
+            "HighFreqPowerRatioPercent", "FrequencyCheck", "OverallCheck"]);
+        diagnosisTable = resultTable(:, ...
+            ["Dataset", "MatrixDiagnosis", "FrequencyDiagnosis"]);
         end
 
         function dataSetCheck = check_data_set(obj, ...
@@ -163,28 +118,48 @@ classdef DataRichnessAnalysis
             inputExperiments, ...
             hankelRows, ...
             dataSetName);
-        [matrixCheck, matrixDiagnosis] = obj.classify_information_matrix_condition( ...
-            informationMatrixCondition);
         highFrequencyPowerRatioPercent = ...
             obj.calculate_high_frequency_power_ratio_percent( ...
                 inputExperiments, ...
                 sampleTimeSeconds, ...
                 bandwidthHz);
-        [frequencyCheck, frequencyDiagnosis] = ...
-            obj.classify_high_frequency_power_ratio(highFrequencyPowerRatioPercent);
+        if informationMatrixCondition < 1e4
+            matrixCheck = "PASS";
+            matrixDiagnosis = "Highly conditioned; low singularity risk.";
+        elseif informationMatrixCondition < 1e7
+            matrixCheck = "MARGINAL";
+            matrixDiagnosis = "Ill-conditioned matrix; expect lower fit accuracy.";
+        else
+            matrixCheck = "FAIL";
+            matrixDiagnosis = "Singular information matrix risk.";
+        end
+        if highFrequencyPowerRatioPercent >= 5
+            frequencyCheck = "PASS";
+            frequencyDiagnosis = "Sufficient high-frequency excitation.";
+        else
+            frequencyCheck = "FAIL";
+            frequencyDiagnosis = "Insufficient excitation above plant bandwidth.";
+        end
+        if matrixCheck == "FAIL" || frequencyCheck == "FAIL"
+            overallCheck = "FAIL";
+        elseif matrixCheck == "MARGINAL"
+            overallCheck = "MARGINAL";
+        else
+            overallCheck = "PASS";
+        end
 
         dataSetCheck = struct( ...
-            "ExperimentCount", numel(inputExperiments), ...
-            "SampleTimeSeconds", sampleTimeSeconds, ...
-            "InformationMatrixCondition", informationMatrixCondition, ...
+            "Dataset", dataSetName, ...
+            "Experiments", numel(inputExperiments), ...
+            "TsSeconds", sampleTimeSeconds, ...
+            "HankelRows", hankelRows, ...
+            "MatrixConditionNumber", informationMatrixCondition, ...
             "MatrixCheck", matrixCheck, ...
             "MatrixDiagnosis", matrixDiagnosis, ...
-            "HighFrequencyPowerRatioPercent", highFrequencyPowerRatioPercent, ...
+            "HighFreqPowerRatioPercent", highFrequencyPowerRatioPercent, ...
             "FrequencyCheck", frequencyCheck, ...
             "FrequencyDiagnosis", frequencyDiagnosis, ...
-            "OverallCheck", obj.classify_overall_richness( ...
-                matrixCheck, ...
-                frequencyCheck));
+            "OverallCheck", overallCheck);
         end
 
         function [inputExperiments, sampleTimeSeconds] = extract_input_experiments(~, dataSet)
@@ -234,23 +209,9 @@ classdef DataRichnessAnalysis
         conditionNumber = cond(informationMatrix * informationMatrix');
         end
 
-        function [check, diagnosis] = classify_information_matrix_condition(~, conditionNumber)
-        if conditionNumber < 1e4
-            check = "PASS";
-            diagnosis = "Highly conditioned; low singularity risk.";
-        elseif conditionNumber < 1e7
-            check = "MARGINAL";
-            diagnosis = "Ill-conditioned matrix; expect lower fit accuracy.";
-        else
-            check = "FAIL";
-            diagnosis = "Singular information matrix risk; System ID algorithms may break.";
-        end
-        end
-
         function powerRatioPercent = calculate_high_frequency_power_ratio_percent(obj, ...
                 inputExperiments, sampleTimeSeconds, bandwidthHz)
-        bandwidthHz = obj.representative_bandwidth_hz( ...
-            bandwidthHz);
+        bandwidthHz = max(bandwidthHz(:));
         corePower = 0;
         highFrequencyPower = 0;
 
@@ -285,43 +246,10 @@ classdef DataRichnessAnalysis
         end
         end
 
-        function [check, diagnosis] = classify_high_frequency_power_ratio(~, powerRatioPercent)
-        if powerRatioPercent >= 5.0
-            check = "PASS";
-            diagnosis = "Sufficient high-frequency excitation tails.";
-        else
-            check = "FAIL";
-            diagnosis = "Input is too sluggish; dynamic high-frequency sweeps are missing.";
-        end
-        end
-
-        function overallCheck = classify_overall_richness(~, matrixCheck, frequencyCheck)
-        if matrixCheck == "FAIL" || frequencyCheck == "FAIL"
-            overallCheck = "FAIL";
-        elseif matrixCheck == "MARGINAL" || frequencyCheck == "MARGINAL"
-            overallCheck = "MARGINAL";
-        else
-            overallCheck = "PASS";
-        end
-        end
-
         function samples = as_sample_matrix(~, samples)
         if isvector(samples)
             samples = samples(:);
         end
-        end
-
-        function bandwidthHz = representative_bandwidth_hz(~, bandwidthHz)
-        bandwidthHz = bandwidthHz(:);
-        bandwidthHz = bandwidthHz(isfinite(bandwidthHz) & bandwidthHz > 0);
-
-        if ~isempty(bandwidthHz)
-            bandwidthHz = max(bandwidthHz);
-            return
-        end
-
-        error("SYSID:InvalidBandwidth", ...
-            "System dynamics bandwidth must contain at least one finite positive value.");
         end
 
         function print_order_verdict(~, result)
@@ -355,11 +283,11 @@ classdef DataRichnessAnalysis
         grid on;
         end
 
-        function print_richness_summary(obj, checkTable, diagnosisTable)
+        function print_richness_summary(~, checkTable, diagnosisTable)
         fprintf("\n===================================================\n");
         fprintf("    DATASET RICHNESS CHECK SUMMARY                 \n");
         fprintf("===================================================\n");
-        disp(obj.format_check_table_statuses(checkTable));
+        disp(checkTable);
 
         fprintf("\n===================================================\n");
         fprintf("    DATASET RICHNESS DIAGNOSIS SUMMARY             \n");
@@ -367,22 +295,5 @@ classdef DataRichnessAnalysis
         disp(diagnosisTable);
         end
 
-        function displayTable = format_check_table_statuses(obj, checkTable)
-        displayTable = checkTable;
-        displayTable.MatrixCheck = ...
-            obj.format_status_column(checkTable.MatrixCheck);
-        displayTable.FrequencyCheck = ...
-            obj.format_status_column(checkTable.FrequencyCheck);
-        displayTable.OverallCheck = ...
-            obj.format_status_column(checkTable.OverallCheck);
-        end
-
-        function formattedValues = format_status_column(~, values)
-        formattedValues = strings(size(values));
-
-        for valueIndex = 1:numel(values)
-            formattedValues(valueIndex) = core.StatusText.format(values(valueIndex));
-        end
-        end
     end
 end
