@@ -708,7 +708,10 @@
             <File Location="LinearRobustnessAnalyzer.m"><Info/></File>
             <File Location="LinearRobustnessReporter.m"><Info/></File>
             <File Location="LinearControllerTuner.m"><Info/></File>
+            <File Location="PidControllerImplementation.m"><Info/></File>
             <File Location="PidControllerCodeGenerator.m"><Info/></File>
+            <File Location="PidFirmwareAdapterWriter.m"><Info/></File>
+            <File Location="SimulinkPidBuilder.m"><Info/></File>
         </File>
         <File Location="+measurement_filtering">
             <Info/>
@@ -1193,6 +1196,13 @@
                 <Info/>
                 <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
                 <File Location="LinearControllerRobustnessCheckerTest.m">
+                    <Info>
+                        <Category UUID="FileClassCategory">
+                            <Label UUID="test"/>
+                        </Category>
+                    </Info>
+                </File>
+                <File Location="PidControllerCodeGeneratorTest.m">
                     <Info>
                         <Category UUID="FileClassCategory">
                             <Label UUID="test"/>
