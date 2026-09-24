@@ -872,9 +872,8 @@ classdef TorqueExperiment
         end
 
         function torqueNm = calculate_load_torque_nm(obj, massKg)
-        torqueNm = massKg * ...
-            physics.PhysicalConstants.GravityMetersPerSecondSquared * ...
-            obj.WheelRadiusM;
+        gravityMetersPerSecondSquared = 9.80665;
+        torqueNm = massKg * gravityMetersPerSecondSquared * obj.WheelRadiusM;
         end
 
         function entry = make_raw_run_log_entry(~, stage, runName, run)

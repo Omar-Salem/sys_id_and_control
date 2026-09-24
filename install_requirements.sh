@@ -17,4 +17,4 @@ sudo chmod +x /usr/local/bin/mpm
 sudo HOME="${HOME}" mpm install --release=R2026a --products "${products[@]}" --matlabroot=/Applications/MATLAB_R2026a.app
 
 
-brew install platformio
+brew install platformio -y --quiet

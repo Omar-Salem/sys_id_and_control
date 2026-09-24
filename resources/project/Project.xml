@@ -734,13 +734,12 @@
         <File Location="+config">
             <Info/>
             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+            <File Location="ActuatorLimits.m"><Info/></File>
+            <File Location="ChannelConfig.m"><Info/></File>
+            <File Location="ConfigLoader.m"><Info/></File>
+            <File Location="ConfigMerger.m"><Info/></File>
             <File Location="ProjectConfig.m"><Info/></File>
             <File Location="SignalConfig.m"><Info/></File>
-        </File>
-        <File Location="+physics">
-            <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="PhysicalConstants.m"><Info/></File>
         </File>
         <File Location="+reporting">
             <Info/>

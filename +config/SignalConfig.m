@@ -1,70 +1,42 @@
 classdef SignalConfig
     methods (Static)
-        function channels = actuator_channels(cfg)
-        channels = config.SignalConfig.required_channels(cfg, "actuators");
-        end
-
-        function channels = output_channels(cfg)
-        channels = config.SignalConfig.required_channels(cfg, "outputs");
-        end
-
-        function channel = primary_actuator(cfg)
-        channels = config.SignalConfig.actuator_channels(cfg);
-        channel = channels(1);
-        end
-
-        function channel = primary_output(cfg)
-        channels = config.SignalConfig.output_channels(cfg);
-        channel = channels(1);
-        end
-
         function name = primary_input_name(cfg)
         name = config.SignalConfig.channel_text( ...
-            config.SignalConfig.primary_actuator(cfg), ...
+            cfg.actuators(1), ...
             "name", ...
             "u1");
         end
 
         function units = primary_input_units(cfg)
         units = config.SignalConfig.channel_text( ...
-            config.SignalConfig.primary_actuator(cfg), ...
+            cfg.actuators(1), ...
             "units", ...
             "");
         end
 
         function lowerLimit = primary_input_lower_limit(cfg)
-        actuatorCfg = config.SignalConfig.primary_actuator(cfg);
-        lowerLimit = actuatorCfg.lowerLimit;
+        lowerLimit = cfg.actuators(1).lowerLimit;
         end
 
         function upperLimit = primary_input_upper_limit(cfg)
-        actuatorCfg = config.SignalConfig.primary_actuator(cfg);
-        upperLimit = actuatorCfg.upperLimit;
+        upperLimit = cfg.actuators(1).upperLimit;
         end
 
         function dataType = primary_input_data_type(cfg)
-        actuatorCfg = config.SignalConfig.primary_actuator(cfg);
-        dataType = string(actuatorCfg.dataType);
+        dataType = string(cfg.actuators(1).dataType);
         end
 
         function name = primary_output_name(cfg)
         name = config.SignalConfig.channel_text( ...
-            config.SignalConfig.primary_output(cfg), ...
+            cfg.outputs(1), ...
             "name", ...
             "y1");
         end
 
         function units = primary_output_units(cfg)
         units = config.SignalConfig.channel_text( ...
-            config.SignalConfig.primary_output(cfg), ...
+            cfg.outputs(1), ...
             "units", ...
-            "");
-        end
-
-        function signalType = primary_output_signal_type(cfg)
-        signalType = config.SignalConfig.channel_text( ...
-            config.SignalConfig.primary_output(cfg), ...
-            "signalType", ...
             "");
         end
 
@@ -75,7 +47,7 @@ classdef SignalConfig
         end
 
         names = config.SignalConfig.channel_names( ...
-            config.SignalConfig.actuator_channels(cfg), ...
+            cfg.actuators, ...
             "u", ...
             channelCount);
         end
@@ -87,7 +59,7 @@ classdef SignalConfig
         end
 
         names = config.SignalConfig.channel_names( ...
-            config.SignalConfig.output_channels(cfg), ...
+            cfg.outputs, ...
             "y", ...
             channelCount);
         end
@@ -99,7 +71,7 @@ classdef SignalConfig
         end
 
         units = config.SignalConfig.channel_units( ...
-            config.SignalConfig.actuator_channels(cfg), ...
+            cfg.actuators, ...
             channelCount);
         end
 
@@ -110,25 +82,12 @@ classdef SignalConfig
         end
 
         units = config.SignalConfig.channel_units( ...
-            config.SignalConfig.output_channels(cfg), ...
+            cfg.outputs, ...
             channelCount);
         end
     end
 
     methods (Static, Access = private)
-        function channels = required_channels(cfg, fieldName)
-        if config.SignalConfig.struct_has_member(cfg, fieldName)
-            channels = cfg.(char(fieldName));
-            if isstruct(channels) && ~isempty(channels)
-                return
-            end
-        end
-
-        error("SYSID:MissingSignalConfig", ...
-            "Config must define a nonempty %s array.", ...
-            fieldName);
-        end
-
         function tf = struct_has_member(value, fieldName)
         tf = isstruct(value) && any(strcmp(fieldnames(value), char(fieldName)));
         end
