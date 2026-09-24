@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# Set release from the first argument, defaulting to R2026b if empty
+RELEASE="${1:-R2026b}"
+
 products=(
   Control_System_Toolbox
   MATLAB_Coder
@@ -12,9 +15,12 @@ products=(
   System_Identification_Toolbox
 )
 
+# Download and configure MATLAB Package Manager (mpm)
 sudo curl -L -o /usr/local/bin/mpm https://www.mathworks.com/mpm/maca64/mpm
 sudo chmod +x /usr/local/bin/mpm
-sudo HOME="${HOME}" mpm install --release=R2026a --products "${products[@]}" --matlabroot=/Applications/MATLAB_R2026a.app
 
+# Install MATLAB and products using the dynamic release variable
+sudo HOME="${HOME}" mpm install --release="${RELEASE}" --products "${products[@]}" --matlabroot="/Applications/MATLAB_${RELEASE}.app"
 
-brew install platformio -y --quiet
+# Install PlatformIO
+brew install platformio --quiet
