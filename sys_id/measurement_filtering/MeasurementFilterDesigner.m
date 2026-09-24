@@ -54,6 +54,8 @@ classdef MeasurementFilterDesigner
             "FilterIsFeasible", selected.PredictedNoiseRatio <= ...
                 obj.MaximumCleanNoiseRatio);
         obj.print_summary(result);
+        obj.plot_design(result, noiseProfile, ...
+            core.SignalConfig.primary_output_units(cfg));
         end
     end
 
@@ -204,6 +206,62 @@ classdef MeasurementFilterDesigner
             100 * result.PredictedNoiseRatio, ...
             100 * result.MaximumCleanNoiseRatio);
         fprintf("===================================================\n");
+        end
+
+        function plot_design(obj, result, noiseProfile, outputUnits)
+        frequencyHz = noiseProfile.Spectrum.FrequencyHz(:);
+        rawPowerDensity = noiseProfile.Spectrum.MeanPowerDensity(:);
+        response = DigitalFilterMath.frequency_response( ...
+            result.SecondOrderSections, frequencyHz, result.SampleRateHz);
+        filteredPowerDensity = rawPowerDensity .* abs(response) .^ 2;
+        magnitudeDb = 20 * log10(max(abs(response), realmin));
+        phaseDegrees = rad2deg(unwrap(angle(response)));
+
+        figure("Name", "Measurement Filter Design", "NumberTitle", "off");
+        layout = tiledlayout(3, 1, "TileSpacing", "compact");
+
+        psdAxes = nexttile(layout);
+        plot(psdAxes, frequencyHz, ...
+            10 * log10(max(rawPowerDensity, realmin)), ...
+            "Color", [0.45 0.45 0.45], "LineWidth", 1.2);
+        hold(psdAxes, "on");
+        plot(psdAxes, frequencyHz, ...
+            10 * log10(max(filteredPowerDensity, realmin)), ...
+            "b", "LineWidth", 1.5);
+        obj.plot_frequency_boundaries(psdAxes, result);
+        ylabel(psdAxes, sprintf("PSD (dB %s^2/Hz)", outputUnits));
+        title(psdAxes, "Noise Before and After Filtering");
+        legend(psdAxes, "Raw", "Filtered", "Location", "best");
+        grid(psdAxes, "on");
+
+        magnitudeAxes = nexttile(layout);
+        plot(magnitudeAxes, frequencyHz, magnitudeDb, "LineWidth", 1.5);
+        hold(magnitudeAxes, "on");
+        yline(magnitudeAxes, -result.MaximumMagnitudeLossDb, "--k");
+        obj.plot_frequency_boundaries(magnitudeAxes, result);
+        ylabel(magnitudeAxes, "Magnitude (dB)");
+        title(magnitudeAxes, "Filter Magnitude");
+        grid(magnitudeAxes, "on");
+
+        phaseAxes = nexttile(layout);
+        plot(phaseAxes, frequencyHz, phaseDegrees, "LineWidth", 1.5);
+        hold(phaseAxes, "on");
+        yline(phaseAxes, result.MaximumPhaseDistortionDegrees, "--k");
+        yline(phaseAxes, -result.MaximumPhaseDistortionDegrees, "--k");
+        obj.plot_frequency_boundaries(phaseAxes, result);
+        xlabel(phaseAxes, "Frequency (Hz)");
+        ylabel(phaseAxes, "Phase (degrees)");
+        title(phaseAxes, "Filter Phase");
+        grid(phaseAxes, "on");
+
+        linkaxes([psdAxes, magnitudeAxes, phaseAxes], "x");
+        end
+
+        function plot_frequency_boundaries(~, axesHandle, result)
+        xline(axesHandle, result.FittedPlantBandwidthHz, ...
+            "-", "Useful band");
+        xline(axesHandle, result.UsefulFrequencyBandHz(2), ...
+            "--", "Guard boundary");
         end
     end
 
