@@ -704,14 +704,28 @@
             <Info/>
             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
             <File Location="ControllerDeploymentReadinessChecker.m"><Info/></File>
-            <File Location="LinearControllerRobustnessChecker.m"><Info/></File>
-            <File Location="LinearRobustnessAnalyzer.m"><Info/></File>
-            <File Location="LinearRobustnessReporter.m"><Info/></File>
             <File Location="LinearControllerTuner.m"><Info/></File>
-            <File Location="PidControllerImplementation.m"><Info/></File>
-            <File Location="PidControllerCodeGenerator.m"><Info/></File>
-            <File Location="PidFirmwareAdapterWriter.m"><Info/></File>
-            <File Location="SimulinkPidBuilder.m"><Info/></File>
+            <File Location="+codegen">
+                <Info/>
+                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <File Location="PidControllerCodeGenerator.m"><Info/></File>
+                <File Location="PidControllerImplementation.m"><Info/></File>
+                <File Location="PidFirmwareAdapterWriter.m"><Info/></File>
+                <File Location="SimulinkPidBuilder.m"><Info/></File>
+                <File Location="templates">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="pid_controller_generated_api.c.template"><Info/></File>
+                    <File Location="pid_controller_generated_api.h.template"><Info/></File>
+                </File>
+            </File>
+            <File Location="+robustness">
+                <Info/>
+                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <File Location="LinearControllerRobustnessChecker.m"><Info/></File>
+                <File Location="LinearRobustnessAnalyzer.m"><Info/></File>
+                <File Location="LinearRobustnessReporter.m"><Info/></File>
+            </File>
         </File>
         <File Location="+measurement_filtering">
             <Info/>
@@ -725,6 +739,12 @@
                 <File Location="MeasurementFilterCodeGenerator.m"><Info/></File>
                 <File Location="MeasurementFilterCodeWriter.m"><Info/></File>
                 <File Location="StaticSosFilterCodeWriter.m"><Info/></File>
+                <File Location="templates">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="GeneratedMeasurementFilter.cpp.template"><Info/></File>
+                    <File Location="GeneratedMeasurementFilter.h.template"><Info/></File>
+                </File>
             </File>
             <File Location="+strategies">
                 <Info/>
@@ -1195,19 +1215,42 @@
             <File Location="controller_design">
                 <Info/>
                 <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="LinearControllerRobustnessCheckerTest.m">
-                    <Info>
-                        <Category UUID="FileClassCategory">
-                            <Label UUID="test"/>
-                        </Category>
-                    </Info>
+                <File Location="generation">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="PidControllerCodeGeneratorTest.m">
+                        <Info>
+                            <Category UUID="FileClassCategory">
+                                <Label UUID="test"/>
+                            </Category>
+                        </Info>
+                    </File>
                 </File>
-                <File Location="PidControllerCodeGeneratorTest.m">
-                    <Info>
-                        <Category UUID="FileClassCategory">
-                            <Label UUID="test"/>
-                        </Category>
-                    </Info>
+                <File Location="robustness">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="LinearControllerRobustnessCheckerTest.m">
+                        <Info>
+                            <Category UUID="FileClassCategory">
+                                <Label UUID="test"/>
+                            </Category>
+                        </Info>
+                    </File>
+                </File>
+            </File>
+            <File Location="measurement_filtering">
+                <Info/>
+                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <File Location="generation">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="StaticSosFilterCodeWriterTest.m">
+                        <Info>
+                            <Category UUID="FileClassCategory">
+                                <Label UUID="test"/>
+                            </Category>
+                        </Info>
+                    </File>
                 </File>
             </File>
         </File>

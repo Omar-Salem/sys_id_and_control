@@ -6,7 +6,7 @@ classdef PidControllerCodeGenerator
 
     methods
         function controllerData = prepare_controller_data(obj, cfg, controller)
-        implementation = controller_design.PidControllerImplementation();
+        implementation = controller_design.codegen.PidControllerImplementation();
         controllerData = implementation.prepare( ...
             controller.PidController, cfg, obj.ModelName);
         end
@@ -15,9 +15,9 @@ classdef PidControllerCodeGenerator
         codegenPath = obj.build_codegen_path(cfg.closedLoopMCUProject.path);
         fprintf("Controller codegen: running Simulink Coder PID Controller block...\n");
 
-        builder = controller_design.SimulinkPidBuilder();
+        builder = controller_design.codegen.SimulinkPidBuilder();
         builder.run(controllerData, codegenPath);
-        adapterWriter = controller_design.PidFirmwareAdapterWriter();
+        adapterWriter = controller_design.codegen.PidFirmwareAdapterWriter();
         adapterWriter.write(codegenPath, controllerData.modelName);
 
         fprintf("Generated Simulink PID controller C sources in:\n");

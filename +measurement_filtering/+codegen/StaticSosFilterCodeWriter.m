@@ -5,78 +5,45 @@ classdef StaticSosFilterCodeWriter < measurement_filtering.codegen.MeasurementFi
         end
 
         function write(obj, outputPath, filterDesign)
-        obj.write_text_file( ...
+        sectionCount = size(filterDesign.SecondOrderSections, 1);
+        obj.write_template( ...
             fullfile(outputPath, "GeneratedMeasurementFilter.h"), ...
-            obj.header_lines(filterDesign));
-        obj.write_text_file( ...
+            "GeneratedMeasurementFilter.h.template", ...
+            "{{SECTION_COUNT}}", ...
+            string(sectionCount));
+        coefficientText = strjoin( ...
+            obj.coefficient_lines(single(filterDesign.SecondOrderSections)), ...
+            newline);
+        obj.write_template( ...
             fullfile(outputPath, "GeneratedMeasurementFilter.cpp"), ...
-            obj.source_lines(filterDesign));
+            "GeneratedMeasurementFilter.cpp.template", ...
+            "{{COEFFICIENTS}}", ...
+            coefficientText);
         end
     end
 
     methods (Access = private)
-        function write_text_file(~, filePath, lines)
+        function write_template(obj, filePath, templateName, tokens, values)
+        templatePath = fullfile( ...
+            fileparts(mfilename("fullpath")), ...
+            "templates", ...
+            templateName);
+        renderedText = string(fileread(templatePath));
+        for tokenIndex = 1:numel(tokens)
+            renderedText = replace( ...
+                renderedText, tokens(tokenIndex), values(tokenIndex));
+        end
+        obj.write_text_file(filePath, renderedText);
+        end
+
+        function write_text_file(~, filePath, text)
         fileId = fopen(char(filePath), "w");
         if fileId < 0
             error("MeasurementFilterCodegen:CannotWriteFile", ...
-                "Could not write generated filter: %s", filePath);
+            "Could not write generated filter: %s", filePath);
         end
         cleanup = onCleanup(@() fclose(fileId));
-        for lineIndex = 1:numel(lines)
-            fprintf(fileId, "%s\n", char(lines(lineIndex)));
-        end
-        end
-
-        function lines = header_lines(~, filterDesign)
-        sectionCount = size(filterDesign.SecondOrderSections, 1);
-        lines = [
-            "#pragma once"
-            ""
-            "#include <stddef.h>"
-            ""
-            "class GeneratedMeasurementFilter final {"
-            "public:"
-            "  void reset();"
-            "  float update(float input);"
-            ""
-            "private:"
-            "  static constexpr size_t sectionCount = " + sectionCount + ";"
-            "  float state1[sectionCount > 0 ? sectionCount : 1] = {};"
-            "  float state2[sectionCount > 0 ? sectionCount : 1] = {};"
-            "};"
-            ];
-        end
-
-        function lines = source_lines(obj, filterDesign)
-        sections = single(filterDesign.SecondOrderSections);
-        lines = [
-            "#include ""GeneratedMeasurementFilter.h"""
-            ""
-            "namespace {"
-            "struct Section { float b0; float b1; float b2; float a1; float a2; };"
-            "constexpr Section sections[] = {"
-            obj.coefficient_lines(sections)
-            "};"
-            "}"
-            ""
-            "void GeneratedMeasurementFilter::reset() {"
-            "  for (size_t index = 0; index < sectionCount; ++index) {"
-            "    state1[index] = 0.0f;"
-            "    state2[index] = 0.0f;"
-            "  }"
-            "}"
-            ""
-            "float GeneratedMeasurementFilter::update(float input) {"
-            "  for (size_t index = 0; index < sectionCount; ++index) {"
-            "    const Section& section = sections[index];"
-            "    const float output = section.b0 * input + state1[index];"
-            "    state1[index] = section.b1 * input - section.a1 * output + state2[index];"
-            "    state2[index] = section.b2 * input - section.a2 * output;"
-            "    input = output;"
-            "  }"
-            "  return input;"
-            "}"
-            ];
+        fprintf(fileId, "%s", char(text));
         end
 
         function lines = coefficient_lines(obj, sections)

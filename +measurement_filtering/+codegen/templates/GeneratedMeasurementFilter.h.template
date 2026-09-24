@@ -1,0 +1,14 @@
+#pragma once
+
+#include <stddef.h>
+
+class GeneratedMeasurementFilter final {
+public:
+  void reset();
+  float update(float input);
+
+private:
+  static constexpr size_t sectionCount = {{SECTION_COUNT}};
+  float state1[sectionCount > 0 ? sectionCount : 1] = {};
+  float state2[sectionCount > 0 ? sectionCount : 1] = {};
+};

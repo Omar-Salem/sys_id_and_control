@@ -1,8 +1,8 @@
 classdef LinearControllerRobustnessChecker
     methods
         function result = run(obj, controller, requirements, modelUncertainty)
-        analyzer = controller_design.LinearRobustnessAnalyzer();
-        reporter = controller_design.LinearRobustnessReporter();
+        analyzer = controller_design.robustness.LinearRobustnessAnalyzer();
+        reporter = controller_design.robustness.LinearRobustnessReporter();
 
         plant = controller.Plant;
         pidController = controller.PidController;

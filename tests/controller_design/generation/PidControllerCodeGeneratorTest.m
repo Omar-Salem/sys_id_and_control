@@ -3,7 +3,7 @@ classdef PidControllerCodeGeneratorTest < matlab.unittest.TestCase
         function preparesSinglePrecisionImplementationAtMcuRate(testCase)
         cfg = struct("mcu", struct("sampleRateHz", 200));
         controller = struct("PidController", pid(2, 3, 0.5, 0.02));
-        generator = controller_design.PidControllerCodeGenerator();
+        generator = controller_design.codegen.PidControllerCodeGenerator();
 
         data = generator.prepare_controller_data(cfg, controller);
 
@@ -26,6 +26,26 @@ classdef PidControllerCodeGeneratorTest < matlab.unittest.TestCase
         testCase.verifyEqual( ...
             data.discreteController.Kd, ...
             double(data.derivativeGain));
+        end
+
+        function rendersFirmwareAdapterSourceTemplate(testCase)
+        outputFolder = string(tempname);
+        mkdir(outputFolder);
+        cleanup = onCleanup(@() rmdir(outputFolder, "s"));
+        writer = controller_design.codegen.PidFirmwareAdapterWriter();
+
+        writer.write(outputFolder, "example_pid_model");
+
+        sourceText = string(fileread(fullfile( ...
+            outputFolder, ...
+            "pid_controller_generated_api.c")));
+        testCase.verifyTrue(contains( ...
+            sourceText, "#include ""example_pid_model.h"""));
+        testCase.verifyTrue(contains( ...
+            sourceText, "example_pid_model_initialize();"));
+        testCase.verifyTrue(contains( ...
+            sourceText, "example_pid_model_step();"));
+        testCase.verifyFalse(contains(sourceText, "{{MODEL_NAME}}"));
         end
     end
 end

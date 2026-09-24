@@ -21,7 +21,8 @@ classdef LinearControllerRobustnessCheckerTest < matlab.unittest.TestCase
             "FrequencyRadPerSecond", [0.1; 1; 10], ...
             "RelativeErrorEnvelope", zeros(3, 1));
 
-        checker = controller_design.LinearControllerRobustnessChecker();
+        checker = ...
+            controller_design.robustness.LinearControllerRobustnessChecker();
         result = checker.run(controller, requirements, modelUncertainty);
 
         testCase.verifyFalse(result.ModelFamilyCheck.Passed);
