@@ -54,7 +54,9 @@ classdef NoiseProfileAnalysis
                 checks.ResponseSpanUsable && checks.NoiseAmplitudeClean);
         obj.print_summary(result);
         NoiseProfileAnalysis.plot_spectrum( ...
-            result, config.SignalConfig.primary_output_units(obj.Config));
+            result, ...
+            config.SignalConfig.primary_input_units(obj.Config), ...
+            config.SignalConfig.primary_output_units(obj.Config));
         end
     end
 
@@ -83,7 +85,7 @@ classdef NoiseProfileAnalysis
 
         function print_acquisition_summary(obj, inputLevels, settings)
         fprintf("\n===================================================\n");
-        fprintf("    SENSOR NOISE PROFILE                            \n");
+        fprintf("    OUTPUT NOISE PROFILE                            \n");
         fprintf("===================================================\n");
         fprintf("MCU endpoint              : %s:%d\n", ...
             acquisition.Firmware.describe_mcu_endpoint(obj.Config.mcu), ...
@@ -107,7 +109,7 @@ classdef NoiseProfileAnalysis
             cleanText = "YES";
         end
         fprintf("\n===================================================\n");
-        fprintf("    SENSOR NOISE PROFILE SUMMARY                    \n");
+        fprintf("    OUTPUT NOISE PROFILE SUMMARY                    \n");
         fprintf("===================================================\n");
         fprintf("Signal clean              : %s\n", cleanText);
         fprintf("Response span             : %.4g %s\n", ...
@@ -159,7 +161,8 @@ classdef NoiseProfileAnalysis
             "InputLevel", 0, "RepeatIndex", 0, "LevelIndex", 0, ...
             "SteadyStartIndex", 0, "SteadyEndIndex", 0, ...
             "SteadyMedian", 0, "RobustSigma", 0, "RmsNoise", 0, ...
-            "DriftSpan", 0, "LagOneCorrelation", 0, "Residual", []);
+            "DriftSpan", 0, "LagOneCorrelation", 0, ...
+            "SteadyOutput", [], "Residual", []);
         stats = repmat(template, numel(profile.InputLevels), 1);
         steadySampleCount = max(3, round( ...
             profile.SamplesPerLevel * settings.SteadyWindowFraction));
@@ -190,12 +193,14 @@ classdef NoiseProfileAnalysis
                 "RmsNoise", rms(residual), ...
                 "DriftSpan", abs(driftFit(1)) * range(steadyTime), ...
                 "LagOneCorrelation", lagCorrelation, ...
+                "SteadyOutput", steadyOutput, ...
                 "Residual", residual);
         end
         end
 
         function spectrum = analyze_spectrum(segmentStats, settings)
         residuals = {segmentStats.Residual};
+        steadyOutputs = {segmentStats.SteadyOutput};
         sampleCount = min(cellfun(@numel, residuals));
         if sampleCount < settings.MinimumPsdSampleCount
             error("NoiseProfile:InsufficientSpectrumSamples", ...
@@ -203,24 +208,49 @@ classdef NoiseProfileAnalysis
                 settings.MinimumPsdSampleCount);
         end
         segmentPowerDensity = zeros(floor(sampleCount / 2) + 1, numel(residuals));
+        segmentAmplitude = zeros(size(segmentPowerDensity));
         for segmentIndex = 1:numel(residuals)
             residual = residuals{segmentIndex}(1:sampleCount);
+            steadyOutput = steadyOutputs{segmentIndex}(1:sampleCount);
             [segmentPowerDensity(:, segmentIndex), frequencyHz] = periodogram( ...
                 residual, hann(sampleCount, "periodic"), sampleCount, ...
                 settings.SampleRateHz, "onesided");
+            segmentAmplitude(:, segmentIndex) = ...
+                NoiseProfileAnalysis.calculate_single_sided_amplitude(steadyOutput);
         end
         meanPowerDensity = mean(segmentPowerDensity, 2);
+        levelIndices = [segmentStats.LevelIndex].';
+        levelCount = max(levelIndices);
+        levelAmplitude = zeros(size(segmentAmplitude, 1), levelCount);
+        for levelIndex = 1:levelCount
+            levelAmplitude(:, levelIndex) = mean( ...
+                segmentAmplitude(:, levelIndices == levelIndex), 2);
+        end
         nonDcIndices = find(frequencyHz > 0);
         [peakPowerDensity, peakIndex] = max(meanPowerDensity(nonDcIndices));
         peakFrequencyHz = frequencyHz(nonDcIndices(peakIndex));
 
         spectrum = struct( ...
+            "SampleRateHz", settings.SampleRateHz, ...
             "FrequencyHz", frequencyHz, ...
             "MeanPowerDensity", meanPowerDensity, ...
+            "LevelAmplitude", levelAmplitude, ...
+            "InputLevels", unique([segmentStats.InputLevel].', "stable"), ...
             "PeakFrequencyHz", peakFrequencyHz, ...
             "PeakPowerDensity", peakPowerDensity, ...
             "IntegratedRms", sqrt(trapz(frequencyHz, meanPowerDensity)), ...
             "FrequencyResolutionHz", frequencyHz(2) - frequencyHz(1));
+        end
+
+        function amplitude = calculate_single_sided_amplitude(signal)
+        sampleCount = numel(signal);
+        fullAmplitude = abs(fft(signal) / sampleCount);
+        amplitude = fullAmplitude(1:(floor(sampleCount / 2) + 1));
+        if rem(sampleCount, 2) == 0
+            amplitude(2:end - 1) = 2 * amplitude(2:end - 1);
+        else
+            amplitude(2:end) = 2 * amplitude(2:end);
+        end
         end
 
         function metrics = calculate_metrics(output, stats, spectrum, settings)
@@ -285,10 +315,32 @@ classdef NoiseProfileAnalysis
                 metrics.EffectiveNoiseRatio <= metrics.MaximumCleanNoiseRatio);
         end
 
-        function plot_spectrum(result, outputUnits)
+        function plot_spectrum(result, inputUnits, outputUnits)
         spectrum = result.Spectrum;
         meanPowerDensityDb = 10 * log10(max( ...
             spectrum.MeanPowerDensity, realmin));
+
+        figure("Name", "Output Spectral Analysis", "NumberTitle", "off");
+        amplitudeAxes = subplot(3, 1, 1);
+        plot(amplitudeAxes, spectrum.FrequencyHz, ...
+            spectrum.LevelAmplitude, "LineWidth", 1.5);
+        legend(amplitudeAxes, compose("Command %.4g %s", ...
+            spectrum.InputLevels, inputUnits), "Location", "best");
+        xlabel(amplitudeAxes, "Frequency (Hz)");
+        ylabel(amplitudeAxes, sprintf("Amplitude (%s)", outputUnits));
+        title(amplitudeAxes, "Steady-State Output Amplitude Spectrum by Input Level");
+        grid(amplitudeAxes, "on");
+
+        spectrogramAxes = subplot(3, 1, 2);
+        axes(spectrogramAxes);
+        pspectrum(result.MeasuredOutput, spectrum.SampleRateHz, ...
+            "spectrogram", "TimeResolution", 0.1);
+        title("Signal Spectrogram");
+
+        welchAxes = subplot(3, 1, 3);
+        axes(welchAxes);
+        pwelch(result.MeasuredOutput, [], [], [], spectrum.SampleRateHz);
+        title("Power Spectral Density Estimate");
 
         figure("Name", "Noise Power Spectral Density", "NumberTitle", "off");
         spectrumAxes = axes();

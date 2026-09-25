@@ -152,7 +152,6 @@ classdef OutputSanityAnalysis
             steadyMedians, ...
             steadyStarts, ...
             steadyEnds, ...
-            deltaLimit, ...
             config.SignalConfig.primary_input_units(cfg), ...
             config.SignalConfig.primary_output_units(cfg));
 
@@ -394,17 +393,17 @@ classdef OutputSanityAnalysis
         end
 
         function plot_output_sanity( ...
-                tSeconds, uMeasured, yMeasured, steadyMedians, steadyStarts, steadyEnds, ...
-                deltaLimit, actuatorUnits, outputUnits)
+                tSeconds, uMeasured, yMeasured, steadyMedians, ...
+                steadyStarts, steadyEnds, actuatorUnits, outputUnits)
         figure("Name", "Output Sanity Staircase", "NumberTitle", "off");
 
-        subplot(3, 1, 1);
+        subplot(2, 1, 1);
         stairs(tSeconds, uMeasured, "Color", [0.45 0.45 0.45], "LineWidth", 1.1);
         title("Applied Stair Input");
         ylabel(sprintf("Input (%s)", actuatorUnits));
         grid on;
 
-        subplot(3, 1, 2);
+        subplot(2, 1, 2);
         plot(tSeconds, yMeasured, "b", "LineWidth", 1.2);
         hold on;
         for plateauIndex = 1:numel(steadyMedians)
@@ -414,16 +413,7 @@ classdef OutputSanityAnalysis
         end
         title("Measured Output");
         ylabel(sprintf("Output (%s)", outputUnits));
-        grid on;
-
-        subplot(3, 1, 3);
-        sampleDelta = abs(diff(yMeasured(:)));
-        plot(tSeconds(1:end - 1), sampleDelta, "r", "LineWidth", 1.1);
-        hold on;
-        yline(deltaLimit, "--k", "Delta limit", "LineWidth", 1.0);
-        title("One-Sample Output Delta");
         xlabel("Time (seconds)");
-        ylabel(sprintf("|Delta output| (%s/sample)", outputUnits));
         grid on;
         end
 
