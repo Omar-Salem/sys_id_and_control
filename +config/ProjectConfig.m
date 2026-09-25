@@ -15,26 +15,30 @@ classdef ProjectConfig
 
     methods (Static, Access = private)
         function cfg = resolve_config_relative_paths(cfg, configPath)
-        projectMember = "closedLoopMCUProject";
-        if ~config.ProjectConfig.struct_has_member(cfg, projectMember)
-            return
-        end
-
-        projectConfig = cfg.(char(projectMember));
-        if ~config.ProjectConfig.struct_has_member(projectConfig, "path")
-            error("SYSID:MissingClosedLoopMCUProjectPath", ...
-                "closedLoopMCUProject.path is required when closedLoopMCUProject is configured.");
-        end
-
-        projectPath = strtrim(string(projectConfig.path));
-        if strlength(projectPath) == 0 || config.ConfigLoader.is_absolute_path(projectPath)
-            return
-        end
-
         configFolder = fileparts(char(configPath));
-        cfg.(char(projectMember)).path = char( ...
-            config.ConfigLoader.normalize_path_segments( ...
-            fullfile(configFolder, char(projectPath))));
+        pathMembers = ["closedLoopMCUProject", "commonMCULibrary"];
+        for memberIndex = 1:numel(pathMembers)
+            member = pathMembers(memberIndex);
+            if ~config.ProjectConfig.struct_has_member(cfg, member)
+                continue
+            end
+
+            memberConfig = cfg.(char(member));
+            if ~config.ProjectConfig.struct_has_member(memberConfig, "path")
+                error("SYSID:MissingConfiguredPath", ...
+                    "%s.path is required when %s is configured.", member, member);
+            end
+
+            memberPath = strtrim(string(memberConfig.path));
+            if strlength(memberPath) == 0 || ...
+                    config.ConfigLoader.is_absolute_path(memberPath)
+                continue
+            end
+
+            cfg.(char(member)).path = char( ...
+                config.ConfigLoader.normalize_path_segments( ...
+                fullfile(configFolder, char(memberPath))));
+        end
         end
 
         function value = normalize_numeric_values(value)

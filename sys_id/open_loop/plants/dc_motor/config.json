@@ -37,5 +37,9 @@
   "closedLoopMCUProject": {
     "path": "../../../../firmware/plants/dc_motor/dc_motor_closed_loop",
     "pathComment": "Relative to this plant config file."
+  },
+  "commonMCULibrary": {
+    "path": "../../../../firmware/plants/dc_motor/dc_motor_common",
+    "pathComment": "Relative to this plant config file."
   }
 }
