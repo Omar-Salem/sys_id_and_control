@@ -42,5 +42,16 @@ classdef DigitalFilterMath
                 (1 + section(4) .* delay + section(5) .* delay .^ 2);
         end
         end
+
+        function output = apply_sections(sections, input)
+        output = input(:);
+        for sectionIndex = 1:size(sections, 1)
+            section = sections(sectionIndex, :);
+            output = filter( ...
+                section(1:3), ...
+                [1, section(4:5)], ...
+                output);
+        end
+        end
     end
 end

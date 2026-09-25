@@ -39,7 +39,7 @@ classdef MeasurementFilterDesigner
             "BandwidthUpperConfidenceHz", ...
                 double(systemDynamics.BandwidthUpperConfidenceHz), ...
             "UsefulFrequencyBandHz", context.UsefulFrequencyBandHz, ...
-            "UnfilteredNoiseRms", noiseProfile.Metrics.PsdIntegratedRms, ...
+            "UnfilteredNoiseRms", noiseProfile.Metrics.RmsNoiseP95, ...
             "PredictedFilteredNoiseRms", selected.PredictedNoiseRms, ...
             "PredictedNoiseRatio", selected.PredictedNoiseRatio, ...
             "MaximumMagnitudeLossDb", obj.MaximumMagnitudeLossDb, ...
@@ -91,8 +91,6 @@ classdef MeasurementFilterDesigner
             context.UsefulFrequencyBandHz(1), ...
             context.UsefulFrequencyBandHz(2), ...
             obj.FrequencyGridSize).';
-        noiseFrequencyHz = noiseProfile.Spectrum.FrequencyHz(:);
-        noisePowerDensity = noiseProfile.Spectrum.MeanPowerDensity(:);
         responseSpan = noiseProfile.Metrics.ResponseSpan;
 
         for candidateIndex = 1:numel(candidates)
@@ -101,12 +99,11 @@ classdef MeasurementFilterDesigner
                 sections, usefulFrequencyHz, context.SampleRateHz);
             magnitudeDb = 20 * log10(max(abs(usefulResponse), realmin));
             phaseDegrees = abs(rad2deg(unwrap(angle(usefulResponse))));
-            filteredNoiseRms = obj.filtered_noise_rms( ...
-                sections, noiseFrequencyHz, noisePowerDensity, ...
-                context.SampleRateHz);
+            [filteredNoiseRms, filteredNoiseRatio] = ...
+                obj.filtered_noise_metrics( ...
+                sections, noiseProfile, responseSpan);
             candidates(candidateIndex).PredictedNoiseRms = filteredNoiseRms;
-            candidates(candidateIndex).PredictedNoiseRatio = ...
-                signals.RunData.calculate_safe_ratio(filteredNoiseRms, responseSpan);
+            candidates(candidateIndex).PredictedNoiseRatio = filteredNoiseRatio;
             candidates(candidateIndex).WorstUsefulBandMagnitudeDb = min(magnitudeDb);
             candidates(candidateIndex).WorstUsefulBandPhaseDegrees = max(phaseDegrees);
             candidates(candidateIndex).DynamicsPreserved = ...
@@ -135,19 +132,27 @@ classdef MeasurementFilterDesigner
         selected = candidates(feasibleIndices(bestLocalIndex));
         end
 
-        function rmsNoise = filtered_noise_rms(~, sections, ...
-                frequencyHz, powerDensity, sampleRateHz)
-        valid = isfinite(frequencyHz) & isfinite(powerDensity) & powerDensity >= 0;
-        frequencyHz = frequencyHz(valid);
-        powerDensity = powerDensity(valid);
-        if numel(frequencyHz) < 2
-            error("MeasurementFilter:InsufficientNoiseSpectrum", ...
-                "Noise PSD must contain at least two finite frequency bins.");
+        function [rmsNoiseP95, noiseRatio] = filtered_noise_metrics( ...
+                ~, sections, noiseProfile, responseSpan)
+        filteredOutput = measurement_filtering.DigitalFilterMath.apply_sections( ...
+            sections, noiseProfile.MeasuredOutput);
+        segmentStats = noiseProfile.SegmentStats;
+        robustSigmas = zeros(numel(segmentStats), 1);
+        rmsNoises = zeros(numel(segmentStats), 1);
+        for segmentIndex = 1:numel(segmentStats)
+            indices = segmentStats(segmentIndex).SteadyStartIndex: ...
+                segmentStats(segmentIndex).SteadyEndIndex;
+            residual = detrend(filteredOutput(indices), 1);
+            robustSigmas(segmentIndex) = 1.4826 * ...
+                median(abs(residual - median(residual)));
+            rmsNoises(segmentIndex) = rms(residual);
         end
-        response = measurement_filtering.DigitalFilterMath.frequency_response( ...
-            sections, frequencyHz, sampleRateHz);
-        rmsNoise = sqrt(max(0, trapz( ...
-            frequencyHz, powerDensity .* abs(response) .^ 2)));
+        rmsNoiseP95 = prctile(rmsNoises, 95);
+        noiseBand = noiseProfile.Metrics.NoiseBandSigmaMultiplier * ...
+            max(robustSigmas);
+        noiseRatio = max( ...
+            signals.RunData.calculate_safe_ratio(noiseBand, responseSpan), ...
+            signals.RunData.calculate_safe_ratio(rmsNoiseP95, responseSpan));
         end
 
         function usefulBandHz = resolve_useful_band(obj, ...
@@ -210,29 +215,29 @@ classdef MeasurementFilterDesigner
 
         function plot_design(obj, result, noiseProfile, outputUnits)
         frequencyHz = noiseProfile.Spectrum.FrequencyHz(:);
-        rawPowerDensity = noiseProfile.Spectrum.MeanPowerDensity(:);
         response = measurement_filtering.DigitalFilterMath.frequency_response( ...
             result.SecondOrderSections, frequencyHz, result.SampleRateHz);
-        filteredPowerDensity = rawPowerDensity .* abs(response) .^ 2;
+        rawOutput = noiseProfile.MeasuredOutput(:);
+        filteredOutput = measurement_filtering.DigitalFilterMath.apply_sections( ...
+            result.SecondOrderSections, rawOutput);
         magnitudeDb = 20 * log10(max(abs(response), realmin));
         phaseDegrees = rad2deg(unwrap(angle(response)));
 
         figure("Name", "Measurement Filter Design", "NumberTitle", "off");
         layout = tiledlayout(3, 1, "TileSpacing", "compact");
 
-        psdAxes = nexttile(layout);
-        plot(psdAxes, frequencyHz, ...
-            10 * log10(max(rawPowerDensity, realmin)), ...
-            "Color", [0.45 0.45 0.45], "LineWidth", 1.2);
-        hold(psdAxes, "on");
-        plot(psdAxes, frequencyHz, ...
-            10 * log10(max(filteredPowerDensity, realmin)), ...
-            "b", "LineWidth", 1.5);
-        obj.plot_frequency_boundaries(psdAxes, result);
-        ylabel(psdAxes, sprintf("PSD (dB %s^2/Hz)", outputUnits));
-        title(psdAxes, "Noise Before and After Filtering");
-        legend(psdAxes, "Raw", "Filtered", "Location", "best");
-        grid(psdAxes, "on");
+        outputAxes = nexttile(layout);
+        filteredLine = plot(outputAxes, noiseProfile.TimeSeconds, filteredOutput, ...
+            "b", "LineWidth", 1.3);
+        hold(outputAxes, "on");
+        rawLine = plot(outputAxes, noiseProfile.TimeSeconds, rawOutput, "--", ...
+            "Color", [0.70 0.70 0.70], "LineWidth", 1.5);
+        xlabel(outputAxes, "Time (seconds)");
+        ylabel(outputAxes, sprintf("Output (%s)", outputUnits));
+        title(outputAxes, "Measured Output Before and After Filtering");
+        legend(outputAxes, [rawLine, filteredLine], ...
+            "Raw", "Filtered", "Location", "best");
+        grid(outputAxes, "on");
 
         magnitudeAxes = nexttile(layout);
         plot(magnitudeAxes, frequencyHz, magnitudeDb, "LineWidth", 1.5);
@@ -254,7 +259,7 @@ classdef MeasurementFilterDesigner
         title(phaseAxes, "Filter Phase");
         grid(phaseAxes, "on");
 
-        linkaxes([psdAxes, magnitudeAxes, phaseAxes], "x");
+        linkaxes([magnitudeAxes, phaseAxes], "x");
         end
 
         function plot_frequency_boundaries(~, axesHandle, result)
