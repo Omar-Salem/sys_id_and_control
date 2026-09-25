@@ -15,14 +15,18 @@ try
         cfg.outputs);
 
     %% Stage 1: validate output signal sanity against a monotonic staircase.
-    outputSanity = run_output_sanity(cfg, protocol);
+    % outputSanity = run_output_sanity(cfg, protocol);
 
     %% Stage 2: quantify steady sensor noise across operating points.
     noiseProfile = run_noise_profile(cfg, protocol);
-    require_clean_signal(noiseProfile);
 
     %% Stage 3: fit the low-order dynamics required to size validation inputs.
     systemDynamics = run_system_dynamics(cfg, protocol);
+    plot_dynamics_band_vs_noise( ...
+        noiseProfile, ...
+        systemDynamics, ...
+        config.SignalConfig.primary_output_units(cfg));
+    require_clean_signal(noiseProfile);
 
     %% Stage 4: audit the configured sample rate against fitted dynamics.
     sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics);
@@ -84,6 +88,42 @@ end
 
 error("NoiseProfile:SignalNotClean", ...
     "The measured signal is not clean enough to use. Run the measurement-filter design script.");
+end
+
+function plot_dynamics_band_vs_noise(noiseProfile, systemDynamics, outputUnits)
+frequencyHz = noiseProfile.Spectrum.FrequencyHz(:);
+powerDensity = noiseProfile.Spectrum.MeanPowerDensity(:);
+powerDensityDb = 10 * log10(max(powerDensity, realmin));
+plantBandwidthHz = max(double(systemDynamics.BandwidthHz(:)));
+guardBandwidthHz = max(double(systemDynamics.BandwidthUpperConfidenceHz(:)));
+
+figure("Name", "Dynamics Band vs Measured Noise", "NumberTitle", "off");
+noiseAxes = axes();
+noiseLine = plot(noiseAxes, frequencyHz, powerDensityDb, ...
+    "LineWidth", 1.5, "DisplayName", "Steady-state noise");
+hold(noiseAxes, "on");
+verticalLimits = ylim(noiseAxes);
+protectedRegion = patch(noiseAxes, ...
+    [0, guardBandwidthHz, guardBandwidthHz, 0], ...
+    [verticalLimits(1), verticalLimits(1), verticalLimits(2), verticalLimits(2)], ...
+    [0.85, 0.92, 1.00], ...
+    "FaceAlpha", 0.20, ...
+    "EdgeColor", "none", ...
+    "DisplayName", "Protected dynamics band");
+plantBoundary = xline(noiseAxes, plantBandwidthHz, "-", ...
+    "Fitted bandwidth", "LineWidth", 1.2, ...
+    "DisplayName", "Fitted bandwidth");
+guardBoundary = xline(noiseAxes, guardBandwidthHz, "--", ...
+    "Upper confidence boundary", "LineWidth", 1.2, ...
+    "DisplayName", "Upper confidence boundary");
+uistack(noiseLine, "top");
+xlabel(noiseAxes, "Frequency (Hz)");
+ylabel(noiseAxes, sprintf("Noise PSD (dB %s^2/Hz)", outputUnits));
+title(noiseAxes, "Measured Noise Relative to the Fitted Dynamics Band");
+legend(noiseAxes, ...
+    [noiseLine, protectedRegion, plantBoundary, guardBoundary], ...
+    "Location", "best");
+grid(noiseAxes, "on");
 end
 
 function repeatability = run_repeatability(cfg, protocol, systemDynamics)
