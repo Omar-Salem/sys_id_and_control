@@ -53,10 +53,6 @@ classdef NoiseProfileAnalysis
             "SignalIsClean", checks.OutputFinite && ...
                 checks.ResponseSpanUsable && checks.NoiseAmplitudeClean);
         obj.print_summary(result);
-        NoiseProfileAnalysis.plot_spectrum( ...
-            result, ...
-            config.SignalConfig.primary_input_units(obj.Config), ...
-            config.SignalConfig.primary_output_units(obj.Config));
         end
     end
 
@@ -315,43 +311,5 @@ classdef NoiseProfileAnalysis
                 metrics.EffectiveNoiseRatio <= metrics.MaximumCleanNoiseRatio);
         end
 
-        function plot_spectrum(result, inputUnits, outputUnits)
-        spectrum = result.Spectrum;
-        meanPowerDensityDb = 10 * log10(max( ...
-            spectrum.MeanPowerDensity, realmin));
-
-        figure("Name", "Output Spectral Analysis", "NumberTitle", "off");
-        amplitudeAxes = subplot(3, 1, 1);
-        plot(amplitudeAxes, spectrum.FrequencyHz, ...
-            spectrum.LevelAmplitude, "LineWidth", 1.5);
-        legend(amplitudeAxes, compose("Command %.4g %s", ...
-            spectrum.InputLevels, inputUnits), "Location", "best");
-        xlabel(amplitudeAxes, "Frequency (Hz)");
-        ylabel(amplitudeAxes, sprintf("Amplitude (%s)", outputUnits));
-        title(amplitudeAxes, "Steady-State Output Amplitude Spectrum by Input Level");
-        grid(amplitudeAxes, "on");
-
-        spectrogramAxes = subplot(3, 1, 2);
-        axes(spectrogramAxes);
-        pspectrum(result.MeasuredOutput, spectrum.SampleRateHz, ...
-            "spectrogram", "TimeResolution", 0.1);
-        title("Signal Spectrogram");
-
-        welchAxes = subplot(3, 1, 3);
-        axes(welchAxes);
-        pwelch(result.MeasuredOutput, [], [], [], spectrum.SampleRateHz);
-        title("Power Spectral Density Estimate");
-
-        figure("Name", "Noise Power Spectral Density", "NumberTitle", "off");
-        spectrumAxes = axes();
-        plot(spectrumAxes, spectrum.FrequencyHz, ...
-            meanPowerDensityDb, "LineWidth", 1.5);
-        hold(spectrumAxes, "on");
-        xline(spectrumAxes, spectrum.PeakFrequencyHz, "--r");
-        xlabel(spectrumAxes, "Frequency (Hz)");
-        ylabel(spectrumAxes, sprintf("PSD (dB %s^2/Hz)", outputUnits));
-        title(spectrumAxes, "Power Spectral Density");
-        grid(spectrumAxes, "on");
-        end
     end
 end
