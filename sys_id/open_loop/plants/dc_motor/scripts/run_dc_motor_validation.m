@@ -17,11 +17,11 @@ try
     %% Stage 1: validate output signal sanity against a monotonic staircase.
     outputSanity = run_output_sanity(cfg, protocol);
 
-    %% Stage 2: quantify steady sensor noise across operating points.
-    noiseProfile = run_noise_profile(cfg, protocol);
-
-    %% Stage 3: fit the low-order dynamics required to size validation inputs.
+    %% Stage 2: fit the low-order dynamics required to size validation inputs.
     systemDynamics = run_system_dynamics(cfg, protocol);
+
+    %% Stage 3: quantify noise against the actuator-equivalent output resolution.
+    noiseProfile = run_noise_profile(cfg, protocol, systemDynamics);
     plot_dynamics_band_vs_output_spectra( ...
         noiseProfile, ...
         systemDynamics, ...
@@ -73,12 +73,13 @@ outputSanityAnalysis = OutputSanityAnalysis( ...
 outputSanity = outputSanityAnalysis.run();
 end
 
-function noiseProfile = run_noise_profile(cfg, protocol)
+function noiseProfile = run_noise_profile(cfg, protocol, systemDynamics)
 noiseProfilePolicy = DcMotorNoiseProfilePolicy();
 noiseProfileAnalysis = NoiseProfileAnalysis( ...
     noiseProfilePolicy, ...
     cfg, ...
-    protocol);
+    protocol, ...
+    systemDynamics);
 noiseProfile = noiseProfileAnalysis.run();
 end
 
@@ -123,9 +124,7 @@ legend(amplitudeAxes, ...
     "Location", "northeast");
 xlabel(amplitudeAxes, "Frequency (Hz)");
 ylabel(amplitudeAxes, sprintf("Amplitude (%s)", outputUnits));
-title(amplitudeAxes, sprintf( ...
-    "Amplitude Spectrum", ...
-    plantBandwidthHz, confidenceBoundaryHz));
+title(amplitudeAxes, "Amplitude Spectrum");
 grid(amplitudeAxes, "on");
 
 spectrogramAxes = nexttile(layout);
