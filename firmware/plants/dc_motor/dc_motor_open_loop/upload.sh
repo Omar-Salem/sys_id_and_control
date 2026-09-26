@@ -7,10 +7,10 @@ transport="${1:-ota}"
 estimator="${2:-hybrid}"
 
 case "$estimator" in
-  hybrid | m_method)
+  hybrid | m_method | t_method)
     ;;
   *)
-    echo "Usage: $0 [ota|usb] [hybrid|m_method]" >&2
+    echo "Usage: $0 [ota|usb] [hybrid|m_method|t_method]" >&2
     exit 2
     ;;
 esac
@@ -27,7 +27,7 @@ case "$transport" in
       pio run -d "$script_dir" -e "$estimator" -t upload -t monitor
     ;;
   *)
-    echo "Usage: $0 [ota|usb] [hybrid|m_method]" >&2
+    echo "Usage: $0 [ota|usb] [hybrid|m_method|t_method]" >&2
     exit 2
     ;;
 esac

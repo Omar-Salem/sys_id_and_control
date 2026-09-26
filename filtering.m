@@ -1,4 +1,5 @@
 close all;
+clc;
 
 % 1. Compute the Fast Fourier Transform (FFT)
 sampling_rate_hz = 300;                    
@@ -131,7 +132,33 @@ grid on;
 legend('Location', 'best');
 
 % Launch the interactive mathematical analyzer app
-filterAnalyzer(filter_specs_4th_order_butterworth, ...
-               filter_specs_2nd_order_butterworth, ...
-               filter_specs_2nd_order_chebyshev, ...
-               filter_specs_2nd_order_elliptic);
+% filterAnalyzer(filter_specs_4th_order_butterworth, ...
+%                filter_specs_2nd_order_butterworth, ...
+%                filter_specs_2nd_order_chebyshev, ...
+%                filter_specs_2nd_order_elliptic);
+
+%% --- EXTRA TECHNIQUE: 1ST-ORDER DISCRETE DIFFERENCE EQUATION ---
+% 1. Calculate the smoothing factor alpha based on your 8 Hz data-driven cutoff
+% Formula: alpha = (2*pi*fc*dt) / (2*pi*fc*dt + 1)
+time_step_seconds = 1 / sampling_rate_hz;
+omega_cutoff = 2 * pi * calculated_cutoff_hz;
+alpha = (omega_cutoff * time_step_seconds) / (omega_cutoff * time_step_seconds + 1);
+
+% 2. Run the causal difference equation loop (exactly how it executes on an Arduino/ESP32)
+realtime_output_1st_order_discrete = zeros(size(raw_measured_velocity));
+realtime_output_1st_order_discrete(1) = raw_measured_velocity(1); % Initialize
+
+for k = 2:signal_length_samples
+    % The core DSP difference equation:
+    realtime_output_1st_order_discrete(k) = (alpha * raw_measured_velocity(k)) + ...
+        ((1 - alpha) * realtime_output_1st_order_discrete(k-1));
+end
+
+% 3. Calculate the absolute time lag via cross-correlation
+[corrE, lagsE] = xcorr(offline_true_velocity_baseline, realtime_output_1st_order_discrete); 
+[~, idxE] = max(corrE);
+lag_ms_1st_order_discrete = (lagsE(idxE) / sampling_rate_hz) * 1000;
+
+% Print updating metrics to Command Window
+fprintf('E. 1st-Order Discrete Loop |   1   | Alpha: %.4f smoothing   | %.2f ms\n', ...
+    alpha, lag_ms_1st_order_discrete);
