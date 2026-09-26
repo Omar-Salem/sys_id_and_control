@@ -20,8 +20,8 @@ try
     %% Stage 2: fit the low-order dynamics required to size validation inputs.
     systemDynamics = run_system_dynamics(cfg, protocol);
 
-    %% Stage 3: quantify noise against the actuator-equivalent output resolution.
-    noiseProfile = run_noise_profile(cfg, protocol, systemDynamics);
+    %% Stage 3: quantify noise against the configured response-span budget.
+    noiseProfile = run_noise_profile(cfg, protocol);
     plot_dynamics_band_vs_output_spectra( ...
         noiseProfile, ...
         systemDynamics, ...
@@ -73,13 +73,12 @@ outputSanityAnalysis = OutputSanityAnalysis( ...
 outputSanity = outputSanityAnalysis.run();
 end
 
-function noiseProfile = run_noise_profile(cfg, protocol, systemDynamics)
+function noiseProfile = run_noise_profile(cfg, protocol)
 noiseProfilePolicy = DcMotorNoiseProfilePolicy();
 noiseProfileAnalysis = NoiseProfileAnalysis( ...
     noiseProfilePolicy, ...
     cfg, ...
-    protocol, ...
-    systemDynamics);
+    protocol);
 noiseProfile = noiseProfileAnalysis.run();
 end
 
