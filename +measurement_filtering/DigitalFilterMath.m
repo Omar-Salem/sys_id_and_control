@@ -1,14 +1,31 @@
 classdef DigitalFilterMath
     methods (Static)
         function section = low_pass_section(cutoffHz, sampleRateHz)
-        omega = 2 * pi * cutoffHz / sampleRateHz;
-        cosine = cos(omega);
-        alpha = sin(omega) / sqrt(2);
-        denominator = 1 + alpha;
-        section = [(1 - cosine) / (2 * denominator), ...
-            (1 - cosine) / denominator, ...
-            (1 - cosine) / (2 * denominator), ...
-            -2 * cosine / denominator, (1 - alpha) / denominator];
+        sections = measurement_filtering.DigitalFilterMath.low_pass_sections( ...
+            cutoffHz, sampleRateHz, 2);
+        section = sections(1, :);
+        end
+
+        function sections = low_pass_sections(cutoffHz, sampleRateHz, order)
+        sectionCount = order / 2;
+        sections = zeros(sectionCount, 5);
+        transformScale = 2 * sampleRateHz;
+        prewarpedCutoff = transformScale * tan(pi * cutoffHz / sampleRateHz);
+        for sectionIndex = 1:sectionCount
+            qualityFactor = 1 / (2 * sin( ...
+                (2 * sectionIndex - 1) * pi / (2 * order)));
+            damping = prewarpedCutoff / qualityFactor;
+            denominatorScale = transformScale ^ 2 + ...
+                damping * transformScale + prewarpedCutoff ^ 2;
+            denominatorFirst = 2 * (prewarpedCutoff ^ 2 - transformScale ^ 2);
+            denominatorSecond = transformScale ^ 2 - ...
+                damping * transformScale + prewarpedCutoff ^ 2;
+            sections(sectionIndex, :) = [ ...
+                prewarpedCutoff ^ 2, ...
+                2 * prewarpedCutoff ^ 2, ...
+                prewarpedCutoff ^ 2, ...
+                denominatorFirst, denominatorSecond] / denominatorScale;
+        end
         end
 
         function section = high_pass_section(cutoffHz, sampleRateHz)

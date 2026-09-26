@@ -5,6 +5,12 @@
     "stepDurationSeconds": 5.0,
     "stepDurationSecondsComment": "Preserves the previous system dynamics timing: 1 s baseline followed by 5 s at the step command."
   },
+  "measurementFilter": {
+    "lowPassMinimumCutoffToUsefulBandRatio": 1.0,
+    "lowPassMinimumCutoffToUsefulBandRatioComment": "Sets the lowest generated low-pass cutoff as a multiple of the protected useful-band upper boundary.",
+    "lowPassButterworthOrders": [2, 4, 6],
+    "lowPassButterworthOrdersComment": "Even Butterworth orders to include in the low-pass cutoff search."
+  },
   "validation": {
     "outputSanity": {
       "maximumAcquisitionAttemptCount": 3,
