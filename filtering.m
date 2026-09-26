@@ -1,82 +1,137 @@
 close all;
 
-% 1. Compute the FFT
-fs = 300;                    % Sampling frequency (Hz)
-noisy_signal = noiseProfile.MeasuredOutput;
-L = length(noisy_signal);
-t = (0:L-1)/fs;              % Accurate time vector matching data length
-Y = fft(noisy_signal);
+% 1. Compute the Fast Fourier Transform (FFT)
+sampling_rate_hz = 300;                    
+raw_measured_velocity = noiseProfile.MeasuredOutput;
+signal_length_samples = length(raw_measured_velocity);
+time_vector_seconds = (0:signal_length_samples-1)/sampling_rate_hz;              
+raw_fft_coefficients = fft(raw_measured_velocity);
 
-% 2. Calculate the single-sided spectrum
-P2 = abs(Y/L);
-P1 = P2(1:L/2+1);
-P1(2:end-1) = 2*P1(2:end-1);
+% 2. Calculate the single-sided amplitude spectrum
+two_sided_spectrum = abs(raw_fft_coefficients / signal_length_samples);
+single_sided_spectrum = two_sided_spectrum(1 : signal_length_samples/2 + 1);
+single_sided_spectrum(2:end-1) = 2 * single_sided_spectrum(2:end-1);
 
 % 3. Define the physical frequency vector (Hz)
-frequencies_hz = fs * (0:(L/2)) / L;
+frequencies_hz = sampling_rate_hz * (0 : (signal_length_samples/2)) / signal_length_samples;
 
 %% --- DYNAMIC NOISE-FLOOR DROPOUT METHOD ---
-noise_zone_idx = frequencies_hz > (fs/4); 
-noise_profile = P1(noise_zone_idx);
-mean_noise = mean(noise_profile);
-std_noise = std(noise_profile);
-noise_ceiling = mean_noise + (3 * std_noise);
+upper_noise_indices = frequencies_hz > (sampling_rate_hz / 4); 
+isolated_high_freq_noise = single_sided_spectrum(upper_noise_indices);
 
-scan_start_idx = find(frequencies_hz >= 5, 1, 'first');
-drop_idx = find(P1(scan_start_idx:end) <= noise_ceiling, 1, 'first');
+mean_noise_amplitude = mean(isolated_high_freq_noise);
+std_noise_amplitude = std(isolated_high_freq_noise);
+statistical_noise_ceiling = mean_noise_amplitude + (3 * std_noise_amplitude);
 
-if ~isempty(drop_idx)
-    absolute_drop_idx = scan_start_idx + drop_idx - 1;
-    fc_hz = frequencies_hz(absolute_drop_idx) + 3; 
+scan_start_index = find(frequencies_hz >= 5, 1, 'first');
+noise_dropout_index = find(single_sided_spectrum(scan_start_index:end) <= statistical_noise_ceiling, 1, 'first');
+
+if ~isempty(noise_dropout_index)
+    absolute_dropout_index = scan_start_index + noise_dropout_index - 1;
+    calculated_cutoff_hz = frequencies_hz(absolute_dropout_index) + 3; 
 else
-    fc_hz = 15; 
+    calculated_cutoff_hz = 15; 
 end
-fc_hz = min(fc_hz, (fs/2) - 5);
-fc_rad = fc_hz / (fs/2);
+calculated_cutoff_hz = min(calculated_cutoff_hz, (sampling_rate_hz / 2) - 5);
 
-%% --- AUTOMATED FILTER DESIGN & APPLICATION ---
-d = designfilt('lowpassiir', ...
-    'FilterOrder', 4, ...                
-    'PassbandFrequency', fc_rad, ...     
-    'StopbandAttenuation', 60);          
+% Convert cutoff to normalized units (×π radians/sample) for filter parameters
+normalized_passband_frequency = calculated_cutoff_hz / (sampling_rate_hz / 2);
 
-% Launch the interactive modern app
-filterAnalyzer(d);
+%% --- PERFECT OFFLINE BASELINE (NON-CAUSAL) ---
+filter_specs_baseline = designfilt('lowpassiir', ...
+    'FilterOrder', 4, ...
+    'PassbandFrequency', normalized_passband_frequency, ...
+    'StopbandAttenuation', 60);
+offline_true_velocity_baseline = filtfilt(filter_specs_baseline, raw_measured_velocity);
 
-%% --- APPLY FILTERS (OFFLINE VS ONLINE) ---
-% 1. OFFLINE FILTERING (Zero-phase lag, non-causal)
-offline_signal = filtfilt(d, noisy_signal);
+%% --- DESIGN 4 ALTERNATIVE ONLINE REAL-TIME FILTERS ---
 
-% 2. ONLINE REAL-TIME FILTERING (Causal, introduces phase lag)
-% 'filter' mimics running the mathematical equation step-by-step on a microcontroller
-online_signal = filter(d, noisy_signal);
+% Option A: Original Heavy Filter (4th-order Butterworth behavior)
+filter_specs_4th_order_butterworth = designfilt('lowpassiir', ...
+    'FilterOrder', 4, ...
+    'PassbandFrequency', normalized_passband_frequency, ...
+    'StopbandAttenuation', 60);
 
+% Option B: Lower Order Filter (2nd-order, same cutoff)
+filter_specs_2nd_order_butterworth = designfilt('lowpassiir', ...
+    'FilterOrder', 2, ...
+    'PassbandFrequency', normalized_passband_frequency, ...
+    'StopbandAttenuation', 40);
 
-%% --- FIGURE 2: EXISTING DASHBOARD ---
-figure('Name', 'Dashboard: Spectrum & Offline Cleanup');
-subplot(1,2,1);
-plot(frequencies_hz / (fs/2), P1, 'b', 'LineWidth', 1.5, 'DisplayName', 'Signal Spectrum');
-hold on; yline(noise_ceiling, ':k', 'LineWidth', 1.5); xline(fc_rad, '--r', 'LineWidth', 2);
-title('Data-Driven Cutoff Target'); xlabel('Frequency (\times\pi rad/sample)'); ylabel('|P1(f)|');
-xlim([0, 1.0]); grid on; hold off;
+% Option C: Chebyshev Type I Filter (Allows tiny passband ripple for speed)
+filter_specs_2nd_order_chebyshev = designfilt('lowpassiir', ...
+    'DesignMethod', 'cheby1', ...
+    'FilterOrder', 2, ...
+    'PassbandFrequency', normalized_passband_frequency, ...
+    'PassbandRipple', 0.5);
 
-subplot(1,2,2);
-plot(t, noisy_signal, 'Color', [1 0.4 0.4], 'DisplayName', 'Raw'); hold on;
-plot(t, offline_signal, 'g', 'LineWidth', 2, 'DisplayName', 'Offline (filtfilt)');
-title('Offline Filter Performance (Zero-Lag)'); xlabel('Time (s)'); ylabel('Velocity (rad/s)');
-grid on; legend('Location', 'best'); hold off;
+% Option D: Elliptic Filter (Allows ripple in both passband and stopband)
+filter_specs_2nd_order_elliptic = designfilt('lowpassiir', ...
+    'DesignMethod', 'ellip', ...
+    'FilterOrder', 2, ...
+    'PassbandFrequency', normalized_passband_frequency, ...
+    'PassbandRipple', 0.5, ...
+    'StopbandAttenuation', 40);
 
+%% --- APPLY ONLINE FILTERS & CALCULATE ABSOLUTE PHASE LAG ---
 
-%% --- NEW FIGURE 3: ONLINE REAL-TIME VS OFFLINE ANALYSIS ---
-figure('Name', 'Real-Time Evaluation: Online vs Offline');
-plot(t, noisy_signal, 'Color', [0.8 0.8 0.8], 'DisplayName', 'Raw Measured Velocity'); % Gray background
+% A. Original Heavy Filter Output
+realtime_output_4th_order_butterworth = filter(filter_specs_4th_order_butterworth, raw_measured_velocity);
+[corrA, lagsA] = xcorr(offline_true_velocity_baseline, realtime_output_4th_order_butterworth); [~, idxA] = max(corrA);
+lag_ms_4th_order_butterworth = (lagsA(idxA) / sampling_rate_hz) * 1000;
+
+% B. Low-Order Filter Output
+realtime_output_2nd_order_butterworth = filter(filter_specs_2nd_order_butterworth, raw_measured_velocity);
+[corrB, lagsB] = xcorr(offline_true_velocity_baseline, realtime_output_2nd_order_butterworth); [~, idxB] = max(corrB);
+lag_ms_2nd_order_butterworth = (lagsB(idxB) / sampling_rate_hz) * 1000;
+
+% C. Chebyshev Type I Filter Output
+realtime_output_2nd_order_chebyshev = filter(filter_specs_2nd_order_chebyshev, raw_measured_velocity);
+[corrC, lagsC] = xcorr(offline_true_velocity_baseline, realtime_output_2nd_order_chebyshev); [~, idxC] = max(corrC);
+lag_ms_2nd_order_chebyshev = (lagsC(idxC) / sampling_rate_hz) * 1000;
+
+% D. Elliptic Filter Output
+realtime_output_2nd_order_elliptic = filter(filter_specs_2nd_order_elliptic, raw_measured_velocity);
+[corrD, lagsD] = xcorr(offline_true_velocity_baseline, realtime_output_2nd_order_elliptic); [~, idxD] = max(corrD);
+lag_ms_2nd_order_elliptic = (lagsD(idxD) / sampling_rate_hz) * 1000;
+
+%% --- PRINT EXPLICIT BENCHMARK SUMMARY ---
+fprintf('\n================ REAL-TIME ACTUATOR FILTER BENCHMARK ================\n');
+fprintf('Identified Actuator Mechanical Boundary: %.2f Hz\n\n', calculated_cutoff_hz);
+fprintf('Filter Architecture Structure | Order | Specific Constraints      | Absolute Time Lag\n');
+fprintf('--------------------------------------------------------------------------------------\n');
+fprintf('A. Heavy Butterworth Shape    |   4   | Flat Pass, 60dB Stop      | %.2f ms\n', lag_ms_4th_order_butterworth);
+fprintf('B. Responsive Butterworth     |   2   | Flat Pass, 40dB Stop      | %.2f ms\n', lag_ms_2nd_order_butterworth);
+fprintf('C. Chebyshev Type I Topology  |   2   | 0.5dB Allowed Pass Ripple | %.2f ms\n', lag_ms_2nd_order_chebyshev);
+fprintf('D. Elliptic (Low-Latency)     |   2   | Dual Ripple, 40dB Stop    | %.2f ms\n', lag_ms_2nd_order_elliptic);
+fprintf('======================================================================================\n\n');
+
+%% --- VISUAL RECONSTRUCTION GRAPH ---
+figure('Name', 'Actuator Control Optimization: Real-Time Tracking Evaluation');
+
+% 1. Show raw noisy data as a clear background reference layer
+plot(time_vector_seconds, raw_measured_velocity, 'Color', [0.85 0.85 0.85], 'LineWidth', 0.5, 'DisplayName', 'Raw Noisy Input (M-Method)');
 hold on;
-plot(t, offline_signal, 'g', 'LineWidth', 2, 'DisplayName', 'Offline Perfect Baseline (filtfilt)');
-plot(t, online_signal, 'b', 'LineWidth', 2, 'DisplayName', 'Online Real-Time (filter)');
+
+% 2. Show the ideal, zero-lag mathematical baseline
+plot(time_vector_seconds, offline_true_velocity_baseline, 'k', 'LineWidth', 2.5, 'DisplayName', 'Ideal Zero-Lag Physical Profile');
+
+% 3. Overlay the causal real-time filter tracks
+plot(time_vector_seconds, realtime_output_4th_order_butterworth, '--r', 'LineWidth', 1.2, 'DisplayName', sprintf('A. Heavy Butterworth (%.1f ms)', lag_ms_4th_order_butterworth));
+plot(time_vector_seconds, realtime_output_2nd_order_butterworth, 'Color', [1 0.5 0], 'LineWidth', 1.2, 'DisplayName', sprintf('B. Responsive Butterworth (%.1f ms)', lag_ms_2nd_order_butterworth));
+plot(time_vector_seconds, realtime_output_2nd_order_chebyshev, 'm', 'LineWidth', 1.2, 'DisplayName', sprintf('C. Chebyshev Type I (%.1f ms)', lag_ms_2nd_order_chebyshev));
+plot(time_vector_seconds, realtime_output_2nd_order_elliptic, 'b', 'LineWidth', 1.5, 'DisplayName', sprintf('D. Elliptic Optimized (%.1f ms)', lag_ms_2nd_order_elliptic));
 hold off;
 
-title(sprintf('Real-Time Phase Lag Analysis (Cutoff: %.2f Hz)', fc_hz));
+title(sprintf('Real-Time Actuator Signal Evaluation (Calculated Core Cutoff: %.1f Hz)', calculated_cutoff_hz));
 xlabel('Time (seconds)');
-ylabel('Velocity (rad/s)');
+ylabel('Shaft Velocity (rad/s)');
+xlim([time_vector_seconds(1), time_vector_seconds(end)]);
 grid on;
 legend('Location', 'best');
+
+% Launch the interactive mathematical analyzer app
+filterAnalyzer(filter_specs_4th_order_butterworth, ...
+               filter_specs_2nd_order_butterworth, ...
+               filter_specs_2nd_order_chebyshev, ...
+               filter_specs_2nd_order_elliptic);
