@@ -35,7 +35,12 @@ try
     %% Stage 5: audit repeatability under the DC motor dynamic validation command.
     repeatability = run_repeatability(cfg, protocol, systemDynamics);
 
-    %% Stage 6: map output range across the DC motor actuator envelope.
+    %% Stage 6: repeat low-speed starts, stops, and direction reversals.
+    fprintf("\nRunning repeated low-speed start/stop/reversal profile.\n");
+    transitionRepeatability = run_transition_repeatability( ...
+        cfg, protocol, systemDynamics);
+
+    %% Stage 7: map output range across the DC motor actuator envelope.
     outputRange = run_output_range(cfg, protocol, systemDynamics);
 
     print_script_elapsed_time("DC motor validation", scriptTimer, "completed");
@@ -143,6 +148,16 @@ end
 
 function repeatability = run_repeatability(cfg, protocol, systemDynamics)
 repeatabilityPolicy = DcMotorRepeatabilityPolicy();
+repeatabilityAnalysis = RepeatabilityAnalysis( ...
+    repeatabilityPolicy, ...
+    cfg, ...
+    protocol, ...
+    systemDynamics);
+repeatability = repeatabilityAnalysis.run();
+end
+
+function repeatability = run_transition_repeatability(cfg, protocol, systemDynamics)
+repeatabilityPolicy = DcMotorTransitionRepeatabilityPolicy();
 repeatabilityAnalysis = RepeatabilityAnalysis( ...
     repeatabilityPolicy, ...
     cfg, ...
