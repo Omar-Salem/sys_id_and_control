@@ -29,41 +29,14 @@ classdef SystemDynamicsAnalysis
         obj.plot_diagnostics(obj.Config, result);
         end
 
-        function result = run_candidates(obj, plan, acquisition)
-        for candidateIndex = 1:plan.CandidateCount
-            dataset = acquisition.run_candidate(plan, candidateIndex);
-
-            try
-                result = obj.run(dataset);
-                return
-            catch fitError
-                if candidateIndex < plan.CandidateCount && ...
-                        SystemDynamicsAnalysis.is_retryable_fit_error(fitError)
-                    fprintf( ...
-                        "System dynamics step %.0f failed: %s; trying next candidate.\n", ...
-                        dataset.StepCommand, fitError.message);
-                    continue
-                end
-
-                rethrow(fitError);
-            end
+        function result = run_candidate(obj, plan, acquisition)
+        if plan.CandidateCount ~= 1
+            error("SystemDynamics:ExpectedSingleCandidate", ...
+                "System dynamics analysis requires exactly one planned step command.");
         end
 
-        error("SystemDynamics:NoCandidateFit", ...
-            "System dynamics acquisition ended without a successful candidate fit.");
-        end
-    end
-
-    methods (Static)
-        function retry = is_retryable_fit_error(fitError)
-        retryableIdentifiers = [
-            "SystemDynamics:StepResponseTooSmall"
-            "SystemDynamics:StepResponseTooNoisy"
-            "SystemDynamics:TauUnderSampled"
-            "SystemDynamics:PoorFopdtFit"
-            "SystemDynamics:UncertainFopdtFit"
-        ];
-        retry = any(string(fitError.identifier) == retryableIdentifiers);
+        dataset = acquisition.run_candidate(plan, 1);
+        result = obj.run(dataset);
         end
     end
 

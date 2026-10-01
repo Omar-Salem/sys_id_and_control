@@ -63,7 +63,7 @@ planner = SystemDynamicsPlanner( ...
 acquisition = SystemDynamicsAcquisition(cfg, protocol);
 analysis = SystemDynamicsAnalysis(cfg);
 plan = planner.run();
-systemDynamics = analysis.run_candidates(plan, acquisition);
+systemDynamics = analysis.run_candidate(plan, acquisition);
 end
 
 function sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics)

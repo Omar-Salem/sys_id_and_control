@@ -17,7 +17,6 @@
       "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS as a fraction of response span; 5% matches the existing modeling-quality threshold used by repeatability validation."
     },
     "outputSanity": {
-      "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,
       "isolatedSpikeJumpFloor": 1.0,
       "isolatedSpikeJumpFloorComment": "Keep the absolute floor below the span- and noise-based spike threshold so one-sample glitches near one encoder-count velocity quantum are detected."

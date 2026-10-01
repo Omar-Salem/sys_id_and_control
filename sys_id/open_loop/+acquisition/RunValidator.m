@@ -72,14 +72,6 @@ classdef RunValidator
         end
         end
 
-        function isOutputSanityException = is_output_sanity_exception(exception)
-        outputSanityExceptionIdentifiers = [ ...
-            "SYSID:NonFiniteRunValues", ...
-            "SYSID:GrossIsolatedSpike", ...
-            "SYSID:RobustIsolatedOutputSpike"];
-
-        isOutputSanityException = any(outputSanityExceptionIdentifiers == string(exception.identifier));
-        end
     end
 
     methods (Static, Access = private)

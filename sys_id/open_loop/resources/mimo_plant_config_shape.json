@@ -43,7 +43,6 @@
   ],
   "validation": {
     "outputSanity": {
-      "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,
       "isolatedSpikeJumpFloor": 1.0
     }
