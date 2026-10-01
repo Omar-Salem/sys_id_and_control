@@ -8,22 +8,37 @@ float TMethodEncoderVelocityEstimator::estimateAngularVelocity(
     Encoder& encoder,
     uint32_t) {
   const Encoder::Snapshot snapshot = encoder.readSnapshot();
+  const uint32_t nowUs = micros();
+  const Estimate estimate = estimateFromSnapshot(snapshot, nowUs);
+
+  return estimate.velocityRadPerSec;
+}
+
+TMethodEncoderVelocityEstimator::Estimate
+TMethodEncoderVelocityEstimator::estimateFromSnapshot(
+    const Encoder::Snapshot& snapshot,
+    uint32_t nowUs) const {
+  Estimate estimate;
 
   if (!snapshot.hasPulsePeriod || snapshot.lastPulsePeriodUs == 0) {
-    return 0.0f;
+    return estimate;
   }
 
-  const uint32_t pulseAgeUs = micros() - snapshot.lastPulseTimeUs;
-  const uint64_t stalePulseAgeLimitUs =
-    static_cast<uint64_t>(snapshot.lastPulsePeriodUs) *
-    stalePulsePeriodMultiplier;
+  const uint32_t pulseAgeUs = nowUs - snapshot.lastPulseTimeUs;
+  const uint64_t stalePulseAgeLimitUs = static_cast<uint64_t>(
+    snapshot.lastPulsePeriodUs) * stalePulsePeriodMultiplier;
 
   if (static_cast<uint64_t>(pulseAgeUs) > stalePulseAgeLimitUs) {
-    return 0.0f;
+    return estimate;
   }
 
-  return static_cast<float>(snapshot.lastPulseDirection) * radiansPerCount *
+  estimate.velocityRadPerSec =
+    static_cast<float>(snapshot.lastPulseDirection) * radiansPerCount *
     microsecondsPerSecond / static_cast<float>(snapshot.lastPulsePeriodUs);
+  estimate.pulsePeriodUs = snapshot.lastPulsePeriodUs;
+  estimate.valid = true;
+
+  return estimate;
 }
 
 float TMethodEncoderVelocityEstimator::calculateRadiansPerCount(
