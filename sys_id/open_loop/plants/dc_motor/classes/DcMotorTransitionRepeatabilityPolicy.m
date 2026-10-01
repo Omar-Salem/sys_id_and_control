@@ -5,6 +5,15 @@ classdef DcMotorTransitionRepeatabilityPolicy < RepeatabilityPolicy
     end
 
     methods
+        function name = profile_name(~)
+        name = "LOW-SPEED TRANSITION";
+        end
+
+        function description = profile_description(~)
+        description = ...
+            "Forward and reverse start/stop/reversal sequence using zero, 15%, and 30% actuator commands.";
+        end
+
         function activeInput = active_input(~, cfg, tSeconds, ~, ~)
         inputLimits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
 
