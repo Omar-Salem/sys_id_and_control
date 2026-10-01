@@ -19,7 +19,10 @@ void ARDUINO_ISR_ATTR Encoder::handlePulse() {
   const int8_t pulseDirection = readPulseDirection();
 
   portENTER_CRITICAL_ISR(&encoderStateMux);
-  if (hasLastPulseTime) {
+  if (hasLastPulseTime && pulseDirection != lastPulseDirection) {
+    // This interval spans a reversal, so it is not a valid speed estimate.
+    hasPulsePeriod = false;
+  } else if (hasLastPulseTime) {
     const uint32_t pulsePeriodUs = elapsedMicros(lastPulseTimeUs, nowUs);
 
     if (pulsePeriodUs > 0) {
