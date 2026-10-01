@@ -19,8 +19,8 @@
     "outputSanity": {
       "maximumAcquisitionAttemptCount": 3,
       "isolatedSpikeOutputSpanFraction": 0.10,
-      "isolatedSpikeJumpFloor": 19.64,
-      "isolatedSpikeJumpFloorComment": "19.64 rad/s is about 10% above one encoder-count velocity quantum at 300 Hz: 2*pi/105.6 counts_per_rev * 300 Hz = 17.85 rad/s."
+      "isolatedSpikeJumpFloor": 1.0,
+      "isolatedSpikeJumpFloorComment": "Keep the absolute floor below the span- and noise-based spike threshold so one-sample glitches near one encoder-count velocity quantum are detected."
     }
   },
   "controller": {
