@@ -7,10 +7,12 @@ HybridEncoderVelocityEstimator::HybridEncoderVelocityEstimator(
 float HybridEncoderVelocityEstimator::estimateAngularVelocity(
     Encoder& encoder,
     uint32_t samplePeriodUs) {
+  // Timestamp after the snapshot so an encoder edge cannot appear future-dated.
+  const Encoder::Snapshot snapshot = encoder.readSnapshot();
   return estimateFromSnapshot(
     micros(),
     samplePeriodUs,
-    encoder.readSnapshot());
+    snapshot);
 }
 
 float HybridEncoderVelocityEstimator::estimateFromSnapshot(
@@ -24,16 +26,17 @@ float HybridEncoderVelocityEstimator::estimateFromSnapshot(
     return 0.0f;
   }
 
-  const float countVelocityRadPerSec =
-    calculateCountVelocity(deltaCount, samplePeriodUs);
   const PeriodVelocity periodVelocity = calculatePeriodVelocity(
     nowUs,
     snapshot);
 
   if (!periodVelocity.valid) {
-    return countVelocityRadPerSec;
+    // A count delta without a pulse interval is too quantized to estimate speed.
+    return 0.0f;
   }
 
+  const float countVelocityRadPerSec =
+    calculateCountVelocity(deltaCount, samplePeriodUs);
   return blendVelocity(
     periodVelocity.velocityRadPerSec,
     countVelocityRadPerSec,
