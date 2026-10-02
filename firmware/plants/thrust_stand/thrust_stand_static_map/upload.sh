@@ -3,15 +3,15 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-mode="${1:-ota}"
+transport="${1:-ota}"
 
-case "$mode" in
+case "$transport" in
   ota)
-    echo "Uploading aeropendulum static thrust firmware over OTA..."
+    echo "Uploading thrust-stand static mapper over OTA..."
     pio run -d "$script_dir" -e esp32dev_ota -t upload
     ;;
   usb | serial)
-    echo "Uploading aeropendulum static thrust firmware over USB..."
+    echo "Uploading thrust-stand static mapper over USB..."
     pio run -d "$script_dir" -e esp32dev -t upload -t monitor
     ;;
   *)

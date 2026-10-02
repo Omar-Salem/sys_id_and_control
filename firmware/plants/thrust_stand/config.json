@@ -1,0 +1,51 @@
+{
+  "mcu": {
+    "host": "thrust-stand.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 50,
+    "pins": {
+      "esc": 12,
+      "hx711Dout": 4,
+      "hx711Sck": 16,
+      "voltageDivider": 13
+    },
+    "hx711Pins_comment": "Replace -1 with the HX711 DOUT and SCK GPIOs before building."
+  },
+  "sensors": {
+    "hx711": {
+      "calibrationFactor": 1060.89,
+      "calibrationFactor_comment": "Replace 0 with the calibrated factor; the firmware build rejects zero.",
+      "stabilizationTimeMs": 2000
+    },
+    "voltageDivider": {
+      "r1Ohms": 99400.0,
+      "r2Ohms": 19950.0
+    }
+  },
+  "actuators": [
+    {
+      "name": "escPulseWidth",
+      "units": "us",
+      "dataType": "uint16",
+      "fullScaleLowerLimit": 1000,
+      "fullScaleUpperLimit": 2000,
+      "lowerLimit": 1000,
+      "upperLimit": 2000,
+      "operatingRange_comment": "Replace both -1 values with the validated safe pulse-width range before building or running the mapper."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "thrust",
+      "units": "g",
+      "units_comment": "The HX711 calibration factor must produce readings in grams.",
+      "signalType": "direct"
+    },
+    {
+      "name": "supplyVoltage",
+      "units": "V",
+      "signalType": "direct"
+    }
+  ]
+}

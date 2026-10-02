@@ -1,26 +1,10 @@
 #include "VoltageDividerSensor.h"
 
-namespace {
-
-constexpr float defaultUpperResistanceOhms = 99400.0F;
-constexpr float defaultLowerResistanceOhms = 19950.0F;
-
-}  // namespace
-
-VoltageDividerSensor::VoltageDividerSensor(int analogPin)
-    : VoltageDividerSensor(
-          analogPin,
-          defaultUpperResistanceOhms,
-          defaultLowerResistanceOhms) {}
-
 VoltageDividerSensor::VoltageDividerSensor(
     int analogPin,
-    float upperResistanceOhms,
-    float lowerResistanceOhms)
+    VoltageDividerSensorConfig config)
     : pin(analogPin),
-      dividerRatio(
-          (upperResistanceOhms + lowerResistanceOhms)
-          / lowerResistanceOhms) {}
+      dividerRatio((config.r1Ohms + config.r2Ohms) / config.r2Ohms) {}
 
 void VoltageDividerSensor::begin() {
   pinMode(pin, INPUT);

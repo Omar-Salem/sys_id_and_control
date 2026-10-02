@@ -17,11 +17,6 @@
   "power": {
     "supplyVoltageVolts": 12.5
   },
-  "staticThrustMap": {
-    "holdDurationSeconds": 5,
-    "commandIncrementPercent": 1,
-    "repeatCount": 3
-  },
   "actuators": [
     {
       "name": "escPulseWidth",
