@@ -14,7 +14,7 @@ Hx711LoadCellSensor::Hx711LoadCellSensor(
 
 bool Hx711LoadCellSensor::begin(bool tareAtStartup) {
   loadCell.begin();
-  loadCell.setReverseOutput();  
+  // loadCell.setReverseOutput();  
   loadCell.start(startupTareStabilizationTimeMs, tareAtStartup);
 
   if (loadCell.getTareTimeoutFlag()) {

@@ -10,12 +10,13 @@
       "hx711Sck": 16,
       "voltageDivider": 13
     },
+    "voltageDividerPin_comment": "Use an ADC1 GPIO so voltage readings remain available while Wi-Fi is active.",
     "hx711Pins_comment": "Replace -1 with the HX711 DOUT and SCK GPIOs before building."
   },
   "sensors": {
     "hx711": {
       "calibrationFactor": 1060.89,
-      "calibrationFactor_comment": "Replace 0 with the calibrated factor; the firmware build rejects zero."
+      "calibrationFactor_comment": "Run HX711_ADCPublic>Calibration"
     },
     "voltageDivider": {
       "r1Ohms": 99400.0,
@@ -29,7 +30,7 @@
       "dataType": "uint16",
       "fullScaleLowerLimit": 1000,
       "fullScaleUpperLimit": 2000,
-      "operatingLimitPercent": 50
+      "operatingLimitPercent": 10
     }
   ],
   "outputs": [
