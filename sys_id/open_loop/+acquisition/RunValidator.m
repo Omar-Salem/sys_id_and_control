@@ -52,7 +52,7 @@ classdef RunValidator
             fieldName);
         end
 
-        function validate_output_sanity(rawRun, runName, outputSanity)
+        function validate_output_sanity(rawRun, runName)
         y = acquisition.RunValidator.as_channel_matrix(rawRun.y);
         input = acquisition.RunValidator.as_channel_matrix(rawRun.u);
         acquisition.RunValidator.validate_finite_vector(y, "y", runName);
@@ -67,8 +67,7 @@ classdef RunValidator
                 y(:, channelIndex), ...
                 input, ...
                 fieldName, ...
-                runName, ...
-                outputSanity);
+                runName);
         end
         end
 
@@ -234,7 +233,7 @@ classdef RunValidator
         end
 
         function validate_no_robust_isolated_output_spikes( ...
-                values, input, fieldName, runName, outputSanity)
+                values, input, fieldName, runName)
         values = values(:);
         if numel(values) < 5
             return
@@ -255,20 +254,17 @@ classdef RunValidator
             return
         end
 
-        isolatedSpikeOutputSpanFraction = outputSanity.isolatedSpikeOutputSpanFraction;
-        isolatedSpikeJumpFloor = outputSanity.isolatedSpikeJumpFloor;
-        noiseBasedJumpLimit = median(abs(dy)) + ...
-            max(6, 1 / isolatedSpikeOutputSpanFraction) * stepScale;
-        materialJumpLimit = isolatedSpikeOutputSpanFraction * outputSpan;
-        jumpLimit = max([noiseBasedJumpLimit, materialJumpLimit, isolatedSpikeJumpFloor]);
+        % Use a conservative six-spread outlier limit derived from this run.
+        jumpLimit = median(abs(dy)) + 6 * stepScale;
 
         for k = 2:(numel(values) - 1)
             leftJump = abs(values(k) - values(k - 1));
             rightJump = abs(values(k + 1) - values(k));
             neighborJump = abs(values(k + 1) - values(k - 1));
 
+            % The neighbors must agree more closely with each other than with the center.
             if leftJump > jumpLimit && rightJump > jumpLimit && ...
-                    neighborJump <= 0.25 * max(leftJump, rightJump)
+                    neighborJump < min(leftJump, rightJump)
                 [commandWindow, transitionDescription] = ...
                     acquisition.RunValidator.describe_command_context(input, k);
                 error("SYSID:RobustIsolatedOutputSpike", ...

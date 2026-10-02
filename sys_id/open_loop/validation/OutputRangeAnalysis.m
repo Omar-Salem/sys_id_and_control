@@ -125,8 +125,7 @@ classdef OutputRangeAnalysis
                 levelRunName);
             OutputRangeAnalysis.report_output_sanity_warning( ...
                 rawRun, ...
-                levelRunName, ...
-                obj.Config.validation.outputSanity);
+                levelRunName);
 
             rawRuns{inputIndex} = rawRun;
             inputSegments{inputIndex} = rawRun.u(:);
@@ -292,9 +291,9 @@ classdef OutputRangeAnalysis
         staircase.InputEndIndices = inputEndIndices;
         end
 
-        function report_output_sanity_warning(rawRun, runName, outputSanity)
+        function report_output_sanity_warning(rawRun, runName)
         try
-            acquisition.RunValidator.validate_output_sanity(rawRun, runName, outputSanity);
+            acquisition.RunValidator.validate_output_sanity(rawRun, runName);
         catch exception
             warning("OutputRange:OutputSanityWarning", ...
                 "Output range run completed, but output sanity reported: %s", ...

@@ -41,11 +41,5 @@
       "signalType": "direct"
     }
   ],
-  "validation": {
-    "outputSanity": {
-      "isolatedSpikeOutputSpanFraction": 0.10,
-      "isolatedSpikeJumpFloor": 1.0
-    }
-  },
-  "mimoConfigShapeComment": "Use actuators and outputs arrays for channel metadata. validation.outputSanity is the shared output-validation policy."
+  "mimoConfigShapeComment": "Use actuators and outputs arrays for channel metadata."
 }
