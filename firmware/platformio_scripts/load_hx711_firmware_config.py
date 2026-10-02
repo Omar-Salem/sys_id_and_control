@@ -104,11 +104,6 @@ if "sensors" not in project_config or "hx711" not in project_config["sensors"]:
 
 hx711_config = project_config["sensors"]["hx711"]
 calibration_factor = read_calibration_factor(config_path, hx711_config)
-stabilization_time_ms = read_required_integer(
-    config_path,
-    hx711_config,
-    "stabilizationTimeMs",
-    1)
 
 define_prefix = str(env.GetProjectOption("custom_cpp_define_prefix")).strip()
 if not define_prefix:
@@ -117,8 +112,5 @@ if not define_prefix:
 append_define(
     f"{define_prefix}_HX711_CALIBRATION_FACTOR",
     f"{calibration_factor:.9g}f")
-append_define(
-    f"{define_prefix}_HX711_STABILIZATION_TIME_MS",
-    f"{stabilization_time_ms}u")
 
 print(f"Loaded HX711 calibration and pin settings from {config_path}")

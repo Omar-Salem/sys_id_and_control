@@ -25,10 +25,6 @@
 #error "THRUST_STAND_HX711_CALIBRATION_FACTOR must be set in the thrust-stand config."
 #endif
 
-#ifndef THRUST_STAND_HX711_STABILIZATION_TIME_MS
-#error "THRUST_STAND_HX711_STABILIZATION_TIME_MS must be set in the thrust-stand config."
-#endif
-
 #ifndef THRUST_STAND_VOLTAGE_DIVIDER_PIN
 #error "THRUST_STAND_VOLTAGE_DIVIDER_PIN must be set from the thrust-stand config."
 #endif
@@ -69,8 +65,7 @@ EscActuator esc(
 Hx711LoadCellSensor loadCell(
   THRUST_STAND_HX711_DOUT_PIN,
   THRUST_STAND_HX711_SCK_PIN,
-  THRUST_STAND_HX711_CALIBRATION_FACTOR,
-  THRUST_STAND_HX711_STABILIZATION_TIME_MS);
+  THRUST_STAND_HX711_CALIBRATION_FACTOR);
 VoltageDividerSensor voltageDivider(
   THRUST_STAND_VOLTAGE_DIVIDER_PIN,
   VoltageDividerSensorConfig{

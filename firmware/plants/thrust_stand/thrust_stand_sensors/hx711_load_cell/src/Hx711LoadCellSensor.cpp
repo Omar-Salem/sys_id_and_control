@@ -1,17 +1,21 @@
 #include "Hx711LoadCellSensor.h"
 
+namespace {
+// Let the HX711 readings settle before establishing the startup tare offset.
+constexpr unsigned long startupTareStabilizationTimeMs = 2000;
+}
+
 Hx711LoadCellSensor::Hx711LoadCellSensor(
     int dataPin,
     int clockPin,
-    float newCalibrationFactor,
-    unsigned long newStabilizationTimeMs)
+    float newCalibrationFactor)
     : loadCell(dataPin, clockPin),
-      calibrationFactor(newCalibrationFactor),
-      stabilizationTimeMs(newStabilizationTimeMs) {}
+      calibrationFactor(newCalibrationFactor) {}
 
 bool Hx711LoadCellSensor::begin(bool tareAtStartup) {
   loadCell.begin();
-  loadCell.start(stabilizationTimeMs, tareAtStartup);
+  loadCell.setReverseOutput();  
+  loadCell.start(startupTareStabilizationTimeMs, tareAtStartup);
 
   if (loadCell.getTareTimeoutFlag()) {
     return false;
