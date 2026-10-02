@@ -9,7 +9,7 @@ float TMethodEncoderVelocityEstimator::estimateAngularVelocity(
     uint32_t) {
   const Encoder::Snapshot snapshot = encoder.readSnapshot();
   const uint32_t nowUs = micros();
-  const Estimate estimate = estimateFromSnapshot(snapshot, nowUs);
+  const Estimate estimate = estimateFromSnapshot(snapshot, nowUs, 0);
 
   return estimate.velocityRadPerSec;
 }
@@ -17,7 +17,8 @@ float TMethodEncoderVelocityEstimator::estimateAngularVelocity(
 TMethodEncoderVelocityEstimator::Estimate
 TMethodEncoderVelocityEstimator::estimateFromSnapshot(
     const Encoder::Snapshot& snapshot,
-    uint32_t nowUs) const {
+    uint32_t nowUs,
+    uint32_t minimumStalePulseAgeUs) const {
   Estimate estimate;
 
   if (!snapshot.hasPulsePeriod || snapshot.lastPulsePeriodUs == 0) {
@@ -25,8 +26,12 @@ TMethodEncoderVelocityEstimator::estimateFromSnapshot(
   }
 
   const uint32_t pulseAgeUs = nowUs - snapshot.lastPulseTimeUs;
-  const uint64_t stalePulseAgeLimitUs = static_cast<uint64_t>(
+  const uint64_t scaledStalePulseAgeLimitUs = static_cast<uint64_t>(
     snapshot.lastPulsePeriodUs) * stalePulsePeriodMultiplier;
+  const uint64_t stalePulseAgeLimitUs =
+    scaledStalePulseAgeLimitUs > minimumStalePulseAgeUs
+      ? scaledStalePulseAgeLimitUs
+      : minimumStalePulseAgeUs;
 
   if (static_cast<uint64_t>(pulseAgeUs) > stalePulseAgeLimitUs) {
     return estimate;

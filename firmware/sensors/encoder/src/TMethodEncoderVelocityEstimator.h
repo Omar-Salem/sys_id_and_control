@@ -21,7 +21,8 @@ public:
 
   Estimate estimateFromSnapshot(
     const Encoder::Snapshot& snapshot,
-    uint32_t nowUs) const;
+    uint32_t nowUs,
+    uint32_t minimumStalePulseAgeUs) const;
 
 private:
   static constexpr float radiansPerRevolution = 6.28318530718f;

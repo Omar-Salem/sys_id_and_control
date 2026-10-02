@@ -18,6 +18,7 @@ private:
   static constexpr float microsecondsPerSecond = 1000000.0f;
   static constexpr float countQuantizationUncertaintyCounts = 0.5f;
   static constexpr float pulsePeriodQuantizationUncertaintyUs = 1.0f;
+  static constexpr uint32_t minimumStoppedPulseAgeUs = 100000;
 
   TMethodEncoderVelocityEstimator tMethodEstimator;
   const float radiansPerCount;

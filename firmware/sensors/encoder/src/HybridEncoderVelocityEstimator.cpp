@@ -12,7 +12,10 @@ float HybridEncoderVelocityEstimator::estimateAngularVelocity(
   const Encoder::Snapshot snapshot = encoder.readSnapshot();
   const uint32_t nowUs = micros();
   const TMethodEncoderVelocityEstimator::Estimate periodEstimate =
-    tMethodEstimator.estimateFromSnapshot(snapshot, nowUs);
+    tMethodEstimator.estimateFromSnapshot(
+      snapshot,
+      nowUs,
+      minimumStoppedPulseAgeUs);
   return estimateFromSnapshot(
     samplePeriodUs,
     snapshot,
