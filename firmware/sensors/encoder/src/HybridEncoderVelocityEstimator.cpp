@@ -8,6 +8,26 @@ HybridEncoderVelocityEstimator::HybridEncoderVelocityEstimator(
 float HybridEncoderVelocityEstimator::estimateAngularVelocity(
     Encoder& encoder,
     uint32_t samplePeriodUs) {
+  return estimateFromEncoder(
+    encoder,
+    samplePeriodUs,
+    nullptr);
+}
+
+HybridEncoderVelocityEstimator::DiagnosticEstimate
+HybridEncoderVelocityEstimator::estimateAngularVelocityWithDiagnostics(
+    Encoder& encoder,
+    uint32_t samplePeriodUs) {
+  DiagnosticEstimate estimate;
+  estimateFromEncoder(encoder, samplePeriodUs, &estimate);
+
+  return estimate;
+}
+
+float HybridEncoderVelocityEstimator::estimateFromEncoder(
+    Encoder& encoder,
+    uint32_t samplePeriodUs,
+    DiagnosticEstimate* diagnostic) {
   // Timestamp after the snapshot so an encoder edge cannot appear future-dated.
   const Encoder::Snapshot snapshot = encoder.readSnapshot();
   const uint32_t nowUs = micros();
@@ -16,21 +36,44 @@ float HybridEncoderVelocityEstimator::estimateAngularVelocity(
       snapshot,
       nowUs,
       minimumStoppedPulseAgeUs);
+
   return estimateFromSnapshot(
     samplePeriodUs,
     snapshot,
-    periodEstimate);
+    nowUs,
+    periodEstimate,
+    diagnostic);
 }
 
 float HybridEncoderVelocityEstimator::estimateFromSnapshot(
     uint32_t samplePeriodUs,
     const Encoder::Snapshot& snapshot,
-    const TMethodEncoderVelocityEstimator::Estimate& periodEstimate) {
+    uint32_t nowUs,
+    const TMethodEncoderVelocityEstimator::Estimate& periodEstimate,
+    DiagnosticEstimate* diagnostic) {
   const int64_t deltaCount = snapshot.count - lastSampleEncoderCount;
   lastSampleEncoderCount = snapshot.count;
 
+  if (diagnostic != nullptr) {
+    diagnostic->tMethodVelocityRadPerSec = periodEstimate.velocityRadPerSec;
+    diagnostic->encoderCountDelta = static_cast<float>(deltaCount);
+    diagnostic->encoderPulsePeriodUs = snapshot.hasPulsePeriod
+      ? static_cast<float>(snapshot.lastPulsePeriodUs)
+      : 0.0f;
+    diagnostic->encoderPulseAgeUs = snapshot.hasLastPulseTime
+      ? static_cast<float>(nowUs - snapshot.lastPulseTimeUs)
+      : -1.0f;
+    diagnostic->tMethodValid = periodEstimate.valid ? 1.0f : 0.0f;
+  }
+
   if (samplePeriodUs == 0) {
     return 0.0f;
+  }
+
+  const float countVelocityRadPerSec =
+    calculateCountVelocity(deltaCount, samplePeriodUs);
+  if (diagnostic != nullptr) {
+    diagnostic->mMethodVelocityRadPerSec = countVelocityRadPerSec;
   }
 
   if (!periodEstimate.valid) {
@@ -38,13 +81,23 @@ float HybridEncoderVelocityEstimator::estimateFromSnapshot(
     return 0.0f;
   }
 
-  const float countVelocityRadPerSec =
-    calculateCountVelocity(deltaCount, samplePeriodUs);
-  return blendVelocity(
+  float tMethodWeight = 0.0f;
+  float mMethodWeight = 0.0f;
+  const float velocityRadPerSec = blendVelocity(
     periodEstimate.velocityRadPerSec,
     countVelocityRadPerSec,
     periodEstimate.pulsePeriodUs,
-    samplePeriodUs);
+    samplePeriodUs,
+    diagnostic == nullptr ? nullptr : &tMethodWeight,
+    diagnostic == nullptr ? nullptr : &mMethodWeight);
+
+  if (diagnostic != nullptr) {
+    diagnostic->hybridVelocityRadPerSec = velocityRadPerSec;
+    diagnostic->tMethodWeight = tMethodWeight;
+    diagnostic->mMethodWeight = mMethodWeight;
+  }
+
+  return velocityRadPerSec;
 }
 
 float HybridEncoderVelocityEstimator::calculateCountVelocity(
@@ -58,7 +111,9 @@ float HybridEncoderVelocityEstimator::blendVelocity(
     float periodVelocityRadPerSec,
     float countVelocityRadPerSec,
     uint32_t pulsePeriodUs,
-    uint32_t samplePeriodUs) const {
+    uint32_t samplePeriodUs,
+    float* tMethodWeight,
+    float* mMethodWeight) const {
   const float periodUncertainty =
     calculatePeriodVelocityUncertainty(pulsePeriodUs);
   const float countUncertainty =
@@ -68,6 +123,13 @@ float HybridEncoderVelocityEstimator::blendVelocity(
   const float totalVariance = periodVariance + countVariance;
   const float periodWeight = countVariance / totalVariance;
   const float countWeight = periodVariance / totalVariance;
+
+  if (tMethodWeight != nullptr) {
+    *tMethodWeight = periodWeight;
+  }
+  if (mMethodWeight != nullptr) {
+    *mMethodWeight = countWeight;
+  }
 
   return periodWeight * periodVelocityRadPerSec +
     countWeight * countVelocityRadPerSec;

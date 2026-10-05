@@ -7,11 +7,26 @@
 
 class HybridEncoderVelocityEstimator final : public EncoderVelocityEstimator {
 public:
+  struct DiagnosticEstimate {
+    float tMethodVelocityRadPerSec = 0.0f;
+    float mMethodVelocityRadPerSec = 0.0f;
+    float hybridVelocityRadPerSec = 0.0f;
+    float encoderCountDelta = 0.0f;
+    float encoderPulsePeriodUs = 0.0f;
+    float encoderPulseAgeUs = -1.0f;
+    float tMethodWeight = 0.0f;
+    float mMethodWeight = 0.0f;
+    float tMethodValid = 0.0f;
+  };
+
   explicit HybridEncoderVelocityEstimator(float countsPerRevolution);
 
   float estimateAngularVelocity(
     Encoder& encoder,
     uint32_t samplePeriodUs) override;
+  DiagnosticEstimate estimateAngularVelocityWithDiagnostics(
+    Encoder& encoder,
+    uint32_t samplePeriodUs);
 
 private:
   static constexpr float radiansPerRevolution = 6.28318530718f;
@@ -25,10 +40,16 @@ private:
   int64_t lastSampleEncoderCount = 0;
 
   static float calculateRadiansPerCount(float countsPerRevolution);
+  float estimateFromEncoder(
+    Encoder& encoder,
+    uint32_t samplePeriodUs,
+    DiagnosticEstimate* diagnostic);
   float estimateFromSnapshot(
     uint32_t samplePeriodUs,
     const Encoder::Snapshot& snapshot,
-    const TMethodEncoderVelocityEstimator::Estimate& periodEstimate);
+    uint32_t nowUs,
+    const TMethodEncoderVelocityEstimator::Estimate& periodEstimate,
+    DiagnosticEstimate* diagnostic);
   float calculateCountVelocity(
     int64_t deltaCount,
     uint32_t samplePeriodUs) const;
@@ -36,7 +57,9 @@ private:
     float periodVelocityRadPerSec,
     float countVelocityRadPerSec,
     uint32_t pulsePeriodUs,
-    uint32_t samplePeriodUs) const;
+    uint32_t samplePeriodUs,
+    float* tMethodWeight,
+    float* mMethodWeight) const;
   float calculateCountVelocityUncertainty(uint32_t samplePeriodUs) const;
   float calculatePeriodVelocityUncertainty(uint32_t pulsePeriodUs) const;
 };

@@ -1,0 +1,51 @@
+#include <Arduino.h>
+#include <Encoder.h>
+#include <Motor.h>
+#include <WifiTcpServer.h>
+
+#include "ExperimentRunner.h"
+#include "WifiCommandServer.h"
+
+const uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
+const uint8_t MOTOR_PWM_CHANNEL = 0;
+
+Motor motor(
+  DC_MOTOR_MOTOR_PWM_PIN,
+  DC_MOTOR_MOTOR_IN1_PIN,
+  DC_MOTOR_MOTOR_IN2_PIN,
+  MOTOR_PWM_CHANNEL,
+  DC_MOTOR_ACTUATOR_1_INPUT_LOWER_LIMIT,
+  DC_MOTOR_ACTUATOR_1_INPUT_UPPER_LIMIT);
+Encoder encoder(DC_MOTOR_ENCODER_A_PIN, DC_MOTOR_ENCODER_B_PIN);
+ExperimentRunner experimentRunner(motor, encoder);
+WifiCommandServer commandServer;
+
+void halt() {
+  motor.stop();
+
+  while (true) {
+    delay(1000);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  if (!motor.begin()) {
+    halt();
+  }
+
+  motor.stop();
+  encoder.begin();
+  experimentRunner.begin();
+
+  commandServer.begin(
+    WifiTcpServer::buildConfigFromDefines(),
+    WIFI_CONNECT_TIMEOUT_MS,
+    experimentRunner);
+}
+
+void loop() {
+  commandServer.poll();
+  delay(1);
+}
