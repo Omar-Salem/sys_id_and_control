@@ -1,5 +1,22 @@
 {
   "extends": "../../../../firmware/plants/aeropendulum/config.json",
+  "model": {
+    "gravityDirectionSign": -1,
+    "gravityDirectionSign_comment": "Multiplier on gravitational torque m*g*lCOM*cos(angle); -1 means positive pitch is counterclockwise with horizontal at zero.",
+    "thrustDirectionSign": -1,
+    "thrustDirectionSign_comment": "Multiplier on positive motor thrust torque; verify against the measured sensor direction before using the model."
+  },
+  "environment": {
+    "gravityMetersPerSecondSquared": 9.80665,
+    "gravityMetersPerSecondSquared_comment": "Standard gravitational acceleration used with rig mass and center-of-mass distance."
+  },
+
+  "systemDynamicsInput": {
+    "preStepDurationSeconds": 1.0,
+    "stepDurationSeconds": 5.0,
+    "maximumExcursionFromHangingDegrees": 10.0,
+    "maximumExcursionFromHangingDegrees_comment": "Candidate commands are rejected when full steady-state thrust from motor-off hanging rest can reach this excursion under a zero-damping work-energy bound."
+  },
   "dropTest": {
     "captureDurationSeconds": 20.0,
     "captureDurationSeconds_comment": "Recording duration for the motor-off free-decay test."
