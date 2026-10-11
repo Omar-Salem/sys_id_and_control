@@ -1,3 +1,7 @@
 {
-  "extends": "../../../../firmware/plants/aeropendulum/config.json"
+  "extends": "../../../../firmware/plants/aeropendulum/config.json",
+  "dropTest": {
+    "captureDurationSeconds": 20.0,
+    "captureDurationSeconds_comment": "Recording duration for the motor-off free-decay test."
+  }
 }
