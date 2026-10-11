@@ -1,79 +1,61 @@
-% AEROPENDULUM_EOM Evaluate the aeropendulum's continuous-time state equation.
-% Inputs:
-%   t                       Scalar time in seconds (unused by this autonomous EOM).
-%   x                       3-by-1 state [angleRad; angularRateRadPerSecond;
-%                           motorThrustNewton].
-%   u                       Actuator command in us; scalar or vector, first value used.
-%   model                   Scalar struct of physical model parameters:
-%     massKg                       Positive scalar moving-rig mass in kg.
-%     centerOfMassArmMeters        Positive scalar pivot-to-COM distance in m.
-%     momentInertiaKgMetersSquared  Positive scalar inertia about the pivot in kg*m^2.
-%     dampingTorqueCoefficient     Positive scalar viscous damping in N*m*s/rad.
-%     motorMomentArmMeters         Positive scalar pivot-to-thrust distance in m.
-%     inputTrimUs                  Scalar motor-off ESC command in us.
-%     thrustMapFitNewton           Scalar pp-form map from ESC command in us to N.
-%     thrustTimeConstantSeconds    Positive scalar first-order motor response time.
-%     gravityDirectionSign         Scalar +1 or -1 gravity torque direction.
-%     thrustDirectionSign          Scalar +1 or -1 thrust torque direction.
+% AEROPENDULUM_EOM Evaluate the continuous-time aeropendulum model for idnlgrey.
+% idnlgrey model-file parameter arguments after t, x, and u, in order:
+%   t                           Scalar time in seconds (unused).
+%   x                           3-by-1 state [angleRad; angularRateRadPerSecond;
+%                               motorThrustNewton].
+%   u                           ESC command in us; scalar or vector, first value used.
+%   dampingTorqueCoefficient    p1; estimated scalar in N*m*s/rad.
+%   thrustTimeConstantSeconds   p2; estimated positive scalar in seconds.
+%   massKg                      p3; fixed scalar moving-rig mass in kg.
+%   centerOfMassArmMeters       p4; fixed pivot-to-COM distance in m.
+%   momentInertiaKgMetersSquared p5; fixed inertia about pivot in kg*m^2.
+%   motorMomentArmMeters        p6; fixed pivot-to-thrust distance in m.
+%   thrustMapBreaks             p7; fixed 1-by-N vector of ESC-command breaks in us.
+%   thrustMapCoefficients       p8; fixed (N-1)-by-4 cubic pp coefficients.
+%   trimThrustNewton            p9; fixed thrust at inputTrimUs in N.
+%   gravityDirectionSign        p10; fixed +1 or -1 gravity torque direction.
+%   thrustDirectionSign         p11; fixed +1 or -1 thrust torque direction.
 %   gravityMetersPerSecondSquared
-%                           Positive scalar environmental gravity acceleration in m/s^2.
+%                               p12; fixed environmental gravity in m/s^2.
+% Preconditions: validate the input command range and fixed arguments before
+% estimation. Set p3-p12 Fixed=true. Constrain p1 >= 0 and p2 > 0.
 % Outputs:
-%   dx                      3-by-1 state derivative [angleRate;
-%                           angularAcceleration; motorThrustRate].
-%   y                       Scalar measured angle in radians.
+%   dx                          3-by-1 state derivative [angleRate;
+%                               angularAcceleration; motorThrustRate].
+%   y                           Scalar measured angle in radians.
 % Torque balance:
 %   J*angleAcceleration = gravitySign*m*g*lCOM*cos(angle) - damping*angleRate
 %                          + thrustSign*motorArm*(motorThrust-thrust(trim)).
 %   motorThrustRate = (thrust(command)-motorThrust)/thrustTimeConstant.
 function [dx, y] = aeropendulum_eom( ...
-        ~, x, u, model, gravityMetersPerSecondSquared)
+        ~, x, u, dampingTorqueCoefficient, thrustTimeConstantSeconds, ...
+        massKg, centerOfMassArmMeters, momentInertiaKgMetersSquared, ...
+        motorMomentArmMeters, thrustMapBreaks, thrustMapCoefficients, ...
+        trimThrustNewton, ...
+        gravityDirectionSign, thrustDirectionSign, ...
+        gravityMetersPerSecondSquared)
 y = x(1);
 pitchRate = x(2);
 motorThrustNewton = x(3);
-commandUs = double(u(1));
-mapCommandLimitsUs = [ ...
-    model.thrustMapFitNewton.breaks(1), ...
-    model.thrustMapFitNewton.breaks(end)];
-if any(~isfinite([commandUs, model.inputTrimUs])) || ...
-        commandUs < mapCommandLimitsUs(1) || ...
-        commandUs > mapCommandLimitsUs(2) || ...
-        model.inputTrimUs < mapCommandLimitsUs(1) || ...
-        model.inputTrimUs > mapCommandLimitsUs(2)
-    error("SYSID:ThrustMapCommandOutsideRange", ...
-        "The ESC command and input trim must be inside the measured " + ...
-        "thrust-map range %.0f to %.0f us.", ...
-        mapCommandLimitsUs(1), ...
-        mapCommandLimitsUs(2));
+commandUs = u(1);
+segmentIndex = find(commandUs < thrustMapBreaks(2:end), 1, "first");
+if isempty(segmentIndex)
+    segmentIndex = numel(thrustMapBreaks) - 1;
 end
-
-commandThrustNewton = ppval(model.thrustMapFitNewton, commandUs);
-trimThrustNewton = ppval(model.thrustMapFitNewton, model.inputTrimUs);
-if ~isnumeric(model.thrustTimeConstantSeconds) || ...
-        ~isscalar(model.thrustTimeConstantSeconds) || ...
-        ~isfinite(model.thrustTimeConstantSeconds) || ...
-        model.thrustTimeConstantSeconds <= 0
-    error("AeropendulumEom:InvalidThrustTimeConstant", ...
-        "The motor thrust time constant must be a positive finite scalar.");
-end
+localCommandUs = commandUs - thrustMapBreaks(segmentIndex);
+segmentCoefficients = thrustMapCoefficients(segmentIndex, :);
+commandThrustNewton = ((segmentCoefficients(1) * localCommandUs + ...
+    segmentCoefficients(2)) * localCommandUs + ...
+    segmentCoefficients(3)) * localCommandUs + segmentCoefficients(4);
 thrustRateNewtonPerSecond = (commandThrustNewton - motorThrustNewton) / ...
-    model.thrustTimeConstantSeconds;
-directionSigns = [model.gravityDirectionSign, model.thrustDirectionSign];
-if ~isscalar(model.gravityDirectionSign) || ...
-        ~isscalar(model.thrustDirectionSign) || ...
-        ~isnumeric(directionSigns) || any(~isfinite(directionSigns)) || ...
-        any(~ismember(directionSigns, [-1, 1]))
-    error("AeropendulumEom:InvalidDirectionSign", ...
-        "Gravity and thrust direction signs must each be +1 or -1.");
-end
-
-gravityTorqueNewtonMeter = model.gravityDirectionSign * ...
-    model.massKg * gravityMetersPerSecondSquared * ...
-    model.centerOfMassArmMeters * cos(y);
-dampingTorqueNewtonMeter = model.dampingTorqueCoefficient * pitchRate;
-thrustTorqueNewtonMeter = model.thrustDirectionSign * ...
-    model.motorMomentArmMeters * (motorThrustNewton - trimThrustNewton);
+    thrustTimeConstantSeconds;
+gravityTorqueNewtonMeter = gravityDirectionSign * massKg * ...
+    gravityMetersPerSecondSquared * centerOfMassArmMeters * cos(y);
+dampingTorqueNewtonMeter = dampingTorqueCoefficient * pitchRate;
+thrustTorqueNewtonMeter = thrustDirectionSign * motorMomentArmMeters * ...
+    (motorThrustNewton - trimThrustNewton);
 pitchAcceleration = (gravityTorqueNewtonMeter - ...
     dampingTorqueNewtonMeter + thrustTorqueNewtonMeter) / ...
-    model.momentInertiaKgMetersSquared;
+    momentInertiaKgMetersSquared;
 dx = [pitchRate; pitchAcceleration; thrustRateNewtonPerSecond];
 end
