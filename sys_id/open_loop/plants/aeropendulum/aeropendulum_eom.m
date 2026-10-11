@@ -22,8 +22,10 @@ end
 commandThrustNewton = ppval(thrustMapFitNewton, commandUs);
 trimThrustNewton = ppval(thrustMapFitNewton, inputTrim);
 thrustChangeNewton = commandThrustNewton - trimThrustNewton;
+gravityDirectionSign = -1; % Set to +1 if the sensor's positive angle is reversed.
+gravityAcceleration = gravityDirectionSign * gravityGain * cos(y);
 pitchAcceleration = ...
-    -gravityGain * sin(y) - damping * pitchRate - ...
+    gravityAcceleration - damping * pitchRate - ...
     thrustAccelerationPerNewton * thrustChangeNewton;
 dx = [pitchRate; pitchAcceleration];
 end
