@@ -13,12 +13,8 @@
 %   thrustMapBreaks             p7; fixed 1-by-N vector of ESC-command breaks in us.
 %   thrustMapCoefficients       p8; fixed (N-1)-by-4 cubic pp coefficients.
 %   trimThrustNewton            p9; fixed thrust at inputTrimUs in N.
-%   gravityDirectionSign        p10; fixed +1 or -1 gravity torque direction.
-%   thrustDirectionSign         p11; fixed +1 or -1 thrust torque direction.
-%   gravityMetersPerSecondSquared
-%                               p12; fixed environmental gravity in m/s^2.
 % Preconditions: validate the input command range and fixed arguments before
-% estimation. Set p3-p12 Fixed=true. Constrain p1 >= 0 and p2 > 0.
+% estimation. Set p3-p9 Fixed=true. Constrain p1 >= 0 and p2 > 0.
 % Outputs:
 %   dx                          3-by-1 state derivative [angleRate;
 %                               angularAcceleration; motorThrustRate].
@@ -31,9 +27,7 @@ function [dx, y] = aeropendulum_eom( ...
         ~, x, u, dampingTorqueCoefficient, thrustTimeConstantSeconds, ...
         massKg, centerOfMassArmMeters, momentInertiaKgMetersSquared, ...
         motorMomentArmMeters, thrustMapBreaks, thrustMapCoefficients, ...
-        trimThrustNewton, ...
-        gravityDirectionSign, thrustDirectionSign, ...
-        gravityMetersPerSecondSquared)
+        trimThrustNewton)
 y = x(1);
 pitchRate = x(2);
 motorThrustNewton = x(3);
@@ -49,6 +43,12 @@ commandThrustNewton = ((segmentCoefficients(1) * localCommandUs + ...
     segmentCoefficients(3)) * localCommandUs + segmentCoefficients(4);
 thrustRateNewtonPerSecond = (commandThrustNewton - motorThrustNewton) / ...
     thrustTimeConstantSeconds;
+% Hard-coded torque direction multipliers for this coordinate convention.
+% Horizontal is sensor zero, positive pitch is counterclockwise; verify that
+% positive thrust acts in the assumed negative pitch direction on the rig.
+gravityDirectionSign = -1;
+thrustDirectionSign = -1;
+gravityMetersPerSecondSquared = 9.80665;
 gravityTorqueNewtonMeter = gravityDirectionSign * massKg * ...
     gravityMetersPerSecondSquared * centerOfMassArmMeters * cos(y);
 dampingTorqueNewtonMeter = dampingTorqueCoefficient * pitchRate;

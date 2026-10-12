@@ -13,8 +13,7 @@ end
 massKg = cfg.rig.massKg;
 centerOfMassMeters = cfg.rig.centerOfMassArmEstimateMeters;
 motorMomentArmMeters = cfg.rig.motorMomentArmMeters;
-gravityMetersPerSecondSquared = ...
-    cfg.environment.gravityMetersPerSecondSquared;
+gravityMetersPerSecondSquared = 9.80665; % Standard gravity, m/s^2.
 validate_positive_scalar(massKg, "rig mass");
 validate_positive_scalar(centerOfMassMeters, "center-of-mass arm");
 validate_positive_scalar(motorMomentArmMeters, "motor moment arm");
