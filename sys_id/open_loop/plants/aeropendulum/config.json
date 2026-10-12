@@ -10,7 +10,6 @@
     "gravityMetersPerSecondSquared": 9.80665,
     "gravityMetersPerSecondSquared_comment": "Standard gravitational acceleration used with rig mass and center-of-mass distance."
   },
-
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
     "maximumExcursionFromHangingDegrees_comment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command."
