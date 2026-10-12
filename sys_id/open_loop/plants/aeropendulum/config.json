@@ -11,11 +11,9 @@
     "gravityMetersPerSecondSquared_comment": "Standard gravitational acceleration used with rig mass and center-of-mass distance."
   },
 
-  "systemDynamicsInput": {
-    "preStepDurationSeconds": 1.0,
-    "stepDurationSeconds": 5.0,
-    "maximumExcursionFromHangingDegrees": 10.0,
-    "maximumExcursionFromHangingDegrees_comment": "Candidate commands are rejected when full steady-state thrust from motor-off hanging rest can reach this excursion under a zero-damping work-energy bound."
+  "safeStep": {
+    "maximumExcursionFromHangingDegrees": 45.0,
+    "maximumExcursionFromHangingDegrees_comment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command."
   },
   "dropTest": {
     "captureDurationSeconds": 20.0,

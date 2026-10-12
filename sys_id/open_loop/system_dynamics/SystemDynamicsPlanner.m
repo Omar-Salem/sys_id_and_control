@@ -1,4 +1,9 @@
 classdef SystemDynamicsPlanner
+    properties (Constant)
+        DefaultPreStepDurationSeconds = 1.0
+        DefaultStepDurationSeconds = 5.0
+    end
+
     properties (Access = private)
         InputPolicy
         Config
@@ -21,7 +26,7 @@ classdef SystemDynamicsPlanner
         function plan = run(obj)
         cfg = obj.Config;
         sampleTimeSeconds = 1 / cfg.mcu.sampleRateHz;
-        inputTiming = SystemDynamicsPlanner.build_input_timing(cfg);
+        inputTiming = SystemDynamicsPlanner.build_input_timing();
         timeVector = ( ...
             0:sampleTimeSeconds:(inputTiming.TotalDurationSeconds - sampleTimeSeconds) ...
             ).';
@@ -111,16 +116,11 @@ classdef SystemDynamicsPlanner
         inputVector = inputVector(:);
         end
 
-        function inputTiming = build_input_timing(cfg)
-        inputCfg = cfg.systemDynamicsInput;
-        preStepDurationSeconds = inputCfg.preStepDurationSeconds;
-        stepDurationSeconds = inputCfg.stepDurationSeconds;
-
-        if preStepDurationSeconds <= 0 || stepDurationSeconds <= 0
-            error("SystemDynamics:InvalidInputTiming", ...
-                "System dynamics input timing must have positive pre-step and step durations.");
-        end
-
+        function inputTiming = build_input_timing()
+        preStepDurationSeconds = ...
+            SystemDynamicsPlanner.DefaultPreStepDurationSeconds;
+        stepDurationSeconds = ...
+            SystemDynamicsPlanner.DefaultStepDurationSeconds;
         inputTiming = struct( ...
             "StepStartTimeSeconds", preStepDurationSeconds, ...
             "StepDurationSeconds", stepDurationSeconds, ...
