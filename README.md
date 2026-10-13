@@ -17,7 +17,7 @@ Follow these steps once, then use the guide for the plant you want to run.
 2. **Install MATLAB Desktop.** MathWorks offers a [30-day trial](https://au.mathworks.com/campaigns/products/trials.html)
 
 
-3.   **macOS on Apple Silicon shortcut:** run `./install_requirements.sh` to install the requirements listed in step 3 & 4. It targets `R2026b` by default; to choose another release, for example `R2025b`, run `./install_requirements.sh R2025b`.
+3.   **macOS on Apple Silicon shortcut:** run `./install_requirements.sh` to install the requirements listed in steps 3 & 4. It targets `R2026b` by default; to choose another release, for example `R2025b`, run `./install_requirements.sh R2025b`.
 
 4. These products are needed by the repo:
    - Control System Toolbox
