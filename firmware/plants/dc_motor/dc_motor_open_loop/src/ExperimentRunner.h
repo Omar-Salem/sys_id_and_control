@@ -35,6 +35,10 @@ public:
 private:
   friend Base;
 
+  static constexpr uint32_t timerBaseClockHz = 1000000;
+  static constexpr uint32_t nominalLoopPeriodUs =
+    timerBaseClockHz / DC_MOTOR_CONTROL_LOOP_RATE_HZ;
+
   Actuator& actuator;
   Encoder& encoder;
   ConfiguredEncoderVelocityEstimator velocityEstimator;
@@ -44,7 +48,7 @@ private:
   Sample readSample(
     uint32_t timestampUs,
     Command sampledCommand,
-    uint32_t elapsedSinceLastTickUs);
+    uint32_t);
   void applyCommand(Command command);
   void stopActuator();
 };

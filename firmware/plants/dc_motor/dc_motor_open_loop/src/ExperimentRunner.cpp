@@ -18,11 +18,12 @@ void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
 ExperimentRunner::Sample ExperimentRunner::readSample(
     uint32_t timestampUs,
     Command sampledCommand,
-    uint32_t elapsedSinceLastTickUs) {
+    uint32_t) {
+  // Match the controller's fixed nominal estimator period.
   const float estimatedVelocityRadPerSec =
     velocityEstimator.estimateAngularVelocity(
       encoder,
-      elapsedSinceLastTickUs);
+      nominalLoopPeriodUs);
   const float filteredVelocityRadPerSec =
     measurementFilter.update(estimatedVelocityRadPerSec);
   const Sample sample = {
