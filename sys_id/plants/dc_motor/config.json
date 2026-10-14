@@ -1,5 +1,5 @@
 {
-  "extends": "../../../../firmware/plants/dc_motor/config.json",
+  "extends": "../../../firmware/plants/dc_motor/config.json",
   "measurementFilter": {
     "lowPassMinimumCutoffToUsefulBandRatio": 3.0,
     "lowPassMinimumCutoffToUsefulBandRatioComment": "Sets the lowest generated low-pass cutoff as a multiple of the protected useful-band upper boundary.",
@@ -34,11 +34,11 @@
     }
   },
   "closedLoopMCUProject": {
-    "path": "../../../../firmware/plants/dc_motor/dc_motor_closed_loop",
+    "path": "../../../firmware/plants/dc_motor/dc_motor_closed_loop",
     "pathComment": "Relative to this plant config file."
   },
   "commonMCULibrary": {
-    "path": "../../../../firmware/plants/dc_motor/dc_motor_common",
+    "path": "../../../firmware/plants/dc_motor/dc_motor_common",
     "pathComment": "Relative to this plant config file."
   }
 }

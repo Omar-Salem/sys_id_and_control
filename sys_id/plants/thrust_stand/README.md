@@ -4,7 +4,7 @@ Complete the [shared project setup](../../../../README.md) first. Run shell comm
 
 ## 1. Configure the plant
 
-Set the MCU host, hardware pins, HX711 calibration factor, and ESC operating limit in `firmware/plants/thrust_stand/config.json`. The sweep hold duration, command increment, and repeat count are in `sys_id/open_loop/plants/thrust_stand/config.json`.
+Set the MCU host, hardware pins, HX711 calibration factor, and ESC operating limit in `firmware/plants/thrust_stand/config.json`. The sweep hold duration, command increment, and repeat count are in `sys_id/plants/thrust_stand/config.json`.
 
 ## 2. Upload the mapper firmware
 
@@ -21,9 +21,9 @@ Wait for the serial monitor to show the Wi-Fi connection, then exit it with **Ct
 In MATLAB, set the current folder to the repository root and run:
 
 ```matlab
-run("sys_id/open_loop/plants/thrust_stand/scripts/run_thrust_stand_static_map.m")
+run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_static_map.m")
 ```
 
-The script reports progress and saves the raw acquisitions and plateau summary under `sys_id/open_loop/plants/thrust_stand/data/`.
+The script reports progress and saves the raw acquisitions and plateau summary under `sys_id/plants/thrust_stand/data/`.
 
 The MAT file also contains `thrustMapFitNewton`, a shape-preserving piecewise cubic fit from ESC pulse width (us) to thrust (N). `aeropendulum_eom` takes nine positional `idnlgrey` parameters, with no `FileArgument`: damping and thrust time constant are the first two parameters; the fixed parameters are mass, center-of-mass arm, pivot inertia, motor moment arm, the map's `breaks`, the map's `coefs`, and thrust at `inputTrimUs`. The EOM hard-codes its torque direction signs and standard gravity. Mark parameters 3–9 fixed in `spec.Parameters`, validate command and trim ranges before estimation, and constrain damping to be nonnegative and thrust time constant to be positive.

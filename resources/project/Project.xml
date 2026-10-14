@@ -862,257 +862,6 @@
                         </Info>
                     </File>
                 </File>
-                <File Location="plants">
-                    <Info/>
-                    <DIR_SIGNIFIER Location="1">
-                        <Info/>
-                    </DIR_SIGNIFIER>
-                    <File Location="aeropendulum">
-                        <Info/>
-                        <DIR_SIGNIFIER Location="1">
-                            <Info/>
-                        </DIR_SIGNIFIER>
-                        <File Location="aeropendulum_eom.m">
-                            <Info>
-                                <Category UUID="FileClassCategory">
-                                    <Label UUID="design"/>
-                                </Category>
-                            </Info>
-                        </File>
-                        <File Location="classes">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1">
-                                <Info/>
-                            </DIR_SIGNIFIER>
-                            <File Location="AeropendulumCommandEnvelope.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumIdentificationPolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumMomentumGuard.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumNonLinearModelSpecs.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumOutputRangePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumOpenLoopIO.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumProtectedRunValidator.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumRepeatabilityPolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumSystemDynamicsInputPolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="AeropendulumThrustPlanner.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                        </File>
-                        <File Location="config.json">
-                            <Info/>
-                        </File>
-                        <File Location="scripts">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1">
-                                <Info/>
-                            </DIR_SIGNIFIER>
-                            <File Location="run_aeropendulum_idle.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_aeropendulum_noise_profile.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_aeropendulum_notch_design.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_aeropendulum_open_loop.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_aeropendulum_static_thrust_map.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                        </File>
-                    </File>
-                    <File Location="dc_motor">
-                        <Info/>
-                        <DIR_SIGNIFIER Location="1">
-                            <Info/>
-                        </DIR_SIGNIFIER>
-                        <File Location="classes">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1">
-                                <Info/>
-                            </DIR_SIGNIFIER>
-                            <File Location="DcMotorDeadzonePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="DcMotorIdentificationPolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="DcMotorNoiseProfilePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="DcMotorOutputRangePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="DcMotorRepeatabilityPolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="DcMotorSystemDynamicsInputPolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="DcMotorTorqueRigDeadzonePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="TorqueCharacterizationAnalysis.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="TorqueExperiment.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                        </File>
-                        <File Location="config.json">
-                            <Info/>
-                        </File>
-                        <File Location="scripts">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1">
-                                <Info/>
-                            </DIR_SIGNIFIER>
-                            <File Location="run_constant_signal.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_dc_motor_open_loop.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_dc_motor_triangle_signal.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_dc_motor_validation.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                        </File>
-                    </File>
-                </File>
                 <File Location="system_dynamics">
                     <Info/>
                     <DIR_SIGNIFIER Location="1">
@@ -1191,6 +940,80 @@
                                 <Label UUID="design"/>
                             </Category>
                         </Info>
+                    </File>
+                </File>
+            </File>
+            <File Location="plants">
+                <Info/>
+                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <File Location="dc_motor">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="README.md"><Info/></File>
+                    <File Location="config.json"><Info/></File>
+                    <File Location="config_encoder_diagnostics.json"><Info/></File>
+                    <File Location="open_loop">
+                        <Info/>
+                        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                        <File Location="classes">
+                            <Info/>
+                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="DcMotorDeadzonePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="DcMotorIdentificationPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="DcMotorNoiseProfilePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="DcMotorOutputRangePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="DcMotorRepeatabilityPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="DcMotorSystemDynamicsInputPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="DcMotorTorqueRigDeadzonePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="TorqueCharacterizationAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="TorqueExperiment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        </File>
+                        <File Location="scripts">
+                            <Info/>
+                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="run_dc_motor_encoder_diagnostics.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="run_dc_motor_open_loop.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="run_dc_motor_ramp.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="run_dc_motor_validation.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="run_dc_motor_velocity_estimator_comparison.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        </File>
+                    </File>
+                </File>
+                <File Location="aeropendulum">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="aeropendulum_eom.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                    <File Location="config.json"><Info/></File>
+                    <File Location="open_loop">
+                        <Info/>
+                        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                        <File Location="select_safe_aeropendulum_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        <File Location="classes">
+                            <Info/>
+                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="AeropendulumSystemDynamicsInputPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        </File>
+                        <File Location="scripts">
+                            <Info/>
+                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="run_aeropendulum_drop_test.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="run_aeropendulum_system_dynamics.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        </File>
+                    </File>
+                </File>
+                <File Location="thrust_stand">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="README.md"><Info/></File>
+                    <File Location="config.json"><Info/></File>
+                    <File Location="open_loop">
+                        <Info/>
+                        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                        <File Location="scripts">
+                            <Info/>
+                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="run_thrust_stand_static_map.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        </File>
                     </File>
                 </File>
             </File>
@@ -1288,16 +1111,31 @@
             <Info Ref="sys_id/open_loop/system_dynamics" Type="Relative"/>
         </Reference>
         <Reference Location="8563b33c-7d36-4988-ad15-4421c39b5eaf">
-            <Info Ref="sys_id/open_loop/plants/aeropendulum" Type="Relative"/>
+            <Info Ref="sys_id/plants/aeropendulum" Type="Relative"/>
+        </Reference>
+        <Reference Location="6922b4a7-d215-40ee-aac5-784c16e2a85a">
+            <Info Ref="sys_id/plants/aeropendulum/open_loop" Type="Relative"/>
+        </Reference>
+        <Reference Location="45b20db4-773d-4ee0-810c-4143500b53f8">
+            <Info Ref="sys_id/plants/aeropendulum/open_loop/classes" Type="Relative"/>
+        </Reference>
+        <Reference Location="18796842-02d8-4453-b911-ff615651159b">
+            <Info Ref="sys_id/plants/aeropendulum/open_loop/scripts" Type="Relative"/>
+        </Reference>
+        <Reference Location="31c1b599-e33d-4b51-9a5d-723e73d7ac23">
+            <Info Ref="sys_id/plants/thrust_stand" Type="Relative"/>
+        </Reference>
+        <Reference Location="818bab54-53a1-44ac-ae8a-8c2159c179ec">
+            <Info Ref="sys_id/plants/thrust_stand/open_loop/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="685b59e2-2f30-4985-b38b-eb4870353749">
-            <Info Ref="sys_id/open_loop/plants/dc_motor" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor" Type="Relative"/>
         </Reference>
         <Reference Location="5e5ddb1a-1f3e-40b5-bfa0-af9dbbaf44d6">
-            <Info Ref="sys_id/open_loop/plants/dc_motor/classes" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor/open_loop/classes" Type="Relative"/>
         </Reference>
         <Reference Location="a1d1f89b-8290-4864-ae1a-70a1c9abb171">
-            <Info Ref="sys_id/open_loop/plants/dc_motor/scripts" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor/open_loop/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="c6dfb949-417a-43e2-a80e-1a7facb1120a">
             <Info Ref="sys_id/open_loop/validation" Type="Relative"/>

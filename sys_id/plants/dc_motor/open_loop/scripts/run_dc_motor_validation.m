@@ -6,7 +6,7 @@ scriptTimer = tic;
 
 try
     scriptRoot = fileparts(mfilename("fullpath"));
-    plantRoot = fileparts(scriptRoot);
+    plantRoot = fileparts(fileparts(scriptRoot));
     configPath = fullfile(plantRoot, "config.json");
 
     cfg = config.ProjectConfig.build_cfg(configPath);

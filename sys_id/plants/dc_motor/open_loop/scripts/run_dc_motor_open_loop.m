@@ -6,8 +6,9 @@ scriptTimer = tic;
 
 try
     scriptRoot = fileparts(mfilename("fullpath"));
-    plantRoot = fileparts(scriptRoot);
-    openLoopRoot = fileparts(fileparts(plantRoot));
+    plantRoot = fileparts(fileparts(scriptRoot));
+    sysIdRoot = fileparts(fileparts(plantRoot));
+    openLoopRoot = fullfile(sysIdRoot, "open_loop");
     resourceRoot = fullfile(openLoopRoot, "resources", "dc_motor");
     configPath = fullfile(plantRoot, "config.json");
 

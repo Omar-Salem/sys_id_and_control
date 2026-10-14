@@ -130,7 +130,7 @@ cachePath = fullfile( ...
 
 if ~isfile(cachePath)
     error("ClosedLoopClient:MissingSystemDynamicsCache", ...
-        "Run sys_id/open_loop/plants/dc_motor/scripts/run_dc_motor_open_loop.m first so closed-loop reference limits can be discovered from dc_motor_system_dynamics.mat.");
+        "Run sys_id/plants/dc_motor/open_loop/scripts/run_dc_motor_open_loop.m first so closed-loop reference limits can be discovered from dc_motor_system_dynamics.mat.");
 end
 
 cacheVariables = string({whos("-file", cachePath).name});

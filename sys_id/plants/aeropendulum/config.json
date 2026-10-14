@@ -1,5 +1,5 @@
 {
-  "extends": "../../../../firmware/plants/aeropendulum/config.json",
+  "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
     "maximumExcursionFromHangingDegrees_comment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command."

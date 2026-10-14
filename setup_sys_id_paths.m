@@ -12,7 +12,7 @@ add_path_if_folder(fullfile(openLoopRoot, "deadzone"));
 add_path_if_folder(fullfile(openLoopRoot, "identification"));
 add_path_if_folder(fullfile(openLoopRoot, "system_dynamics"));
 add_path_if_folder(fullfile(openLoopRoot, "validation"));
-add_plant_paths(fullfile(openLoopRoot, "plants"));
+add_plant_paths(fullfile(repoRoot, "sys_id", "plants"));
 end
 
 function add_firmware_script_paths(repoRoot)
@@ -35,6 +35,14 @@ for plantIndex = 1:numel(plantFolders)
     add_path_if_folder(plantFolder);
     add_path_if_folder(fullfile(plantFolder, "classes"));
     add_path_if_folder(fullfile(plantFolder, "scripts"));
+
+    methodNames = ["open_loop", "closed_loop"];
+    for methodIndex = 1:numel(methodNames)
+        methodFolder = fullfile(plantFolder, methodNames(methodIndex));
+        add_path_if_folder(methodFolder);
+        add_path_if_folder(fullfile(methodFolder, "classes"));
+        add_path_if_folder(fullfile(methodFolder, "scripts"));
+    end
 end
 end
 

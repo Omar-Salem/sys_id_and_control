@@ -3,7 +3,7 @@ clear;
 close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
-plantRoot = fileparts(scriptRoot);
+plantRoot = fileparts(fileparts(scriptRoot));
 configPath = fullfile(plantRoot, "config_encoder_diagnostics.json");
 
 cfg = config.ProjectConfig.build_cfg(configPath);

@@ -1,5 +1,5 @@
 {
-  "extends": "../../../../firmware/plants/thrust_stand/config.json",
+  "extends": "../../../firmware/plants/thrust_stand/config.json",
   "staticThrustMap": {
     "holdDurationSeconds": 3,
     "commandIncrementPercent": 10,

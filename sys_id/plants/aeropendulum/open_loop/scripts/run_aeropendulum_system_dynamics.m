@@ -3,8 +3,8 @@ clear;
 close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
-plantRoot = fileparts(scriptRoot);
-openLoopRoot = fileparts(fileparts(plantRoot));
+plantRoot = fileparts(fileparts(scriptRoot));
+sysIdRoot = fileparts(fileparts(plantRoot));
 configPath = fullfile(plantRoot, "config.json");
 
 cfg = config.ProjectConfig.build_cfg(configPath);
@@ -13,7 +13,7 @@ protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
     cfg.outputs);
 
 thrustStandDataDirectory = fullfile( ...
-    openLoopRoot, "plants", "thrust_stand", "data");
+    sysIdRoot, "plants", "thrust_stand", "data");
 aeropendulumDataDirectory = fullfile(plantRoot, "data");
 thrustMapPath = latest_calibration_path( ...
     thrustStandDataDirectory, ...

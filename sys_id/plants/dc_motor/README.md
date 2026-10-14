@@ -32,7 +32,7 @@ If the check fails, confirm the ESP32 joined Wi-Fi and that the host and port in
 Run:
 
 ```matlab
-run("sys_id/open_loop/plants/dc_motor/scripts/run_dc_motor_open_loop.m")
+run("sys_id/plants/dc_motor/open_loop/scripts/run_dc_motor_open_loop.m")
 ```
 
 This runs the open-loop experiments and readiness checks, then generates the dynamics cache, deadzone parameters, and closed-loop controller code. Controller code generation proceeds only when deployment readiness passes.
