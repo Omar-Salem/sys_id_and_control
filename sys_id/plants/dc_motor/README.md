@@ -48,5 +48,5 @@ firmware/plants/dc_motor/dc_motor_closed_loop/upload.sh ota
 Then run the reference UI in MATLAB:
 
 ```matlab
-run("firmware/plants/dc_motor/dc_motor_closed_loop/scripts/run_dc_motor_velocity_reference.m")
+run("control/plants/dc_motor/scripts/run_dc_motor_velocity_reference.m")
 ```

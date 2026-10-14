@@ -2,7 +2,7 @@ function setup_sys_id_paths()
 repoRoot = fileparts(mfilename("fullpath"));
 addpath(repoRoot);
 add_open_loop_paths(repoRoot);
-add_firmware_script_paths(repoRoot);
+add_control_script_paths(repoRoot);
 end
 
 function add_open_loop_paths(repoRoot)
@@ -15,15 +15,12 @@ add_path_if_folder(fullfile(openLoopRoot, "validation"));
 add_plant_paths(fullfile(repoRoot, "sys_id", "plants"));
 end
 
-function add_firmware_script_paths(repoRoot)
-firmwarePlantsRoot = fullfile(repoRoot, "firmware", "plants");
-plantFolders = visible_child_folders(firmwarePlantsRoot);
+function add_control_script_paths(repoRoot)
+controlPlantsRoot = fullfile(repoRoot, "control", "plants");
+plantFolders = visible_child_folders(controlPlantsRoot);
 
 for plantIndex = 1:numel(plantFolders)
-    applicationFolders = visible_child_folders(plantFolders(plantIndex));
-    for applicationIndex = 1:numel(applicationFolders)
-        add_path_if_folder(fullfile(applicationFolders(applicationIndex), "scripts"));
-    end
+    add_path_if_folder(fullfile(plantFolders(plantIndex), "scripts"));
 end
 end
 

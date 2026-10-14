@@ -357,15 +357,6 @@
                         <File Location="platformio.ini">
                             <Info/>
                         </File>
-                        <File Location="scripts">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1">
-                                <Info/>
-                            </DIR_SIGNIFIER>
-                            <File Location="run_dc_motor_velocity_reference.m">
-                                <Info/>
-                            </File>
-                        </File>
                         <File Location="src">
                             <Info/>
                             <DIR_SIGNIFIER Location="1">
@@ -667,6 +658,25 @@
                 <Info/>
             </File>
         </File>
+    <File Location="control">
+        <Info/>
+        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+        <File Location="plants">
+            <Info/>
+            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+            <File Location="dc_motor">
+                <Info/>
+                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <File Location="scripts">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="run_dc_motor_velocity_reference.m">
+                        <Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info>
+                    </File>
+                </File>
+            </File>
+        </File>
+    </File>
         <File Location="plants">
             <Info/>
             <DIR_SIGNIFIER Location="1">
@@ -1096,7 +1106,7 @@
             <Info Ref="." Type="Relative"/>
         </Reference>
         <Reference Location="85e17f19-7984-438e-b552-ff34fe0a3b8c">
-            <Info Ref="firmware/plants/dc_motor/dc_motor_closed_loop/scripts" Type="Relative"/>
+            <Info Ref="control/plants/dc_motor/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="1434448b-5779-42f5-88b6-4dcf635acc5a">
             <Info Ref="sys_id/open_loop" Type="Relative"/>
