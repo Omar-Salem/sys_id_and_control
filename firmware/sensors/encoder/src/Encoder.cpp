@@ -23,6 +23,15 @@ void ARDUINO_ISR_ATTR Encoder::handlePulse() {
     const uint32_t pulsePeriodUs = elapsedMicros(lastPulseTimeUs, nowUs);
 
     if (pulsePeriodUs > 0) {
+      // Ignore an edge when its interval is over one third shorter than
+      // the last accepted interval.
+      const uint32_t minimumPlausiblePulsePeriodUs =
+        lastPulsePeriodUs - lastPulsePeriodUs / 3U;
+      if (hasPulsePeriod && pulsePeriodUs < minimumPlausiblePulsePeriodUs) {
+        portEXIT_CRITICAL_ISR(&encoderStateMux);
+        return;
+      }
+
       lastPulsePeriodUs = pulsePeriodUs;
       hasPulsePeriod = true;
     }
