@@ -52,7 +52,8 @@ classdef OutputSanityAnalysis
             "output sanity staircase");
         acquisition.RunValidator.validate_output_sanity( ...
             rawRun, ...
-            "output sanity staircase");
+            "output sanity staircase", ...
+            cfg.validation.outputSanity);
 
         tSeconds = signals.RunData.elapsed_time_seconds(rawRun.t);
         uMeasured = rawRun.u(:);
