@@ -8,8 +8,5 @@
       "encoderA": 34,
       "encoderB": 35
     }
-  },
-  "encoder": {
-    "countsPerRevolution": 102
   }
 }
