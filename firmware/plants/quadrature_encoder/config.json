@@ -1,0 +1,15 @@
+{
+  "mcu": {
+    "host": "quadrature-encoder.local",
+    "port": 4210,
+    "timeoutSeconds": 5,
+    "sampleRateHz": 10,
+    "pins": {
+      "encoderA": 34,
+      "encoderB": 35
+    }
+  },
+  "encoder": {
+    "countsPerRevolution": 102
+  }
+}

@@ -66,5 +66,4 @@ private:
   bool sendRunSamples(WiFiClient& client);
   void applyPendingReferenceUpdates(WiFiClient& client);
   void handleClient(WiFiClient& client);
-  void printTcpServerEvent(WifiTcpServerEvent event) const;
 };

@@ -10,7 +10,7 @@ Connect the ESP32 over USB and run:
 firmware/plants/dc_motor/dc_motor_open_loop/upload.sh usb hybrid
 ```
 
-Wait for the serial monitor to show the Wi-Fi connection, then exit it with **Ctrl+C**.
+Wait for the serial monitor to open, then exit it with **Ctrl+C**.
 
 ## 2. Check MATLAB can reach the MCU
 

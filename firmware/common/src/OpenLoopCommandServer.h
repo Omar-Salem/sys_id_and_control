@@ -188,21 +188,6 @@ private:
       header.schemaId == schemaId;
   }
 
-  void printRejectedRequestHeader(const RequestHeader& header) const {
-    Serial.print("rejected request header: magic=0x");
-    Serial.print(header.magic, HEX);
-    Serial.print(" version=");
-    Serial.print(header.version);
-    Serial.print(" commandSampleBytes=");
-    Serial.print(header.commandSampleBytes);
-    Serial.print(" commandSampleCount=");
-    Serial.print(header.commandSampleCount);
-    Serial.print(" endianMarker=0x");
-    Serial.print(header.endianMarker, HEX);
-    Serial.print(" schemaId=0x");
-    Serial.println(header.schemaId, HEX);
-  }
-
   bool writeResponseHeader(
       WiFiClient& client,
       uint32_t resultCount) {
@@ -409,7 +394,6 @@ private:
     if (!isValidRequestHeader(requestHeader)) {
       experimentRunner->abort();
       discardAvailableInput(client);
-      printRejectedRequestHeader(requestHeader);
       sendEmptyResponse(client);
       return;
     }
@@ -448,33 +432,9 @@ private:
       static_cast<uint32_t>(initialCommandCount));
   }
 
-  void printConnectionInfo() const {
-    Serial.print("MCU hostname: ");
-    Serial.println(tcpServer.getHostname());
-    Serial.print("MCU MAC: ");
-    Serial.println(WiFi.macAddress());
-    Serial.print("MCU IP: ");
-    Serial.println(WiFi.localIP());
-    Serial.print("TCP command server listening on port ");
-    Serial.println(tcpServer.getPort());
-  }
-
   void handleWifiEvent(WifiTcpServerEvent event) {
-    if (event == WifiTcpServerEvent::connected) {
-      printConnectionInfo();
-      return;
-    }
-
     if (event == WifiTcpServerEvent::disconnected) {
-      Serial.print("WiFi disconnected, status: ");
-      Serial.println(static_cast<int>(WiFi.status()));
       experimentRunner->abort();
-      return;
-    }
-
-    if (event == WifiTcpServerEvent::connectionTimeout) {
-      Serial.print("WiFi connection timed out, status: ");
-      Serial.println(static_cast<int>(WiFi.status()));
     }
   }
 };

@@ -48,4 +48,5 @@ Follow these steps once, then use the guide for the plant you want to run.
    - **DC motor closed loop:** the [DC motor guide](sys_id/plants/dc_motor/README.md) covers identification, controller generation, firmware upload, and the velocity reference UI.
    - **DC motor estimator comparison:** run `run("sys_id/plants/dc_motor/open_loop/scripts/run_dc_motor_velocity_estimator_comparison.m")` in MATLAB. The script prompts you to flash T, M, and Hybrid estimator firmware in sequence.
    - **Thrust stand:** the [thrust stand guide](sys_id/plants/thrust_stand/README.md) covers mapper upload and the static thrust map.
+   - **Quadrature encoder:** the [quadrature encoder guide](sys_id/plants/quadrature_encoder/README.md) covers upload and MATLAB monitoring.
    - **Other plants:** firmware and configurations are under `firmware/plants/`; add hardware setup and run instructions alongside each MATLAB workflow.

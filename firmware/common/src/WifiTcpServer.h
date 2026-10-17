@@ -33,8 +33,6 @@ public:
   WifiTcpServerEvent poll();
   WiFiClient available();
   bool isConnected() const;
-  const char* getHostname() const;
-  uint16_t getPort() const;
 
 private:
   WiFiServer server;

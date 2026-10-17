@@ -264,26 +264,6 @@ void VelocityStreamServer::handleClient(WiFiClient& client) {
   velocityController->setReference(0.0f);
 }
 
-void VelocityStreamServer::printTcpServerEvent(
-    WifiTcpServerEvent event) const {
-  if (event == WifiTcpServerEvent::connected) {
-    Serial.print("Closed-loop server ready at ");
-    Serial.print(WiFi.localIP());
-    Serial.print(":");
-    Serial.println(tcpServer.getPort());
-    return;
-  }
-
-  if (event == WifiTcpServerEvent::disconnected) {
-    Serial.println("WiFi disconnected");
-    return;
-  }
-
-  if (event == WifiTcpServerEvent::connectionTimeout) {
-    Serial.println("WiFi connection timed out");
-  }
-}
-
 void VelocityStreamServer::begin(
     const WifiTcpServerConfig& serverConfig,
     uint32_t connectionTimeoutMs,
@@ -293,7 +273,7 @@ void VelocityStreamServer::begin(
 }
 
 void VelocityStreamServer::poll() {
-  printTcpServerEvent(tcpServer.poll());
+  tcpServer.poll();
 
   WiFiClient client = tcpServer.available();
   if (!client) {

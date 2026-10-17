@@ -38,7 +38,6 @@ void WifiTcpServer::begin(
   timeoutReported = false;
 
   if (!hasText(config.ssid)) {
-    Serial.println("WiFi SSID not configured; set SYS_ID_WIFI_SSID.");
     return;
   }
 
@@ -46,8 +45,6 @@ void WifiTcpServer::begin(
   WiFi.setHostname(config.hostname);
   WiFi.begin(config.ssid, config.password);
 
-  Serial.print("Connecting to WiFi SSID: ");
-  Serial.println(config.ssid);
   connectionStarted = true;
 }
 
@@ -110,14 +107,6 @@ bool WifiTcpServer::isConnected() const {
   return WiFi.status() == WL_CONNECTED;
 }
 
-const char* WifiTcpServer::getHostname() const {
-  return config.hostname;
-}
-
-uint16_t WifiTcpServer::getPort() const {
-  return config.port;
-}
-
 void WifiTcpServer::handleOta() {
   if (!otaStarted) {
     return;
@@ -130,30 +119,14 @@ void WifiTcpServer::startOta() {
   otaStartAttempted = true;
 
   if (!hasText(config.hostname)) {
-    Serial.println("OTA hostname not configured.");
     return;
   }
 
   ArduinoOTA.setHostname(config.hostname);
   ArduinoOTA.setMdnsEnabled(false);
-  ArduinoOTA.onStart([]() {
-    Serial.println("OTA update starting");
-  });
-  ArduinoOTA.onEnd([]() {
-    Serial.println("OTA update complete");
-  });
-  ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
-    Serial.printf("OTA progress: %u%%\r", (progress * 100u) / total);
-  });
-  ArduinoOTA.onError([](ota_error_t error) {
-    Serial.printf("OTA error: %u\n", static_cast<unsigned int>(error));
-  });
   ArduinoOTA.begin();
 
   otaStarted = true;
-  Serial.print("OTA upload hostname: ");
-  Serial.print(config.hostname);
-  Serial.println(".local");
 }
 
 void WifiTcpServer::stopOta() {
@@ -171,8 +144,6 @@ void WifiTcpServer::startMdns() {
   mdnsStartAttempted = true;
 
   if (!MDNS.begin(config.hostname)) {
-    Serial.print("mDNS start failed for ");
-    Serial.println(config.hostname);
     return;
   }
 
@@ -181,9 +152,6 @@ void WifiTcpServer::startMdns() {
   MDNS.addService(serviceName, "tcp", config.port);
 
   mdnsStarted = true;
-  Serial.print("mDNS hostname: ");
-  Serial.print(config.hostname);
-  Serial.println(".local");
 }
 
 void WifiTcpServer::stopMdns() {

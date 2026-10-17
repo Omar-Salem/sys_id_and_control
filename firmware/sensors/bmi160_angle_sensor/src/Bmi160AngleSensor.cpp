@@ -8,12 +8,10 @@ bool Bmi160AngleSensor::begin() {
   Wire.begin();
 
   if (!BMI160.begin(BMI160GenClass::I2C_MODE, i2cAddress)) {
-    Serial.println("BMI160 initialization failed.");
     return false;
   }
 
   delay(500);
-  Serial.println("BMI160 initialized.");
   return true;
 }
 
