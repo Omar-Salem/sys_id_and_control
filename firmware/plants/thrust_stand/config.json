@@ -6,22 +6,19 @@
     "sampleRateHz": 50,
     "pins": {
       "esc": 12,
-      "hx711Dout": 4,
-      "hx711Sck": 16,
       "voltageDivider": 13
     },
-    "voltageDividerPin_comment": "Use an ADC1 GPIO so voltage readings remain available while Wi-Fi is active.",
-    "hx711Pins_comment": "Replace -1 with the HX711 DOUT and SCK GPIOs before building."
+    "voltageDividerPin_comment": "Use an ADC1 GPIO so voltage readings remain available while Wi-Fi is active."
   },
   "sensors": {
-    "hx711": {
-      "calibrationFactor": 1060.89,
-      "calibrationFactor_comment": "Run HX711_ADCPublic>Calibration"
-    },
     "voltageDivider": {
       "r1Ohms": 99400.0,
       "r2Ohms": 19950.0
     }
+  },
+  "manualThrustMap": {
+    "holdDurationSeconds": 5,
+    "commandIncrementUs": 50
   },
   "actuators": [
     {
@@ -34,12 +31,6 @@
     }
   ],
   "outputs": [
-    {
-      "name": "thrust",
-      "units": "g",
-      "units_comment": "The HX711 calibration factor must produce readings in grams.",
-      "signalType": "direct"
-    },
     {
       "name": "supplyVoltage",
       "units": "V",

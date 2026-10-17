@@ -2,7 +2,6 @@
 
 #include <Arduino.h>
 #include <Actuator.h>
-#include <Hx711LoadCellSensor.h>
 #include <OpenLoopExperimentRunner.h>
 #include <ResultSample.h>
 #include <VoltageDividerSensor.h>
@@ -11,7 +10,7 @@
 #error "THRUST_STAND_CONTROL_LOOP_RATE_HZ must be set from the thrust-stand config."
 #endif
 
-using ExperimentResultSample = ResultSample<uint16_t, 1, 2>;
+using ExperimentResultSample = ResultSample<uint16_t, 1, 1>;
 
 class ExperimentRunner final
   : public OpenLoopExperimentRunner<
@@ -30,14 +29,12 @@ public:
 
   ExperimentRunner(
       Actuator& actuator,
-      Hx711LoadCellSensor& loadCell,
       VoltageDividerSensor& voltageDivider);
 
 private:
   friend Base;
 
   Actuator& actuator;
-  Hx711LoadCellSensor& loadCell;
   VoltageDividerSensor& voltageDivider;
 
   void primeSensor(uint32_t loopPeriodUs);

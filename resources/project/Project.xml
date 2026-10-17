@@ -1016,15 +1016,7 @@
                     <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
                     <File Location="README.md"><Info/></File>
                     <File Location="config.json"><Info/></File>
-                    <File Location="open_loop">
-                        <Info/>
-                        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                        <File Location="scripts">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="run_thrust_stand_static_map.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                        </File>
-                    </File>
+                    <File Location="run_thrust_stand_static_map.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                 </File>
             </File>
         </File>

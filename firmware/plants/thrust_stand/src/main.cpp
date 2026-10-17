@@ -1,7 +1,6 @@
 #include <Arduino.h>
 #include <Actuator.h>
 #include <EscActuator.h>
-#include <Hx711LoadCellSensor.h>
 #include <OpenLoopCommandServer.h>
 #include <ResultSampleCodec.h>
 #include <VoltageDividerSensor.h>
@@ -11,18 +10,6 @@
 
 #ifndef THRUST_STAND_ESC_PIN
 #error "THRUST_STAND_ESC_PIN must be set from the thrust-stand config."
-#endif
-
-#ifndef THRUST_STAND_HX711_DOUT_PIN
-#error "THRUST_STAND_HX711_DOUT_PIN must be set from the thrust-stand config."
-#endif
-
-#ifndef THRUST_STAND_HX711_SCK_PIN
-#error "THRUST_STAND_HX711_SCK_PIN must be set from the thrust-stand config."
-#endif
-
-#ifndef THRUST_STAND_HX711_CALIBRATION_FACTOR
-#error "THRUST_STAND_HX711_CALIBRATION_FACTOR must be set in the thrust-stand config."
 #endif
 
 #ifndef THRUST_STAND_VOLTAGE_DIVIDER_PIN
@@ -62,16 +49,12 @@ EscActuator esc(
   THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT,
   THRUST_STAND_ACTUATOR_1_FULL_SCALE_LOWER_LIMIT,
   THRUST_STAND_ACTUATOR_1_FULL_SCALE_UPPER_LIMIT);
-Hx711LoadCellSensor loadCell(
-  THRUST_STAND_HX711_DOUT_PIN,
-  THRUST_STAND_HX711_SCK_PIN,
-  THRUST_STAND_HX711_CALIBRATION_FACTOR);
 VoltageDividerSensor voltageDivider(
   THRUST_STAND_VOLTAGE_DIVIDER_PIN,
   VoltageDividerSensorConfig{
     THRUST_STAND_VOLTAGE_DIVIDER_R1_OHMS,
     THRUST_STAND_VOLTAGE_DIVIDER_R2_OHMS});
-ExperimentRunner experimentRunner(esc, loadCell, voltageDivider);
+ExperimentRunner experimentRunner(esc, voltageDivider);
 using WifiCommandServer = OpenLoopCommandServer<
   ExperimentRunner,
   ResultSampleCodec<ExperimentRunner::Sample>>;
@@ -94,10 +77,6 @@ void setup() {
   Serial.begin(115200);
 
   if (!esc.begin()) {
-    halt();
-  }
-
-  if (!loadCell.begin()) {
     halt();
   }
 

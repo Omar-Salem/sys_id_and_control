@@ -7,11 +7,11 @@ transport="${1:-ota}"
 
 case "$transport" in
   ota)
-    echo "Uploading thrust-stand static mapper over OTA..."
+    echo "Uploading thrust-stand firmware over OTA..."
     pio run -d "$script_dir" -e esp32dev_ota -t upload
     ;;
   usb | serial)
-    echo "Uploading thrust-stand static mapper over USB..."
+    echo "Uploading thrust-stand firmware over USB..."
     pio run -d "$script_dir" -e esp32dev -t upload -t monitor
     ;;
   *)
