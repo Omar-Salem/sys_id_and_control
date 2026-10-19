@@ -2,46 +2,38 @@
 % idnlgrey model-file parameter arguments after t, x, and u, in order:
 %   t                           Scalar time in seconds (unused).
 %   x                           3-by-1 state [angleRad; angularRateRadPerSecond;
-%                               motorThrustNewton].
+%                               thrustChangeFromTrimNewton].
 %   u                           ESC command in us; scalar or vector, first value used.
 %   dampingTorqueCoefficient    p1; estimated scalar in N*m*s/rad.
 %   thrustTimeConstantSeconds   p2; estimated positive scalar in seconds.
-%   massKg                      p3; fixed scalar moving-rig mass in kg.
-%   centerOfMassArmMeters       p4; fixed pivot-to-COM distance in m.
-%   momentInertiaKgMetersSquared p5; fixed inertia about pivot in kg*m^2.
-%   motorMomentArmMeters        p6; fixed pivot-to-thrust distance in m.
-%   thrustMapBreaks             p7; fixed 1-by-N vector of ESC-command breaks in us.
-%   thrustMapCoefficients       p8; fixed (N-1)-by-4 cubic pp coefficients.
-%   trimThrustNewton            p9; fixed thrust at inputTrimUs in N.
+%   thrustGainNewtonPerMicrosecond p3; estimated local thrust gain in N/us.
+%   massKg                      p4; fixed scalar moving-rig mass in kg.
+%   centerOfMassArmMeters       p5; fixed pivot-to-COM distance in m.
+%   momentInertiaKgMetersSquared p6; fixed inertia about pivot in kg*m^2.
+%   motorMomentArmMeters        p7; fixed pivot-to-thrust distance in m.
+%   inputTrimUs                 p8; fixed ESC command at trim in us.
 % Preconditions: validate the input command range and fixed arguments before
-% estimation. Set p3-p9 Fixed=true. Constrain p1 >= 0 and p2 > 0.
+% estimation. Set p4-p8 Fixed=true. Constrain p1 >= 0, p2 > 0, and p3 >= 0.
 % Outputs:
 %   dx                          3-by-1 state derivative [angleRate;
-%                               angularAcceleration; motorThrustRate].
+%                               angularAcceleration; thrustChangeRate].
 %   y                           Scalar measured angle in radians.
 % Torque balance:
 %   J*angleAcceleration = gravitySign*m*g*lCOM*cos(angle) - damping*angleRate
-%                          + thrustSign*motorArm*(motorThrust-thrust(trim)).
-%   motorThrustRate = (thrust(command)-motorThrust)/thrustTimeConstant.
+%                          + thrustSign*motorArm*thrustChangeFromTrim.
+%   thrustChangeRate = (gain*(command-inputTrim)-thrustChangeFromTrim)/tau.
 function [dx, y] = aeropendulum_eom( ...
         ~, x, u, dampingTorqueCoefficient, thrustTimeConstantSeconds, ...
-        massKg, centerOfMassArmMeters, momentInertiaKgMetersSquared, ...
-        motorMomentArmMeters, thrustMapBreaks, thrustMapCoefficients, ...
-        trimThrustNewton)
+        thrustGainNewtonPerMicrosecond, massKg, centerOfMassArmMeters, ...
+        momentInertiaKgMetersSquared, motorMomentArmMeters, inputTrimUs)
 y = x(1);
 pitchRate = x(2);
-motorThrustNewton = x(3);
+thrustChangeFromTrimNewton = x(3);
 commandUs = u(1);
-segmentIndex = find(commandUs < thrustMapBreaks(2:end), 1, "first");
-if isempty(segmentIndex)
-    segmentIndex = numel(thrustMapBreaks) - 1;
-end
-localCommandUs = commandUs - thrustMapBreaks(segmentIndex);
-segmentCoefficients = thrustMapCoefficients(segmentIndex, :);
-commandThrustNewton = ((segmentCoefficients(1) * localCommandUs + ...
-    segmentCoefficients(2)) * localCommandUs + ...
-    segmentCoefficients(3)) * localCommandUs + segmentCoefficients(4);
-thrustRateNewtonPerSecond = (commandThrustNewton - motorThrustNewton) / ...
+commandThrustChangeNewton = thrustGainNewtonPerMicrosecond * ...
+    (commandUs - inputTrimUs);
+thrustChangeRateNewtonPerSecond = ...
+    (commandThrustChangeNewton - thrustChangeFromTrimNewton) / ...
     thrustTimeConstantSeconds;
 % Hard-coded torque direction multipliers for this coordinate convention.
 % Horizontal is sensor zero, positive pitch is counterclockwise; verify that
@@ -53,9 +45,9 @@ gravityTorqueNewtonMeter = gravityDirectionSign * massKg * ...
     gravityMetersPerSecondSquared * centerOfMassArmMeters * cos(y);
 dampingTorqueNewtonMeter = dampingTorqueCoefficient * pitchRate;
 thrustTorqueNewtonMeter = thrustDirectionSign * motorMomentArmMeters * ...
-    (motorThrustNewton - trimThrustNewton);
+    thrustChangeFromTrimNewton;
 pitchAcceleration = (gravityTorqueNewtonMeter - ...
     dampingTorqueNewtonMeter + thrustTorqueNewtonMeter) / ...
     momentInertiaKgMetersSquared;
-dx = [pitchRate; pitchAcceleration; thrustRateNewtonPerSecond];
+dx = [pitchRate; pitchAcceleration; thrustChangeRateNewtonPerSecond];
 end
