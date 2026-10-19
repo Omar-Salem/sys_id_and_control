@@ -5,7 +5,7 @@ Complete the [shared project setup](../../../README.md) first. The firmware coun
 Upload the ESP32 firmware over USB:
 
 ```sh
-firmware/plants/quadrature_encoder/quadrature_encoder_monitor/upload.sh
+firmware/plants/quadrature_encoder/upload.sh
 ```
 
 In MATLAB Desktop, set the current folder to the repository root and run:

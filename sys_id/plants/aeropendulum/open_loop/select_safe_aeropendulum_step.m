@@ -11,8 +11,11 @@ if baselineCommand < mapCommandLimitsUs(1) || ...
 end
 
 massKg = cfg.rig.massKg;
-centerOfMassMeters = cfg.rig.centerOfMassArmEstimateMeters;
-motorMomentArmMeters = cfg.rig.motorMomentArmMeters;
+millimetersPerMeter = 1000;
+centerOfMassMeters = ...
+    cfg.rig.centerOfMassArmEstimateMillimeters / millimetersPerMeter;
+motorMomentArmMeters = ...
+    cfg.rig.motorMomentArmMillimeters / millimetersPerMeter;
 gravityMetersPerSecondSquared = 9.80665; % Standard gravity, m/s^2.
 validate_positive_scalar(massKg, "rig mass");
 validate_positive_scalar(centerOfMassMeters, "center-of-mass arm");

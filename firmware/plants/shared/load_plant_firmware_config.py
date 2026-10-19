@@ -26,6 +26,7 @@ ACTUATOR_DEFINE_FIELDS = (
 )
 GRAVITY_METERS_PER_SECOND_SQUARED = 9.80665
 CENTER_OF_MASS_ARM_MARGIN_FRACTION = 0.10
+MILLIMETERS_PER_METER = 1000.0
 
 
 def get_required_project_option(name):
@@ -417,10 +418,12 @@ def derived_horizon_threshold_rad(config_path, project_config):
     mcu_config = read_object(config_path, project_config, "mcu")
     rig_config = read_object(config_path, project_config, "rig")
     sample_rate_hz = read_positive_scalar(config_path, mcu_config, "sampleRateHz")
-    center_of_mass_arm_estimate_m = read_positive_scalar(
+    center_of_mass_arm_estimate_mm = read_positive_scalar(
         config_path,
         rig_config,
-        "centerOfMassArmEstimateMeters")
+        "centerOfMassArmEstimateMillimeters")
+    center_of_mass_arm_estimate_m = (
+        center_of_mass_arm_estimate_mm / MILLIMETERS_PER_METER)
     minimum_center_of_mass_arm_m = (
         center_of_mass_arm_estimate_m
         * (1.0 - CENTER_OF_MASS_ARM_MARGIN_FRACTION))

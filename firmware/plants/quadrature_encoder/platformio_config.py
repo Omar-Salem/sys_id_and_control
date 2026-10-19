@@ -4,7 +4,7 @@ from pathlib import Path
 Import("env")
 
 platformio_scripts_dir = (
-    Path(env.subst("$PROJECT_DIR")) / "../../../platformio_scripts")
+    Path(env.subst("$PROJECT_DIR")) / "../../platformio_scripts")
 sys.path.insert(0, str(platformio_scripts_dir.resolve()))
 from project_config import read_project_config
 
