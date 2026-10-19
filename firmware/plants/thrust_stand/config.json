@@ -5,20 +5,11 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 50,
     "pins": {
-      "esc": 12,
-      "voltageDivider": 13
-    },
-    "voltageDividerPin_comment": "Use an ADC1 GPIO so voltage readings remain available while Wi-Fi is active."
-  },
-  "sensors": {
-    "voltageDivider": {
-      "r1Ohms": 99400.0,
-      "r2Ohms": 19950.0
+      "esc": 12
     }
   },
   "manualThrustMap": {
-    "holdDurationSeconds": 5,
-    "commandIncrementUs": 50
+    "commandIncrementUs": 5
   },
   "actuators": [
     {
@@ -27,14 +18,8 @@
       "dataType": "uint16",
       "fullScaleLowerLimit": 1000,
       "fullScaleUpperLimit": 2000,
-      "operatingLimitPercent": 10
+      "operatingLimitPercent": 20
     }
   ],
-  "outputs": [
-    {
-      "name": "supplyVoltage",
-      "units": "V",
-      "signalType": "direct"
-    }
-  ]
+  "outputs": []
 }

@@ -1,27 +1,12 @@
 #include <Arduino.h>
 #include <Actuator.h>
 #include <EscActuator.h>
-#include <OpenLoopCommandServer.h>
-#include <ResultSampleCodec.h>
-#include <VoltageDividerSensor.h>
 #include <WifiTcpServer.h>
 
-#include "ExperimentRunner.h"
+#include "ThrustStandCommandServer.h"
 
 #ifndef THRUST_STAND_ESC_PIN
 #error "THRUST_STAND_ESC_PIN must be set from the thrust-stand config."
-#endif
-
-#ifndef THRUST_STAND_VOLTAGE_DIVIDER_PIN
-#error "THRUST_STAND_VOLTAGE_DIVIDER_PIN must be set from the thrust-stand config."
-#endif
-
-#ifndef THRUST_STAND_VOLTAGE_DIVIDER_R1_OHMS
-#error "THRUST_STAND_VOLTAGE_DIVIDER_R1_OHMS must be set in the thrust-stand config."
-#endif
-
-#ifndef THRUST_STAND_VOLTAGE_DIVIDER_R2_OHMS
-#error "THRUST_STAND_VOLTAGE_DIVIDER_R2_OHMS must be set in the thrust-stand config."
 #endif
 
 #ifndef THRUST_STAND_ACTUATOR_1_INPUT_LOWER_LIMIT
@@ -49,16 +34,7 @@ EscActuator esc(
   THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT,
   THRUST_STAND_ACTUATOR_1_FULL_SCALE_LOWER_LIMIT,
   THRUST_STAND_ACTUATOR_1_FULL_SCALE_UPPER_LIMIT);
-VoltageDividerSensor voltageDivider(
-  THRUST_STAND_VOLTAGE_DIVIDER_PIN,
-  VoltageDividerSensorConfig{
-    THRUST_STAND_VOLTAGE_DIVIDER_R1_OHMS,
-    THRUST_STAND_VOLTAGE_DIVIDER_R2_OHMS});
-ExperimentRunner experimentRunner(esc, voltageDivider);
-using WifiCommandServer = OpenLoopCommandServer<
-  ExperimentRunner,
-  ResultSampleCodec<ExperimentRunner::Sample>>;
-WifiCommandServer commandServer;
+ThrustStandCommandServer commandServer;
 
 void halt() {
   esc.stop();
@@ -80,12 +56,12 @@ void setup() {
     halt();
   }
 
-  voltageDivider.begin();
-  experimentRunner.begin();
   commandServer.begin(
     WifiTcpServer::buildConfigFromDefines(),
     wifiConnectTimeoutMs,
-    experimentRunner);
+    esc,
+    THRUST_STAND_ACTUATOR_1_INPUT_LOWER_LIMIT,
+    THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT);
 }
 
 void loop() {

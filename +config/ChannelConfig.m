@@ -19,6 +19,10 @@ classdef ChannelConfig
         end
 
         channels = cfg.(char(fieldName));
+        if isempty(channels) && string(fieldName) == "outputs"
+            channels = struct([]);
+            return
+        end
         if isstruct(channels) && ~isempty(channels)
             channels = channels(:);
             return
