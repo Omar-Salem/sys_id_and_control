@@ -9,7 +9,9 @@
   "validation": {
     "noiseProfile": {
       "maximumRmsNoiseToResponseSpanRatio": 0.05,
-      "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS as a fraction of response span; 5% matches the existing modeling-quality threshold used by repeatability validation."
+      "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS across the full measured spectrum as a fraction of response span; 5% matches the existing modeling-quality threshold used by repeatability validation.",
+      "maximumInBandNoiseToResponseSpanRatio": 0.01,
+      "maximumInBandNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS integrated from 0 Hz through the upper confidence boundary of the fitted plant bandwidth, as a fraction of response span. The 1% limit is a conservative initial target because noise in the identified dynamics band masks the response; tune it against repeatability and required fit precision."
     },
     "outputSanity": {
       "isolatedSpikeOutputSpanFraction": 0.10,

@@ -20,8 +20,8 @@ try
     %% Stage 2: fit the low-order dynamics required to size validation inputs.
     systemDynamics = run_system_dynamics(cfg, protocol);
 
-    %% Stage 3: quantify noise against the configured response-span budget.
-    noiseProfile = run_noise_profile(cfg, protocol);
+    %% Stage 3: gate noise amplitude and spectrum across the identified plant band.
+    noiseProfile = run_noise_profile(cfg, protocol, systemDynamics);
     plot_dynamics_band_vs_output_spectra( ...
         noiseProfile, ...
         systemDynamics, ...
@@ -73,12 +73,13 @@ outputSanityAnalysis = OutputSanityAnalysis( ...
 outputSanity = outputSanityAnalysis.run();
 end
 
-function noiseProfile = run_noise_profile(cfg, protocol)
+function noiseProfile = run_noise_profile(cfg, protocol, systemDynamics)
 noiseProfilePolicy = DcMotorNoiseProfilePolicy();
 noiseProfileAnalysis = NoiseProfileAnalysis( ...
     noiseProfilePolicy, ...
     cfg, ...
-    protocol);
+    protocol, ...
+    systemDynamics);
 noiseProfile = noiseProfileAnalysis.run();
 end
 
@@ -87,16 +88,32 @@ if noiseProfile.SignalIsClean
     return
 end
 
+failedCriteria = strings(0, 1);
+if ~noiseProfile.Checks.OutputFinite
+    failedCriteria(end + 1) = "output contains non-finite samples";
+end
+if ~noiseProfile.Checks.ResponseSpanUsable
+    failedCriteria(end + 1) = "response span is too small relative to noise";
+end
+if ~noiseProfile.Checks.NoiseAmplitudeClean
+    failedCriteria(end + 1) = "P95 RMS noise exceeds its response-span limit";
+end
+if ~noiseProfile.Checks.SpectralBandResolved
+    failedCriteria(end + 1) = "plant bandwidth is unresolved by the noise-profile spectrum";
+elseif ~noiseProfile.Checks.InBandNoiseClean
+    failedCriteria(end + 1) = "in-band RMS noise exceeds its response-span limit";
+end
 error("NoiseProfile:SignalNotClean", ...
-    "The measured signal is not clean enough to use. Run the measurement-filter design script.");
+    "Noise profile failed: %s. Review the measured signal and filter design before continuing.", ...
+    char(strjoin(failedCriteria, ", ")));
 end
 
 function plot_dynamics_band_vs_output_spectra( ...
         noiseProfile, systemDynamics, inputUnits, outputUnits)
 spectrum = noiseProfile.Spectrum;
-plantBandwidthHz = max(double(systemDynamics.BandwidthHz(:)));
-confidenceBoundaryHz = max( ...
-    double(systemDynamics.BandwidthUpperConfidenceHz(:)));
+nyquistHz = spectrum.SampleRateHz / 2;
+plantBandwidthHz = min(max(double(systemDynamics.BandwidthHz(:))), nyquistHz);
+confidenceBoundaryHz = noiseProfile.Metrics.SpectralBandUpperHz;
 
 figure("Name", "Dynamics Band vs Measured Output", "NumberTitle", "off");
 layout = tiledlayout(2, 1, "TileSpacing", "compact");
@@ -123,12 +140,25 @@ legend(amplitudeAxes, ...
     "Location", "northeast");
 xlabel(amplitudeAxes, "Frequency (Hz)");
 ylabel(amplitudeAxes, sprintf("Amplitude (%s)", outputUnits));
-title(amplitudeAxes, "Amplitude Spectrum");
+if noiseProfile.Checks.SpectralBandResolved
+    spectralGateSummary = sprintf( ...
+        "0 to %.2f Hz RMS noise: %.2f%% of span (limit %.2f%%): %s", ...
+        noiseProfile.Metrics.SpectralBandUpperHz, ...
+        100 * noiseProfile.Metrics.InBandNoiseRatio, ...
+        100 * noiseProfile.Metrics.MaximumInBandNoiseToResponseSpanRatio, ...
+        reporting.StatusText.pass_fail(noiseProfile.Checks.InBandNoiseClean));
+else
+    spectralGateSummary = sprintf( ...
+        "In-band spectral check failed: frequency resolution is insufficient");
+end
+title(amplitudeAxes, [ ...
+    "Steady-window residual amplitude spectrum"; string(spectralGateSummary)]);
 grid(amplitudeAxes, "on");
 
 spectrogramAxes = nexttile(layout);
 axes(spectrogramAxes);
-pspectrum(noiseProfile.MeasuredOutput, spectrum.SampleRateHz, ...
+steadyResiduals = vertcat(noiseProfile.SegmentStats.Residual);
+pspectrum(steadyResiduals, spectrum.SampleRateHz, ...
     "spectrogram", "TimeResolution", 0.1);
 hold(spectrogramAxes, "on");
 fittedBoundary = yline(spectrogramAxes, plantBandwidthHz, "-", ...
@@ -138,7 +168,8 @@ confidenceBoundary = yline(spectrogramAxes, confidenceBoundaryHz, "--", ...
 legend(spectrogramAxes, [fittedBoundary; confidenceBoundary], ...
     ["Fitted bandwidth"; "Upper confidence boundary"], ...
     "Location", "northeast");
-title(spectrogramAxes, "Spectrogram");
+title(spectrogramAxes, ...
+    "Concatenated steady-window residual spectrogram");
 end
 
 function repeatability = run_repeatability(cfg, protocol, systemDynamics)
