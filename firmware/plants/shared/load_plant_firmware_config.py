@@ -152,43 +152,23 @@ def read_integer(config_path, config, key):
 
 def resolve_actuator_limits(
         config_path,
-        actuator_config,
         actuator_data_type,
         full_scale_lower_limit,
-        full_scale_upper_limit):
-    if "operatingLimitPercent" in actuator_config:
-        if "lowerLimit" in actuator_config or "upperLimit" in actuator_config:
-            raise ValueError(
-                f"{config_path}: use actuators[].operatingLimitPercent or explicit limits, not both")
+        full_scale_upper_limit,
+        operating_scale):
+    validate_full_scale_operating_span(
+        config_path,
+        full_scale_lower_limit,
+        full_scale_upper_limit)
+    lower_limit, upper_limit = calculate_operating_limits(
+        full_scale_lower_limit,
+        full_scale_upper_limit,
+        operating_scale)
 
-        validate_full_scale_operating_span(
-            config_path,
-            full_scale_lower_limit,
-            full_scale_upper_limit)
-        operating_scale = read_operating_scale(config_path, actuator_config)
-        lower_limit, upper_limit = calculate_operating_limits(
-            full_scale_lower_limit,
-            full_scale_upper_limit,
-            operating_scale)
+    if actuator_data_type in INTEGER_TYPE_RANGES:
+        lower_limit = round(lower_limit)
+        upper_limit = round(upper_limit)
 
-        if actuator_data_type in INTEGER_TYPE_RANGES:
-            lower_limit = round(lower_limit)
-            upper_limit = round(upper_limit)
-
-        return lower_limit, upper_limit
-
-    has_lower_limit = "lowerLimit" in actuator_config
-    has_upper_limit = "upperLimit" in actuator_config
-    if not has_lower_limit and not has_upper_limit:
-        raise ValueError(
-            f"{config_path}: actuators[].operatingLimitPercent or explicit lowerLimit/upperLimit is required")
-
-    if not has_lower_limit or not has_upper_limit:
-        raise ValueError(
-            f"{config_path}: use both lowerLimit and upperLimit, or neither")
-
-    lower_limit = read_finite_scalar(config_path, actuator_config, "lowerLimit")
-    upper_limit = read_finite_scalar(config_path, actuator_config, "upperLimit")
     return lower_limit, upper_limit
 
 
@@ -240,6 +220,15 @@ def read_operating_scale(config_path, actuator_config):
 
 def read_actuator_firmware_config(
         config_path, actuator_config, use_full_scale_input_limits):
+    if "operatingLimitPercent" not in actuator_config:
+        raise ValueError(
+            f"{config_path}: actuators[].operatingLimitPercent is required for every actuator")
+
+    if "lowerLimit" in actuator_config or "upperLimit" in actuator_config:
+        raise ValueError(
+            f"{config_path}: configure actuator limits only with actuators[].operatingLimitPercent")
+
+    operating_scale = read_operating_scale(config_path, actuator_config)
     actuator_data_type = canonical_actuator_data_type(
         config_path,
         actuator_config)
@@ -257,10 +246,10 @@ def read_actuator_firmware_config(
     else:
         lower_limit, upper_limit = resolve_actuator_limits(
             config_path,
-            actuator_config,
             actuator_data_type,
             full_scale_lower_limit,
-            full_scale_upper_limit)
+            full_scale_upper_limit,
+            operating_scale)
 
     if upper_limit < lower_limit:
         raise ValueError(

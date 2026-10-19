@@ -20,23 +20,15 @@ classdef ActuatorLimits
         hasUpperLimit = config.ActuatorLimits.struct_has_member( ...
             actuatorCfg, "upperLimit");
 
-        if hasOperatingLimitPercent && (hasLowerLimit || hasUpperLimit)
+        if ~hasOperatingLimitPercent
+            error("SYSID:MissingActuatorOperatingLimitPercent", ...
+                "actuators[].operatingLimitPercent is required for every actuator.");
+        end
+        if hasLowerLimit || hasUpperLimit
             error("SYSID:AmbiguousActuatorLimits", ...
-                "Use actuator.operatingLimitPercent or explicit actuator limits, not both.");
+                "Configure actuator limits only with actuators[].operatingLimitPercent.");
         end
         config.ActuatorLimits.validate_full_scale_span(actuatorCfg);
-
-        if ~hasOperatingLimitPercent
-            if hasLowerLimit || hasUpperLimit
-                config.ActuatorLimits.validate_explicit_limits( ...
-                    actuatorCfg, hasLowerLimit, hasUpperLimit);
-                return
-            end
-            actuatorCfg.lowerLimit = actuatorCfg.fullScaleLowerLimit;
-            actuatorCfg.upperLimit = actuatorCfg.fullScaleUpperLimit;
-            return
-        end
-
         operatingScale = config.ActuatorLimits.validated_operating_scale(actuatorCfg);
         [lowerLimit, upperLimit] = config.ActuatorLimits.calculate_limits( ...
             actuatorCfg.fullScaleLowerLimit, ...
@@ -60,22 +52,6 @@ classdef ActuatorLimits
         if actuatorCfg.fullScaleUpperLimit <= actuatorCfg.fullScaleLowerLimit
             error("SYSID:UnsupportedActuatorOperatingLimitPercent", ...
                 "actuators[].fullScaleUpperLimit must be greater than fullScaleLowerLimit.");
-        end
-        end
-
-        function validate_explicit_limits(actuatorCfg, hasLowerLimit, hasUpperLimit)
-        if ~(hasLowerLimit && hasUpperLimit)
-            error("SYSID:IncompleteActuatorLimits", ...
-                "Use both actuators[].lowerLimit and actuators[].upperLimit, or neither.");
-        end
-        if actuatorCfg.upperLimit < actuatorCfg.lowerLimit
-            error("SYSID:InvalidActuatorLimits", ...
-                "actuators[].upperLimit must be greater than or equal to actuators[].lowerLimit.");
-        end
-        if actuatorCfg.lowerLimit < actuatorCfg.fullScaleLowerLimit || ...
-                actuatorCfg.upperLimit > actuatorCfg.fullScaleUpperLimit
-            error("SYSID:InvalidActuatorLimits", ...
-                "Explicit actuator limits must be inside the full-scale actuator range.");
         end
         end
 
