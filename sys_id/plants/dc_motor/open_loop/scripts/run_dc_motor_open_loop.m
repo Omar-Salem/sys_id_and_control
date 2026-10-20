@@ -37,7 +37,7 @@ try
     richness_diagnosis_table = richness.DiagnosisTable;
 
     %% Stage 5: fit and rank linear model candidates.
-    modelFit = run_model_fitting(identification, richness);
+    modelFit = run_model_fitting(cfg, identification, richness);
     candidateRows = modelFit.Candidates;
     bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;
@@ -165,9 +165,20 @@ richnessAnalysis = DataRichnessAnalysis();
 richness = richnessAnalysis.run(identification, systemDynamics);
 end
 
-function modelFit = run_model_fitting(identification, richness)
-modelFitter = LinearModelFitter();
-modelFit = modelFitter.run(identification, richness);
+function modelFit = run_model_fitting(cfg, identification, richness)
+    modelFitter = model_fitting.LinearModelFitter();
+selectionConfig = cfg.identification.modelSelection;
+modelSelectionSettings = struct( ...
+    "MinimumValidationFitPercent", selectionConfig.minimumValidationFitPercent, ...
+    "ValidationEquivalenceStandardErrorMultiplier", ...
+        selectionConfig.validationEquivalenceStandardErrorMultiplier, ...
+    "ResidualSignificanceLevel", selectionConfig.residualSignificanceLevel, ...
+    "ResidualMaximumLagSamples", selectionConfig.residualMaximumLagSamples);
+modelFit = modelFitter.run( ...
+    identification, ...
+    richness, ...
+    modelSelectionSettings, ...
+    cfg.controller.robustnessRequirements.directFeedthroughTolerance);
 end
 
 function controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics)
@@ -177,7 +188,7 @@ end
 
 function modelUncertainty = run_linear_model_uncertainty_estimation( ...
         modelFit, identification)
-modelUncertaintyEstimator = LinearModelUncertaintyEstimator();
+modelUncertaintyEstimator = model_fitting.LinearModelUncertaintyEstimator();
 modelUncertainty = modelUncertaintyEstimator.run(modelFit, identification);
 end
 

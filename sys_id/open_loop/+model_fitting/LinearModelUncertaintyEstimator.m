@@ -2,7 +2,8 @@ classdef LinearModelUncertaintyEstimator
     methods
         function result = run(obj, modelFit, identification)
         frequencyRadPerSecond = obj.identification_frequency_grid(identification);
-        familyBestCandidates = obj.select_family_best_candidates(modelFit.Candidates);
+        familyBestCandidates = obj.select_family_best_candidates( ...
+            modelFit.FamilyFinalists);
 
         fprintf("Linear model uncertainty: estimating model-family spread from %.2f to %.2f rad/s\n", ...
             frequencyRadPerSecond(1), ...
@@ -93,14 +94,8 @@ classdef LinearModelUncertaintyEstimator
             "Identification data must provide at least two frequency samples inside the excitation band.");
         end
 
-        function familyBestCandidates = select_family_best_candidates(obj, candidateRows)
-        familyNames = strings(numel(candidateRows), 1);
-
-        for candidateIndex = 1:numel(candidateRows)
-            familyNames(candidateIndex) = obj.extract_candidate_family( ...
-                candidateRows(candidateIndex).name);
-        end
-
+        function familyBestCandidates = select_family_best_candidates(~, candidateRows)
+        familyNames = [candidateRows.family].';
         uniqueFamilyNames = unique(familyNames, "stable");
         if numel(uniqueFamilyNames) < 2
             error("ModelUncertainty:InsufficientModelFamilies", ...
@@ -112,11 +107,6 @@ classdef LinearModelUncertaintyEstimator
             matchIndex = find(familyNames == uniqueFamilyNames(familyIndex), 1);
             familyBestCandidates(familyIndex) = candidateRows(matchIndex);
         end
-        end
-
-        function familyName = extract_candidate_family(~, candidateName)
-        nameParts = split(string(candidateName));
-        familyName = nameParts(1);
         end
 
         function response = model_response(~, model, frequencyRadPerSecond)
