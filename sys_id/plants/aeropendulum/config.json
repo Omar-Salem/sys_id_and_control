@@ -7,5 +7,30 @@
   "dropTest": {
     "captureDurationSeconds": 20.0,
     "captureDurationSeconds_comment": "Recording duration for the motor-off free-decay test."
+  },
+  "validation": {
+    "outputSanity": {
+      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeJumpFloor": 0.01,
+      "isolatedSpikeJumpFloor_comment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
+    },
+    "noiseProfile": {
+      "motorOffCaptureDurationSeconds": 6.0,
+      "motorOffCaptureDurationSeconds_comment": "Motor-off baseline capture duration with the arm clamped at hanging rest.",
+      "clampedMotorOnCaptureDurationSeconds": 6.0,
+      "clampedMotorOnCaptureDurationSeconds_comment": "Capture duration for the safe motor step while the arm is clamped at hanging rest.",
+      "freeStepDurationSeconds": 10.0,
+      "freeStepDurationSeconds_comment": "Safe motor-step hold duration with the arm free; the tail is used for steady noise analysis.",
+      "steadyWindowDurationSeconds": 2.0,
+      "steadyWindowDurationSeconds_comment": "Duration of each final steady window used for noise and spectrum analysis.",
+      "maximumRmsNoiseToResponseSpanRatio": 0.05,
+      "maximumRmsNoiseToResponseSpanRatio_comment": "Maximum RMS residual noise in any condition, relative to the fitted safe-step response span.",
+      "maximumInBandNoiseToResponseSpanRatio": 0.01,
+      "maximumInBandNoiseToResponseSpanRatio_comment": "Maximum integrated RMS residual noise through the upper confidence boundary of fitted plant bandwidth, relative to the safe-step response span.",
+      "minimumResponseToNoiseRatio": 9.0,
+      "minimumResponseToNoiseRatio_comment": "Require the fitted safe-step response span to exceed nine times the median robust steady-window noise sigma.",
+      "minimumSpectralBandBinCount": 3,
+      "minimumSpectralBandBinCount_comment": "Minimum positive-frequency bins needed through the plant band for a resolved in-band noise estimate."
+    }
   }
 }
