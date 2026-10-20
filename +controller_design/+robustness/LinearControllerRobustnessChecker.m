@@ -10,8 +10,10 @@ classdef LinearControllerRobustnessChecker
 
         plantStabilityCheck = obj.check_plant_stability( ...
             analyzer.is_stable(plant));
+        [plantHasDirectFeedthrough, feedthroughDiagnostics] = ...
+            analyzer.has_direct_feedthrough(plant, requirements);
         plantDelayCheck = obj.check_plant_delay( ...
-            analyzer.has_direct_feedthrough(plant, requirements));
+            plantHasDirectFeedthrough, feedthroughDiagnostics);
         reporter.print_plant_structure(plantStabilityCheck, plantDelayCheck);
 
         nominalMetrics = analyzer.loop_metrics(loop);
@@ -96,12 +98,16 @@ classdef LinearControllerRobustnessChecker
             "plant stability must hold before controller synthesis is trusted");
         end
 
-        function check = check_plant_delay(obj, plantHasDirectFeedthrough)
+        function check = check_plant_delay(obj, plantHasDirectFeedthrough, diagnostics)
         if plantHasDirectFeedthrough
             context = "direct feedthrough detected; rerun model fitting with strictly causal candidates before generating hardware controller code";
         else
             context = "no direct feedthrough detected in selected plant model";
         end
+        context = context + sprintf( ...
+            "; realization Dmax %.6g; effective Dmax %.6g; tolerance %.3g", ...
+            diagnostics.RawDirectFeedthroughMagnitude, ...
+            diagnostics.EffectiveDirectFeedthroughMagnitude, diagnostics.Tolerance);
         check = obj.make_check( ...
             "identified plant is strictly causal", ...
             ~plantHasDirectFeedthrough, ...

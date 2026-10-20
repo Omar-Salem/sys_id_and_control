@@ -124,10 +124,23 @@ classdef LinearRobustnessAnalyzer
         stable = isstable(stabilityModel);
         end
 
-        function hasDirectFeedthrough = has_direct_feedthrough(~, plant, requirements)
-        [~, ~, ~, directMatrix] = ssdata(ss(plant));
+        function [hasDirectFeedthrough, diagnostics] = has_direct_feedthrough(~, plant, requirements)
+        stateSpace = ss(plant);
+        [~, ~, ~, rawDirectMatrix] = ssdata(stateSpace);
+        % The realization D excludes transport delays. For discrete plants,
+        % absorb delays exactly as states before testing same-sample response.
+        % This preserves the tolerance and the actual input/output behavior.
+        if stateSpace.Ts > 0
+            stateSpace = absorbDelay(stateSpace);
+        end
+        [~, ~, ~, directMatrix] = ssdata(stateSpace);
         hasDirectFeedthrough = any( ...
             abs(directMatrix(:)) > requirements.directFeedthroughTolerance);
+        diagnostics = struct( ...
+            "RawDirectFeedthroughMagnitude", max(abs(rawDirectMatrix(:))), ...
+            "EffectiveDirectFeedthroughMagnitude", max(abs(directMatrix(:))), ...
+            "SampleTimeSeconds", stateSpace.Ts, ...
+            "Tolerance", requirements.directFeedthroughTolerance);
         end
     end
 
