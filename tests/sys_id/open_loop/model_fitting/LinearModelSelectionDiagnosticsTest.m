@@ -255,6 +255,42 @@ classdef LinearModelSelectionDiagnosticsTest < matlab.unittest.TestCase
         testCase.verifyEqual(diagnostics.NyquistFrequencyHz, 50);
         testCase.verifyTrue(isfinite(diagnostics.OutOfBandPeakGain));
         end
+        function equalComplexityPreservesValidationAdvantage(testCase)
+        % Exercise both within-family selection and cross-family ranking with
+        % the reported fits, even when a broad band admits all three models.
+        for sameFamily = [true false]
+            candidates = testCase.candidate_rows();
+            fits = [80.67 85.76 87.03];
+            names = ["ARX na=1 nb=1 nk=3", "TF np=1 nz=0 nk=1", "TF np=1 nz=0 nk=2"];
+            for index = 1:3
+                candidates(index).name = names(index);
+                candidates(index).StateOrder = 1;
+                candidates(index).FreeParameterCount = 2;
+                candidates(index).ValidationMeanNrmse = 1 - fits(index) / 100;
+                candidates(index).ValidationNrmseByExperiment = ...
+                    repmat(candidates(index).ValidationMeanNrmse, 2, 1);
+                candidates(index).ValidationFitPercentByExperiment = repmat(fits(index), 2, 1);
+                candidates(index).ValidationMinimumFitPercent = fits(index);
+                % Favor the worse fits on every secondary diagnostic.
+                candidates(index).ResidualDiagnostics.MaximumAutocorrelation = 0.01 * index;
+                candidates(index).ResidualDiagnostics.MaximumInputResidualCrossCorrelation = 0.01 * index;
+                candidates(index).ResidualDiagnostics.MaximumNormalizedResidualBias = 0.001 * index;
+                candidates(index).MinimumPoleZeroRelativeDistance = 1 / index;
+                candidates(index).MinrealRemovedStateCount = index - 1;
+                candidates(index).BIC = index;
+            end
+            if ~sameFamily
+                candidates(1).family = "arx";
+            end
+            settings = testCase.settings();
+            settings.ValidationPracticalEquivalenceNrmse = 0.1;
+            selector = model_fitting.LinearModelSelector();
+            selection = selector.select(candidates, settings, 1e-9);
+            testCase.verifyEqual(selection.BestCandidate.name, names(3));
+            testCase.verifyTrue(all([selection.Candidates.GlobalValidationPracticalEquivalent]));
+            testCase.verifyTrue(selection.Candidates(3).familyFinalist);
+        end
+        end
     end
 
     methods (Access = private)

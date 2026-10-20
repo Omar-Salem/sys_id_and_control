@@ -495,7 +495,7 @@ classdef LinearModelFitter
 
         function print_family_finalists(obj, finalists)
         fprintf("\nBest candidate from each family: repeatability-based validation equivalence, " + ...
-            "diagnostic availability, model simplicity, robustness, residual magnitudes, then within-family BIC.\n");
+            "diagnostic availability, model simplicity, validation performance, robustness, residual magnitudes, then within-family BIC.\n");
         disp(obj.build_candidate_report(finalists));
         end
 
@@ -519,7 +519,7 @@ classdef LinearModelFitter
                 mean(pairedDelta), max(pairedDelta));
         end
         fprintf("  Equivalence margin %.4g NRMSE applies to the mean and every paired run; " + ...
-            "within that set, usable diagnostics and simpler realizations take precedence over tiny residual differences.\n", margin);
+            "within that set, prefer usable diagnostics and simpler realizations; at equal complexity, prefer lower validation loss before secondary diagnostics.\n", margin);
         try
             singularValues = hsvd(ss(selected.model));
             fprintf("  Selected realization Hankel singular values: %s\n", mat2str(singularValues(:).', 4));
