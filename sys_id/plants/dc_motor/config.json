@@ -10,10 +10,8 @@
     "modelSelection": {
       "minimumValidationFitPercent": 0.0,
       "minimumValidationFitPercentComment": "Hard screening baseline: compare fit of 0% matches the validation output mean; reject any candidate that performs worse on any repeated validation run.",
-      "validationEquivalenceStandardErrorMultiplier": 1.0,
-      "validationEquivalenceStandardErrorMultiplierComment": "Paired one-standard-error rule over per-run validation NRMSE differences on the same repeated excitation; candidates inside this configurable band are treated as statistically indistinguishable before residual and simplicity tie-breaks.",
       "residualSignificanceLevel": 0.01,
-      "residualSignificanceLevelComment": "Familywise false-positive rate for residual autocorrelation and input-residual cross-correlation tests, Bonferroni-corrected across candidates, lags, runs, and channels. 0.01 matches MATLAB resid's nominal 99% confidence level before the more conservative multiple-test correction.",
+      "residualSignificanceLevelComment": "Nominal alpha for optional approximate Bonferroni residual bounds. Inference defaults to unavailable for chirps; enable only after asserting stationary records and a white residual null independent of input. No rigorous familywise guarantee is claimed.",
       "residualMaximumLagSamples": 25,
       "residualMaximumLagSamplesComment": "Maximum lag tested in both directions for residual-input correlation; 25 is MATLAB resid's default maximum lag and can be increased when longer unmodeled dynamics are expected."
     }
