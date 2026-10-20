@@ -173,50 +173,28 @@ classdef ModelFitMetrics
             error("SYSID:ContinuousCandidateModel", ...
                 "Candidate model must be discrete-time for MCU deployment.");
         end
-        [stateMatrix, inputMatrix, outputMatrix, directMatrix] = ssdata(stateSpace);
-        [outputCount, inputCount] = size(directMatrix);
-        stateOrder = size(stateMatrix, 1);
-        inputDelays = model_fitting.ModelFitMetrics.expand_input_delays( ...
-            stateSpace.InputDelay, inputCount);
-        ioDelays = model_fitting.ModelFitMetrics.expand_io_delays( ...
-            stateSpace.IODelay, outputCount, inputCount);
-        explicitDelaySamples = ioDelays + repmat(inputDelays(:).', outputCount, 1) + ...
-            repmat(stateSpace.OutputDelay(:), 1, inputCount);
-
-        pathDelaySamples = inf(outputCount, inputCount);
-        for lag = 0:stateOrder
-            markovParameter = model_fitting.ModelFitMetrics.markov_parameter( ...
-                stateMatrix, inputMatrix, outputMatrix, directMatrix, lag);
-            newlyObservedPaths = isinf(pathDelaySamples) & ...
-                abs(markovParameter) > tolerance;
-            pathDelaySamples(newlyObservedPaths) = ...
-                explicitDelaySamples(newlyObservedPaths) + lag;
+        [~, ~, ~, rawDirect] = ssdata(stateSpace);
+        delayedStateSpace = absorbDelay(stateSpace);
+        [~, ~, ~, effectiveDirect] = ssdata(delayedStateSpace);
+        % MATLAB's discrete impulse has unit area, so multiply by Ts to
+        % obtain the response to a unit sample, with the original tolerance.
+        time = (0:max(1, order(delayedStateSpace))).' * stateSpace.Ts;
+        response = impulse(delayedStateSpace, time) * stateSpace.Ts;
+        responseBySample = reshape(abs(response), numel(time), []);
+        firstResponse = find(any(responseBySample > tolerance, 2), 1);
+        effectiveDelay = Inf;
+        if ~isempty(firstResponse)
+            effectiveDelay = firstResponse - 1;
         end
-
-        sameSamplePaths = abs(directMatrix) > tolerance & ...
-            explicitDelaySamples == 0;
-        sameSampleMagnitudes = abs(directMatrix(sameSamplePaths));
-        sameSampleFeedthroughMagnitude = 0;
-        if ~isempty(sameSampleMagnitudes)
-            sameSampleFeedthroughMagnitude = max(sameSampleMagnitudes);
-        end
-        finitePathDelays = pathDelaySamples(isfinite(pathDelaySamples));
-        effectiveDelaySamples = Inf;
-        if ~isempty(finitePathDelays)
-            effectiveDelaySamples = min(finitePathDelays);
-        end
-
         diagnostics = struct( ...
-            "Available", true, ...
-            "FailureReason", "", ...
-            "HasSameSampleFeedthrough", any(sameSamplePaths(:)), ...
-            "MaximumDirectFeedthroughMagnitude", max(abs(directMatrix(:))), ...
-            "SameSampleFeedthroughMagnitude", sameSampleFeedthroughMagnitude, ...
-            "EffectiveInputDelaySamples", effectiveDelaySamples, ...
-            "InputDelaySamples", inputDelays, ...
-            "IODelaySamples", ioDelays, ...
-            "Tolerance", tolerance, ...
-            "SampleTimeSeconds", stateSpace.Ts);
+            "Available", true, "FailureReason", "", ...
+            "HasSameSampleFeedthrough", any(abs(effectiveDirect(:)) > tolerance), ...
+            "MaximumDirectFeedthroughMagnitude", max(abs(rawDirect(:))), ...
+            "SameSampleFeedthroughMagnitude", max(abs(effectiveDirect(:))), ...
+            "EffectiveInputDelaySamples", effectiveDelay, ...
+            "InputDelaySamples", stateSpace.InputDelay, ...
+            "IODelaySamples", stateSpace.IODelay, ...
+            "Tolerance", tolerance, "SampleTimeSeconds", stateSpace.Ts);
         end
 
         function repeatability = validation_repeatability(data)
@@ -421,49 +399,19 @@ classdef ModelFitMetrics
         end
 
         function value = pearson_correlation(firstSignal, secondSignal)
-        firstSignal = firstSignal(:) - mean(firstSignal);
-        secondSignal = secondSignal(:) - mean(secondSignal);
-        denominator = sqrt(sum(firstSignal .^ 2) * sum(secondSignal .^ 2));
-        if numel(firstSignal) < 3 || denominator == 0
+        if numel(firstSignal) < 3
             error("SYSID:UndefinedResidualCorrelation", ...
-                "Pearson correlation requires at least three samples and nonzero segment variance.");
+                "Pearson correlation requires at least three overlapping samples.");
         end
-        value = sum(firstSignal .* secondSignal) / denominator;
-        if ~isfinite(value) || abs(value) > 1 + 1e-12
+        coefficients = corrcoef(firstSignal, secondSignal);
+        value = coefficients(1, 2);
+        if ~isfinite(value)
+            error("SYSID:UndefinedResidualCorrelation", ...
+                "Pearson correlation is undefined for constant segments.");
+        end
+        if abs(value) > 1 + 1e-12
             error("SYSID:InvalidNormalizedCorrelation", ...
-                "Computed Pearson correlation is outside its numerical tolerance.");
-        end
-        end
-
-        function delays = expand_input_delays(inputDelays, inputCount)
-        delays = inputDelays(:).';
-        if isempty(delays)
-            delays = zeros(1, inputCount);
-        elseif isscalar(delays)
-            delays = repmat(delays, 1, inputCount);
-        elseif numel(delays) ~= inputCount
-            error("SYSID:InvalidInputDelayShape", ...
-                "Input-delay vector does not match the model input count.");
-        end
-        end
-
-        function delays = expand_io_delays(ioDelays, outputCount, inputCount)
-        delays = ioDelays;
-        if isempty(delays)
-            delays = zeros(outputCount, inputCount);
-        elseif isscalar(delays)
-            delays = repmat(delays, outputCount, inputCount);
-        elseif ~isequal(size(delays), [outputCount, inputCount])
-            error("SYSID:InvalidIODelayShape", ...
-                "I/O-delay matrix does not match the model channel counts.");
-        end
-        end
-
-        function markov = markov_parameter(A, B, C, D, lag)
-        if lag == 0
-            markov = D;
-        else
-            markov = C * A ^ (lag - 1) * B;
+                "Computed Pearson correlation exceeds its numerical tolerance.");
         end
         end
 

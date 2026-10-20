@@ -81,8 +81,6 @@ classdef DeadzoneAnalysis
         result.ResultTable = resultTable;
         result.Summary = summary;
 
-        fprintf('\nDeadzone sweep results:\n');
-        disp(resultTable);
         obj.print_summary(cfg, summary, plan.Profile.RepeatCount);
         obj.plot_deadzone_discovery(cfg, result);
         end

@@ -249,15 +249,9 @@ classdef SimulationErrorDiagnostics
             return
         end
         count = numel(signal);
-        transform = fft(signal - mean(signal));
-        power = abs(transform(1:floor(count/2)+1)).^2 / count^2;
-        if rem(count, 2) == 0
-            power(2:end-1) = 2 * power(2:end-1);
-        else
-            power(2:end) = 2 * power(2:end);
-        end
+        [power, frequencies] = periodogram(signal - mean(signal), ...
+            ones(count, 1), count, 1 / sampleTime, "power");
         power(1) = 0; % DC bias is reported separately.
-        frequencies = (0:floor(count/2)).' / (count * sampleTime);
         spectrum.SpectrumFrequencyHz = {frequencies};
         spectrum.SpectrumPower = {power};
         if sum(power) <= 0

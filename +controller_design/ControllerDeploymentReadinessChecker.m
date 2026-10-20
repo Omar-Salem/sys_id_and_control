@@ -93,8 +93,8 @@ classdef ControllerDeploymentReadinessChecker
                 plant, implementedController)
         sampleTimeSeconds = implementedController.Ts;
         implementedPlant = obj.resample_plant(plant, sampleTimeSeconds);
-        implementedLoop = series(implementedController, implementedPlant);
-        implementedClosedLoop = feedback(implementedLoop, 1);
+        implementedLoop = series(ss(implementedController), ss(implementedPlant));
+        implementedClosedLoop = feedback(absorbDelay(implementedLoop), 1);
         passed = isstable(implementedClosedLoop);
         check = obj.make_check( ...
             "implemented discrete closed-loop stability", ...
