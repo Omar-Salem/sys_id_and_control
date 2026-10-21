@@ -1,0 +1,13 @@
+{
+  "extends": "../../../firmware/plants/self_balancing/config.json",
+  "validation": {
+    "noiseProfile": {
+      "maximumRmsNoiseToResponseSpanRatio": 0.05,
+      "maximumInBandNoiseToResponseSpanRatio": 0.01
+    },
+    "outputSanity": {
+      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeJumpFloor": 1.0
+    }
+  }
+}

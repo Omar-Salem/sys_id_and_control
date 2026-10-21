@@ -1,0 +1,187 @@
+classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
+    methods (TestMethodSetup)
+        function prepareEnvironment(testCase)
+        setup_sys_id_paths;
+        previousVisibility = get(groot, 'DefaultFigureVisible');
+        existingFigures = findall(groot, 'Type', 'figure');
+        testCase.addTeardown(@() set(groot, 'DefaultFigureVisible', previousVisibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
+        set(groot, 'DefaultFigureVisible', 'off');
+        end
+    end
+
+    methods (Test)
+        function isolatedMotorsThenBothRouteEveryAcquisitionCorrectly(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json'); %#ok<NASGU> Used by evalc.
+        selections = {1, 2, [1 2]};
+        labels = ["Motor A only", "Motor B only", "Simultaneous"];
+        gains = [0.25 0.35];
+        calls = zeros(1, 3);
+        caseResult = [];
+        for caseIndex = 1:numel(selections)
+            selected = selections{caseIndex};
+            captured = evalc(['caseResult = run_motor_validation(cfg, selected, @simulate, ' ...
+                'ActuatorIndices=selected, Label=labels(caseIndex), ThrowOnFailure=false);']);
+            testCase.assertTrue(caseResult.Passed, captured);
+            testCase.verifyEqual(caseResult.Label, labels(caseIndex));
+            testCase.verifyEqual(caseResult.ActuatorIndices, selected);
+            testCase.verifyEqual(caseResult.ValidatedOutputIndices, selected);
+            testCase.verifyEqual(caseResult.Protocol.commandColumnCount, 2);
+            testCase.verifyEqual(caseResult.Protocol.outputColumnCount, 3);
+            testCase.verifyEqual(numel(caseResult.OutputSanity), numel(selected));
+            testCase.verifyEqual([caseResult.SystemDynamics.Gain], gains(selected), 'AbsTol', 0.005);
+            stageRuns = struct2cell(caseResult.RawRuns);
+            testCase.verifyEqual(calls(caseIndex), sum(cellfun(@numel, stageRuns)));
+            raw = caseResult.RawRuns.OutputSanity{1};
+            for channel = 1:numel(selected)
+                testCase.verifyEqual(caseResult.OutputSanity(channel).MeasuredInput, raw.u(:, selected(channel)));
+                testCase.verifyEqual(caseResult.OutputSanity(channel).MeasuredOutput, raw.y(:, selected(channel)));
+            end
+        end
+        testCase.verifyEqual(calls, repmat(calls(1), 1, 3));
+
+            function rawRun = simulate(fullCfg, protocol, commands, ~)
+                calls(caseIndex) = calls(caseIndex) + 1;
+                testCase.assertEqual(protocol.commandColumnCount, 2);
+                testCase.assertEqual(size(commands, 2), 2);
+                inactive = setdiff(1:2, selected);
+                testCase.assertEqual(commands(:, inactive), zeros(size(commands, 1), numel(inactive)));
+                if numel(selected) == 2
+                    testCase.assertEqual(commands(:, 1), commands(:, 2));
+                end
+                rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, calls(caseIndex));
+                % The stopped wheel must not be subjected to a "not stuck" gate.
+                rawRun.y(:, inactive) = 0;
+            end
+        end
+
+        function failedCaseRetainsRawDataAndLabelsItsPlot(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json'); %#ok<NASGU> Used by evalc.
+        capturedRaw = [];
+        result = [];
+        captured = evalc(['result = run_motor_validation(cfg, 1, @simulate, ' ...
+            'ActuatorIndices=1, Label="Motor A only", ThrowOnFailure=false);']);
+        testCase.verifySubstring(captured, 'OutputSanity:ChecksFailed');
+        testCase.verifyFalse(result.Passed);
+        testCase.verifyEqual(result.Failure.Stage, "OutputSanity");
+        testCase.verifyEqual(result.Failure.Identifier, "OutputSanity:ChecksFailed");
+        testCase.verifyEqual(result.RawRuns.OutputSanity, {capturedRaw});
+        testCase.verifyEmpty(result.RawRuns.SystemDynamics);
+        names = string(get(findall(groot, 'Type', 'figure'), 'Name'));
+        testCase.verifyTrue(any(contains(names, 'Motor A only: motorAVelocity')));
+
+            function rawRun = simulate(fullCfg, ~, commands, ~)
+                rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, 1);
+                rawRun.y(:, 1) = 0;
+                capturedRaw = rawRun;
+            end
+        end
+
+        function bothMotorsShareAcquisitionsAndKeepIndependentResults(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json'); %#ok<NASGU> Used by evalc.
+        calls = 0;
+        result = [];
+        captured = evalc('result = run_motor_validation(cfg, [1 2], @simulate);');
+        testCase.verifySubstring(captured, 'motorAVelocity');
+        testCase.verifySubstring(captured, 'motorBVelocity');
+        testCase.verifyEqual(result.Protocol.commandColumnCount, 2);
+        testCase.verifyEqual(result.Protocol.outputColumnCount, 3);
+        testCase.verifyTrue(all([result.OutputSanity.Passed]));
+        testCase.verifyTrue(all([result.NoiseProfile.SignalIsClean]));
+        testCase.verifyTrue(all([result.SampleRateAudit.Passed]));
+        testCase.verifyEqual([result.SystemDynamics.Gain], [0.25 0.35], 'AbsTol', 0.005);
+        testCase.verifyEqual([result.SystemDynamics.Tau], [0.04 0.06], 'AbsTol', 0.005);
+        testCase.verifyEqual(numel(result.Repeatability), 2);
+        testCase.verifyEqual(numel(result.OutputRange), 2);
+
+        raw = result.RawRuns.OutputSanity{1};
+        testCase.verifyEqual(result.OutputSanity(1).MeasuredOutput, raw.y(:, 1));
+        testCase.verifyEqual(result.OutputSanity(2).MeasuredOutput, raw.y(:, 2));
+        testCase.verifySize(raw.y, [size(raw.u, 1) 3]);
+        testCase.verifyEqual(raw.y(:, 3), repmat(0.123, size(raw.y, 1), 1));
+        testCase.verifyEqual(numel(result.RawRuns.Repeatability), 5);
+        stageRuns = struct2cell(result.RawRuns);
+        testCase.verifyEqual(calls, sum(cellfun(@numel, stageRuns)));
+        testCase.verifyEqual(calls, 1 + 1 + 1 + 5 + numel(result.RawRuns.OutputRange));
+        testCase.verifyEqual(result.Repeatability(1).AppliedInput, result.Repeatability(2).AppliedInput);
+        testCase.verifyEqual(result.OutputRange(1).DiscoveredInputs, result.OutputRange(2).DiscoveredInputs);
+
+            function rawRun = simulate(fullCfg, protocol, commands, ~)
+                calls = calls + 1;
+                testCase.assertEqual(size(commands, 2), 2);
+                testCase.assertEqual(protocol.outputColumnCount, 3);
+                testCase.assertEqual(commands(:, 1), commands(:, 2));
+                rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, calls);
+            end
+        end
+
+        function secondWheelFailureCannotBeHiddenByHealthyFirstWheel(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json');
+        calls = 0;
+        testCase.verifyError(@() run_motor_validation(cfg, [1 2], @simulate), ...
+            'OutputSanity:ChecksFailed');
+        testCase.verifyEqual(calls, 1);
+
+            function rawRun = simulate(fullCfg, ~, commands, ~)
+                calls = calls + 1;
+                rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, calls);
+                rawRun.y(:, 2) = 0;
+            end
+        end
+
+        function singleMotorRetainsAuxiliaryRawOutput(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/dc_motor/config.json');
+        result = [];
+        captured = evalc('result = run_motor_validation(cfg, 1, @simulate);');
+        testCase.verifySubstring(captured, 'Motor validation completed');
+        testCase.verifyTrue(result.OutputSanity.Passed);
+        testCase.verifyTrue(result.NoiseProfile.SignalIsClean);
+        testCase.verifySize(result.OutputSanity.RawRun.y, ...
+            [numel(result.OutputSanity.MeasuredOutput), numel(cfg.outputs)]);
+        testCase.verifyEqual(result.SystemDynamics.Gain, 0.25, 'AbsTol', 0.005);
+
+            function rawRun = simulate(fullCfg, ~, commands, ~)
+                rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, 1);
+            end
+        end
+
+        function invalidMappingsAndLimitsFailBeforeAcquisition(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json');
+        testCase.verifyError(@() run_motor_validation(cfg, [1 1]), ...
+            'MotorValidation:InvalidChannelPairs');
+        testCase.verifyError(@() run_motor_validation(cfg, 1), ...
+            'MotorValidation:InvalidChannelPairs');
+        testCase.verifyError(@() run_motor_validation(cfg, [1 4]), ...
+            'MotorValidation:InvalidChannelPairs');
+        testCase.verifyError(@() run_motor_validation(cfg, 1, ActuatorIndices=3), ...
+            'MotorValidation:InvalidChannelPairs');
+        testCase.verifyError(@() run_motor_validation(cfg, [1 2], ActuatorIndices=[2 2]), ...
+            'MotorValidation:InvalidChannelPairs');
+        cfg.actuators(2).upperLimit = cfg.actuators(2).upperLimit - 1;
+        testCase.verifyError(@() run_motor_validation(cfg, [1 2]), ...
+            'MotorValidation:UnequalActuatorLimits');
+        end
+    end
+
+    methods (Static, Access = private)
+        function rawRun = simulate_response(cfg, commands, seed)
+        sampleCount = size(commands, 1);
+        output = zeros(sampleCount, numel(cfg.outputs));
+        gains = [0.25 0.35];
+        taus = [0.04 0.06];
+        stream = RandStream('mt19937ar', 'Seed', seed);
+        for channel = 1:size(commands, 2)
+            pole = exp(-1 / (cfg.mcu.sampleRateHz * taus(channel)));
+            output(:, channel) = filter(gains(channel)*(1-pole), [1 -pole], commands(:, channel)) ...
+                + 0.002 * randn(stream, sampleCount, 1);
+        end
+        if size(commands, 2) == 1 && numel(cfg.outputs) > 1
+            output(:, 2) = output(:, 1);
+        elseif numel(cfg.outputs) > size(commands, 2)
+            output(:, end) = 0.123;
+        end
+        rawRun = struct('t', round((0:sampleCount-1).' * 1e6 / cfg.mcu.sampleRateHz), ...
+            'u', commands, 'y', output);
+        end
+    end
+end

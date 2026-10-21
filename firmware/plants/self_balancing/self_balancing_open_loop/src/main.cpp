@@ -41,6 +41,8 @@ WifiCommandServer commandServer;
 void halt() {
   motorA.stop();
   motorB.stop();
+  Serial.println("Startup halted; motors stopped.");
+  Serial.flush();
 
   while (true) {
     delay(1000);
@@ -49,17 +51,39 @@ void halt() {
 
 void setup() {
   Serial.begin(115200);
+  Serial.println("\nSelf-balancing open-loop firmware starting.");
 
-  if (!motorA.begin() || !motorB.begin() || !angleSensor.begin()) {
+  Serial.println("Initializing motor A...");
+  if (!motorA.begin()) {
+    Serial.println("ERROR: motor A PWM initialization failed.");
     halt();
   }
 
+  Serial.println("Initializing motor B...");
+  if (!motorB.begin()) {
+    Serial.println("ERROR: motor B PWM initialization failed.");
+    halt();
+  }
+
+#if SELF_BALANCING_ENABLE_BMI160
+  Serial.println("Initializing BMI160 angle sensor...");
+  if (!angleSensor.begin()) {
+    Serial.println("ERROR: BMI160 initialization failed; check I2C wiring, power, and sensor address.");
+    halt();
+  }
+#else
+  Serial.println("BMI160 disabled; pitch output is a zero placeholder.");
+#endif
+
   motorA.stop();
   motorB.stop();
+  Serial.println("Initializing encoders...");
   encoderA.begin();
   encoderB.begin();
+  Serial.println("Starting acquisition timer...");
   experimentRunner.begin();
 
+  Serial.println("Hardware initialization complete; starting Wi-Fi.");
   commandServer.begin(
     WifiTcpServer::buildConfigFromDefines(),
     wifiConnectTimeoutMs,

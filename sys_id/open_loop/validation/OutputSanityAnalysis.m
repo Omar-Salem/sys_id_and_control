@@ -2,17 +2,20 @@ classdef OutputSanityAnalysis
     properties (Access = private)
         Config
         Protocol
+        AcquireRun
     end
 
     methods
-        function obj = OutputSanityAnalysis(cfg, protocol)
+        function obj = OutputSanityAnalysis(cfg, protocol, acquireRun)
         arguments
             cfg
             protocol
+            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
 
         obj.Config = cfg;
         obj.Protocol = protocol;
+        obj.AcquireRun = acquireRun;
         end
 
         function result = run(obj)
@@ -45,7 +48,7 @@ classdef OutputSanityAnalysis
             plateauDurationSeconds, ...
             steadyWindowFraction);
 
-        rawRun = acquisition.RunAcquisition.acquire_raw_run( ...
+        rawRun = obj.AcquireRun( ...
             cfg, ...
             obj.Protocol, ...
             appliedInput, ...

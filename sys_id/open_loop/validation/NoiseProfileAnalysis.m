@@ -3,20 +3,23 @@ classdef NoiseProfileAnalysis
         Policy
         Config
         Protocol
+        AcquireRun
         SystemDynamics
     end
 
     methods
-        function obj = NoiseProfileAnalysis(policy, cfg, protocol, systemDynamics)
+        function obj = NoiseProfileAnalysis(policy, cfg, protocol, systemDynamics, acquireRun)
         arguments
             policy
             cfg
             protocol
             systemDynamics
+            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
         obj.Policy = policy;
         obj.Config = cfg;
         obj.Protocol = protocol;
+        obj.AcquireRun = acquireRun;
         obj.SystemDynamics = systemDynamics;
         end
 
@@ -28,7 +31,7 @@ classdef NoiseProfileAnalysis
             obj.Config.actuators, inputLevels, settings);
         obj.print_acquisition_summary(inputLevels, settings);
 
-        rawRun = acquisition.RunAcquisition.acquire_raw_run( ...
+        rawRun = obj.AcquireRun( ...
             obj.Config, obj.Protocol, profile.InputVector, ...
             "noise profile steady holds");
         acquisition.RunValidator.validate_finite_vector( ...

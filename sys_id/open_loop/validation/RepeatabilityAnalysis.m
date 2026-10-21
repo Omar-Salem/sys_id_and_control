@@ -3,21 +3,24 @@ classdef RepeatabilityAnalysis
         Policy
         Config
         Protocol
+        AcquireRun
         SystemDynamics
     end
 
     methods
-        function obj = RepeatabilityAnalysis(policy, cfg, protocol, systemDynamics)
+        function obj = RepeatabilityAnalysis(policy, cfg, protocol, systemDynamics, acquireRun)
         arguments
             policy
             cfg
             protocol
             systemDynamics
+            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
 
         obj.Policy = policy;
         obj.Config = cfg;
         obj.Protocol = protocol;
+        obj.AcquireRun = acquireRun;
         obj.SystemDynamics = systemDynamics;
         end
 
@@ -155,7 +158,7 @@ classdef RepeatabilityAnalysis
                 runIndex, ...
                 settings.RunCount);
 
-            rawRun = acquisition.RunAcquisition.acquire_raw_run( ...
+            rawRun = obj.AcquireRun( ...
                 obj.Config, ...
                 obj.Protocol, ...
                 appliedInput, ...

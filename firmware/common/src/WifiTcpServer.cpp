@@ -38,9 +38,11 @@ void WifiTcpServer::begin(
   timeoutReported = false;
 
   if (!hasText(config.ssid)) {
+    Serial.println("Wi-Fi not started: no SSID configured.");
     return;
   }
 
+  Serial.printf("Wi-Fi connecting to: %s\n", config.ssid);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(config.hostname);
   WiFi.begin(config.ssid, config.password);
@@ -68,6 +70,8 @@ WifiTcpServerEvent WifiTcpServer::poll() {
     if (!wasConnected) {
       wasConnected = true;
       timeoutReported = false;
+      Serial.printf("Wi-Fi connected: %s (IP: %s)\n",
+        WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
       return WifiTcpServerEvent::connected;
     }
 
@@ -79,6 +83,7 @@ WifiTcpServerEvent WifiTcpServer::poll() {
     stopMdns();
     stopOta();
     wasConnected = false;
+    Serial.printf("Wi-Fi disconnected: %s\n", config.ssid);
     return WifiTcpServerEvent::disconnected;
   }
 
@@ -87,6 +92,9 @@ WifiTcpServerEvent WifiTcpServer::poll() {
       connectionTimeoutMs > 0 &&
       millis() - connectionStartTimeMs >= connectionTimeoutMs) {
     timeoutReported = true;
+    Serial.printf("Wi-Fi connection timeout: %s after %lu ms (status: %d).\n",
+      config.ssid, static_cast<unsigned long>(connectionTimeoutMs),
+      static_cast<int>(WiFi.status()));
     return WifiTcpServerEvent::connectionTimeout;
   }
 

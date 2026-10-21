@@ -23,7 +23,9 @@ void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
   motorBVelocityEstimator.estimateAngularVelocity(
     encoderB,
     loopPeriodUs);
+#if SELF_BALANCING_ENABLE_BMI160
   angleSensor.readPitchRad();
+#endif
 }
 
 ExperimentRunner::Sample ExperimentRunner::readSample(
@@ -38,6 +40,10 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
     motorBVelocityEstimator.estimateAngularVelocity(
       encoderB,
       elapsedSinceLastTickUs);
+  float pitchRad = 0.0f;
+#if SELF_BALANCING_ENABLE_BMI160
+  pitchRad = angleSensor.readPitchRad();
+#endif
 
   const Sample sample = {
     timestampUs,
@@ -45,7 +51,7 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
     {
       motorAVelocityRadPerSec,
       motorBVelocityRadPerSec,
-      angleSensor.readPitchRad()
+      pitchRad
     }
   };
 

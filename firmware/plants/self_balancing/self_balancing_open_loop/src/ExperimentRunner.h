@@ -13,6 +13,10 @@
 #error "SELF_BALANCING_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
 #endif
 
+#ifndef SELF_BALANCING_ENABLE_BMI160
+#define SELF_BALANCING_ENABLE_BMI160 1
+#endif
+
 using ExperimentResultSample = ResultSample<int16_t, 2, 3>;
 
 class ExperimentRunner final
