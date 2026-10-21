@@ -15,13 +15,20 @@ try
         cfg.outputs);
 
     %% Stage 1: validate output signal sanity against a monotonic staircase.
-    outputSanity = run_output_sanity(cfg, protocol);
+    outputSanityAnalysis = OutputSanityAnalysis(cfg, protocol);
+    outputSanity = outputSanityAnalysis.run();
 
     %% Stage 2: fit the low-order dynamics required to size validation inputs.
-    systemDynamics = run_system_dynamics(cfg, protocol);
+    dynamicsPlanner = SystemDynamicsPlanner(DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
+    dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol);
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg);
+    dynamicsPlan = dynamicsPlanner.run();
+    systemDynamics = dynamicsAnalysis.run_candidate(dynamicsPlan, dynamicsAcquisition);
 
     %% Stage 3: gate noise amplitude and spectrum across the identified plant band.
-    noiseProfile = run_noise_profile(cfg, protocol, systemDynamics);
+    noiseProfileAnalysis = NoiseProfileAnalysis( ...
+        DcMotorNoiseProfilePolicy(), cfg, protocol, systemDynamics);
+    noiseProfile = noiseProfileAnalysis.run();
     plot_dynamics_band_vs_output_spectra( ...
         noiseProfile, ...
         systemDynamics, ...
@@ -30,13 +37,18 @@ try
     require_clean_signal(noiseProfile);
 
     %% Stage 4: audit the configured sample rate against fitted dynamics.
-    sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics);
+    sampleRateAuditAnalysis = SampleRateAudit(cfg, systemDynamics);
+    sampleRateAudit = sampleRateAuditAnalysis.run();
 
     %% Stage 5: audit repeatability under the DC motor dynamic validation command.
-    repeatability = run_repeatability(cfg, protocol, systemDynamics);
+    repeatabilityAnalysis = RepeatabilityAnalysis( ...
+        DcMotorRepeatabilityPolicy(), cfg, protocol, systemDynamics);
+    repeatability = repeatabilityAnalysis.run();
 
     %% Stage 6: map output range across the DC motor actuator envelope.
-    outputRange = run_output_range(cfg, protocol, systemDynamics);
+    outputRangeAnalysis = OutputRangeAnalysis( ...
+        DcMotorOutputRangePolicy(), cfg, protocol, systemDynamics);
+    outputRange = outputRangeAnalysis.run();
 
     print_script_elapsed_time("DC motor validation", scriptTimer, "completed");
 catch scriptError
@@ -50,37 +62,6 @@ fprintf("\n%s %s in %.2f seconds.\n", ...
     scriptName, ...
     completionState, ...
     elapsedSeconds);
-end
-
-function systemDynamics = run_system_dynamics(cfg, protocol)
-planner = SystemDynamicsPlanner( ...
-    DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
-acquisition = SystemDynamicsAcquisition(cfg, protocol);
-analysis = SystemDynamicsAnalysis(cfg);
-plan = planner.run();
-systemDynamics = analysis.run_candidate(plan, acquisition);
-end
-
-function sampleRateAudit = run_sample_rate_audit(cfg, systemDynamics)
-sampleRateAuditAnalysis = SampleRateAudit(cfg, systemDynamics);
-sampleRateAudit = sampleRateAuditAnalysis.run();
-end
-
-function outputSanity = run_output_sanity(cfg, protocol)
-outputSanityAnalysis = OutputSanityAnalysis( ...
-    cfg, ...
-    protocol);
-outputSanity = outputSanityAnalysis.run();
-end
-
-function noiseProfile = run_noise_profile(cfg, protocol, systemDynamics)
-noiseProfilePolicy = DcMotorNoiseProfilePolicy();
-noiseProfileAnalysis = NoiseProfileAnalysis( ...
-    noiseProfilePolicy, ...
-    cfg, ...
-    protocol, ...
-    systemDynamics);
-noiseProfile = noiseProfileAnalysis.run();
 end
 
 function require_clean_signal(noiseProfile)
@@ -170,24 +151,4 @@ legend(spectrogramAxes, [fittedBoundary; confidenceBoundary], ...
     "Location", "northeast");
 title(spectrogramAxes, ...
     "Concatenated steady-window residual spectrogram");
-end
-
-function repeatability = run_repeatability(cfg, protocol, systemDynamics)
-repeatabilityPolicy = DcMotorRepeatabilityPolicy();
-repeatabilityAnalysis = RepeatabilityAnalysis( ...
-    repeatabilityPolicy, ...
-    cfg, ...
-    protocol, ...
-    systemDynamics);
-repeatability = repeatabilityAnalysis.run();
-end
-
-function outputRange = run_output_range(cfg, protocol, systemDynamics)
-outputRangePolicy = DcMotorOutputRangePolicy();
-outputRangeAnalysis = OutputRangeAnalysis( ...
-    outputRangePolicy, ...
-    cfg, ...
-    protocol, ...
-    systemDynamics);
-outputRange = outputRangeAnalysis.run();
 end

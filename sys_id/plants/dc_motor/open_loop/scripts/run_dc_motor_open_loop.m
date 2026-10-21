@@ -18,48 +18,62 @@ try
         cfg.outputs);
 
     %% Stage 1: fit the low-order step response used to size later experiments.
-    systemDynamics = run_system_dynamics(cfg, protocol);
+    dynamicsPlanner = SystemDynamicsPlanner(DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
+    dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol);
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg);
+    dynamicsPlan = dynamicsPlanner.run();
+    systemDynamics = dynamicsAnalysis.run_candidate(dynamicsPlan, dynamicsAcquisition);
     save_system_dynamics_cache(resourceRoot, cfg, systemDynamics);
 
     %% Stage 2: find the DC motor breakaway and hold commands.
-    deadzone = run_deadzone(cfg, protocol, systemDynamics);
+    deadzoneDiscovery = DeadzoneDiscovery(DcMotorDeadzonePolicy(), cfg, protocol, systemDynamics);
+    deadzone = deadzoneDiscovery.run();
 
     %% Stage 3: acquire training, validation, and extrapolation datasets.
-    identification = run_identification(cfg, protocol, systemDynamics);
+    identificationAcquirer = IdentificationDataAcquirer( ...
+        DcMotorIdentificationPolicy(), cfg, protocol, systemDynamics);
+    identification = identificationAcquirer.run();
     training = identification.Training;
     validation = identification.Validation;
     extrapolation = identification.Extrapolation;
 
     %% Stage 4: verify dataset richness and discover the model order candidate.
-    richness = run_data_richness(identification, systemDynamics);
+    richnessAnalysis = DataRichnessAnalysis();
+    richness = richnessAnalysis.run(identification, systemDynamics);
     estimated_order = richness.EstimatedOrder;
     richness_check_table = richness.CheckTable;
     richness_diagnosis_table = richness.DiagnosisTable;
 
     %% Stage 5: fit and rank linear model candidates.
-    modelFit = run_model_fitting(cfg, identification, richness);
+    modelFitter = model_fitting.LinearModelFitter();
+    selectionConfig = cfg.identification.modelSelection;
+    modelSelectionSettings = struct( ...
+        "MinimumValidationFitPercent", selectionConfig.minimumValidationFitPercent, ...
+        "ResidualSignificanceLevel", selectionConfig.residualSignificanceLevel, ...
+        "ResidualMaximumLagSamples", selectionConfig.residualMaximumLagSamples);
+    modelFit = modelFitter.run(identification, richness, modelSelectionSettings, ...
+        cfg.controller.robustnessRequirements.directFeedthroughTolerance);
     candidateRows = modelFit.Candidates;
     bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;
 
     %% Stage 6: estimate plant uncertainty across the identified frequency band.
-    modelUncertainty = run_linear_model_uncertainty_estimation( ...
-        modelFit, ...
-        identification);
+    uncertaintyEstimator = model_fitting.LinearModelUncertaintyEstimator();
+    modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
 
     %% Stage 7: tune the linear PIDF controller.
-    controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics);
+    controllerTuner = controller_design.LinearControllerTuner();
+    controller = controllerTuner.run(modelFit, systemDynamics, cfg.controller.tuning);
     plant = controller.Plant;
     pidController = controller.PidController;
     loop = controller.Loop;
     controller_tuning_target = controller.TuningTarget;
 
     %% Stage 8: check mathematical controller robustness.
-    controllerRobustness = run_linear_controller_robustness( ...
-        cfg, ...
-        controller, ...
-        modelUncertainty);
+    robustnessChecker = controller_design.robustness.LinearControllerRobustnessChecker();
+    controllerRobustness = robustnessChecker.run( ...
+        controller, cfg.controller.robustnessRequirements, modelUncertainty);
     plant_is_stable = controllerRobustness.PlantIsStable;
     plant_has_direct_feedthrough = controllerRobustness.PlantHasDirectFeedthrough;
     nominal_metrics = controllerRobustness.NominalMetrics;
@@ -74,11 +88,9 @@ try
     controllerImplementation = controllerCodeGenerator.prepare_controller_data( ...
         cfg, ...
         controller);
-    deploymentReadiness = run_controller_deployment_readiness( ...
-        cfg, ...
-        controller, ...
-        controllerRobustness, ...
-        controllerImplementation);
+    readinessChecker = controller_design.ControllerDeploymentReadinessChecker();
+    deploymentReadiness = readinessChecker.run( ...
+        cfg, controller, controllerRobustness, controllerImplementation);
     controller_is_deployment_ready = ...
         deploymentReadiness.ControllerIsDeploymentReady;
 
@@ -88,10 +100,7 @@ try
             "Refusing to generate PID controller code. See deployment readiness summary above.");
     end
 
-    controllerCodegen = run_pid_controller_codegen( ...
-        cfg, ...
-        controllerCodeGenerator, ...
-        controllerImplementation);
+    controllerCodegen = controllerCodeGenerator.run(cfg, controllerImplementation);
     controller_codegen_path = controllerCodegen.Path;
     controller_codegen = controllerCodegen.Data;
 
@@ -133,84 +142,4 @@ signature = struct( ...
     SystemDynamicsPlanner.DefaultPreStepDurationSeconds, ...
     "SystemDynamicsStepDurationSeconds", ...
     SystemDynamicsPlanner.DefaultStepDurationSeconds);
-end
-
-function systemDynamics = run_system_dynamics(cfg, protocol)
-planner = SystemDynamicsPlanner( ...
-    DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
-acquisition = SystemDynamicsAcquisition(cfg, protocol);
-analysis = SystemDynamicsAnalysis(cfg);
-plan = planner.run();
-systemDynamics = analysis.run_candidate(plan, acquisition);
-end
-
-function deadzone = run_deadzone(cfg, protocol, systemDynamics)
-discovery = DeadzoneDiscovery( ...
-    DcMotorDeadzonePolicy(), cfg, protocol, systemDynamics);
-deadzone = discovery.run();
-end
-
-function identification = run_identification(cfg, protocol, systemDynamics)
-identificationPolicy = DcMotorIdentificationPolicy();
-identificationDataAcquirer = IdentificationDataAcquirer( ...
-    identificationPolicy, ...
-    cfg, ...
-    protocol, ...
-    systemDynamics);
-identification = identificationDataAcquirer.run();
-end
-
-function richness = run_data_richness(identification, systemDynamics)
-richnessAnalysis = DataRichnessAnalysis();
-richness = richnessAnalysis.run(identification, systemDynamics);
-end
-
-function modelFit = run_model_fitting(cfg, identification, richness)
-    modelFitter = model_fitting.LinearModelFitter();
-selectionConfig = cfg.identification.modelSelection;
-modelSelectionSettings = struct( ...
-    "MinimumValidationFitPercent", selectionConfig.minimumValidationFitPercent, ...
-    "ResidualSignificanceLevel", selectionConfig.residualSignificanceLevel, ...
-    "ResidualMaximumLagSamples", selectionConfig.residualMaximumLagSamples);
-modelFit = modelFitter.run( ...
-    identification, ...
-    richness, ...
-    modelSelectionSettings, ...
-    cfg.controller.robustnessRequirements.directFeedthroughTolerance);
-end
-
-function controller = run_linear_controller_tuning(cfg, modelFit, systemDynamics)
-controllerTuner = controller_design.LinearControllerTuner();
-controller = controllerTuner.run(modelFit, systemDynamics, cfg.controller.tuning);
-end
-
-function modelUncertainty = run_linear_model_uncertainty_estimation( ...
-        modelFit, identification)
-modelUncertaintyEstimator = model_fitting.LinearModelUncertaintyEstimator();
-modelUncertainty = modelUncertaintyEstimator.run(modelFit, identification);
-end
-
-function controllerRobustness = run_linear_controller_robustness( ...
-        cfg, controller, modelUncertainty)
-robustnessChecker = ...
-    controller_design.robustness.LinearControllerRobustnessChecker();
-controllerRobustness = robustnessChecker.run( ...
-    controller, ...
-    cfg.controller.robustnessRequirements, ...
-    modelUncertainty);
-end
-
-function readiness = run_controller_deployment_readiness( ...
-        cfg, controller, controllerRobustness, controllerImplementation)
-readinessChecker = controller_design.ControllerDeploymentReadinessChecker();
-readiness = readinessChecker.run( ...
-    cfg, ...
-    controller, ...
-    controllerRobustness, ...
-    controllerImplementation);
-end
-
-function controllerCodegen = run_pid_controller_codegen( ...
-        cfg, controllerCodeGenerator, controllerImplementation)
-controllerCodegen = controllerCodeGenerator.run(cfg, controllerImplementation);
 end

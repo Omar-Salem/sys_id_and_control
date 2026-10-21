@@ -5,16 +5,21 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 300,
     "pins": {
-      "motorAPwm": 14,
-      "motorAIn1": 26,
-      "motorAIn2": 27,
-      "encoderA1": 36,
-      "encoderA2": 39,
-      "motorBPwm": 32,
-      "motorBIn1": 25,
-      "motorBIn2": 33,
-      "encoderB1": 34,
-      "encoderB2": 35
+      "encoderA1": 34,
+      "encoderA2": 35,
+
+      "encoderB1": 32,
+      "encoderB2": 33,
+
+      "motorBPwm": 25,
+
+      "motorBIn2": 26,
+      "motorBIn1": 27,
+
+      "motorAIn1": 14,
+      "motorAIn2": 12,
+
+      "motorAPwm": 13
     }
   },
   "actuators": [
@@ -24,7 +29,7 @@
       "dataType": "int16",
       "fullScaleLowerLimit": -255,
       "fullScaleUpperLimit": 255,
-      "operatingLimitPercent": 40
+      "operatingLimitPercent": 90
     },
     {
       "name": "motorBCommand",
@@ -32,7 +37,7 @@
       "dataType": "int16",
       "fullScaleLowerLimit": -255,
       "fullScaleUpperLimit": 255,
-      "operatingLimitPercent": 40
+      "operatingLimitPercent": 90
     }
   ],
   "outputs": [

@@ -1,5 +1,35 @@
 classdef LinearControllerRobustnessCheckerTest < matlab.unittest.TestCase
     methods (Test)
+        function nativeFeedbackPreservesContinuousAndDelayedDiscreteMetrics(testCase)
+        analyzer = controller_design.robustness.LinearRobustnessAnalyzer();
+        loops = {tf(2, [1 2 1]), tf(0.1, [1 -0.8], 0.01, 'InputDelay', 3)};
+        frequency = logspace(-2, 1, 50).';
+        envelope = linspace(0.1, 0.3, numel(frequency)).';
+        for index = 1:numel(loops)
+            loop = loops{index};
+            metrics = analyzer.loop_metrics(loop);
+            expectedSensitivity = feedback(1, ss(loop));
+            expectedClosedLoop = feedback(ss(loop), 1);
+            if loop.Ts > 0
+                expectedClosedLoop = absorbDelay(expectedClosedLoop);
+                expectedSensitivity = absorbDelay(expectedSensitivity);
+            end
+            testCase.verifyEqual(metrics.closedLoopStable, isstable(expectedClosedLoop));
+            testCase.verifyEqual(metrics.sensitivityPeak, norm(expectedSensitivity, inf), ...
+                'AbsTol', 1e-10);
+
+            loopResponse = reshape(freqresp(loop, frequency), [], 1);
+            expectedIndex = envelope .* abs(loopResponse ./ (1 + loopResponse));
+            result = analyzer.evaluate_multiplicative_uncertainty(loop, ...
+                struct('FrequencyRadPerSecond', frequency, 'RelativeErrorEnvelope', envelope));
+            testCase.verifyEqual(result.robustStabilityIndex, expectedIndex, 'AbsTol', 1e-10);
+            [expectedWorst, worstIndex] = max(expectedIndex);
+            testCase.verifyEqual(result.worstCaseIndex, expectedWorst, 'AbsTol', 1e-10);
+            testCase.verifyEqual(result.worstCaseFrequencyRadPerSecond, frequency(worstIndex));
+            testCase.verifyEqual(result.isRobustlyStable, expectedWorst < 1);
+        end
+        end
+
         function feedthroughCheckUsesCompleteDiscreteResponse(testCase)
         analyzer = controller_design.robustness.LinearRobustnessAnalyzer();
         requirements = struct("directFeedthroughTolerance", 1e-9);

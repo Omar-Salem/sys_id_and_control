@@ -32,6 +32,25 @@ classdef DataRichnessAnalysis
         end
     end
 
+    methods (Static)
+        function matrix = input_hankel_matrix(experiments, rowCount)
+        blocks = cell(size(experiments));
+        for experiment = 1:numel(experiments)
+            input = experiments{experiment};
+            if isvector(input)
+                input = input(:);
+            end
+            channels = cell(1, size(input, 2));
+            for channel = 1:numel(channels)
+                values = input(:, channel);
+                channels{channel} = hankel(values(1:rowCount), values(rowCount:end));
+            end
+            blocks{experiment} = vertcat(channels{:});
+        end
+        matrix = horzcat(blocks{:});
+        end
+    end
+
     methods (Access = private)
         function order = discover_order(~, training)
         orderSearchCumulativeLimit = 0.95;
@@ -186,33 +205,15 @@ classdef DataRichnessAnalysis
 
         function conditionNumber = calculate_information_matrix_condition(obj, ...
                 inputExperiments, hankelRows, dataSetName)
-        hankelBlocks = cell(numel(inputExperiments), 1);
-
-        for experimentIndex = 1:numel(inputExperiments)
-            input = obj.as_sample_matrix( ...
-                inputExperiments{experimentIndex});
-            if size(input, 1) < hankelRows
-                error("SYSID:RichnessExperimentTooShort", ...
-                    "%s experiment %.0f has %.0f samples, but Hankel rows is %.0f.", ...
-                    dataSetName, ...
-                    experimentIndex, ...
-                    size(input, 1), ...
-                    hankelRows);
-            end
-
-            channelBlocks = cell(size(input, 2), 1);
-            for channelIndex = 1:size(input, 2)
-                inputChannel = input(:, channelIndex);
-                channelBlocks{channelIndex} = hankel( ...
-                    inputChannel(1:hankelRows), ...
-                    inputChannel(hankelRows:end));
-            end
-
-            hankelBlocks{experimentIndex} = vertcat(channelBlocks{:});
+        counts = cellfun(@(input) size(obj.as_sample_matrix(input), 1), inputExperiments);
+        short = find(counts < hankelRows, 1);
+        if ~isempty(short)
+            error("SYSID:RichnessExperimentTooShort", ...
+                "%s experiment %.0f has %.0f samples, but Hankel rows is %.0f.", ...
+                dataSetName, short, counts(short), hankelRows);
         end
-
-        informationMatrix = [hankelBlocks{:}];
-        conditionNumber = cond(informationMatrix * informationMatrix');
+        matrix = DataRichnessAnalysis.input_hankel_matrix(inputExperiments, hankelRows);
+        conditionNumber = cond(matrix * matrix');
         end
 
         function powerRatioPercent = calculate_high_frequency_power_ratio_percent(obj, ...

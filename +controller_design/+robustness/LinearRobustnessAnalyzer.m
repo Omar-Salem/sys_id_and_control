@@ -2,9 +2,9 @@ classdef LinearRobustnessAnalyzer
     methods
         function metrics = loop_metrics(obj, loop)
         loopStateSpace = ss(loop);
-        unityFeedback = obj.make_unity_feedback_model(loopStateSpace);
-        closedLoop = feedback(loopStateSpace, unityFeedback);
-        sensitivity = feedback(unityFeedback, loopStateSpace);
+        feedbackModels = loopsens(loopStateSpace, 1);
+        closedLoop = feedbackModels.To;
+        sensitivity = feedbackModels.So;
         [gainMargin, phaseMargin] = margin(loopStateSpace);
         allMargins = allmargin(loopStateSpace);
         allGainMarginsDb = arrayfun( ...
@@ -75,9 +75,8 @@ classdef LinearRobustnessAnalyzer
         function result = evaluate_multiplicative_uncertainty(~, ...
                 loop, modelUncertainty)
         frequencyRadPerSecond = modelUncertainty.FrequencyRadPerSecond;
-        loopResponse = squeeze(freqresp(tf(loop), frequencyRadPerSecond));
-        loopResponse = loopResponse(:);
-        complementarySensitivity = loopResponse ./ (1 + loopResponse);
+        complementarySensitivity = reshape(freqresp( ...
+            feedback(ss(loop), 1), frequencyRadPerSecond), [], 1);
         robustStabilityIndex = ...
             modelUncertainty.RelativeErrorEnvelope(:) .* ...
             abs(complementarySensitivity);
@@ -180,14 +179,6 @@ classdef LinearRobustnessAnalyzer
             "gainMarginFrequenciesRadPerSecond", zeros(0, 1), ...
             "allPhaseMarginsDeg", zeros(0, 1), ...
             "phaseMarginFrequenciesRadPerSecond", zeros(0, 1));
-        end
-
-        function unityFeedback = make_unity_feedback_model(~, loopStateSpace)
-        if loopStateSpace.Ts == 0
-            unityFeedback = ss([], [], [], 1);
-            return
-        end
-        unityFeedback = ss([], [], [], 1, loopStateSpace.Ts);
         end
 
         function value = gain_margin_to_db(~, gainMargin)

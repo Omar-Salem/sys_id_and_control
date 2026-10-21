@@ -398,30 +398,15 @@ classdef IdentificationDataAcquirer
         end
 
         function hasFullRank = has_full_hankel_row_rank(commands, hankelRows)
-        hankelBlocks = cell(numel(commands), 1);
-
-        for experimentIndex = 1:numel(commands)
-            input = IdentificationDataAcquirer.as_sample_matrix( ...
-                double(commands{experimentIndex}));
-            input = detrend(input, 0);
-            if size(input, 1) < hankelRows
-                hasFullRank = false;
-                return
-            end
-
-            channelBlocks = cell(size(input, 2), 1);
-            for channelIndex = 1:size(input, 2)
-                inputChannel = input(:, channelIndex);
-                channelBlocks{channelIndex} = hankel( ...
-                    inputChannel(1:hankelRows), ...
-                    inputChannel(hankelRows:end));
-            end
-
-            hankelBlocks{experimentIndex} = vertcat(channelBlocks{:});
+        inputs = cellfun(@(input) detrend(double( ...
+            IdentificationDataAcquirer.as_sample_matrix(input)), 0), ...
+            commands, 'UniformOutput', false);
+        if any(cellfun(@(input) size(input, 1), inputs) < hankelRows)
+            hasFullRank = false;
+            return
         end
-
-        informationMatrix = [hankelBlocks{:}];
-        hasFullRank = rank(informationMatrix) == size(informationMatrix, 1);
+        matrix = DataRichnessAnalysis.input_hankel_matrix(inputs, hankelRows);
+        hasFullRank = rank(matrix) == size(matrix, 1);
         end
 
         function commands = build_validation_commands(actuatorCfg, bandwidthHz, ...

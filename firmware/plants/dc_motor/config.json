@@ -7,8 +7,10 @@
     "pins": {
       "encoderA": 34,
       "encoderB": 35,
+
       "motorIn1": 14,
       "motorIn2": 12,
+      
       "motorPwm": 13
     }
   },

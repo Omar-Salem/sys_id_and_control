@@ -61,12 +61,12 @@ classdef LinearControllerTuner
             "System dynamics bandwidth must contain at least one finite positive value.");
         end
 
-        function plot_controller_diagnostics(obj, loop)
+        function plot_controller_diagnostics(~, loop)
         loopStateSpace = ss(loop);
-        unityFeedback = obj.make_unity_feedback_model(loopStateSpace);
-        closedLoop = feedback(loopStateSpace, unityFeedback);
-        sensitivity = feedback(unityFeedback, loopStateSpace);
-        complementarySensitivity = feedback(loopStateSpace, unityFeedback);
+        feedbackModels = loopsens(loopStateSpace, 1);
+        closedLoop = feedbackModels.To;
+        sensitivity = feedbackModels.So;
+        complementarySensitivity = feedbackModels.To;
 
         figure(Name="Controller Open-Loop Bode Margin", NumberTitle="off");
         margin(loopStateSpace);
@@ -88,15 +88,6 @@ classdef LinearControllerTuner
         grid on;
         title("Sensitivity Functions");
         legend("S = 1/(1+L)", "T = L/(1+L)", "Location", "best");
-        end
-
-        function unityFeedback = make_unity_feedback_model(~, loopStateSpace)
-        if loopStateSpace.Ts == 0
-            unityFeedback = ss([], [], [], 1);
-            return
-        end
-
-        unityFeedback = ss([], [], [], 1, loopStateSpace.Ts);
         end
     end
 end
