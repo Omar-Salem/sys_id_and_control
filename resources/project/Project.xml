@@ -992,22 +992,32 @@
                 <File Location="aeropendulum">
                     <Info/>
                     <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="aeropendulum_eom.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                    <File Location="aeropendulum_nonlinear_eom.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                     <File Location="config.json"><Info/></File>
                     <File Location="open_loop">
                         <Info/>
                         <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                        <File Location="select_safe_aeropendulum_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        <File Location="functions">
+                            <Info/>
+                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="aeropendulum_step_energy_bound.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="validate_aeropendulum.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="validate_aeropendulum_output_sanity.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="audit_aeropendulum_operating_limit.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="maximum_aeropendulum_step_work.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="select_safe_aeropendulum_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                        </File>
                         <File Location="classes">
                             <Info/>
                             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="AeropendulumMovementCheck.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumSystemDynamicsInputPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
                         <File Location="scripts">
                             <Info/>
                             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="run_aeropendulum_movement_sanity.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="run_aeropendulum_drop_test.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="run_aeropendulum_system_dynamics.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
                     </File>
                 </File>
@@ -1121,6 +1131,9 @@
         <Reference Location="45b20db4-773d-4ee0-810c-4143500b53f8">
             <Info Ref="sys_id/plants/aeropendulum/open_loop/classes" Type="Relative"/>
         </Reference>
+        <Reference Location="e355931c-eb56-48ac-bd38-7afc22c225a3">
+            <Info Ref="sys_id/plants/aeropendulum/open_loop/functions" Type="Relative"/>
+        </Reference>
         <Reference Location="18796842-02d8-4453-b911-ff615651159b">
             <Info Ref="sys_id/plants/aeropendulum/open_loop/scripts" Type="Relative"/>
         </Reference>
@@ -1138,6 +1151,9 @@
         </Reference>
         <Reference Location="a1d1f89b-8290-4864-ae1a-70a1c9abb171">
             <Info Ref="sys_id/plants/dc_motor/open_loop/scripts" Type="Relative"/>
+        </Reference>
+        <Reference Location="b96dc0da-8c9c-4f70-979e-7609c54a437e">
+            <Info Ref="sys_id/plants/dc_motor/open_loop/functions" Type="Relative"/>
         </Reference>
         <Reference Location="c6dfb949-417a-43e2-a80e-1a7facb1120a">
             <Info Ref="sys_id/open_loop/validation" Type="Relative"/>

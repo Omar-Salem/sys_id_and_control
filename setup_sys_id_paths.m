@@ -38,6 +38,7 @@ for plantIndex = 1:numel(plantFolders)
         methodFolder = fullfile(plantFolder, methodNames(methodIndex));
         add_path_if_folder(methodFolder);
         add_path_if_folder(fullfile(methodFolder, "classes"));
+        add_path_if_folder(fullfile(methodFolder, "functions"));
         add_path_if_folder(fullfile(methodFolder, "scripts"));
     end
 end

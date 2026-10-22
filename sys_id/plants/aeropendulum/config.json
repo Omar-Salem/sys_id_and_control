@@ -10,7 +10,7 @@
   },
   "validation": {
     "outputSanity": {
-      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeOutputSpanFraction": 0.1,
       "isolatedSpikeJumpFloor": 0.01,
       "isolatedSpikeJumpFloor_comment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
     },
@@ -31,6 +31,39 @@
       "minimumResponseToNoiseRatio_comment": "Require the fitted safe-step response span to exceed nine times the median robust steady-window noise sigma.",
       "minimumSpectralBandBinCount": 3,
       "minimumSpectralBandBinCount_comment": "Minimum positive-frequency bins needed through the plant band for a resolved in-band noise estimate."
+    },
+    "movementDiscovery": {
+      "pulseSeconds": 0.25,
+      "prePulseSeconds": 2.0,
+      "recoverySeconds": 6.0,
+      "commandIncrementUs": 5,
+      "minimumMovementDegrees": 0.5,
+      "maximumRestSpanDegrees": 0.5,
+      "maximumExcursionDegrees": 5.0,
+      "startCommandUs": 1000,
+      "minimumIdentificationResponseDegrees": 1.0,
+      "minimumResponseToNoiseRatio": 12,
+      "confirmationPulseCount": 2,
+      "responseWindowSeconds": 0.5
     }
+  },
+  "nonlinearIdentification": {
+    "commandFractions": [
+      0.35,
+      0.65,
+      1.0
+    ],
+    "trainingPulseSeconds": 4.0,
+    "validationPulseSeconds": 2.5,
+    "restSeconds": 6.0,
+    "maximumRestSpanDegrees": 1.0,
+    "testPulseSeconds": 1.5,
+    "modelOrders": [
+      2,
+      3,
+      4
+    ],
+    "nonlinearUnits": 6,
+    "maximumFitIterations": 50
   }
 }

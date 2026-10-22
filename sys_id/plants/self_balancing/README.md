@@ -18,7 +18,8 @@ The script runs three cases in order:
 2. **Motor B only:** motor A is commanded to zero.
 3. **Simultaneous:** both motors receive the same command.
 
-Each case uses the shared `run_motor_validation` workflow with the same six stages:
+Each case uses `run_motor_validation` from
+`sys_id/plants/dc_motor/open_loop/functions/` with the same six stages:
 output sanity, step-response dynamics, noise, sample-rate audit, repeatability,
 and output range. Only the active motors are subjected to response checks. Every
 experiment retains all two-input, three-output records, including the inactive

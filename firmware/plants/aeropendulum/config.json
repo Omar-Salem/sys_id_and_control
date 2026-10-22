@@ -5,13 +5,13 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 300,
     "pins": {
-      "esc": 14
+      "esc": 12
     }
   },
   "rig": {
-    "massKg": 0.19662,
-    "centerOfMassArmEstimateMillimeters": 75,
-    "centerOfMassArmEstimateMillimeters_comment": "Balance the complete moving assembly with the arm horizontal on a thin edge running across the arm. Measure along the arm from the pivot axis to the balance point, and record the result in millimeters. Include every part that moves with the arm.",
+    "massKg": 0.292,
+    "centerOfMassArmEstimateMillimeters": 144,
+    "centerOfMassArmEstimateMillimeters_comment": "Distance from the pivot axis to the COM.",
     "motorMomentArmMillimeters": 319.5,
     "motorMomentArmMillimeters_comment": "Measure the shortest distance from the pivot axis to the motor's thrust line, which follows the propeller shaft centerline. If the thrust line is perpendicular to the arm, measure from the pivot axis to the shaft centerline. Record the result in millimeters."
   },
