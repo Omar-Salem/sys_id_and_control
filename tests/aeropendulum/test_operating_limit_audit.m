@@ -19,7 +19,7 @@ map = pchip([1000 1100], [0 .5] * energy / factor);
 audit = audit_aeropendulum_operating_limit(cfg, map);
 verifyFalse(testCase, audit.MapCoversConfiguredRange);
 verifyFalse(testCase, audit.IsFeasible);
-verifyEqual(testCase, audit.RecommendedOperatingLimitPercent, 9);
+verifyEqual(testCase, audit.RecommendedOperatingLimitPercent, 8);
 end
 
 function testFeasibleLimitAndBoundedSelection(testCase)
@@ -30,7 +30,7 @@ map = pchip([1000 1100 1200 1300], [0 .5 1.1 1.5] * energy / factor);
 audit = audit_aeropendulum_operating_limit(cfg, map);
 verifyTrue(testCase, audit.IsFeasible);
 selection = select_safe_aeropendulum_step(cfg, map);
-verifyEqual(testCase, selection.CommandUs, 1090);
+verifyEqual(testCase, selection.CommandUs, 1085);
 end
 
 function testInteriorThrustPeak(testCase)
@@ -55,10 +55,10 @@ map = pchip([1000 1100 1200], [0 .7 .85] * energy / factor);
 audit = audit_aeropendulum_operating_limit(cfg, map);
 selection = select_safe_aeropendulum_step(cfg, map);
 verifyFalse(testCase, audit.IsFeasible);
-verifyEqual(testCase, selection.CommandUs, 1090);
+verifyEqual(testCase, selection.CommandUs, 1085);
 verifyEqual(testCase, selection.EnergyReserveFraction, .2);
 verifyEqual(testCase, selection.MaximumBoundedCommandUs, 1100);
-verifyEqual(testCase, selection.CommandBackoffFraction, .1);
+verifyEqual(testCase, selection.CommandBackoffFraction, .15);
 verifyEqual(testCase, selection.MaximumAllowedMotorWorkJoules, ...
     audit.MaximumAllowedMotorWorkJoules);
 verifyEqual(testCase, selection.CandidateTable.IsWithinWorkEnergyBound, [true; false]);

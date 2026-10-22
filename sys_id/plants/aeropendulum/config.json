@@ -2,11 +2,9 @@
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
-    "maximumExcursionFromHangingDegrees_comment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command."
-  },
-  "dropTest": {
-    "captureDurationSeconds": 20.0,
-    "captureDurationSeconds_comment": "Recording duration for the motor-off free-decay test."
+    "maximumExcursionFromHangingDegrees_comment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",
+    "thrustMapRelativeUncertainty": 0.2,
+    "thrustMapRelativeUncertainty_comment": "Assumed upper fractional error in thrust change, including transient overshoot. 0.20 inflates map-predicted thrust by 20%; validate this allowance experimentally."
   },
   "validation": {
     "outputSanity": {
@@ -65,5 +63,13 @@
     ],
     "nonlinearUnits": 6,
     "maximumFitIterations": 50
+  },
+  "ringdown": {
+    "motorOffSettlingSeconds": 1.0,
+    "motorOffSettlingSeconds_comment": "Initial motor-off tail interval excluded from passive dynamics estimation to allow thrust to decay.",
+    "maximumCaptureDurationSeconds": 60,
+    "checkIntervalSeconds": 2,
+    "parameterRelativeTolerance": 0.05,
+    "requiredStableChecks": 2
   }
 }

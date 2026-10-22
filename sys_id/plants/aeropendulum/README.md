@@ -7,9 +7,8 @@ This script collects hardware data; it prompts before each independent pulse.
 Prerequisites:
 
 - A thrust-stand static map (`thrust_stand/data/thrust_stand_static_map_*.mat`).
-- A motor-off drop test (`aeropendulum/data/aeropendulum_drop_test_*.mat`).
 - A successful output-sanity and step-response validation using
-  `run_aeropendulum_validation`.
+  `validate_aeropendulum`.
 - Calibration and rig configuration matching the current supply, propeller,
   mass, and geometry. The newest artifact by file date is used; check these
   files before running. Artifact compatibility is not automatically certified.
@@ -42,7 +41,7 @@ actuatorStateRate = (targetAcceleration - actuatorState)/tau
 ```
 
 Gravity, damping, both command coefficients, deadband and actuator time constant
-are estimated from pendulum data. The drop test only seeds gravity and damping.
+are estimated from pendulum data. The motor-off step tail seeds gravity and damping.
 The static thrust map is used for experiment bounds and the operating-limit
 audit only, never as the fitted actuator characteristic or a parameter seed.
 The actuator state is not a thrust measurement in newtons: identifying a
@@ -82,31 +81,38 @@ No linear candidates, controller tuning or firmware generation are performed.
 
 ## Validation
 
-Run `run_aeropendulum_validation` after `setup_sys_id_paths`. Like the DC motor
-entry script, it builds the plant configuration, calls a plant workflow, and
-exposes `protocol`, `outputSanity`, and `systemDynamics` in the workspace.
+Run `validate_aeropendulum` after `setup_sys_id_paths`. The main script
+builds the plant configuration, runs both validation stages, and exposes `protocol`, `outputSanity`, and `systemDynamics` in the workspace.
 `aeropendulumValidation` contains both results and the raw captures.
 
 Only two stages run: angle-target output sanity, followed by a FOPDT step-response
 fit. Sanity increases the ESC command by 1% of full scale (10 us) until final-window
-median excursions reach 5, 10, and 15 degrees from the captured hanging baseline.
+median excursion reaches pi/4 rad (45 degrees) from the captured hanging baseline.
 Comparisons use radians. Each trial uses a 1-second motor-off interval and a
 5-second hold; the last 30% of the hold determines excursion. The configured
-operating limit remains the command ceiling; an unreachable target fails the stage. Raw pitch is the primary
+command ceiling is the smaller of the operating limit and the physics/thrust-map
+selection (including uncertainty, reserve and back-off). This is calculated
+before any acquisition. Validation does not load or estimate deadzone. Before each powered
+trial, a motor-off capture checks hanging rest; an unreachable target fails the
+stage without exceeding the ceiling. Raw pitch is the primary
 analysis output; filtered pitch remains in the captures for diagnostics.
-The absolute ESC step command is fixed at `stepCommandUs = 1150` microseconds in
-`open_loop/scripts/run_aeropendulum_validation.m`. The step uses the shared
-planner's 1-second baseline and 5-second hold. Validation does not load a thrust
-map, discover a dynamics command, or run noise/sample-rate checks.
+The step command is selected from the newest thrust-stand static map using:
 
-The sanity staircase also estimates rising-command deadzone from two consecutive
-plateaus exceeding the larger of the configured minimum movement and baseline
-noise multiplier. `outputSanity.Deadzone` records confirmation, command bounds,
-breakaway command and width above motor-off. This measures pendulum motion onset,
-not unloaded motor rotation or release hysteresis. Each capture checkpoints the
-estimate, configuration and raw runs to `data/aeropendulum_deadzone_*.mat`,
-including when targets are not reached. An unconfirmed estimate has a NaN
-breakaway command. The artifact path is `outputSanity.DeadzoneArtifactPath`.
+`(1 + thrustError) * max(abs(thrust(u) - thrust(off))) * motorArm * thetaLimit`
+`<= 0.8 * mass * g * (0.9 * estimatedCOMArm) * (1 - cos(thetaLimit))`.
+
+The maximum is evaluated over commands from motor-off to the candidate, including
+map extrema. The selected command receives another 15% back-off above motor-off.
+The lower COM bound covers ±10% arm uncertainty. Ignoring damping and using work
+at the excursion limit accounts for acceleration and overshoot from hanging rest;
+a static torque balance would not. Nonzero starting kinetic energy is not covered:
+allow the pendulum to settle at hanging rest before the dynamics experiment.
+`safeStep.thrustMapRelativeUncertainty` defaults to a 20% upper thrust allowance.
+This is a configurable assumption, not a measured error bound; it must cover map
+error and transient thrust overshoot. Use the same supply, motor and propeller as
+the calibration. Validation uses a 1-second baseline and 5-second powered hold for the step check.
+It does not acquire ringdown data or estimate passive model parameters.
+Noise/sample-rate checks are not run.
 
 ## Manual movement sanity check
 
@@ -122,17 +128,42 @@ run on the host, with about 0.5 seconds of queued commands plus network
 latency (longer during startup); they are not a
 hardware emergency stop. The returned capture is saved in the plant data folder.
 
-The calculated step ceiling is reduced by a further 10% of its increment above
+The calculated step ceiling is reduced by a further 15% of its increment above
 motor-off, rounded downward, before use. Its work is rechecked after back-off.
 The suggested whole-percent operating cap also receives this back-off and is
 rounded downward. This margin is additional to the 20% energy reserve; neither
 margin quantifies uncertainty in the thrust map itself.
 
 
-Later validation runs reuse the newest confirmed deadzone checkpoint whose saved
-configuration exactly matches the current configuration. The staircase starts
-at its last nonmoving command (at least one increment above motor-off) and
-remeasures onset and all angle targets. Unconfirmed or incompatible files are
-skipped. A fresh hanging baseline is always captured. The console and
-`outputSanity.ReusedDeadzoneArtifactPath` identify the reused file. Stage 2
-continues to use the script's fixed 1150 us command.
+## Open-loop deadzone discovery
+
+After dynamics identification, open-loop stage 2 runs bounded deadzone discovery.
+Two consecutive plateaus above the movement/noise threshold confirm rising-command
+breakaway. It checkpoints configuration, raw captures and command bounds to the
+fixed `data/aeropendulum_deadzone.mat` file. Only this filename is loaded.
+Compatible confirmed checkpoints start the search at the last nonmoving command;
+the current physics/thrust-map ceiling is always enforced. `deadzone` holds the
+result, including `ArtifactPath` and `ReusedArtifactPath`. This measures pendulum
+motion onset, not unloaded motor spin-up or release hysteresis.
+
+## Passive dynamics identification
+
+`run_aeropendulum_open_loop` begins with an energy-bounded powered step and
+continuous motor-off decay capture. It estimates natural frequency, damping
+ratio, gravity gain and damping to initialize the nonlinear model. No prior
+ringdown file or manual raising is required. The fixed
+`data/aeropendulum_ringdown.mat` stores the powered capture, motor-off data and
+estimates. The initial `ringdown.motorOffSettlingSeconds` allows thrust to decay.
+Checks run every `ringdown.checkIntervalSeconds` (2 seconds); two consecutive
+checks with new peaks and at most 5% parameter change stop acquisition. The
+60-second maximum is a timeout. At least four same-side peaks within 15 degrees
+are required for the small-angle estimate. Review whether the coast-down interval
+and linear approximation suit the rig. These results are identification seeds.
+The manual drop-test script has been removed; the reusable ringdown analyzer remains.
+
+The open-loop script follows staged orchestration: passive dynamics identification, deadzone discovery,
+training/validation/test acquisition, physics-model initialization, nonlinear model
+comparison, then independent test diagnostics. Plant classes own acquisition and
+model initialization; shared model-fitting code ranks candidates. Timing and
+failure reporting cover the whole workflow. Results and per-capture checkpoints
+use the fixed `data/aeropendulum_open_loop.mat` artifact.
