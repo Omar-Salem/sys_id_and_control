@@ -122,16 +122,9 @@ end
 function spectrum = project_signal(signal, frequency, sampleTime)
 % Separate Hann-windowed records; never concatenate independent experiments.
 signal = signal(:);
-window = .5 - .5 * cos(2 * pi * (0:numel(signal)-1).' / (numel(signal)-1));
+window = hann(numel(signal), 'symmetric');
 values = (signal - mean(signal)) .* window;
-time = (0:numel(signal)-1) * sampleTime;
-spectrum = complex(zeros(numel(frequency), 1));
-% Bound projection memory even when screening the full training frequency grid.
-blockSize = 128;
-for first = 1:blockSize:numel(frequency)
-    indices = first:min(first + blockSize - 1, numel(frequency));
-    spectrum(indices) = exp(-1i * frequency(indices) * time) * values / sum(window);
-end
+spectrum = freqz(values, 1, frequency * sampleTime) / sum(window);
 end
 
 function count = number_of_experiments(data)

@@ -30,14 +30,16 @@ classdef AeropendulumRingdownAnalysis
             1, ...
             round(0.1 * sampleRateHz));
 
-        positivePeakIndices = select_spaced_peaks( ...
-            centeredAngleRadians, ...
-            minimumPeakHeightRadians, ...
-            minimumPeakSeparationSamples);
-        negativePeakIndices = select_spaced_peaks( ...
-            -centeredAngleRadians, ...
-            minimumPeakHeightRadians, ...
-            minimumPeakSeparationSamples);
+        % findpeaks excludes neighbors at the distance boundary, so subtract
+        % one sample to retain peaks separated by the requested sample count.
+        minimumPeakDistance = min(minimumPeakSeparationSamples - 1, ...
+            numel(angleRadians) - 2);
+        [~, positivePeakIndices] = findpeaks(centeredAngleRadians, ...
+            'MinPeakHeight', minimumPeakHeightRadians, ...
+            'MinPeakDistance', minimumPeakDistance);
+        [~, negativePeakIndices] = findpeaks(-centeredAngleRadians, ...
+            'MinPeakHeight', minimumPeakHeightRadians, ...
+            'MinPeakDistance', minimumPeakDistance);
         if numel(positivePeakIndices) >= numel(negativePeakIndices)
             peakIndices = positivePeakIndices;
             peakPolarity = "positive";
@@ -156,34 +158,4 @@ classdef AeropendulumRingdownAnalysis
         end
 
     end
-end
-
-function peakIndices = select_spaced_peaks( ...
-        signal, minimumPeakHeight, minimumSeparationSamples)
-sampleCount = numel(signal);
-if sampleCount < 3
-    peakIndices = zeros(0, 1);
-    return
-end
-
-localPeakMask = signal(2:(end - 1)) > signal(1:(end - 2)) & ...
-    signal(2:(end - 1)) >= signal(3:end);
-candidateIndices = find(localPeakMask) + 1;
-candidateIndices = candidateIndices( ...
-    signal(candidateIndices) >= minimumPeakHeight);
-if isempty(candidateIndices)
-    peakIndices = zeros(0, 1);
-    return
-end
-
-[~, candidateOrder] = sort(signal(candidateIndices), "descend");
-selectedIndices = zeros(0, 1);
-for orderIndex = 1:numel(candidateOrder)
-    candidateIndex = candidateIndices(candidateOrder(orderIndex));
-    if isempty(selectedIndices) || all(abs( ...
-            candidateIndex - selectedIndices) >= minimumSeparationSamples)
-        selectedIndices(end + 1, 1) = candidateIndex;
-    end
-end
-peakIndices = sort(selectedIndices);
 end

@@ -28,7 +28,7 @@ classdef AeropendulumMovementCheck < handle
 
         function rawRun = run(obj)
         obj.create_window();
-        windowCleanup = onCleanup(@() obj.close_window()); %#ok<NASGU>
+        windowCleanup = onCleanup(@() obj.close_window());
         obj.RefreshTimer = tic;
         protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
             obj.Config.actuators, obj.Config.outputs);

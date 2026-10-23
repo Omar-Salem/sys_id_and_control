@@ -17,7 +17,7 @@ try
     settings = cfg.nonlinearIdentification;
     require_toolbox();
     % Validate search settings and available estimator interfaces before hardware use.
-    AeropendulumModelCandidates.build([], settings);
+    AeropendulumModelInitializer.candidates([], settings);
     thrustMapPath = latest_artifact(fullfile(sysIdRoot, "plants", "thrust_stand"), ...
         "thrust_stand_static_map_*.mat");
     ringdownPath = fullfile(plantRoot, "data", "aeropendulum_ringdown.mat");
@@ -31,9 +31,17 @@ try
     save(outputPath, "cfg", "settings", "selection", "thrustMapPath", "ringdownPath");
 
     %% Stage 1: fit plant dynamics from a bounded step and motor-off decay.
-    dynamicsAnalysis = AeropendulumDynamicsIdentification();
-    systemDynamics = dynamicsAnalysis.run(cfg, protocol, selection, ringdownPath);
-    passiveDynamics = systemDynamics.PassiveDynamics;
+    dynamicsPlanner = SystemDynamicsPlanner( ...
+        AeropendulumSystemDynamicsInputPolicy(selection.CommandUs), cfg, protocol);
+    dynamicsPlan = dynamicsPlanner.run();
+    passiveStep = dynamicsPlan.Candidates(1);
+    fullRun = acquisition.RunAcquisition.acquire_raw_run( ...
+        cfg, protocol, passiveStep.InputVector, "aeropendulum passive-identification step");
+    save(ringdownPath, "fullRun", "cfg", "selection", "passiveStep");
+    ringdownAcquisition = AeropendulumRingdownAcquisition(cfg, protocol, ringdownPath);
+    [decayRun, passiveDynamics] = ringdownAcquisition.run();
+    systemDynamics = struct('PassiveDynamics', passiveDynamics, 'StepRun', fullRun, ...
+        'DecayRun', decayRun, 'ArtifactPath', ringdownPath);
     save(outputPath, "systemDynamics", "passiveDynamics", "-append");
 
     %% Stage 2: find the aeropendulum breakaway command.
@@ -65,7 +73,7 @@ try
         "CommandSpanUs", diff(identification.CommandLimits));
     modelInitializer = AeropendulumModelInitializer();
     initialModel = modelInitializer.run(cfg, passiveDynamics, modelData, training);
-    specifications = AeropendulumModelCandidates.build(initialModel, settings);
+    specifications = AeropendulumModelInitializer.candidates(initialModel, settings);
 
     modelFitter = model_fitting.NonlinearModelComparison();
     modelFit = modelFitter.run(specifications, training, validation, test);

@@ -12,37 +12,10 @@
       "isolatedSpikeJumpFloor": 0.01,
       "isolatedSpikeJumpFloor_comment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
     },
-    "noiseProfile": {
-      "motorOffCaptureDurationSeconds": 6.0,
-      "motorOffCaptureDurationSeconds_comment": "Motor-off baseline capture duration with the arm clamped at hanging rest.",
-      "clampedMotorOnCaptureDurationSeconds": 6.0,
-      "clampedMotorOnCaptureDurationSeconds_comment": "Capture duration for the safe motor step while the arm is clamped at hanging rest.",
-      "freeStepDurationSeconds": 10.0,
-      "freeStepDurationSeconds_comment": "Safe motor-step hold duration with the arm free; the tail is used for steady noise analysis.",
-      "steadyWindowDurationSeconds": 2.0,
-      "steadyWindowDurationSeconds_comment": "Duration of each final steady window used for noise and spectrum analysis.",
-      "maximumRmsNoiseToResponseSpanRatio": 0.05,
-      "maximumRmsNoiseToResponseSpanRatio_comment": "Maximum RMS residual noise in any condition, relative to the fitted safe-step response span.",
-      "maximumInBandNoiseToResponseSpanRatio": 0.01,
-      "maximumInBandNoiseToResponseSpanRatio_comment": "Maximum integrated RMS residual noise through the upper confidence boundary of fitted plant bandwidth, relative to the safe-step response span.",
-      "minimumResponseToNoiseRatio": 9.0,
-      "minimumResponseToNoiseRatio_comment": "Require the fitted safe-step response span to exceed nine times the median robust steady-window noise sigma.",
-      "minimumSpectralBandBinCount": 3,
-      "minimumSpectralBandBinCount_comment": "Minimum positive-frequency bins needed through the plant band for a resolved in-band noise estimate."
-    },
     "movementDiscovery": {
-      "pulseSeconds": 0.25,
-      "prePulseSeconds": 2.0,
-      "recoverySeconds": 6.0,
-      "commandIncrementUs": 5,
       "minimumMovementDegrees": 0.5,
       "maximumRestSpanDegrees": 0.5,
-      "maximumExcursionDegrees": 5.0,
-      "startCommandUs": 1000,
-      "minimumIdentificationResponseDegrees": 1.0,
-      "minimumResponseToNoiseRatio": 12,
-      "confirmationPulseCount": 2,
-      "responseWindowSeconds": 0.5
+      "minimumResponseToNoiseRatio": 12
     }
   },
   "nonlinearIdentification": {
@@ -82,5 +55,15 @@
     "checkIntervalSeconds": 2,
     "parameterRelativeTolerance": 0.05,
     "requiredStableChecks": 2
+  },
+  "staircase": {
+    "baselineSeconds": 1,
+    "minimumHoldSeconds": 0.4,
+    "maximumHoldSeconds": 3,
+    "measurementWindowSeconds": 0.2,
+    "settlingWindowSeconds": 0.4,
+    "commandLeadSeconds": 0.05,
+    "stopLatencyAllowanceSeconds": 0.25,
+    "motorOffTailSeconds": 1
   }
 }

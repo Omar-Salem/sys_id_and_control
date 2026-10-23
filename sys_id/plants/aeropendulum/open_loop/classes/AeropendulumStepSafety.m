@@ -11,7 +11,7 @@ classdef AeropendulumStepSafety
         validateattributes(angle, {'numeric'}, {'scalar', 'finite', 'positive', '<', pi/2});
         bound = mass * 9.80665 * (0.9 * arm) * (1 - cos(angle));
 
-        % Shared acceptance budget for selection, configured-cap audit and suggestion.
+        % Energy reserve and command back-off shared by step selection and staircases.
         reserveFraction = 0.20;
         budget = struct('ReserveFraction', reserveFraction, ...
             'CommandBackoffFraction', 0.15, ...
@@ -50,18 +50,9 @@ classdef AeropendulumStepSafety
                 baselineCommand);
         end
 
-        massKg = cfg.rig.massKg;
-        millimetersPerMeter = 1000;
-        centerOfMassMeters = ...
-            cfg.rig.centerOfMassArmEstimateMillimeters / millimetersPerMeter;
-        motorMomentArmMeters = ...
-            cfg.rig.motorMomentArmMillimeters / millimetersPerMeter;
-        gravityMetersPerSecondSquared = 9.80665; % Standard gravity, m/s^2.
-        AeropendulumStepSafety.validate_positive_scalar(massKg, "rig mass");
-        AeropendulumStepSafety.validate_positive_scalar(centerOfMassMeters, "center-of-mass arm");
-        AeropendulumStepSafety.validate_positive_scalar(motorMomentArmMeters, "motor moment arm");
-        AeropendulumStepSafety.validate_positive_scalar(gravityMetersPerSecondSquared, ...
-            "environment gravity acceleration");
+        centerOfMassMeters = cfg.rig.centerOfMassArmEstimateMillimeters / 1000;
+        motorMomentArmMeters = cfg.rig.motorMomentArmMillimeters / 1000;
+        validateattributes(motorMomentArmMeters, {'numeric'}, {'scalar', 'finite', 'positive'});
         centerOfMassRelativeUncertainty = 0.10;
         centerOfMassBoundsMeters = centerOfMassMeters * ...
             [1 - centerOfMassRelativeUncertainty, 1 + centerOfMassRelativeUncertainty];
@@ -69,8 +60,6 @@ classdef AeropendulumStepSafety
 
         maximumExcursionFromHangingDegrees = ...
             cfg.safeStep.maximumExcursionFromHangingDegrees;
-        AeropendulumStepSafety.validate_positive_scalar(maximumExcursionFromHangingDegrees, ...
-            "maximum excursion from hanging");
         maximumExcursionRadians = deg2rad(maximumExcursionFromHangingDegrees);
         if maximumExcursionRadians >= pi / 2
             error("AeropendulumStep:InvalidSafetyEnvelope", ...
@@ -98,29 +87,17 @@ classdef AeropendulumStepSafety
         end
 
         candidateCount = numel(candidateCommands);
-        thrustChangeNewtons = zeros(candidateCount, 1);
-        motorTorqueMagnitudeNewtonMeter = zeros(candidateCount, 1);
         motorWorkAtLimitJoules = zeros(candidateCount, 1);
-        energyMarginAtLimitJoules = zeros(candidateCount, 1);
-        withinWorkEnergyBound = false(candidateCount, 1);
-
-        for candidateIndex = 1:candidateCount
-            commandUs = candidateCommands(candidateIndex);
-            commandThrustNewton = ppval(thrustMapFitNewton, commandUs);
-            thrustChangeNewtons(candidateIndex) = ...
-                commandThrustNewton - trimThrustNewton;
-            motorWorkAtLimitJoules(candidateIndex) = AeropendulumStepSafety.maximum_work( ...
-                thrustMapFitNewton, baselineCommand, commandUs, ...
+        for index = 1:candidateCount
+            motorWorkAtLimitJoules(index) = AeropendulumStepSafety.maximum_work( ...
+                thrustMapFitNewton, baselineCommand, candidateCommands(index), ...
                 motorMomentArmMeters * maximumExcursionRadians);
-            motorTorqueMagnitudeNewtonMeter(candidateIndex) = ...
-                motorWorkAtLimitJoules(candidateIndex) / maximumExcursionRadians;
-            energyMarginAtLimitJoules(candidateIndex) = ...
-                gravityPotentialRiseAtLimitJoules - ...
-                motorWorkAtLimitJoules(candidateIndex);
-            withinWorkEnergyBound(candidateIndex) = ...
-                isfinite(motorWorkAtLimitJoules(candidateIndex)) && ...
-                motorWorkAtLimitJoules(candidateIndex) <= budget.MaximumMotorWorkJoules;
         end
+        thrustChangeNewtons = ppval(thrustMapFitNewton, candidateCommands) - trimThrustNewton;
+        motorTorqueMagnitudeNewtonMeter = motorWorkAtLimitJoules / maximumExcursionRadians;
+        energyMarginAtLimitJoules = gravityPotentialRiseAtLimitJoules - motorWorkAtLimitJoules;
+        withinWorkEnergyBound = isfinite(motorWorkAtLimitJoules) & ...
+            motorWorkAtLimitJoules <= budget.MaximumMotorWorkJoules;
 
         candidateTable = table( ...
             candidateCommands, ...
@@ -207,92 +184,5 @@ classdef AeropendulumStepSafety
             "this allowance must cover calibration error and transient thrust overshoot.";
         end
 
-        function audit = audit_limits(cfg, thrustMap)
-        % Audit all commands up to the cap, including interior polynomial extrema.
-        % Recommendation reserves 20% of the worst-case restoring energy.
-        actuator = cfg.actuators(1);
-        baseline = double(signals.ActuatorInput.lower_limit(actuator));
-        upper = double(signals.ActuatorInput.upper_limit(actuator));
-        [energyBound, budget] = AeropendulumStepSafety.energy_bound(cfg);
-        angle = deg2rad(double(cfg.safeStep.maximumExcursionFromHangingDegrees));
-        motorArm = double(cfg.rig.motorMomentArmMillimeters) / 1000;
-        validateattributes(motorArm, {'numeric'}, {'scalar', 'finite', 'positive'});
-        if thrustMap.dim ~= 1 || any(~isfinite(thrustMap.coefs(:)))
-            error("AeropendulumAudit:InvalidThrustMap", ...
-                "A finite scalar thrust map is required.");
-        end
-        reserveFraction = budget.ReserveFraction;
-        configuredWork = AeropendulumStepSafety.maximum_work(thrustMap, baseline, upper, motorArm * angle);
-        mapCoversConfiguredRange = isfinite(configuredWork);
-        feasible = mapCoversConfiguredRange && configuredWork <= budget.MaximumMotorWorkJoules;
-        recommendedPercent = NaN;
-        recommendedCommand = NaN;
-        recommendedWork = NaN;
-        % Check complete intervals, so a nonmonotonic map cannot hide a larger thrust.
-        for percent = 1:100
-            candidate = actuator;
-            candidate.operatingLimitPercent = percent;
-            candidateConfig = config.ActuatorLimits.resolve(struct( ...
-                "actuators", rmfield(candidate, {'lowerLimit', 'upperLimit'})));
-            candidate = candidateConfig.actuators;
-            command = double(signals.ActuatorInput.upper_limit(candidate));
-            work = AeropendulumStepSafety.maximum_work(thrustMap, baseline, command, motorArm * angle);
-            if isfinite(work) && work <= budget.MaximumMotorWorkJoules
-                recommendedPercent = percent;
-                recommendedCommand = command;
-                recommendedWork = work;
-            end
-        end
-        % Apply the same post-calculation back-off to the suggested operating span.
-        if isfinite(recommendedPercent)
-            recommendedPercent = floor((1 - budget.CommandBackoffFraction) * recommendedPercent);
-            if recommendedPercent >= 1
-                candidate = actuator;
-                candidate.operatingLimitPercent = recommendedPercent;
-                candidateConfig = config.ActuatorLimits.resolve(struct( ...
-                    "actuators", rmfield(candidate, {'lowerLimit', 'upperLimit'})));
-                recommendedCommand = double(signals.ActuatorInput.upper_limit(candidateConfig.actuators));
-                recommendedWork = AeropendulumStepSafety.maximum_work( ...
-                    thrustMap, baseline, recommendedCommand, motorArm * angle);
-            else
-                recommendedPercent = NaN;
-                recommendedCommand = NaN;
-                recommendedWork = NaN;
-            end
-        end
-        status = "Exceeds step energy budget including reserve";
-        if ~mapCoversConfiguredRange
-            status = "Not assessable: configured range is outside thrust-map coverage";
-        elseif feasible
-            status = "Feasible under conservative step assumptions";
-        end
-        audit = struct("ConfiguredOperatingLimitPercent", actuator.operatingLimitPercent, ...
-            "ConfiguredUpperCommandUs", upper, "MapCoversConfiguredRange", ...
-            mapCoversConfiguredRange, "IsFeasible", feasible, "Status", status, ...
-            "GravityPotentialRiseAtLimitJoules", energyBound, ...
-            "MaximumAllowedMotorWorkJoules", budget.MaximumMotorWorkJoules, ...
-            "EnergyReserveFraction", budget.ReserveFraction, ...
-            "ConfiguredMaximumMotorWorkJoules", configuredWork, ...
-            "ConfiguredEnergyMarginJoules", energyBound - configuredWork, ...
-            "RecommendedOperatingLimitPercent", recommendedPercent, ...
-            "RecommendedUpperCommandUs", recommendedCommand, ...
-            "RecommendedMaximumMotorWorkJoules", recommendedWork, ...
-            "RecommendationEnergyReserveFraction", reserveFraction, ...
-            "CommandBackoffFraction", budget.CommandBackoffFraction, ...
-            "Assumptions", "Independent step from hanging rest; no thrust overshoot; " + ...
-            "constant thrust moment arm; motor-off thrust negligible; " + ...
-            "COM arm at 90% of estimate; not a bound for repeated excitation.");
-        end
-    end
-
-    methods (Static, Access = private)
-        function validate_positive_scalar(value, valueDescription)
-        if isnumeric(value) && isscalar(value) && isfinite(value) && value > 0
-            return
-        end
-
-        error("AeropendulumStep:InvalidModelValue", ...
-            "The %s must be a positive finite scalar.", valueDescription);
-        end
     end
 end

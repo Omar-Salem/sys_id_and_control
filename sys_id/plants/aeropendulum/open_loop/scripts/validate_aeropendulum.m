@@ -45,7 +45,6 @@ try
 
     %% Stage 2: validate the physics-selected powered step response.
     currentStage = "SystemDynamics";
-    input("Let the arm settle at hanging rest. Press Enter for the validation step: ", "s");
     acquirer = SystemDynamicsAcquisition(cfg, protocol);
     dataset = acquirer.run_candidate(plan, 1);
     rawRuns.SystemDynamics{end + 1, 1} = dataset.RawRun;

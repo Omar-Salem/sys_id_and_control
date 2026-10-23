@@ -29,3 +29,12 @@ changed = cfg;
 changed.rig.massKg = cfg.rig.massKg + .1;
 verifyNotEqual(testCase, AeropendulumDeadzoneDiscovery.signature(changed), original);
 end
+
+function testObservationTimingInvalidatesDeadzone(testCase)
+cfg = config.ProjectConfig.build_cfg(fullfile( ...
+    fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
+    'sys_id', 'plants', 'aeropendulum', 'config.json'));
+original = AeropendulumDeadzoneDiscovery.signature(cfg);
+cfg.staircase.minimumHoldSeconds = cfg.staircase.minimumHoldSeconds * 2;
+verifyNotEqual(testCase, AeropendulumDeadzoneDiscovery.signature(cfg), original);
+end
