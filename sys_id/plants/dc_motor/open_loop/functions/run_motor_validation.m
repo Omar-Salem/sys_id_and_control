@@ -19,8 +19,8 @@ result = struct('Protocol', protocol, ...
     'ActuatorIndices', options.ActuatorIndices, 'ValidatedOutputIndices', outputIndices, ...
     'Label', options.Label, 'Passed', false, ...
     'Failure', struct('Identifier', "", 'Message', "", 'Stage', ""), ...
-    'OutputSanity', [], 'SystemDynamics', [], 'NoiseProfile', [], ...
-    'SampleRateAudit', [], 'Repeatability', [], 'OutputRange', [], 'RawRuns', rawRuns);
+    'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], ...
+    'NoiseProfile', [], 'Repeatability', [], 'OutputRange', [], 'RawRuns', rawRuns);
 workflowTimer = tic;
 try
     %% Stage 1: output sanity for each measured velocity.
@@ -37,7 +37,18 @@ try
         @(channelCfg, channelProtocol, readRun, channel) ...
             run_system_dynamics(channelCfg, channelProtocol, readRun));
 
-    %% Stage 3: evaluate noise against each wheel's fitted bandwidth.
+    %% Stage 3: sample-rate checks use each wheel's own fitted dynamics.
+    currentStage = "SampleRateAudit";
+    audits = cell(1, numel(outputIndices));
+    for channel = 1:numel(outputIndices)
+        channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+        audit = SampleRateAudit(channelCfg, result.SystemDynamics(channel));
+        audits{channel} = audit.run();
+    end
+
+    result.SampleRateAudit = [audits{:}];
+
+    %% Stage 4: evaluate noise against each wheel's fitted bandwidth.
     currentStage = "NoiseProfile";
     result.NoiseProfile = run_stage( ...
         cfg, protocol, outputIndices, @capture_run, options, ...
@@ -54,17 +65,6 @@ try
         noiseFigure.Name = string(noiseFigure.Name) + " [" + outputName + "]";
         require_clean_signal(result.NoiseProfile(channel));
     end
-
-    %% Stage 4: sample-rate checks use each wheel's own fitted dynamics.
-    currentStage = "SampleRateAudit";
-    audits = cell(1, numel(outputIndices));
-    for channel = 1:numel(outputIndices)
-        channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
-        audit = SampleRateAudit(channelCfg, result.SystemDynamics(channel));
-        audits{channel} = audit.run();
-    end
-
-    result.SampleRateAudit = [audits{:}];
 
     % Shared excitation covers the faster wheel; shared settling time allows
     % the slower wheel to settle before the next repeat or steady window.

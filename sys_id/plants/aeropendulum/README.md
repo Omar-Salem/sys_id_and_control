@@ -2,14 +2,15 @@
 
 From the repository root in MATLAB, run `setup_sys_id_paths`, then
 `validate_aeropendulum` or `run_aeropendulum_open_loop`.
-System Identification Toolbox and Signal Processing Toolbox are required.
+Control System Toolbox, System Identification Toolbox and Signal Processing
+Toolbox are required.
 Use the aeropendulum open-loop firmware and a static thrust map from
 `sys_id/plants/thrust_stand/thrust_stand_static_map_*.mat`.
 The newest map is loaded; supply, motor, propeller and rig must match its calibration.
 
 ## Validation
 
-`validate_aeropendulum` runs two stages:
+`validate_aeropendulum` runs three stages:
 
 1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
    step command. The measured baseline is around 1.6 rad and pitch decreases
@@ -19,6 +20,11 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
    second-order underdamped model with delay (`P2DU`) to capture overshoot and
    ringing. Its reported `Tau` is the oscillation's decay-envelope time constant.
    The DC motor keeps its first-order fitter.
+3. Sample-rate audit: reuse the shared audit against the fitted model before
+   noise profiling. Acquisition already checks timestamps and sample-period
+   tolerance. This audit checks plant-dynamics resolution; it does not establish
+   that motor vibration is free of aliasing. Verify the BMI160 output rate and
+   filter settings before vibration measurements.
 
 The complete input vector is built before acquisition, using the same normal
 acquisition path as the DC motor. It starts with a 1-second motor-off baseline,
@@ -34,7 +40,8 @@ classes. `validation.movementDiscovery`
 contains the movement/noise and resting-stability thresholds.
 
 Results are exposed as `outputSanity`, `systemDynamics` and
-`aeropendulumValidation`. Validation does not identify deadzone or ringdown
+`aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`.
+Validation does not identify deadzone or ringdown
 parameters, or run noise, repeatability and output-range stages.
 
 ## Open-loop identification

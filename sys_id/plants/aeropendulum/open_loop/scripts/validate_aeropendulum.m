@@ -30,7 +30,8 @@ planner = SystemDynamicsPlanner( ...
 plan = planner.run();
 rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)});
 aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', stepCommandUs, ...
-    'OutputSanity', [], 'SystemDynamics', [], 'RawRuns', rawRuns, 'Passed', false);
+    'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], ...
+    'RawRuns', rawRuns, 'Passed', false);
 aeropendulumValidation.StepSelection = stepSelection;
 aeropendulumValidation.ThrustMapPath = thrustMapPath;
 workflowTimer = tic;
@@ -50,6 +51,11 @@ try
     rawRuns.SystemDynamics{end + 1, 1} = dataset.RawRun;
     analysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
     aeropendulumValidation.SystemDynamics = analysis.run(dataset);
+
+    %% Stage 3: sample-rate checks use the fitted step dynamics.
+    currentStage = "SampleRateAudit";
+    audit = SampleRateAudit(cfg, aeropendulumValidation.SystemDynamics);
+    aeropendulumValidation.SampleRateAudit = audit.run();
 
     aeropendulumValidation.RawRuns = rawRuns;
     aeropendulumValidation.Passed = true;

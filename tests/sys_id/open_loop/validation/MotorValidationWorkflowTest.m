@@ -2,6 +2,8 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
     methods (TestMethodSetup)
         function prepareEnvironment(testCase)
         setup_sys_id_paths;
+        testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture( ...
+            fileparts(which('setup_sys_id_paths'))));
         previousVisibility = get(groot, 'DefaultFigureVisible');
         existingFigures = findall(groot, 'Type', 'figure');
         testCase.addTeardown(@() set(groot, 'DefaultFigureVisible', previousVisibility));
@@ -84,6 +86,8 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         captured = evalc('result = run_motor_validation(cfg, [1 2], @simulate);');
         testCase.verifySubstring(captured, 'motorAVelocity');
         testCase.verifySubstring(captured, 'motorBVelocity');
+        testCase.verifyLessThan(max(strfind(captured, 'SAMPLE RATE AUDIT')), ...
+            min(strfind(captured, 'OUTPUT NOISE PROFILE')));
         testCase.verifyEqual(result.Protocol.commandColumnCount, 2);
         testCase.verifyEqual(result.Protocol.outputColumnCount, 3);
         testCase.verifyTrue(all([result.OutputSanity.Passed]));
