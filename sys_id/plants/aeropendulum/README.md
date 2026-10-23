@@ -11,25 +11,23 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
 
 `validate_aeropendulum` runs two stages:
 
-1. Output sanity: a continuous ascending staircase toward a pi/4-radian excursion
-   from hanging rest. The measured baseline is around 1.6 rad and pitch decreases
-   as the arm rises; targets are relative to that baseline.
+1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
+   step command. The measured baseline is around 1.6 rad and pitch decreases
+   as the arm rises; excursions are relative to that baseline.
 2. Step dynamics: the shared FOPDT planner, acquisition and analysis on a bounded
    powered step (1-second baseline, 5-second hold).
 
-The staircase starts with one motor-off baseline, including the firmware startup
-prime (512 samples, about 1.71 seconds at 300 Hz). Commands then increase by 1%
-full scale (10 us) without intermediate motor-off resets. Flat responses advance
-at the minimum observation time (0.4 seconds). Moving responses wait for settling;
-continued movement beyond the maximum hold stops the run. Dwell starts at the
-actual echoed command. Final recovery returns to motor-off.
+The complete input vector is built before acquisition, using the same normal
+acquisition path as the DC motor. It starts with a 1-second motor-off baseline,
+increases by 1% full scale (10 us), includes the exact calculated final command,
+then returns to motor-off for 1 second. Each powered plateau lasts 0.4 seconds.
+There are no intermediate motor-off resets or live command decisions.
 
-The first measured excursion of at least 45 degrees requests cutoff. A positive
-45-degree crossing completes the target; a crossing in the opposite direction
-fails. Energy, command, unsettled-response or telemetry checks can stop earlier.
-The command ceiling is not increased to force the target. With the configured
-energy reserve and back-off, the full 45-degree target may be unreachable.
-`staircase` configures timing and command lead. `validation.movementDiscovery`
+Output sanity checks for movement in the expected direction. Reaching or exceeding
+the configured excursion angle is accepted; the staircase ends at its calculated
+command ceiling. Timing defaults live in
+`AeropendulumStaircaseAcquisition`, as experiment defaults do in the DC motor
+classes. `validation.movementDiscovery`
 contains the movement/noise and resting-stability thresholds.
 
 Results are exposed as `outputSanity`, `systemDynamics` and
@@ -43,23 +41,32 @@ The script follows the DC motor stage order:
 1. Plant dynamics: a bounded powered step followed by continuous motor-off decay.
    MATLAB peak detection and logarithmic decrement estimate natural frequency,
    damping ratio, gravity gain and damping. Checks run every 2 seconds, stopping
-   after two stable estimates with new peaks; 60 seconds is a timeout. `ringdown`
+   after two stable estimates with new peaks; 60 seconds is a timeout. `identification.ringdown`
    configures these checks and the initial motor coast-down exclusion.
-2. Breakaway: the continuous staircase confirms motion in two measurement windows
-   at the same command. A compatible `data/aeropendulum_deadzone.mat` checkpoint
+2. Breakaway: the fixed staircase confirms motion in two measurement windows
+   at the same command after capture. A compatible `data/aeropendulum_deadzone.mat` checkpoint
    can restart at the last nonmoving command. It measures pendulum movement onset,
    not unloaded motor spin-up or a hold/release threshold.
 3. Datasets: independent training, validation and test pulses at three command
-   levels. Each pulse starts at hanging rest. Raw data is checkpointed before
-   analysis; these pulse acquisitions check rest and excursion after capture.
+   levels. Pulse holds are 4, 3 and 2 times the measured free-decay amplitude time
+   constant, `Tau = 1/(dampingRatio * naturalFrequency)`, with 4 Tau of motor-off
+   rest before and after each pulse. Durations round up to complete samples and
+   are saved in `identification.Profile`. Each capture starts at hanging rest.
+   Raw data is checkpointed before analysis; rest and excursion checks run after capture.
 4. Richness: block fitting if inputs lack command levels, conditioning or frequency
    excitation, or if output response is too small relative to baseline noise.
-   `richness.CheckTable` records results; thresholds are under
-   `nonlinearIdentification.richness`.
+   Reuse the DC motor's `n4sid`/Hankel singular-value order discovery, then check
+   input conditioning with twice the estimated order. `richness.CheckTable`
+   records results; gate defaults live in the analysis class. The discovered
+   linear order guides nonlinear candidate complexity over the captured range.
+   Long single-pulse captures can fail the frequency gate. The step energy bound
+   does not establish an envelope for repeated APRBS or chirp excitation.
 5. Models: initialize and fit the nonlinear EOM, sigmoid-network NLARX and
    Hammerstein-Wiener candidates. Training fits parameters; validation ranks by
    worst experiment fit, mean fit, then parameter count. Independent test data
-   evaluates the winner without refitting or reselection.
+   evaluates the winner without refitting or reselection. Candidate orders come
+   from richness analysis; nonlinear network size and iteration limits are under
+   `identification.modelSelection`, matching the DC motor configuration structure.
 6. Uncertainty: compare the best candidate from each family on the same validation
    inputs. `modelUncertainty` reports model-family spread and measured residuals
    over sufficiently excited spectral bins, with per-experiment input/angle ranges.
@@ -83,11 +90,10 @@ Step selection bounds motor work against restoring potential:
 The shortest COM arm covers ±10% estimation error. Selection reserves 20% of
 restoring energy, assumes no damping and backs the command increment off by 15%.
 `safeStep.thrustMapRelativeUncertainty` defaults to a 20% upper thrust allowance;
-it must cover calibration error and transient overshoot. Continuous staircases
-also track cumulative sampled motor work and reserve energy for command lead and
-rundown using a lower inertia bound. These host-side checks depend on telemetry,
-map and latency assumptions. Inertia and queued commands can carry motion beyond
-an observed cutoff; this is not a certified physical angle limit.
+it must cover calibration error and transient overshoot. The fixed staircase
+uses this calculated command ceiling and records measured excursions without
+failing on an angle-limit crossing. The work-energy calculation depends on
+the stated model and map assumptions and is not a certified physical angle limit.
 
 The grey-box EOM uses angle, angular rate and actuator-induced acceleration:
 
@@ -99,7 +105,8 @@ actuatorStateRate = (targetAcceleration - actuatorState)/tau
 ```
 
 The thrust map bounds experiments; it is not used as the fitted actuator law.
-Ringdown only seeds gravity and damping. All models use angle relative to the
+Ringdown seeds gravity and damping and sets the identification timing from its
+measured amplitude-decay envelope. All models use angle relative to the
 capture's pre-pulse median and command above motor-off, with zero initial states.
 Viscous damping and first-order actuator dynamics are approximations; review
 residuals and measured coverage before extending the operating range.

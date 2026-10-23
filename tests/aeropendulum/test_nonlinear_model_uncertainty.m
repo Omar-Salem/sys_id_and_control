@@ -55,6 +55,13 @@ verifyEqual(testCase, max(result.FamilyRelativeErrorEnvelope, [], 'omitnan'), 0,
 verifyTrue(testCase, isfinite(result.WorstCaseRelativeError));
 end
 
+function testAlgorithmDefaultsSupportNormalCall(testCase)
+[fit, data, ~] = fixture();
+estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+result = estimator.run(fit, data, Simulate=@simulate_gain);
+verifyEqual(testCase, result.WorstCaseRelativeError, .2, 'AbsTol', 1e-10);
+end
+
 function testNarrowExcitationSurvivesGridLimit(testCase)
 [fit, data, settings] = fixture();
 t = (0:255).' * .02;

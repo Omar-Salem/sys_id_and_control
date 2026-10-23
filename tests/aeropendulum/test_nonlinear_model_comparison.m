@@ -29,6 +29,15 @@ verifyError(testCase, @() fitter.run(specification, data, data, data), ...
     'NonlinearComparison:NoCandidates');
 end
 
+function testModelSearchUsesDiscoveredCandidateOrders(testCase)
+root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
+specifications = AeropendulumModelInitializer.candidates([], [1 3], cfg.identification.modelSelection);
+verifyEqual(testCase, string({specifications.Name}), ...
+    ["Nonlinear EOM", "Sigmoid NLARX order 1", "Hammerstein-Wiener order 1", ...
+    "Sigmoid NLARX order 3", "Hammerstein-Wiener order 3"]);
+end
+
 function model = fail_fit(~)
 error('Test:FitFailed', 'Deliberate estimation failure.');
 model = []; %#ok<UNRCH>

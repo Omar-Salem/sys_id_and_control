@@ -2,15 +2,15 @@
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
-    "maximumExcursionFromHangingDegrees_comment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",
+    "maximumExcursionFromHangingDegreesComment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",
     "thrustMapRelativeUncertainty": 0.2,
-    "thrustMapRelativeUncertainty_comment": "Assumed upper fractional error in thrust change, including transient overshoot. 0.20 inflates map-predicted thrust by 20%; validate this allowance experimentally."
+    "thrustMapRelativeUncertaintyComment": "Assumed upper fractional error in thrust change, including transient overshoot. 0.20 inflates map-predicted thrust by 20%; validate this allowance experimentally."
   },
   "validation": {
     "outputSanity": {
       "isolatedSpikeOutputSpanFraction": 0.1,
       "isolatedSpikeJumpFloor": 0.01,
-      "isolatedSpikeJumpFloor_comment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
+      "isolatedSpikeJumpFloorComment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
     },
     "movementDiscovery": {
       "minimumMovementDegrees": 0.5,
@@ -18,52 +18,16 @@
       "minimumResponseToNoiseRatio": 12
     }
   },
-  "nonlinearIdentification": {
-    "commandFractions": [
-      0.35,
-      0.65,
-      1.0
-    ],
-    "trainingPulseSeconds": 4.0,
-    "validationPulseSeconds": 2.5,
-    "restSeconds": 6.0,
-    "maximumRestSpanDegrees": 1.0,
-    "testPulseSeconds": 1.5,
-    "modelOrders": [
-      2,
-      3,
-      4
-    ],
-    "nonlinearUnits": 6,
-    "maximumFitIterations": 50,
-    "richness": {
-      "maximumConditionNumber": 10000000.0,
-      "minimumHighFrequencyPowerPercent": 5,
-      "minimumResponseToNoiseRatio": 9,
-      "minimumCommandLevels": 3
+  "identification": {
+    "modelSelection": {
+      "nonlinearUnits": 6,
+      "maximumFitIterations": 50
     },
-    "uncertainty": {
-      "minimumInputPowerFraction": 0.001,
-      "minimumNominalOutputPowerFraction": 0.001,
-      "maximumFrequencyPoints": 512
+    "ringdown": {
+      "motorOffSettlingSeconds": 1.0,
+      "motorOffSettlingSecondsComment": "Initial motor-off tail excluded from passive dynamics estimation to allow thrust to decay.",
+      "maximumCaptureDurationSeconds": 60,
+      "checkIntervalSeconds": 2
     }
-  },
-  "ringdown": {
-    "motorOffSettlingSeconds": 1.0,
-    "motorOffSettlingSeconds_comment": "Initial motor-off tail interval excluded from passive dynamics estimation to allow thrust to decay.",
-    "maximumCaptureDurationSeconds": 60,
-    "checkIntervalSeconds": 2,
-    "parameterRelativeTolerance": 0.05,
-    "requiredStableChecks": 2
-  },
-  "staircase": {
-    "baselineSeconds": 1,
-    "minimumHoldSeconds": 0.4,
-    "maximumHoldSeconds": 3,
-    "measurementWindowSeconds": 0.2,
-    "settlingWindowSeconds": 0.4,
-    "commandLeadSeconds": 0.05,
-    "stopLatencyAllowanceSeconds": 0.25,
-    "motorOffTailSeconds": 1
   }
 }

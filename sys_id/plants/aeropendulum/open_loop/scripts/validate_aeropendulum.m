@@ -36,7 +36,7 @@ aeropendulumValidation.ThrustMapPath = thrustMapPath;
 workflowTimer = tic;
 currentStage = "OutputSanity";
 try
-    %% Stage 1: increase command toward a pi/4-radian excursion from hanging rest.
+    %% Stage 1: validate output with a staircase up to the energy-bounded step.
     outputSanityAnalysis = AeropendulumOutputSanityAnalysis( ...
         cfg, protocol, thrustMapArtifact.thrustMapFitNewton);
     outputSanity = outputSanityAnalysis.run();

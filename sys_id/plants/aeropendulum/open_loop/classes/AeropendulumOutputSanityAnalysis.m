@@ -3,39 +3,37 @@ classdef AeropendulumOutputSanityAnalysis
         Config
         Protocol
         ThrustMap
-        StreamRun
+        AcquireRun
     end
 
     methods
-        function obj = AeropendulumOutputSanityAnalysis(cfg, protocol, thrustMap, streamRun)
+        function obj = AeropendulumOutputSanityAnalysis(cfg, protocol, thrustMap, acquireRun)
         arguments
             cfg struct
             protocol struct
             thrustMap struct
-            streamRun (1, 1) function_handle = @acquisition.Firmware.read_interactive_hardware_run
+            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.ThrustMap = thrustMap;
-        obj.StreamRun = streamRun;
+        obj.AcquireRun = acquireRun;
         end
 
         function result = run(obj)
-            acquisition = AeropendulumStaircaseAcquisition( ...
-                obj.Config, obj.Protocol, obj.ThrustMap, obj.StreamRun);
-            result = acquisition.run("Sanity");
-            result.Passed = result.StopReason == "TargetReached";
-            result.TargetAnglesRadians = pi/4;
-            result.TargetCommandsUs = NaN;
-            result.TargetExcursionsRadians = NaN;
+            acquirer = AeropendulumStaircaseAcquisition( ...
+                obj.Config, obj.Protocol, obj.ThrustMap, obj.AcquireRun);
+            result = acquirer.run();
+            result.Checks = struct( ...
+                'ResponseObserved', max(result.ExcursionsRadians) >= result.MovementThresholdRadians, ...
+                'CorrectDirection', min(result.ExcursionsRadians) >= -result.MovementThresholdRadians);
+            result.Passed = all(structfun(@(passed) passed, result.Checks));
             result.RawRuns = {result.RawRun};
             if ~result.Passed
-                error('AeropendulumSanity:TargetNotReached', ...
-                    'Continuous staircase stopped at %s before reaching pi/4 rad within the physics ceiling.', ...
-                    result.StopReason);
+                disp(result.Checks);
+                error('AeropendulumSanity:ChecksFailed', ...
+                    'Output sanity failed. Check the baseline-relative response and direction.');
             end
-            result.TargetCommandsUs = result.CommandsUs(end);
-            result.TargetExcursionsRadians = result.ExcursionsRadians(end);
         end
     end
 end

@@ -1,30 +1,40 @@
 classdef AeropendulumDataRichnessAnalysis
     methods
-        function result = run(~, identification, passiveDynamics, settings)
-            orders = settings.modelOrders;
-            validateattributes(orders, {'numeric'}, {'vector', 'integer', 'positive', 'finite'});
-            limits = settings.richness;
-            validateattributes(limits.maximumConditionNumber, {'numeric'}, {'scalar', 'finite', '>', 1});
-            validateattributes(limits.minimumHighFrequencyPowerPercent, {'numeric'}, ...
-                {'scalar', 'finite', 'positive', '<=', 100});
-            validateattributes(limits.minimumResponseToNoiseRatio, {'numeric'}, {'scalar', 'finite', 'positive'});
-            validateattributes(limits.minimumCommandLevels, {'numeric'}, {'scalar', 'integer', '>=', 3});
+        function result = run(~, identification, passiveDynamics)
+            limits = struct('maximumConditionNumber', 1e7, ...
+                'minimumHighFrequencyPowerPercent', 5, ...
+                'minimumResponseToNoiseRatio', 9, 'minimumCommandLevels', 3);
             validateattributes(passiveDynamics.naturalFrequencyRadPerSecond, {'numeric'}, ...
                 {'scalar', 'finite', 'positive'});
-            rowCount = 2 * max(orders);
+            rowCount = 2;
             frequencyHz = passiveDynamics.naturalFrequencyRadPerSecond / (2 * pi);
-            names = ["Training", "Validation", "Test"];
-            rows = cell(numel(names), 1);
-            for index = 1:numel(names)
-                rows{index} = check_dataset(identification.(names(index)), ...
-                    names(index), rowCount, frequencyHz, limits);
+            checks = check_datasets(identification, rowCount, frequencyHz, limits);
+            result = struct();
+            if all(checks.Passed)
+                % The local linear order guides nonlinear candidate complexity.
+                orderAnalysis = DataRichnessAnalysis();
+                result = orderAnalysis.discover_order(identification.Training);
+                rowCount = 2 * result.EstimatedOrder;
+                checks = check_datasets(identification, rowCount, frequencyHz, limits);
             end
-            checks = struct2table(vertcat(rows{:}));
-            result = struct('Passed', all(checks.Passed), 'CheckTable', checks, ...
-                'HankelRows', rowCount, 'ReferenceFrequencyHz', frequencyHz, 'Settings', limits);
+            result.Passed = all(checks.Passed);
+            result.CheckTable = checks;
+            result.HankelRows = rowCount;
+            result.ReferenceFrequencyHz = frequencyHz;
+            result.Settings = limits;
             disp(checks);
         end
     end
+end
+
+function checks = check_datasets(identification, rowCount, frequencyHz, limits)
+names = ["Training", "Validation", "Test"];
+rows = cell(numel(names), 1);
+for index = 1:numel(names)
+    rows{index} = check_dataset(identification.(names(index)), ...
+        names(index), rowCount, frequencyHz, limits);
+end
+checks = struct2table(vertcat(rows{:}));
 end
 
 function check = check_dataset(data, name, rowCount, frequencyHz, limits)

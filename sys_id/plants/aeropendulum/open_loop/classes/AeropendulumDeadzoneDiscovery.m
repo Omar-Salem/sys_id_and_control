@@ -3,21 +3,21 @@ classdef AeropendulumDeadzoneDiscovery
         Config
         Protocol
         ThrustMap
-        StreamRun
+        AcquireRun
     end
 
     methods
-        function obj = AeropendulumDeadzoneDiscovery(cfg, protocol, thrustMap, streamRun)
+        function obj = AeropendulumDeadzoneDiscovery(cfg, protocol, thrustMap, acquireRun)
         arguments
             cfg struct
             protocol struct
             thrustMap struct
-            streamRun (1, 1) function_handle = @acquisition.Firmware.read_interactive_hardware_run
+            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.ThrustMap = thrustMap;
-        obj.StreamRun = streamRun;
+        obj.AcquireRun = acquireRun;
         end
 
         function result = run(obj)
@@ -38,27 +38,26 @@ classdef AeropendulumDeadzoneDiscovery
                 reusedArtifactPath = "";
             end
             artifactPath = fullfile(dataDirectory, "aeropendulum_deadzone.mat");
-            fprintf('Deadzone checkpoints: %s\n', artifactPath);
-            acquisition = AeropendulumStaircaseAcquisition(cfg, obj.Protocol, obj.ThrustMap, obj.StreamRun);
-            progress = acquisition.run("Deadzone", StartCommandUs=startCommand, OnProgress=@checkpoint);
+            acquirer = AeropendulumStaircaseAcquisition(cfg, obj.Protocol, obj.ThrustMap, obj.AcquireRun);
+            progress = acquirer.run(startCommand);
             result = deadzone_result(progress, baseline);
             result.RawRuns = {progress.RawRun};
             result.ArtifactPath = artifactPath;
             result.ReusedArtifactPath = reusedArtifactPath;
             result.StepSelection = progress.StepSelection;
+            deadzone = result;
+            commands = progress.CommandsUs;
+            excursions = progress.ExcursionsRadians;
+            baselineAngle = progress.BaselineAngleRadians;
+            rawRuns = result.RawRuns;
+            deadzoneSignature = AeropendulumDeadzoneDiscovery.signature(cfg);
+            save(artifactPath, "cfg", "deadzone", "commands", "excursions", ...
+                "baselineAngle", "rawRuns", "reusedArtifactPath", "cachedDeadzone", "deadzoneSignature");
+            fprintf('Saved breakaway capture to %s\n', artifactPath);
             if ~result.Confirmed
                 error('AeropendulumDeadzone:NotFound', ...
-                    'Continuous breakaway staircase stopped at %s without confirmed movement.', progress.StopReason);
-            end
-
-            function checkpoint(state, rawRun)
-                deadzone = deadzone_result(state, baseline);
-                commands = state.CommandsUs;
-                excursions = state.ExcursionsRadians;
-                baselineAngle = state.BaselineAngleRadians;
-                rawRuns = {rawRun};
-                save(artifactPath, "cfg", "deadzone", "commands", "excursions", ...
-                    "baselineAngle", "rawRuns", "reusedArtifactPath", "cachedDeadzone");
+                    'No confirmed movement was found up to the energy-bounded command of %.0f us.', ...
+                    progress.StepSelection.CommandUs);
             end
         end
     end
@@ -69,7 +68,11 @@ classdef AeropendulumDeadzoneDiscovery
             'fullScaleUpperLimit', 'lowerLimit', 'upperLimit'};
         outputFields = {'name', 'units', 'signalType'};
         movement = cfg.validation.movementDiscovery;
-        signature = struct('Staircase', cfg.staircase, ...
+        signature = struct('Staircase', struct( ...
+            'BaselineSeconds', AeropendulumStaircaseAcquisition.BaselineDurationSeconds, ...
+            'PlateauSeconds', AeropendulumStaircaseAcquisition.PlateauDurationSeconds, ...
+            'MeasurementWindowSeconds', AeropendulumStaircaseAcquisition.MeasurementWindowSeconds, ...
+            'MotorOffTailSeconds', AeropendulumStaircaseAcquisition.MotorOffTailSeconds), ...
             'Rig', struct('MassKg', cfg.rig.massKg, ...
                 'CenterOfMassArmMillimeters', cfg.rig.centerOfMassArmEstimateMillimeters, ...
                 'MotorMomentArmMillimeters', cfg.rig.motorMomentArmMillimeters), ...
@@ -85,11 +88,22 @@ classdef AeropendulumDeadzoneDiscovery
 end
 
 function estimate = deadzone_result(state, baseline)
-estimate = struct('Confirmed', state.BreakawayConfirmed, 'BaselineCommandUs', baseline, ...
-    'LowerBoundUs', state.LastNonmovingCommandUs, 'BreakawayCommandUs', state.BreakawayCommandUs, ...
-    'DeadzoneWidthUs', state.BreakawayCommandUs - baseline, ...
+index = find(all(state.WindowExcursionsRadians >= state.MovementThresholdRadians, 2), 1);
+breakaway = NaN;
+lower = baseline;
+if ~isempty(index)
+    breakaway = state.CommandsUs(index);
+    quiet = all(abs(state.WindowExcursionsRadians(1:index-1, :)) < state.MovementThresholdRadians, 2);
+    previous = find(quiet, 1, 'last');
+    if ~isempty(previous)
+        lower = state.CommandsUs(previous);
+    end
+end
+estimate = struct('Confirmed', ~isempty(index), 'BaselineCommandUs', baseline, ...
+    'LowerBoundUs', lower, 'BreakawayCommandUs', breakaway, ...
+    'DeadzoneWidthUs', breakaway - baseline, ...
     'MovementThresholdRadians', state.MovementThresholdRadians, 'RequiredConsecutiveWindows', 2, ...
-    'StopReason', state.StopReason, 'Method', "Continuous ascending-command breakaway; two observed moving windows");
+    'Method', "Fixed ascending-command breakaway; two observed moving windows");
 end
 
 function [deadzone, artifactPath] = load_confirmed_deadzone(dataDirectory, cfg)
@@ -101,10 +115,9 @@ if ~isfile(candidatePath)
     return
 end
 try
-    artifact = load(candidatePath, "cfg", "deadzone");
-    if ~all(ismember(["cfg", "deadzone"], string(fieldnames(artifact)))) || ...
-            ~any(string(fieldnames(artifact.cfg)) == "staircase") || ...
-            ~isequaln(AeropendulumDeadzoneDiscovery.signature(artifact.cfg), ...
+    artifact = load(candidatePath, "deadzone", "deadzoneSignature");
+    if ~all(ismember(["deadzone", "deadzoneSignature"], string(fieldnames(artifact)))) || ...
+            ~isequaln(artifact.deadzoneSignature, ...
                 AeropendulumDeadzoneDiscovery.signature(cfg))
         return
     end

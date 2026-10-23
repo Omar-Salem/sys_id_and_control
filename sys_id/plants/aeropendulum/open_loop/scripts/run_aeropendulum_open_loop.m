@@ -14,10 +14,10 @@ try
     protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
         cfg.actuators, ...
         cfg.outputs);
-    settings = cfg.nonlinearIdentification;
+    settings = cfg.identification.modelSelection;
     require_toolbox();
     % Validate search settings and available estimator interfaces before hardware use.
-    AeropendulumModelInitializer.candidates([], settings);
+    AeropendulumModelInitializer.candidates([], 1, settings);
     thrustMapPath = latest_artifact(fullfile(sysIdRoot, "plants", "thrust_stand"), ...
         "thrust_stand_static_map_*.mat");
     ringdownPath = fullfile(plantRoot, "data", "aeropendulum_ringdown.mat");
@@ -42,6 +42,9 @@ try
     [decayRun, passiveDynamics] = ringdownAcquisition.run();
     systemDynamics = struct('PassiveDynamics', passiveDynamics, 'StepRun', fullRun, ...
         'DecayRun', decayRun, 'ArtifactPath', ringdownPath);
+    % The measured passive amplitude envelope decays as exp(-t/Tau).
+    systemDynamics.Tau = 1 / (passiveDynamics.dampingRatio * passiveDynamics.naturalFrequencyRadPerSecond);
+    fprintf('Measured free-decay amplitude time constant: %.3f s.\n', systemDynamics.Tau);
     save(outputPath, "systemDynamics", "passiveDynamics", "-append");
 
     %% Stage 2: find the aeropendulum breakaway command.
@@ -50,7 +53,7 @@ try
     save(outputPath, "deadzone", "-append");
 
     %% Stage 3: acquire training, validation, and test datasets.
-    identificationAcquirer = AeropendulumIdentificationAcquirer(cfg, protocol, selection);
+    identificationAcquirer = AeropendulumIdentificationAcquirer(cfg, protocol, selection, systemDynamics);
     identification = identificationAcquirer.run(outputPath);
     training = identification.Training;
     validation = identification.Validation;
@@ -58,22 +61,23 @@ try
     coverage = identification.Coverage;
     save(outputPath, "identification", "-append");
 
-    %% Stage 4: verify dataset richness for the model order candidates.
+    %% Stage 4: verify dataset richness and discover the model order candidate.
     richnessAnalysis = AeropendulumDataRichnessAnalysis();
-    richness = richnessAnalysis.run(identification, passiveDynamics, settings);
+    richness = richnessAnalysis.run(identification, passiveDynamics);
     richness_check_table = richness.CheckTable;
     save(outputPath, "richness", "-append");
     if ~richness.Passed
         error('AeropendulumIdentification:InsufficientRichness', ...
             'Dataset richness failed. Review the saved richness.CheckTable before fitting.');
     end
+    estimated_order = richness.EstimatedOrder;
 
     %% Stage 5: fit and rank nonlinear model candidates.
     modelData = struct("MotorOffCommandUs", 0, ...
         "CommandSpanUs", diff(identification.CommandLimits));
     modelInitializer = AeropendulumModelInitializer();
     initialModel = modelInitializer.run(cfg, passiveDynamics, modelData, training);
-    specifications = AeropendulumModelInitializer.candidates(initialModel, settings);
+    specifications = AeropendulumModelInitializer.candidates(initialModel, richness.CandidateOrders, settings);
 
     modelFitter = model_fitting.NonlinearModelComparison();
     modelFit = modelFitter.run(specifications, training, validation, test);
@@ -93,7 +97,7 @@ try
 
     %% Stage 6: estimate plant uncertainty across the identified frequency band.
     uncertaintyEstimator = model_fitting.NonlinearModelUncertaintyEstimator();
-    modelUncertainty = uncertaintyEstimator.run(modelFit, identification, settings.uncertainty);
+    modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
     save(outputPath, "modelUncertainty", "worst_case_relative_model_error", "-append");
 

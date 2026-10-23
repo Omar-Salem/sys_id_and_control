@@ -51,7 +51,7 @@ classdef DataRichnessAnalysis
         end
     end
 
-    methods (Access = private)
+    methods
         function order = discover_order(~, training)
         orderSearchCumulativeLimit = 0.95;
         minimumElbowDropRatio = 2.0;
@@ -107,6 +107,9 @@ classdef DataRichnessAnalysis
             "CapturedEnergy", sum(normalizedHankelSingularValues(1:estimatedOrder)));
         end
 
+    end
+
+    methods (Access = private)
         function [checkTable, diagnosisTable] = check_data_sets(obj, ...
                 dataSets, dataSetNames, hankelRows, bandwidthHz)
         dataSetCount = numel(dataSets);

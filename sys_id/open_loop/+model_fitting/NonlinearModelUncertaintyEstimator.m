@@ -3,10 +3,11 @@ classdef NonlinearModelUncertaintyEstimator
     methods
         function result = run(obj, modelFit, identification, settings, options)
             arguments
-                obj
+                obj %#ok<INUSA>
                 modelFit struct
                 identification struct
-                settings struct
+                settings struct = struct('minimumInputPowerFraction', .001, ...
+                    'minimumNominalOutputPowerFraction', .001, 'maximumFrequencyPoints', 512)
                 options.Simulate (1, 1) function_handle = @simulate_output
             end
             validate_settings(settings);

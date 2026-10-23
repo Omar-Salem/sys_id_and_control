@@ -1,3 +1,0 @@
-{
-  "extends": "../../../firmware/plants/dc_motor/config_encoder_diagnostics.json"
-}

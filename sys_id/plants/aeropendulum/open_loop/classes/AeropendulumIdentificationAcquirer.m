@@ -3,60 +3,63 @@ classdef AeropendulumIdentificationAcquirer
         Config
         Protocol
         Selection
+        SystemDynamics
+        AcquireRun
     end
     methods
-        function obj = AeropendulumIdentificationAcquirer(cfg, protocol, selection)
+        function obj = AeropendulumIdentificationAcquirer(cfg, protocol, selection, systemDynamics, acquireRun)
+            arguments
+                cfg struct
+                protocol struct
+                selection struct
+                systemDynamics struct
+                acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
+            end
             obj.Config = cfg;
             obj.Protocol = protocol;
             obj.Selection = selection;
+            obj.SystemDynamics = systemDynamics;
+            obj.AcquireRun = acquireRun;
         end
         function identification = run(obj, outputPath)
             cfg = obj.Config;
             protocol = obj.Protocol;
             selection = obj.Selection;
-            settings = cfg.nonlinearIdentification;
+            profile = build_profile(cfg, obj.SystemDynamics);
             inputLimits = double(signals.ActuatorInput.configured_input_limits(cfg.actuators));
             commandLimits = [selection.BaselineCommandUs, ...
                 min(selection.CommandUs, max(inputLimits))];
-            validateattributes(settings.commandFractions, {'numeric'}, ...
-                {'vector', 'finite', 'positive', '<=', 1});
-            validateattributes(settings.maximumRestSpanDegrees, {'numeric'}, ...
+            maximumRestSpanDegrees = cfg.validation.movementDiscovery.maximumRestSpanDegrees;
+            validateattributes(maximumRestSpanDegrees, {'numeric'}, ...
                 {'scalar', 'finite', 'positive'});
             commands = unique(round(commandLimits(1) + ...
-                settings.commandFractions(:) * diff(commandLimits)));
+                profile.CommandFractions * diff(commandLimits)));
             if numel(commands) < 3 || any(commands <= commandLimits(1)) || ...
                     any(commands > commandLimits(2))
                 error("AeropendulumIdentification:InvalidCommands", ...
                     "At least three distinct nonzero pulse levels within the safe bound are required.");
             end
-            validateattributes(settings.trainingPulseSeconds, {'numeric'}, ...
-                {'scalar', 'finite', 'positive'});
-            validateattributes(settings.validationPulseSeconds, {'numeric'}, ...
-                {'scalar', 'finite', 'positive'});
-            validateattributes(settings.testPulseSeconds, {'numeric'}, ...
-                {'scalar', 'finite', 'positive'});
-            validateattributes(settings.restSeconds, {'numeric'}, ...
-                {'scalar', 'finite', 'positive'});
+            profile.CommandsUs = commands;
             captures = cell(numel(commands), 3);
-            save(outputPath, "cfg", "settings", "selection", "commands", ...
+            save(outputPath, "cfg", "profile", "selection", "commands", ...
                 "captures", "-append");
             fprintf("Independent pulses: %.0f to %.0f us; excursion limit %.1f deg.\n", ...
                 commands(1), commands(end), selection.MaximumExcursionFromHangingDegrees);
+            fprintf("Measured tau %.3f s: pulse durations %.3f / %.3f / %.3f s; rest %.3f s.\n", ...
+                profile.TauSeconds, profile.PulseDurationsSeconds, profile.RestDurationSeconds);
             fprintf("Captures are checked AFTER acquisition; this is not a live angle interlock.\n");
             for levelIndex = 1:numel(commands)
                 for splitIndex = 1:3
-                    pulseDurations = [settings.trainingPulseSeconds, ...
-                        settings.validationPulseSeconds, settings.testPulseSeconds];
                     runName = sprintf("aeropendulum level %d split %d", levelIndex, splitIndex);
-                      command = build_pulse(cfg, commandLimits(1), commands(levelIndex), ...
-                        pulseDurations(splitIndex), settings.restSeconds);
-                    rawRun = acquisition.RunAcquisition.acquire_raw_run( ...
+                    command = build_pulse(cfg, commandLimits(1), commands(levelIndex), ...
+                        profile.PulseSampleCounts(splitIndex), profile.RestSampleCount);
+                    rawRun = obj.AcquireRun( ...
                         cfg, protocol, command, runName);
                     captures{levelIndex, splitIndex} = rawRun;
                     save(outputPath, "captures", "-append");
                     acquisition.RunValidator.validate_output_sanity( ...
                         rawRun, runName, cfg.validation.outputSanity);
-                    check_capture(rawRun, cfg, settings, selection);
+                    check_capture(rawRun, profile.RestSampleCount, maximumRestSpanDegrees, selection);
                 end
             end
             training = build_dataset(captures(:, 1), cfg);
@@ -69,24 +72,40 @@ classdef AeropendulumIdentificationAcquirer
 
             identification = struct('Training', training, 'Validation', validation, ...
                 'Test', test, 'Coverage', coverage, 'CommandLimits', commandLimits, ...
-                'Commands', commands, 'RawRuns', {captures});
+                'Commands', commands, 'RawRuns', {captures}, 'Profile', profile);
         end
     end
 end
 
-function command = build_pulse(cfg, baseline, level, duration, rest)
+function profile = build_profile(cfg, systemDynamics)
 fs = double(cfg.mcu.sampleRateHz);
-command = [repmat(baseline, round(rest * fs), 1); ...
-    repmat(level, round(duration * fs), 1); ...
-    repmat(baseline, round(rest * fs), 1)];
+tau = double(systemDynamics.Tau);
+validateattributes(fs, {'numeric'}, {'scalar', 'finite', 'positive'});
+validateattributes(tau, {'numeric'}, {'scalar', 'finite', 'positive'});
+if tau * fs < 3
+    error('Identification:TauUnderSampled', ...
+        'Measured tau spans fewer than three samples. Increase the acquisition sample rate.');
+end
+% Four decay time constants leave less than 2% of the initial amplitude.
+pulseCounts = ceil([4 3 2] * tau * fs);
+restCount = ceil(4 * tau * fs);
+profile = struct('TauSeconds', tau, ...
+    'TimingBasis', "Measured passive free-decay amplitude time constant", ...
+    'SampleTimeSeconds', 1/fs, 'PulseDurationsSeconds', pulseCounts/fs, ...
+    'PulseSampleCounts', pulseCounts, 'RestDurationSeconds', restCount/fs, ...
+    'RestSampleCount', restCount, 'CommandFractions', [.35; .65; 1]);
+end
+
+function command = build_pulse(cfg, baseline, level, pulseCount, restCount)
+command = [repmat(baseline, restCount, 1); ...
+    repmat(level, pulseCount, 1); repmat(baseline, restCount, 1)];
 command = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, command);
 end
 
-function check_capture(rawRun, cfg, settings, selection)
+function check_capture(rawRun, count, maximumRestSpanDegrees, selection)
 y = unwrap(double(rawRun.y(:, 1)));
-count = round(settings.restSeconds * double(cfg.mcu.sampleRateHz));
 baseline = median(y(1:count));
-if range(y(1:count)) > deg2rad(settings.maximumRestSpanDegrees)
+if range(y(1:count)) > deg2rad(maximumRestSpanDegrees)
     error("AeropendulumIdentification:NotAtRest", ...
         "Pre-pulse motion exceeds the rest tolerance. Capture saved; stopping.");
 end

@@ -17,12 +17,12 @@ classdef AeropendulumRingdownAcquisition
         cfg = obj.Config;
         protocol = obj.Protocol;
         artifactPath = obj.ArtifactPath;
-        settings = cfg.ringdown;
+        settings = cfg.identification.ringdown;
         fs = cfg.mcu.sampleRateHz;
         interval = settings.checkIntervalSeconds;
         maximumDuration = settings.maximumCaptureDurationSeconds;
-        tolerance = settings.parameterRelativeTolerance;
-        requiredStableChecks = settings.requiredStableChecks;
+        tolerance = 0.05;
+        requiredStableChecks = 2;
         validateattributes(interval, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(maximumDuration, {'numeric'}, {'scalar', 'finite', '>', interval});
         validateattributes(tolerance, {'numeric'}, {'scalar', 'finite', 'positive', '<', 1});
