@@ -14,8 +14,11 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
 1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
    step command. The measured baseline is around 1.6 rad and pitch decreases
    as the arm rises; excursions are relative to that baseline.
-2. Step dynamics: the shared FOPDT planner, acquisition and analysis on a bounded
-   powered step (1-second baseline, 5-second hold).
+2. Step dynamics: the shared planner, acquisition and analysis on a bounded
+   powered step (1-second baseline, 5-second hold). MATLAB `procest` fits a
+   second-order underdamped model with delay (`P2DU`) to capture overshoot and
+   ringing. Its reported `Tau` is the oscillation's decay-envelope time constant.
+   The DC motor keeps its first-order fitter.
 
 The complete input vector is built before acquisition, using the same normal
 acquisition path as the DC motor. It starts with a 1-second motor-off baseline,

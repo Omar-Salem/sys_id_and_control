@@ -879,6 +879,7 @@
                         <Info/>
                     </DIR_SIGNIFIER>
                     <File Location="FopdtStepResponseFitter.m"><Info/></File>
+                    <File Location="SopdtStepResponseFitter.m"><Info/></File>
                     <File Location="SystemDynamicsAcquisition.m"><Info/></File>
                     <File Location="SystemDynamicsAnalysis.m"><Info/></File>
                     <File Location="SystemDynamicsInputPolicy.m"><Info/></File>

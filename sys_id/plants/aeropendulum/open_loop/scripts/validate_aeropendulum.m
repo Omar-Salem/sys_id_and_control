@@ -48,7 +48,7 @@ try
     acquirer = SystemDynamicsAcquisition(cfg, protocol);
     dataset = acquirer.run_candidate(plan, 1);
     rawRuns.SystemDynamics{end + 1, 1} = dataset.RawRun;
-    analysis = SystemDynamicsAnalysis(cfg);
+    analysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
     aeropendulumValidation.SystemDynamics = analysis.run(dataset);
 
     aeropendulumValidation.RawRuns = rawRuns;
