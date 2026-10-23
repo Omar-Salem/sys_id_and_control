@@ -4,28 +4,28 @@ end
 
 function testMovementDoesNotImplyQualification(testCase)
 [run, settings] = fixture(.6);
-a = assess_aeropendulum_pulse(run, settings, 300);
+a = AeropendulumResponseAssessment.pulse(run, settings, 300);
 verifyTrue(testCase, a.MovementDetected);
 verifyFalse(testCase, a.ResponseQualified);
 end
 
 function testIdentificationSizedResponse(testCase)
 [run, settings] = fixture(1.2);
-a = assess_aeropendulum_pulse(run, settings, 300);
+a = AeropendulumResponseAssessment.pulse(run, settings, 300);
 verifyTrue(testCase, a.ResponseQualified);
 end
 
 function testLateHandlingIsExcluded(testCase)
 [run, settings] = fixture(0);
 run.y(run.t > 5e6) = 1.6 + deg2rad(3);
-a = assess_aeropendulum_pulse(run, settings, 300);
+a = AeropendulumResponseAssessment.pulse(run, settings, 300);
 verifyFalse(testCase, a.MovementDetected);
 end
 
 function testIsolatedSpikeIsRejected(testCase)
 [run, settings] = fixture(0);
 run.y(640) = 1.6 + deg2rad(3);
-a = assess_aeropendulum_pulse(run, settings, 300);
+a = AeropendulumResponseAssessment.pulse(run, settings, 300);
 verifyFalse(testCase, a.MovementDetected);
 end
 

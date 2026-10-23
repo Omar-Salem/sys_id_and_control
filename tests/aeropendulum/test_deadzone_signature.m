@@ -6,26 +6,26 @@ function testStepSettingsDoNotInvalidateDeadzone(testCase)
 cfg = config.ProjectConfig.build_cfg(fullfile( ...
     fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
     'sys_id', 'plants', 'aeropendulum', 'config.json'));
-original = aeropendulum_deadzone_signature(cfg);
+original = AeropendulumDeadzoneDiscovery.signature(cfg);
 cfg.safeStep.thrustMapRelativeUncertainty = .9;
 cfg.safeStep.maximumExcursionFromHangingDegrees = 30;
 cfg.rig.centerOfMassArmEstimateMillimeters_comment = "Changed comment";
 cfg.mcu.host = "new-host.local";
-verifyEqual(testCase, aeropendulum_deadzone_signature(cfg), original);
+verifyEqual(testCase, AeropendulumDeadzoneDiscovery.signature(cfg), original);
 end
 
 function testMeasurementChangesInvalidateDeadzone(testCase)
 cfg = config.ProjectConfig.build_cfg(fullfile( ...
     fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
     'sys_id', 'plants', 'aeropendulum', 'config.json'));
-original = aeropendulum_deadzone_signature(cfg);
+original = AeropendulumDeadzoneDiscovery.signature(cfg);
 changed = cfg;
 changed.power.supplyVoltageVolts = cfg.power.supplyVoltageVolts + 1;
-verifyNotEqual(testCase, aeropendulum_deadzone_signature(changed), original);
+verifyNotEqual(testCase, AeropendulumDeadzoneDiscovery.signature(changed), original);
 changed = cfg;
 changed.validation.movementDiscovery.minimumMovementDegrees = 1;
-verifyNotEqual(testCase, aeropendulum_deadzone_signature(changed), original);
+verifyNotEqual(testCase, AeropendulumDeadzoneDiscovery.signature(changed), original);
 changed = cfg;
 changed.rig.massKg = cfg.rig.massKg + .1;
-verifyNotEqual(testCase, aeropendulum_deadzone_signature(changed), original);
+verifyNotEqual(testCase, AeropendulumDeadzoneDiscovery.signature(changed), original);
 end

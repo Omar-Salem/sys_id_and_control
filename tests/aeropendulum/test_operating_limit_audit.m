@@ -6,7 +6,7 @@ end
 function testConservativeRecommendation(testCase)
 [cfg, energy, factor] = fixture();
 map = pchip([1000 1100 1200 1300], [0 .5 1.1 1.5] * energy / factor);
-audit = audit_aeropendulum_operating_limit(cfg, map);
+audit = AeropendulumStepSafety.audit_limits(cfg, map);
 verifyFalse(testCase, audit.IsFeasible);
 verifyTrue(testCase, audit.MapCoversConfiguredRange);
 verifyGreaterThan(testCase, audit.RecommendedOperatingLimitPercent, 0);
@@ -16,7 +16,7 @@ end
 function testMapCoverage(testCase)
 [cfg, energy, factor] = fixture();
 map = pchip([1000 1100], [0 .5] * energy / factor);
-audit = audit_aeropendulum_operating_limit(cfg, map);
+audit = AeropendulumStepSafety.audit_limits(cfg, map);
 verifyFalse(testCase, audit.MapCoversConfiguredRange);
 verifyFalse(testCase, audit.IsFeasible);
 verifyEqual(testCase, audit.RecommendedOperatingLimitPercent, 8);
@@ -27,9 +27,9 @@ function testFeasibleLimitAndBoundedSelection(testCase)
 cfg.actuators.upperLimit = 1100;
 cfg.actuators.operatingLimitPercent = 10;
 map = pchip([1000 1100 1200 1300], [0 .5 1.1 1.5] * energy / factor);
-audit = audit_aeropendulum_operating_limit(cfg, map);
+audit = AeropendulumStepSafety.audit_limits(cfg, map);
 verifyTrue(testCase, audit.IsFeasible);
-selection = select_safe_aeropendulum_step(cfg, map);
+selection = AeropendulumStepSafety.select_command(cfg, map);
 verifyEqual(testCase, selection.CommandUs, 1085);
 end
 
@@ -37,7 +37,7 @@ function testInteriorThrustPeak(testCase)
 [cfg, energy, factor] = fixture();
 % Endpoints have zero thrust, but the interior reaches the energy bound.
 map = mkpp([1000 1200], [-.00011 .022 0] * energy / factor);
-audit = audit_aeropendulum_operating_limit(cfg, map);
+audit = AeropendulumStepSafety.audit_limits(cfg, map);
 verifyFalse(testCase, audit.IsFeasible);
 verifyGreaterThan(testCase, audit.ConfiguredMaximumMotorWorkJoules, energy);
 end
@@ -45,15 +45,15 @@ end
 function testNoPositiveRecommendation(testCase)
 [cfg, energy, factor] = fixture();
 map = pchip([1000 1200], [0 100] * energy / factor);
-audit = audit_aeropendulum_operating_limit(cfg, map);
+audit = AeropendulumStepSafety.audit_limits(cfg, map);
 verifyTrue(testCase, isnan(audit.RecommendedOperatingLimitPercent));
 end
 
 function testReserveRejectsFormerlyAcceptedCommand(testCase)
 [cfg, energy, factor] = fixture();
 map = pchip([1000 1100 1200], [0 .7 .85] * energy / factor);
-audit = audit_aeropendulum_operating_limit(cfg, map);
-selection = select_safe_aeropendulum_step(cfg, map);
+audit = AeropendulumStepSafety.audit_limits(cfg, map);
+selection = AeropendulumStepSafety.select_command(cfg, map);
 verifyFalse(testCase, audit.IsFeasible);
 verifyEqual(testCase, selection.CommandUs, 1085);
 verifyEqual(testCase, selection.EnergyReserveFraction, .2);
@@ -68,7 +68,7 @@ end
 function testReserveRejectsAllCandidates(testCase)
 [cfg, energy, factor] = fixture();
 map = pchip([1000 1100 1200], [0 .85 .95] * energy / factor);
-verifyError(testCase, @() select_safe_aeropendulum_step(cfg, map), ...
+verifyError(testCase, @() AeropendulumStepSafety.select_command(cfg, map), ...
     'AeropendulumStep:NoCommandWithinWorkEnergyBound');
 end
 
@@ -76,9 +76,9 @@ function testSelectionIncludesInteriorPeak(testCase)
 [cfg, energy, factor] = fixture();
 % Peak work is 0.9*energy although both endpoints have zero thrust.
 map = mkpp([1000 1200], [-.00009 .018 0] * energy / factor);
-audit = audit_aeropendulum_operating_limit(cfg, map);
+audit = AeropendulumStepSafety.audit_limits(cfg, map);
 verifyFalse(testCase, audit.IsFeasible);
-verifyError(testCase, @() select_safe_aeropendulum_step(cfg, map), ...
+verifyError(testCase, @() AeropendulumStepSafety.select_command(cfg, map), ...
     'AeropendulumStep:NoCommandWithinWorkEnergyBound');
 end
 
@@ -89,6 +89,6 @@ cfg.safeStep = struct('maximumExcursionFromHangingDegrees', 45);
 cfg.actuators = struct('fullScaleLowerLimit', 1000, 'fullScaleUpperLimit', 2000, ...
     'operatingLimitPercent', 20, 'lowerLimit', 1000, 'upperLimit', 1200, ...
     'dataType', 'uint16');
-energy = aeropendulum_step_energy_bound(cfg);
+energy = AeropendulumStepSafety.energy_bound(cfg);
 factor = .320 * deg2rad(45);
 end

@@ -857,6 +857,7 @@
                             </Category>
                         </Info>
                     </File>
+                    <File Location="NonlinearModelUncertaintyEstimator.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                     <File Location="ModelFitMetrics.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -977,6 +978,20 @@
                             <File Location="DcMotorTorqueRigDeadzonePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="TorqueCharacterizationAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="TorqueExperiment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumDataRichnessAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumDeadzoneDiscovery.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumDynamicsIdentification.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumIdentificationAcquirer.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumModelCandidates.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumModelInitializer.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumMovementCheck.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumMovementDiscovery.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumOutputSanityAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumResponseAssessment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumRingdownAcquisition.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumRingdownAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumStepSafety.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumSystemDynamicsInputPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
                         <File Location="scripts">
                             <Info/>
@@ -997,32 +1012,20 @@
                     <File Location="open_loop">
                         <Info/>
                         <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                        <File Location="functions">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="aeropendulum_step_energy_bound.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="analyze_aeropendulum_ringdown.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="acquire_aeropendulum_ringdown.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="aeropendulum_deadzone_signature.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="select_aeropendulum_validation_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="validate_aeropendulum_output_sanity.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="discover_aeropendulum_deadzone.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="audit_aeropendulum_operating_limit.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="maximum_aeropendulum_step_work.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="select_safe_aeropendulum_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                        </File>
                         <File Location="classes">
                             <Info/>
                             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
                             <File Location="AeropendulumMovementCheck.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumSystemDynamicsInputPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumDynamicsIdentification.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumDataRichnessAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumIdentificationAcquirer.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumModelInitializer.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
                         <File Location="scripts">
                             <Info/>
                             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                            <File Location="run_aeropendulum_open_loop.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="validate_aeropendulum.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="run_aeropendulum_movement_sanity.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
@@ -1137,9 +1140,6 @@
         </Reference>
         <Reference Location="45b20db4-773d-4ee0-810c-4143500b53f8">
             <Info Ref="sys_id/plants/aeropendulum/open_loop/classes" Type="Relative"/>
-        </Reference>
-        <Reference Location="e355931c-eb56-48ac-bd38-7afc22c225a3">
-            <Info Ref="sys_id/plants/aeropendulum/open_loop/functions" Type="Relative"/>
         </Reference>
         <Reference Location="18796842-02d8-4453-b911-ff615651159b">
             <Info Ref="sys_id/plants/aeropendulum/open_loop/scripts" Type="Relative"/>

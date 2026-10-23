@@ -3,22 +3,26 @@ clear;
 close all;
 
 scriptTimer = tic;
+
 try
     scriptRoot = fileparts(mfilename("fullpath"));
     plantRoot = fileparts(fileparts(scriptRoot));
     sysIdRoot = fileparts(fileparts(plantRoot));
-    cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
+    configPath = fullfile(plantRoot, "config.json");
+
+    cfg = config.ProjectConfig.build_cfg(configPath);
     protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
-        cfg.actuators, cfg.outputs);
+        cfg.actuators, ...
+        cfg.outputs);
     settings = cfg.nonlinearIdentification;
     require_toolbox();
     % Validate search settings and available estimator interfaces before hardware use.
-    build_aeropendulum_model_candidates([], settings);
+    AeropendulumModelCandidates.build([], settings);
     thrustMapPath = latest_artifact(fullfile(sysIdRoot, "plants", "thrust_stand"), ...
         "thrust_stand_static_map_*.mat");
     ringdownPath = fullfile(plantRoot, "data", "aeropendulum_ringdown.mat");
     mapArtifact = load(thrustMapPath, "thrustMapFitNewton");
-    selection = select_aeropendulum_validation_step(cfg, mapArtifact.thrustMapFitNewton);
+    selection = AeropendulumStepSafety.select_step(cfg, mapArtifact.thrustMapFitNewton);
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
         mkdir(outputDirectory);
@@ -26,17 +30,18 @@ try
     outputPath = fullfile(outputDirectory, "aeropendulum_open_loop.mat");
     save(outputPath, "cfg", "settings", "selection", "thrustMapPath", "ringdownPath");
 
-    %% Stage 1: identify passive dynamics from a bounded step and motor-off decay.
+    %% Stage 1: fit plant dynamics from a bounded step and motor-off decay.
     dynamicsAnalysis = AeropendulumDynamicsIdentification();
     systemDynamics = dynamicsAnalysis.run(cfg, protocol, selection, ringdownPath);
     passiveDynamics = systemDynamics.PassiveDynamics;
     save(outputPath, "systemDynamics", "passiveDynamics", "-append");
 
-    %% Stage 2: discover the rising-command deadzone.
-    deadzone = discover_aeropendulum_deadzone(cfg, protocol, mapArtifact.thrustMapFitNewton);
+    %% Stage 2: find the aeropendulum breakaway command.
+    deadzoneDiscovery = AeropendulumDeadzoneDiscovery(cfg, protocol, mapArtifact.thrustMapFitNewton);
+    deadzone = deadzoneDiscovery.run();
     save(outputPath, "deadzone", "-append");
 
-    %% Stage 3: acquire independent training, validation, and test datasets.
+    %% Stage 3: acquire training, validation, and test datasets.
     identificationAcquirer = AeropendulumIdentificationAcquirer(cfg, protocol, selection);
     identification = identificationAcquirer.run(outputPath);
     training = identification.Training;
@@ -45,31 +50,49 @@ try
     coverage = identification.Coverage;
     save(outputPath, "identification", "-append");
 
-    %% Stage 4: initialize the nonlinear physics model using the measured dynamics.
+    %% Stage 4: verify dataset richness for the model order candidates.
+    richnessAnalysis = AeropendulumDataRichnessAnalysis();
+    richness = richnessAnalysis.run(identification, passiveDynamics, settings);
+    richness_check_table = richness.CheckTable;
+    save(outputPath, "richness", "-append");
+    if ~richness.Passed
+        error('AeropendulumIdentification:InsufficientRichness', ...
+            'Dataset richness failed. Review the saved richness.CheckTable before fitting.');
+    end
+
+    %% Stage 5: fit and rank nonlinear model candidates.
     modelData = struct("MotorOffCommandUs", 0, ...
         "CommandSpanUs", diff(identification.CommandLimits));
     modelInitializer = AeropendulumModelInitializer();
-    model = modelInitializer.run(cfg, passiveDynamics, modelData, training);
-    specifications = build_aeropendulum_model_candidates(model, settings);
+    initialModel = modelInitializer.run(cfg, passiveDynamics, modelData, training);
+    specifications = AeropendulumModelCandidates.build(initialModel, settings);
 
-    %% Stage 5: fit and rank nonlinear candidates using held-out experiments.
     modelFitter = model_fitting.NonlinearModelComparison();
-    modelComparison = modelFitter.run(specifications, training, validation, test);
-    model = modelComparison.BestModel;
-    save(outputPath, "model", "modelData", "modelComparison", "-append");
+    modelFit = modelFitter.run(specifications, training, validation, test);
+    candidateRows = modelFit.Candidates;
+    bestCandidate = candidateRows(1);
+    best_model = modelFit.BestModel;
+    save(outputPath, "best_model", "modelData", "modelFit", "-append");
 
-    %% Stage 6: inspect the selected model on the independent test captures.
+    % Plot independent test diagnostics for the selected model without refitting.
     comparisonOptions = compareOptions("InitialCondition", "z");
-    [prediction, testFit] = compare(test, model, comparisonOptions);
+    [prediction, testFit] = compare(test, best_model, comparisonOptions);
     save(outputPath, "prediction", "testFit", "-append");
-    figure("Name", "Aeropendulum nonlinear held-out test");
-    compare(test, model, comparisonOptions);
+    figure("Name", "Aeropendulum nonlinear test response");
+    compare(test, best_model, comparisonOptions);
     figure("Name", "Aeropendulum nonlinear test residuals");
-    resid(test, model);
+    resid(test, best_model);
+
+    %% Stage 6: estimate plant uncertainty across the identified frequency band.
+    uncertaintyEstimator = model_fitting.NonlinearModelUncertaintyEstimator();
+    modelUncertainty = uncertaintyEstimator.run(modelFit, identification, settings.uncertainty);
+    worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
+    save(outputPath, "modelUncertainty", "worst_case_relative_model_error", "-append");
+
     fprintf("Saved nonlinear model and measured coverage to %s\n", outputPath);
-    print_script_elapsed_time(scriptTimer, "completed");
+    print_script_elapsed_time("Aeropendulum open-loop", scriptTimer, "completed");
 catch scriptError
-    print_script_elapsed_time(scriptTimer, "failed");
+    print_script_elapsed_time("Aeropendulum open-loop", scriptTimer, "failed");
     rethrow(scriptError);
 end
 
@@ -91,6 +114,10 @@ path = fullfile(files(index).folder, files(index).name);
 end
 
 
-function print_script_elapsed_time(scriptTimer, state)
-fprintf('\nAeropendulum open-loop %s in %.2f seconds.\n', state, toc(scriptTimer));
+function print_script_elapsed_time(scriptName, scriptTimer, completionState)
+elapsedSeconds = toc(scriptTimer);
+fprintf("\n%s %s in %.2f seconds.\n", ...
+    scriptName, ...
+    completionState, ...
+    elapsedSeconds);
 end

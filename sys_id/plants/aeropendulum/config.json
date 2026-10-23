@@ -62,7 +62,18 @@
       4
     ],
     "nonlinearUnits": 6,
-    "maximumFitIterations": 50
+    "maximumFitIterations": 50,
+    "richness": {
+      "maximumConditionNumber": 10000000.0,
+      "minimumHighFrequencyPowerPercent": 5,
+      "minimumResponseToNoiseRatio": 9,
+      "minimumCommandLevels": 3
+    },
+    "uncertainty": {
+      "minimumInputPowerFraction": 0.001,
+      "minimumNominalOutputPowerFraction": 0.001,
+      "maximumFrequencyPoints": 512
+    }
   },
   "ringdown": {
     "motorOffSettlingSeconds": 1.0,

@@ -65,7 +65,7 @@ experiment free-running simulation fit, then mean fit and parameter count.
 Every experiment must yield finite fit; failed candidates and error messages
 are retained. The random seed is fixed and the caller's RNG state restored.
 The winner is then evaluated once on independent test captures, without
-reselection or refitting. `modelComparison` saves all successful models, ranking,
+reselection or refitting. `modelFit` saves all successful models, ranking,
 failures and per-experiment test fits. Test failure is recorded as unavailable,
 not silently discarded. Ranking does not imply automatic model acceptance.
 
@@ -137,9 +137,8 @@ margin quantifies uncertainty in the thrust map itself.
 
 ## Open-loop deadzone discovery
 
-After dynamics identification, open-loop stage 2 runs bounded deadzone discovery.
-Two consecutive plateaus above the movement/noise threshold confirm rising-command
-breakaway. It checkpoints configuration, raw captures and command bounds to the
+After dynamics identification, open-loop stage 2 runs bounded breakaway command discovery.
+Two consecutive plateaus above the movement/noise threshold confirm the breakaway command. It checkpoints configuration, raw captures and command bounds to the
 fixed `data/aeropendulum_deadzone.mat` file. Only this filename is loaded.
 Compatible confirmed checkpoints start the search at the last nonmoving command;
 the current physics/thrust-map ceiling is always enforced. `deadzone` holds the
@@ -161,9 +160,66 @@ are required for the small-angle estimate. Review whether the coast-down interva
 and linear approximation suit the rig. These results are identification seeds.
 The manual drop-test script has been removed; the reusable ringdown analyzer remains.
 
-The open-loop script follows staged orchestration: passive dynamics identification, deadzone discovery,
-training/validation/test acquisition, physics-model initialization, nonlinear model
-comparison, then independent test diagnostics. Plant classes own acquisition and
+The open-loop script follows the DC motor stage order: system dynamics, breakaway
+command, datasets, richness checks, then model fitting and ranking. Nonlinear
+model initialization and independent test diagnostics are part of the fitting stage. Plant classes own acquisition and
 model initialization; shared model-fitting code ranks candidates. Timing and
 failure reporting cover the whole workflow. Results and per-capture checkpoints
 use the fixed `data/aeropendulum_open_loop.mat` artifact.
+
+## Dataset richness gate
+
+After dataset acquisition and before model initialization/fitting, the open-loop
+script saves `richness.CheckTable` and stops if any split fails. Each split must
+contain at least three distinct pulse amplitudes, usable finite records, an input
+Hankel information condition number no greater than 1e7 (using twice the largest
+candidate order), at least 5% non-DC input spectral power at or above the measured
+natural frequency, and response/noise ratio of at least nine in every experiment.
+Thresholds are configured under `nonlinearIdentification.richness`. The gate
+checks the acquired data; it does not guarantee nonlinear parameter identifiability
+or discover a nonlinear order. Sparse slow pulses may fail and need redesigned
+excitation within the existing physical envelope. Training, validation and test
+checks do not fit or rank models; model ranking still uses validation only.
+
+The common workspace results follow the DC motor script: `systemDynamics`,
+`deadzone`, `identification`, `richness`, `richness_check_table`, `modelFit`,
+`candidateRows`, `bestCandidate`, and `best_model`. The fixed artifact saves
+`modelFit` and `best_model`. Aeropendulum discovery estimates breakaway only;
+it does not estimate the DC motor hold command. Its independent evaluation
+captures remain named `test` because they are not extrapolation experiments.
+
+## Plant uncertainty
+
+Open-loop stage 6 uses `model_fitting.NonlinearModelUncertaintyEstimator` and
+saves `modelUncertainty` plus `worst_case_relative_model_error`. The highest-ranked
+candidate from each fitted family is simulated with zero initial conditions on
+the same validation captures. It reports family disagreement and measured
+simulation residual separately, divided by the nominal output spectrum.
+The combined envelope is the larger observed discrepancy at each retained bin.
+Each independent record is mean-centered and Hann-windowed separately; recordings
+are never concatenated across resets. Frequency spacing is limited by the shortest
+training record. The grid retains bins with training input power above a
+configurable fraction of its peak. Each validation experiment additionally needs
+sufficient input power and nominal output power; unsupported entries stay NaN.
+Thresholds and grid size are in `nonlinearIdentification.uncertainty`.
+
+Results include per-experiment support masks, input and angle ranges, residual
+RMS, frequency envelopes and the worst observed relative error. These are empirical
+spectral discrepancies over measured trajectories, not local linearizations,
+statistical confidence intervals, or a certified robust uncertainty bound.
+The held-out test set is not used to estimate this diagnostic. Weak pulse-spectrum
+bins and near-zero nominal response are excluded and remain visibly unsupported.
+At least two successful model families are required; failures stop uncertainty
+estimation without overwriting the previously saved fitted model.
+
+## Plant layout
+
+Like the DC motor plant, `open_loop/scripts/` contains runnable entry points and
+`open_loop/classes/` contains policies, acquisition, discovery and analysis.
+There are no aeropendulum workflow functions in a separate `functions/` folder.
+The scripts construct stage objects and call `run`. `AeropendulumStepSafety`
+owns the common energy bound, thrust-map selection and operating-limit audit;
+`AeropendulumDeadzoneDiscovery` owns its cache signature and breakaway search.
+Ringdown acquisition and analysis, output sanity, response assessment, movement
+discovery and model candidates each have a named class. The nonlinear EOM stays
+at the plant root because MATLAB's grey-box estimator calls it by filename.

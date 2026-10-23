@@ -10,7 +10,8 @@ classdef AeropendulumDynamicsIdentification
             fullRun = acquisition.RunAcquisition.acquire_raw_run( ...
                 cfg, protocol, passiveStep.InputVector, "aeropendulum passive-identification step");
             save(ringdownPath, "fullRun", "cfg", "selection", "passiveStep");
-            [decayRun, passiveDynamics] = acquire_aeropendulum_ringdown(cfg, protocol, ringdownPath);
+            ringdownAcquisition = AeropendulumRingdownAcquisition(cfg, protocol, ringdownPath);
+            [decayRun, passiveDynamics] = ringdownAcquisition.run();
             validateattributes(passiveDynamics.gravityGainEstimate, {'numeric'}, ...
                 {'scalar', 'finite', 'positive'});
             validateattributes(passiveDynamics.dampingEstimate, {'numeric'}, ...

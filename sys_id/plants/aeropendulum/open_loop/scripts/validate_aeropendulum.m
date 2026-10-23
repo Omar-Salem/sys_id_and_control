@@ -13,7 +13,7 @@ end
 [~, latestIndex] = max([mapFiles.datenum]);
 thrustMapPath = fullfile(mapFiles(latestIndex).folder, mapFiles(latestIndex).name);
 thrustMapArtifact = load(thrustMapPath, "thrustMapFitNewton");
-stepSelection = select_aeropendulum_validation_step(cfg, thrustMapArtifact.thrustMapFitNewton);
+stepSelection = AeropendulumStepSafety.select_step(cfg, thrustMapArtifact.thrustMapFitNewton);
 stepCommandUs = stepSelection.CommandUs;
 fprintf('Energy-bounded step: %.0f us; thrust allowance %.0f%%; energy reserve %.0f%%.\n', ...
     stepCommandUs, 100 * stepSelection.ThrustMapRelativeUncertainty, ...
@@ -37,8 +37,9 @@ workflowTimer = tic;
 currentStage = "OutputSanity";
 try
     %% Stage 1: increase command toward a pi/4-radian excursion from hanging rest.
-    outputSanity = validate_aeropendulum_output_sanity( ...
+    outputSanityAnalysis = AeropendulumOutputSanityAnalysis( ...
         cfg, protocol, thrustMapArtifact.thrustMapFitNewton);
+    outputSanity = outputSanityAnalysis.run();
     aeropendulumValidation.OutputSanity = outputSanity;
     rawRuns.OutputSanity = outputSanity.RawRuns;
 
