@@ -3,6 +3,12 @@
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
     "maximumExcursionFromHangingDegreesComment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",
+    "energyReserveFraction": 0.2,
+    "energyReserveFractionComment": "Fraction of the minimum restoring potential energy reserved from the motor-work budget. Must be at least 0 and less than 1.",
+    "commandBackoffFraction": 0.2,
+    "commandBackoffFractionComment": "Fraction removed from the bounded command increment above motor-off before selecting the experiment command. Must be at least 0 and less than 1.",
+    "centerOfMassArmRelativeUncertainty": 0.1,
+    "centerOfMassArmRelativeUncertaintyComment": "Symmetric fractional uncertainty in the COM-arm estimate; the shortest arm sets the conservative restoring-energy bound. Must be at least 0 and less than 1.",
     "thrustMapRelativeUncertainty": 0.2,
     "thrustMapRelativeUncertaintyComment": "Assumed upper fractional error in thrust change, including transient overshoot. 0.20 inflates map-predicted thrust by 20%; validate this allowance experimentally."
   },

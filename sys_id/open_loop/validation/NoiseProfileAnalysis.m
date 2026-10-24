@@ -63,6 +63,40 @@ classdef NoiseProfileAnalysis
         end
     end
 
+    methods (Static)
+        function stats = analyze_window(timeSeconds, output, sampleRateHz, spectralBandUpperHz)
+        arguments
+            timeSeconds double {mustBeVector, mustBeFinite}
+            output double {mustBeVector, mustBeFinite}
+            sampleRateHz (1, 1) double {mustBePositive, mustBeFinite}
+            spectralBandUpperHz (1, 1) double {mustBePositive, mustBeFinite}
+        end
+        timeSeconds = timeSeconds(:);
+        output = output(:);
+        sampleCount = numel(output);
+        if numel(timeSeconds) ~= sampleCount
+            error("NoiseProfile:WindowLengthMismatch", ...
+                "Noise analysis requires matching time and output sample counts.");
+        end
+        if sampleCount < 8
+            error("NoiseProfile:InsufficientSpectrumSamples", ...
+                "Steady windows need at least 8 samples for spectral analysis.");
+        end
+        settings = struct( ...
+            "SampleRateHz", sampleRateHz, ...
+            "SteadyWindowFraction", 1, ...
+            "SpectralBandUpperHz", min(spectralBandUpperHz, sampleRateHz / 2), ...
+            "MinimumSpectralBandBinCount", 3, ...
+            "MinimumPsdSampleCount", 8);
+        profile = struct("InputLevels", 0, "SamplesPerLevel", sampleCount, ...
+            "SegmentEndIndices", sampleCount, "RepeatIndices", 1, "LevelIndices", 1);
+        stats = NoiseProfileAnalysis.analyze_segments( ...
+            timeSeconds, output, profile, settings);
+        stats.Mean = mean(output);
+        stats.Spectrum = NoiseProfileAnalysis.analyze_spectrum(stats, settings);
+        end
+    end
+
     methods (Access = private)
         function settings = build_settings(obj)
         maximumNoiseRatio = double( ...

@@ -10,7 +10,7 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
 
 ## Validation
 
-`validate_aeropendulum` runs three stages:
+`validate_aeropendulum` runs four stages:
 
 1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
    step command. The measured baseline is around 1.6 rad and pitch decreases
@@ -25,6 +25,18 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
    tolerance. This audit checks plant-dynamics resolution; it does not establish
    that motor vibration is free of aliasing. Verify the BMI160 output rate and
    filter settings before vibration measurements.
+4. Noise profile: reuse the motor-off baseline and settled powered-step samples
+   from stage 2. Completed acquisitions stop the motor. The script then prompts
+   you to clamp the rig securely before acquiring one fixed sequence of clamped
+   command holds, including the configured upper limit, followed by motor-off.
+   Hold duration includes the fitted settling time and an analysis window with
+   three frequency bins across the plant bandwidth's upper confidence boundary.
+   Total RMS, in-band RMS, PSD and mean pitch are reported separately for the
+   reused free-rig data and clamped holds. Clamped mean shifts use the new clamped
+   motor-off hold as their reference. Each window retains its own spectral
+   resolution; unresolved bands and an unavailable free settled window are
+   reported. These are diagnostics, without a response-span cleanliness gate
+   for the clamped rig.
 
 The complete input vector is built before acquisition, using the same normal
 acquisition path as the DC motor. It starts with a 1-second motor-off baseline,
@@ -40,9 +52,11 @@ classes. `validation.movementDiscovery`
 contains the movement/noise and resting-stability thresholds.
 
 Results are exposed as `outputSanity`, `systemDynamics` and
-`aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`.
-Validation does not identify deadzone or ringdown
-parameters, or run noise, repeatability and output-range stages.
+`aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`
+and `aeropendulumValidation.NoiseProfile`. The latter includes `Off`, `Free`,
+`Clamped`, a summary table, the applied profile and the new raw capture.
+Validation does not identify deadzone or ringdown parameters, or run
+repeatability and output-range stages.
 
 ## Open-loop identification
 
@@ -95,10 +109,15 @@ Controller tuning and firmware code generation are not part of this script.
 Step selection bounds motor work against restoring potential:
 
 `(1 + thrustError) * max(abs(thrust(u) - thrust(off))) * motorArm * thetaLimit`
-`<= 0.8 * mass * g * (0.9 * estimatedCOMArm) * (1 - cos(thetaLimit))`.
+`<= (1 - energyReserveFraction) * mass * g`
+`* ((1 - centerOfMassArmRelativeUncertainty) * estimatedCOMArm) * (1 - cos(thetaLimit))`.
 
-The shortest COM arm covers ±10% estimation error. Selection reserves 20% of
-restoring energy, assumes no damping and backs the command increment off by 15%.
+The `safeStep` settings `centerOfMassArmRelativeUncertainty`,
+`energyReserveFraction` and `commandBackoffFraction` control the margins as
+fractions between 0 (inclusive) and 1 (exclusive).
+Selection uses the shortest COM arm, reserves the configured
+fraction of restoring energy, assumes no damping and backs off the command
+increment above motor-off by the configured fraction.
 `safeStep.thrustMapRelativeUncertainty` defaults to a 20% upper thrust allowance;
 it must cover calibration error and transient overshoot. The fixed staircase
 uses this calculated command ceiling and records measured excursions without

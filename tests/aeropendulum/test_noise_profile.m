@@ -1,0 +1,143 @@
+function tests = test_noise_profile
+tests = functiontests(localfunctions);
+end
+
+function testReusesExistingCaptureAndAcquiresOnlyClampedFullRangeHolds(testCase)
+[cfg, protocol, dynamics] = fixture();
+calls = 0;
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
+result = analysis.run();
+
+verifyEqual(testCase, calls, 1);
+verifyEqual(testCase, double(result.Profile.InputLevels(:)), ...
+    [1000; 1060; 1120; 1180; 1200]);
+verifyEqual(testCase, double(result.Profile.InputVector([1 end])), [1000; 1000]);
+verifyEqual(testCase, max(double(result.Profile.InputVector)), 1200);
+verifyEqual(testCase, numel(result.Clamped), 5);
+verifyEqual(testCase, result.Profile.SettlingSampleCount, 40);
+verifyEqual(testCase, result.Profile.WindowSampleCount, 120);
+verifyEqual(testCase, result.Profile.HoldSampleCount, 160);
+verifyGreaterThan(testCase, numel(result.Profile.InputVector), ...
+    result.Profile.SegmentEndIndices(end));
+verifyEqual(testCase, result.Profile.SegmentEndIndices - ...
+    result.Profile.SegmentStartIndices + 1, repmat(160, 5, 1));
+verifyEqual(testCase, result.RawRun.u, double(result.Profile.InputVector));
+
+off = dynamics.TimeSeconds < dynamics.StepStartTime;
+free = dynamics.TimeSeconds >= dynamics.StepStartTime + dynamics.SettlingTime;
+verifyEqual(testCase, result.Off.Mean, mean(dynamics.RawRun.y(off, 1)), 'AbsTol', 1e-12);
+verifyEqual(testCase, result.Free.Mean, mean(dynamics.RawRun.y(free, 1)), 'AbsTol', 1e-12);
+verify_native_spectrum(testCase, result.Off, nnz(off), cfg.mcu.sampleRateHz);
+verify_native_spectrum(testCase, result.Free, nnz(free), cfg.mcu.sampleRateHz);
+verify_native_spectrum(testCase, result.Clamped(1), 120, cfg.mcu.sampleRateHz);
+verifyTrue(testCase, result.Clamped(1).Spectrum.SpectralBandResolved);
+verifyClass(testCase, result.Summary, 'table');
+
+    function rawRun = acquire(actualCfg, actualProtocol, input, runName)
+        calls = calls + 1;
+        verifyEqual(testCase, actualCfg, cfg);
+        verifyEqual(testCase, actualProtocol, protocol);
+        verifyNotEmpty(testCase, runName);
+        rawRun = clamped_response(actualCfg, input, dynamics.SettlingTime);
+    end
+end
+
+function testSettlingTransientExcludedAndShiftUsesClampedBaseline(testCase)
+[cfg, protocol, dynamics] = fixture();
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, ...
+    @(actualCfg, ~, input, ~) clamped_response(actualCfg, input, dynamics.SettlingTime));
+result = analysis.run();
+
+verifyEqual(testCase, result.Clamped(1).MeanPitchShiftRadians, 0, 'AbsTol', 1e-12);
+verifyLessThan(testCase, result.Clamped(1).Mean, 1);
+verifyGreaterThan(testCase, result.Off.Mean, 1.5);
+for index = 1:numel(result.Clamped)
+    windowEnd = result.Profile.SegmentEndIndices(index);
+    indices = windowEnd - result.Profile.WindowSampleCount + 1:windowEnd;
+    output = result.RawRun.y(indices, 1);
+    verifyEqual(testCase, result.Clamped(index).Mean, mean(output), 'AbsTol', 1e-12);
+    verifyEqual(testCase, result.Clamped(index).MeanPitchShiftRadians, ...
+        mean(output) - result.Clamped(1).Mean, 'AbsTol', 1e-12);
+    verifyLessThan(testCase, result.Clamped(index).RmsNoise, .003);
+    verifyEqual(testCase, result.Clamped(index).CommandUs, ...
+        double(result.Profile.InputLevels(index)));
+end
+verifyGreaterThan(testCase, result.Clamped(end).MeanPitchShiftRadians, .009);
+end
+
+function testFixedAngleZeroNoiseNeedsNoResponseSpan(testCase)
+[cfg, protocol, dynamics] = fixture();
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
+result = analysis.run();
+
+verifyEqual(testCase, [result.Clamped.Mean], .8 * ones(1, 5), 'AbsTol', 1e-12);
+verifyEqual(testCase, [result.Clamped.RmsNoise], zeros(1, 5), 'AbsTol', 1e-12);
+verifyEqual(testCase, [result.Clamped.MeanPitchShiftRadians], zeros(1, 5), 'AbsTol', 1e-12);
+
+    function rawRun = acquire(actualCfg, ~, input, ~)
+        rawRun = make_run(actualCfg.mcu.sampleRateHz, input, .8 * ones(size(input)));
+    end
+end
+
+function testMissingFreeSteadyWindowDoesNotAcquireAnotherFreeCapture(testCase)
+[cfg, protocol, dynamics] = fixture();
+keep = dynamics.TimeSeconds < dynamics.StepStartTime + dynamics.SettlingTime;
+dynamics.TimeSeconds = dynamics.TimeSeconds(keep);
+dynamics.RawRun.t = dynamics.RawRun.t(keep);
+dynamics.RawRun.u = dynamics.RawRun.u(keep);
+dynamics.RawRun.y = dynamics.RawRun.y(keep, :);
+calls = 0;
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
+result = analysis.run();
+
+verifyEmpty(testCase, result.Free);
+verifyNotEmpty(testCase, result.Off);
+verifyEqual(testCase, calls, 1);
+verifyEqual(testCase, numel(result.Clamped), 5);
+
+    function rawRun = acquire(actualCfg, ~, input, ~)
+        calls = calls + 1;
+        rawRun = clamped_response(actualCfg, input, dynamics.SettlingTime);
+    end
+end
+
+function verify_native_spectrum(testCase, stats, sampleCount, sampleRateHz)
+verifyEqual(testCase, numel(stats.Residual), sampleCount);
+verifyEqual(testCase, numel(stats.Spectrum.FrequencyHz), floor(sampleCount/2) + 1);
+verifyEqual(testCase, numel(stats.Spectrum.MeanPowerDensity), floor(sampleCount/2) + 1);
+verifyEqual(testCase, stats.Spectrum.FrequencyResolutionHz, sampleRateHz/sampleCount, 'RelTol', 1e-12);
+end
+
+function rawRun = clamped_response(cfg, input, settlingTime)
+command = double(input(:));
+time = (0:numel(command)-1).' / cfg.mcu.sampleRateHz;
+pitch = .7 + .00005 * (command-1000) + .002 * sin(2*pi*17*time);
+starts = [1; find(diff(command) ~= 0)+1];
+settlingSamples = ceil(settlingTime * cfg.mcu.sampleRateHz);
+for index = 1:numel(starts)
+    first = starts(index);
+    last = min(first + settlingSamples - 1, numel(command));
+    pitch(first:last) = pitch(first:last) + .5;
+end
+rawRun = make_run(cfg.mcu.sampleRateHz, input, pitch);
+end
+
+function rawRun = make_run(sampleRateHz, input, pitch)
+rawRun = struct('t', (0:numel(input)-1).' * 1e6/sampleRateHz, ...
+    'u', double(input(:)), 'y', [pitch(:), pitch(:)+.2]);
+end
+
+function [cfg, protocol, dynamics] = fixture()
+root = fileparts(which('setup_sys_id_paths'));
+cfg = config.ProjectConfig.build_cfg(fullfile(root, ...
+    'sys_id', 'plants', 'aeropendulum', 'config.json'));
+cfg.mcu.sampleRateHz = 100;
+protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
+time = (0:1/cfg.mcu.sampleRateHz:5).';
+input = 1000 + 150 * (time >= 1);
+pitch = 1.6 - .2 * (time >= 1) + .001 * cos(2*pi*13*time);
+dynamics = struct('RawRun', make_run(cfg.mcu.sampleRateHz, input, pitch), ...
+    'TimeSeconds', time, 'StepStartTime', 1, 'SettlingTime', .4, ...
+    'StepCommand', 1150, 'BaselineCommand', 1000, ...
+    'BandwidthHz', 2, 'BandwidthUpperConfidenceHz', 2.5);
+end

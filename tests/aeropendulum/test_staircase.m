@@ -123,6 +123,7 @@ function [cfg, protocol, map] = fixture()
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
 cfg.mcu.sampleRateHz = 100;
+cfg.safeStep.commandBackoffFraction = .15;
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
 map = pchip([1000 1010 1190], [0 .0001 .003]);
 end

@@ -2,19 +2,24 @@ classdef AeropendulumStepSafety
     % Work-energy limits and thrust-map selection for bounded motor steps.
     methods (Static)
         function [bound, budget] = energy_bound(cfg)
-        % Least restoring potential energy with +/-10% uncertainty in the COM arm.
+        % Least restoring potential energy within the configured COM-arm uncertainty.
         mass = double(cfg.rig.massKg);
         arm = double(cfg.rig.centerOfMassArmEstimateMillimeters) / 1000;
         angle = deg2rad(double(cfg.safeStep.maximumExcursionFromHangingDegrees));
+        centerOfMassUncertainty = double(cfg.safeStep.centerOfMassArmRelativeUncertainty);
+        reserveFraction = double(cfg.safeStep.energyReserveFraction);
+        backoffFraction = double(cfg.safeStep.commandBackoffFraction);
         validateattributes(mass, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(arm, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(angle, {'numeric'}, {'scalar', 'finite', 'positive', '<', pi/2});
-        bound = mass * 9.80665 * (0.9 * arm) * (1 - cos(angle));
+        validateattributes(centerOfMassUncertainty, {'numeric'}, {'scalar', 'finite', 'nonnegative', '<', 1});
+        validateattributes(reserveFraction, {'numeric'}, {'scalar', 'finite', 'nonnegative', '<', 1});
+        validateattributes(backoffFraction, {'numeric'}, {'scalar', 'finite', 'nonnegative', '<', 1});
+        bound = mass * 9.80665 * ((1 - centerOfMassUncertainty) * arm) * (1 - cos(angle));
 
         % Energy reserve and command back-off shared by step selection and staircases.
-        reserveFraction = 0.20;
         budget = struct('ReserveFraction', reserveFraction, ...
-            'CommandBackoffFraction', 0.15, ...
+            'CommandBackoffFraction', backoffFraction, ...
             'MaximumMotorWorkJoules', (1 - reserveFraction) * bound);
         end
 
@@ -53,7 +58,7 @@ classdef AeropendulumStepSafety
         centerOfMassMeters = cfg.rig.centerOfMassArmEstimateMillimeters / 1000;
         motorMomentArmMeters = cfg.rig.motorMomentArmMillimeters / 1000;
         validateattributes(motorMomentArmMeters, {'numeric'}, {'scalar', 'finite', 'positive'});
-        centerOfMassRelativeUncertainty = 0.10;
+        centerOfMassRelativeUncertainty = cfg.safeStep.centerOfMassArmRelativeUncertainty;
         centerOfMassBoundsMeters = centerOfMassMeters * ...
             [1 - centerOfMassRelativeUncertainty, 1 + centerOfMassRelativeUncertainty];
         minimumCenterOfMassArmMeters = centerOfMassBoundsMeters(1);
@@ -160,9 +165,13 @@ classdef AeropendulumStepSafety
             "EnergyMarginAtLimitJoules", ...
                 gravityPotentialRiseAtLimitJoules - selectedMotorWork, ...
             "Assumptions", ...
+                string(sprintf( ...
                 "Starts at hanging rest; zero damping; no thrust overshoot; " + ...
                 "steady-state thrust from step onset; minimum COM arm within " + ...
-                "+/-10% of the estimate; 20% restoring-energy reserve and 15% command-increment back-off enforced.", ...
+                "+/-%.4g%% of the estimate; %.4g%% restoring-energy reserve and " + ...
+                "%.4g%% command-increment back-off enforced.", ...
+                100 * centerOfMassRelativeUncertainty, 100 * budget.ReserveFraction, ...
+                100 * budget.CommandBackoffFraction)), ...
             "CandidateTable", candidateTable);
         end
 

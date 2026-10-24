@@ -28,9 +28,10 @@ protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, 
 planner = SystemDynamicsPlanner( ...
     AeropendulumSystemDynamicsInputPolicy(stepCommandUs), cfg, protocol);
 plan = planner.run();
-rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)});
+rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)}, ...
+    'NoiseProfile', {cell(0, 1)});
 aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', stepCommandUs, ...
-    'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], ...
+    'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], 'NoiseProfile', [], ...
     'RawRuns', rawRuns, 'Passed', false);
 aeropendulumValidation.StepSelection = stepSelection;
 aeropendulumValidation.ThrustMapPath = thrustMapPath;
@@ -56,6 +57,16 @@ try
     currentStage = "SampleRateAudit";
     audit = SampleRateAudit(cfg, aeropendulumValidation.SystemDynamics);
     aeropendulumValidation.SampleRateAudit = audit.run();
+
+    %% Stage 4: reuse free-rig noise windows, then measure clamped motor vibration.
+    currentStage = "NoiseProfile";
+    % Completed acquisitions stop the motor before this manual setup pause.
+    input('Motor is off. Clamp the rig securely, then press Enter to begin the vibration measurement.', 's');
+    noiseAnalysis = AeropendulumNoiseProfileAnalysis( ...
+        cfg, protocol, aeropendulumValidation.SystemDynamics);
+    noiseProfile = noiseAnalysis.run();
+    aeropendulumValidation.NoiseProfile = noiseProfile;
+    rawRuns.NoiseProfile{end + 1, 1} = noiseProfile.RawRun;
 
     aeropendulumValidation.RawRuns = rawRuns;
     aeropendulumValidation.Passed = true;

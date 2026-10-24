@@ -41,10 +41,73 @@ verifyError(testCase, @() AeropendulumStepSafety.select_command(cfg, map), ...
     'AeropendulumStep:NoCommandWithinWorkEnergyBound');
 end
 
+function testConfiguredEnergyReserveChangesCommandCeiling(testCase)
+[cfg, energy, factor] = fixture();
+map = pchip([1000 1100 1200], [0 .7 .85] * energy / factor);
+original = AeropendulumStepSafety.select_command(cfg, map);
+cfg.safeStep.energyReserveFraction = .1;
+selection = AeropendulumStepSafety.select_command(cfg, map);
+verifyEqual(testCase, selection.MaximumAllowedMotorWorkJoules, .9 * energy);
+verifyEqual(testCase, selection.MaximumBoundedCommandUs, 1200);
+verifyGreaterThan(testCase, selection.CommandUs, original.CommandUs);
+end
+
+function testConfiguredBackoffChangesAppliedCommand(testCase)
+[cfg, energy, factor] = fixture();
+map = pchip([1000 1100 1200], [0 .7 .85] * energy / factor);
+cfg.safeStep.commandBackoffFraction = .25;
+selection = AeropendulumStepSafety.select_command(cfg, map);
+verifyEqual(testCase, selection.CommandUs, 1075);
+verifyEqual(testCase, selection.MaximumBoundedCommandUs, 1100);
+end
+
+function testConfiguredComUncertaintyChangesRestoringEnergy(testCase)
+[cfg, energy, factor] = fixture();
+map = pchip([1000 1100 1200], [0 .6 .75] * energy / factor);
+original = AeropendulumStepSafety.select_command(cfg, map);
+cfg.safeStep.centerOfMassArmRelativeUncertainty = .2;
+selection = AeropendulumStepSafety.select_command(cfg, map);
+verifyEqual(testCase, selection.CenterOfMassArmBoundsMeters, [.060 .090], ...
+    'AbsTol', 1e-12);
+verifyEqual(testCase, selection.GravityPotentialRiseAtLimitJoules, ...
+    energy * 8 / 9, 'RelTol', 1e-12);
+verifyLessThan(testCase, selection.CommandUs, original.CommandUs);
+end
+
+function testZeroMarginsAreAccepted(testCase)
+[cfg, energy, factor] = fixture();
+cfg.safeStep.energyReserveFraction = 0;
+cfg.safeStep.commandBackoffFraction = 0;
+cfg.safeStep.centerOfMassArmRelativeUncertainty = 0;
+map = pchip([1000 1100 1200], [0 .7 .85] * energy / factor);
+selection = AeropendulumStepSafety.select_command(cfg, map);
+verifyEqual(testCase, selection.CommandUs, 1200);
+verifyEqual(testCase, selection.CenterOfMassArmBoundsMeters, [.075 .075]);
+verifyEqual(testCase, selection.MaximumAllowedMotorWorkJoules, ...
+    selection.GravityPotentialRiseAtLimitJoules);
+end
+
+function testInvalidMarginFractionsAreRejected(testCase)
+settings = ["energyReserveFraction", "commandBackoffFraction", ...
+    "centerOfMassArmRelativeUncertainty"];
+invalidValues = [-.01, NaN, Inf, 1, 1.1];
+errorIds = ["MATLAB:expectedNonnegative", "MATLAB:expectedFinite", ...
+    "MATLAB:expectedFinite", "MATLAB:notLess", "MATLAB:notLess"];
+for setting = settings
+    for index = 1:numel(invalidValues)
+        cfg = fixture();
+        cfg.safeStep.(setting) = invalidValues(index);
+        verifyError(testCase, @() AeropendulumStepSafety.energy_bound(cfg), errorIds(index));
+    end
+end
+end
+
 function [cfg, energy, factor] = fixture()
 cfg.rig = struct('massKg', .2, ...
     'centerOfMassArmEstimateMillimeters', 75, 'motorMomentArmMillimeters', 320);
-cfg.safeStep = struct('maximumExcursionFromHangingDegrees', 45);
+cfg.safeStep = struct('maximumExcursionFromHangingDegrees', 45, ...
+    'energyReserveFraction', .2, 'commandBackoffFraction', .15, ...
+    'centerOfMassArmRelativeUncertainty', .1);
 cfg.actuators = struct('fullScaleLowerLimit', 1000, 'fullScaleUpperLimit', 2000, ...
     'operatingLimitPercent', 20, 'lowerLimit', 1000, 'upperLimit', 1200, ...
     'dataType', 'uint16');
