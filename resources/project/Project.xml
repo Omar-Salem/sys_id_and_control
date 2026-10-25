@@ -1019,6 +1019,8 @@
                             <File Location="AeropendulumIdentificationAcquirer.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumModelInitializer.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumNoiseProfileAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumRepeatabilityPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumHoverAssessment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
                         <File Location="scripts">
                             <Info/>

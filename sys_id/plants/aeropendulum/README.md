@@ -10,7 +10,7 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
 
 ## Validation
 
-`validate_aeropendulum` runs four stages:
+`validate_aeropendulum` runs five stages:
 
 1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
    step command. The measured baseline is around 1.6 rad and pitch decreases
@@ -42,6 +42,23 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
    off spectrum retains its diagnostic resolution status. Clamped measurements
    remain diagnostics because clamping suppresses the true response span.
    Raw captures and results are retained before the gate can stop validation.
+5. Repeatability: after the noise gate passes, the script prompts you to unclamp
+   the rig and let it hang at rest. The shared DC motor `RepeatabilityAnalysis`
+   acquires five identical 5-second steps at the selected energy-bounded command,
+   with motor-off resets and cooldowns based on fitted settling time. The same
+   response-normalized scatter metrics and 5% failure threshold apply. The final
+   40% of each motor-off tail must be stable near the hanging baseline before
+   another pulse is allowed. This is a post-capture check, not a live interlock.
+   Repeatability captures are retained even if its gate fails.
+
+Before acquisition, `aeropendulumValidation.HorizontalHover` assesses horizontal
+torque balance from `thrust * motorArm = mass * g * COMArm`. It compares nominal
+and conservative capacity using the configured COM and thrust-map uncertainties,
+within the configured actuator limits and measured map domain. It does not apply
+the bounded-step backoff or extrapolate the map. This replaces an output-range
+experiment with a calculation: static torque capacity does not establish dynamic
+arrival, controlled hover stability or continuous motor capability. The map must
+match the supply voltage, motor and propeller. No horizontal-hover run is acquired.
 
 The complete input vector is built before acquisition, using the same normal
 acquisition path as the DC motor. It starts with a 1-second motor-off baseline,
@@ -61,8 +78,8 @@ Results are exposed as `outputSanity`, `systemDynamics` and
 and `aeropendulumValidation.NoiseProfile`. The latter includes `Off`, `Free`,
 `Clamped`, a summary table, the applied profile, the new raw capture and the
 shared `Metrics`, `Checks` and `SignalIsClean` results.
-Validation does not identify deadzone or ringdown parameters, or run
-repeatability and output-range stages.
+`aeropendulumValidation.Repeatability` contains the shared repeatability result.
+Validation does not identify deadzone or ringdown parameters or measure output range.
 
 ## Open-loop identification
 

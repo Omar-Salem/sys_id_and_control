@@ -13,6 +13,22 @@ end
 [~, latestIndex] = max([mapFiles.datenum]);
 thrustMapPath = fullfile(mapFiles(latestIndex).folder, mapFiles(latestIndex).name);
 thrustMapArtifact = load(thrustMapPath, "thrustMapFitNewton");
+horizontalHover = AeropendulumHoverAssessment.assess(cfg, thrustMapArtifact.thrustMapFitNewton);
+fprintf('Horizontal torque balance (static map): %.3f N required; %.3f N available.\n', ...
+    horizontalHover.NominalRequiredThrustNewton, horizontalHover.MaximumMappedThrustNewton);
+fprintf('With uncertainty: %.3f N required; %.3f N available.\n', ...
+    horizontalHover.ConservativeRequiredThrustNewton, horizontalHover.MaximumConservativeThrustNewton);
+if horizontalHover.ConservativeTorqueBalanceFeasible
+    fprintf('Static thrust supports conservative horizontal balance at %.0f us.\n', ...
+        horizontalHover.ConservativeHoverCommandUs);
+elseif horizontalHover.NominalTorqueBalanceFeasible
+    fprintf('Nominal horizontal balance is possible at %.0f us, with insufficient uncertainty margin.\n', ...
+        horizontalHover.NominalHoverCommandUs);
+else
+    fprintf('Static thrust is insufficient for horizontal balance within %.0f to %.0f us.\n', ...
+        horizontalHover.EvaluatedCommandLimitsUs);
+end
+fprintf('Reaching and sustained controlled hover remain unverified by the static map.\n');
 stepSelection = AeropendulumStepSafety.select_step(cfg, thrustMapArtifact.thrustMapFitNewton);
 stepCommandUs = stepSelection.CommandUs;
 fprintf('Energy-bounded step: %.0f us; thrust allowance %.0f%%; energy reserve %.0f%%.\n', ...
@@ -29,10 +45,11 @@ planner = SystemDynamicsPlanner( ...
     AeropendulumSystemDynamicsInputPolicy(stepCommandUs), cfg, protocol);
 plan = planner.run();
 rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)}, ...
-    'NoiseProfile', {cell(0, 1)});
+    'NoiseProfile', {cell(0, 1)}, 'Repeatability', {cell(0, 1)});
+repeatabilityCaptures = containers.Map({'RawRuns'}, {cell(0, 1)});
 aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', stepCommandUs, ...
     'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], 'NoiseProfile', [], ...
-    'RawRuns', rawRuns, 'Passed', false);
+    'Repeatability', [], 'HorizontalHover', horizontalHover, 'RawRuns', rawRuns, 'Passed', false);
 aeropendulumValidation.StepSelection = stepSelection;
 aeropendulumValidation.ThrustMapPath = thrustMapPath;
 workflowTimer = tic;
@@ -70,12 +87,35 @@ try
 
     aeropendulumValidation.RawRuns = rawRuns;
     NoiseProfileAnalysis.require_clean_signal(noiseProfile);
+
+    %% Stage 5: repeat the same bounded step using the shared repeatability gate.
+    currentStage = "Repeatability";
+    input('Motor is off. Unclamp the rig and let it hang at rest, then press Enter to begin repeatability.', 's');
+    repeatabilityPolicy = AeropendulumRepeatabilityPolicy(stepCommandUs);
+    readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
+        runCfg, runProtocol, commands, runName, repeatabilityCaptures, ...
+        repeatabilityPolicy, outputSanity.BaselineAngleRadians);
+    repeatabilityAnalysis = RepeatabilityAnalysis(repeatabilityPolicy, cfg, protocol, ...
+        aeropendulumValidation.SystemDynamics, readRepeat);
+    aeropendulumValidation.Repeatability = repeatabilityAnalysis.run();
+    rawRuns.Repeatability = repeatabilityCaptures('RawRuns');
+    aeropendulumValidation.RawRuns = rawRuns;
     aeropendulumValidation.Passed = true;
     fprintf('\nAeropendulum validation completed in %.2f seconds.\n', toc(workflowTimer));
 catch validationError
+    rawRuns.Repeatability = repeatabilityCaptures('RawRuns');
+    aeropendulumValidation.RawRuns = rawRuns;
     fprintf('\nAeropendulum validation failed at %s in %.2f seconds.\n', ...
         currentStage, toc(workflowTimer));
     rethrow(validationError);
 end
 
 systemDynamics = aeropendulumValidation.SystemDynamics;
+
+function rawRun = capture_repeatability_run(cfg, protocol, commands, runName, captures, policy, baseline)
+rawRun = acquisition.RunAcquisition.acquire_raw_run(cfg, protocol, commands, runName);
+runs = captures('RawRuns');
+runs{end + 1, 1} = rawRun;
+captures('RawRuns') = runs;
+policy.validate_reset(cfg, rawRun, baseline);
+end
