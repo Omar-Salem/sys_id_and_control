@@ -7,7 +7,7 @@ ExperimentRunner::ExperimentRunner(
     angleSensor(newAngleSensor) {}
 
 void ExperimentRunner::primeSensor(uint32_t) {
-  pitchNotchFilter.reset(angleSensor.readPitchRad());
+  measurementFilter.reset(angleSensor.readPitchRad());
 }
 
 ExperimentRunner::Sample ExperimentRunner::readSample(
@@ -15,12 +15,11 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
     Command,
     uint32_t) {
   const float rawPitchAngleRad = angleSensor.readPitchRad();
-  const float filteredPitchAngleRad =
-    pitchNotchFilter.update(rawPitchAngleRad);
+  const float filteredPitchAngleRad = measurementFilter.update(rawPitchAngleRad);
   const Sample sample = {
     timestampUs,
     { static_cast<uint16_t>(actuator.appliedInput()) },
-    { rawPitchAngleRad, filteredPitchAngleRad }
+    { filteredPitchAngleRad, rawPitchAngleRad }
   };
 
   return sample;

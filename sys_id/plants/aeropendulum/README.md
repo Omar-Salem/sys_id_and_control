@@ -7,10 +7,16 @@ Toolbox are required.
 Use the aeropendulum open-loop firmware and a static thrust map from
 `sys_id/plants/thrust_stand/thrust_stand_static_map_*.mat`.
 The newest map is loaded; supply, motor, propeller and rig must match its calibration.
+Firmware reports `filteredPitchAngle` as the primary measurement and
+`rawPitchAngle` as a diagnostic, both in radians, matching the DC motor output
+order. Without a filter, the primary signal passes through unchanged. MATLAB
+analyses always use the primary measurement. Rebuild and flash matching firmware
+before acquisition when changing the output channel count or order.
 
 ## Validation
 
-`validate_aeropendulum` runs five stages:
+`validate_aeropendulum` runs five stages, with conditional FilterDesign between
+NoiseProfile and Repeatability:
 
 1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
    step command. The measured baseline is around 1.6 rad and pitch decreases
@@ -50,6 +56,36 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
    40% of each motor-off tail must be stable near the hanging baseline before
    another pulse is allowed. This is a post-capture check, not a live interlock.
    Repeatability captures are retained even if its gate fails.
+
+When the signal is not clean, FilterDesign reuses the captured raw-pitch diagnostic
+to design a replacement Butterworth low-pass. No additional experiment is acquired.
+It replays each complete step and clamped capture causally, with single-precision
+coefficients and the same constant-input initialization as firmware. Existing
+noise calculations check the free response; each clamped command must also meet
+the total and in-band noise limits relative to the free response span. Motor-off
+and motor-on results remain separate. Mean pitch shifts remain diagnostics;
+reduced RMS does not demonstrate correction of bias or aliased vibration.
+
+`measurementFilter` configures even Butterworth orders, cutoff search resolution,
+minimum cutoff-to-useful-band ratio, maximum gain error and maximum added phase.
+The protected band extends to three times the larger of fitted bandwidth and
+its upper confidence boundary, following the sample-rate audit's identification
+ceiling. Defaults of 0.25 dB and 15 degrees are design requirements, not measured
+tolerances. The simplest acceptable order and highest tested cutoff are selected.
+Non-finite data, missing settled measurements, unresolved spectra and failed
+in-band prerequisites cannot be rescued by this low-pass stage. If no candidate
+meets every limit, the original clean-signal gate still stops validation.
+
+An accepted candidate generates
+`firmware/plants/aeropendulum/aeropendulum_open_loop/src/generated_measurement_filter/GeneratedMeasurementFilter.h`.
+The firmware wrapper uses it when present and otherwise bypasses unchanged.
+Generated coefficients are checked for stability and unity DC gain; firmware
+compilation rejects a mismatched sample rate. Design results, configuration and
+captures are saved to the fixed `data/aeropendulum_filter_design.mat` artifact.
+`aeropendulumValidation.FilterDesign` contains the design and replay results.
+The current run returns with `RequiresFirmwareValidation = true` and `Passed = false`.
+Rebuild and deploy firmware, then rerun validation to refit dynamics and verify
+fresh measurements before Repeatability. The stage does not flash firmware.
 
 Before acquisition, `aeropendulumValidation.HorizontalHover` assesses horizontal
 torque balance from `thrust * motorArm = mass * g * COMArm`. It compares nominal

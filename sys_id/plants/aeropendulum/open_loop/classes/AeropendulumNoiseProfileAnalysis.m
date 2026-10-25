@@ -28,28 +28,6 @@ classdef AeropendulumNoiseProfileAnalysis
         validateattributes(bandHz, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(dynamics.SettlingTime, {'numeric'}, {'scalar', 'finite', 'nonnegative'});
 
-        % Reuse the existing free-rig capture, keeping each window's resolution.
-        time = dynamics.TimeSeconds;
-        pitch = signals.RunData.primary_output(dynamics.RawRun);
-        baseline = time < dynamics.StepStartTime;
-        off = NoiseProfileAnalysis.analyze_window(time(baseline), pitch(baseline), fs, bandHz);
-        free = [];
-        settled = time >= dynamics.StepStartTime + dynamics.SettlingTime;
-        if nnz(settled) >= 8
-            free = NoiseProfileAnalysis.analyze_window(time(settled), pitch(settled), fs, bandHz);
-        else
-            fprintf('Free-step noise unavailable: the existing capture has no usable settled window.\n');
-        end
-        operatingStats = off;
-        operatingSpectrum = off.Spectrum;
-        if ~isempty(free)
-            operatingStats = [off; free];
-            % The powered window resolves the operating band independently of the short baseline.
-            operatingSpectrum = free.Spectrum;
-        end
-        assessment = NoiseProfileAnalysis.assess_signal( ...
-            cfg, pitch, operatingStats, operatingSpectrum);
-
         profile = obj.build_profile(bandHz);
         fprintf('\nClamped noise profile: %.0f to %.0f us; %.2f s per hold (%.2f s analysis); %.2f s total.\n', ...
             profile.InputLevels(1), profile.InputLevels(end), ...
@@ -57,22 +35,13 @@ classdef AeropendulumNoiseProfileAnalysis
         rawRun = obj.AcquireRun(cfg, obj.Protocol, profile.InputVector, ...
             "aeropendulum clamped noise profile");
         acquisition.RunValidator.validate_finite_vector(rawRun.y, "y", "clamped noise profile");
-        clampedTime = signals.RunData.elapsed_time_seconds(rawRun.t);
-        clampedPitch = signals.RunData.primary_output(rawRun);
-        windows = cell(numel(profile.InputLevels), 1);
-        for index = 1:numel(windows)
-            last = profile.SegmentEndIndices(index);
-            indices = last-profile.WindowSampleCount+1:last;
-            window = NoiseProfileAnalysis.analyze_window( ...
-                clampedTime(indices), clampedPitch(indices), fs, bandHz);
-            if index == 1
-                clampedBaseline = window.Mean;
-            end
-            window.CommandUs = profile.InputLevels(index);
-            window.MeanPitchShiftRadians = window.Mean - clampedBaseline;
-            windows{index} = window;
+        assessment = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, rawRun, profile);
+        off = assessment.Off;
+        free = assessment.Free;
+        clamped = assessment.Clamped;
+        if isempty(free)
+            fprintf('Free-step noise unavailable: the existing capture has no usable settled window.\n');
         end
-        clamped = vertcat(windows{:});
 
         summary = AeropendulumNoiseProfileAnalysis.summary_row( ...
             "Motor off (reused)", dynamics.BaselineCommand, off, NaN, fs);
@@ -98,6 +67,50 @@ classdef AeropendulumNoiseProfileAnalysis
             100 * result.Metrics.InBandNoiseRatio, ...
             100 * result.Metrics.MaximumInBandNoiseToResponseSpanRatio);
         obj.plot_result(result);
+        end
+    end
+
+    methods (Static)
+        function result = analyze_captures(cfg, dynamics, rawRun, profile)
+        % Shared analysis for live acquisition and causal filter replay.
+        fs = cfg.mcu.sampleRateHz;
+        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
+        time = dynamics.TimeSeconds;
+        pitch = signals.RunData.primary_output(dynamics.RawRun);
+        baseline = time < dynamics.StepStartTime;
+        off = NoiseProfileAnalysis.analyze_window(time(baseline), pitch(baseline), fs, bandHz);
+        free = [];
+        settled = time >= dynamics.StepStartTime + dynamics.SettlingTime;
+        if nnz(settled) >= 8
+            free = NoiseProfileAnalysis.analyze_window(time(settled), pitch(settled), fs, bandHz);
+        end
+        stats = off;
+        spectrum = off.Spectrum;
+        if ~isempty(free)
+            stats = [off; free];
+            % Preserve the powered window's native frequency resolution.
+            spectrum = free.Spectrum;
+        end
+        result = NoiseProfileAnalysis.assess_signal(cfg, pitch, stats, spectrum);
+        result.Off = off;
+        result.Free = free;
+
+        clampedTime = signals.RunData.elapsed_time_seconds(rawRun.t);
+        clampedPitch = signals.RunData.primary_output(rawRun);
+        windows = cell(numel(profile.InputLevels), 1);
+        for index = 1:numel(windows)
+            last = profile.SegmentEndIndices(index);
+            indices = last-profile.WindowSampleCount+1:last;
+            window = NoiseProfileAnalysis.analyze_window( ...
+                clampedTime(indices), clampedPitch(indices), fs, bandHz);
+            if index == 1
+                clampedBaseline = window.Mean;
+            end
+            window.CommandUs = profile.InputLevels(index);
+            window.MeanPitchShiftRadians = window.Mean - clampedBaseline;
+            windows{index} = window;
+        end
+        result.Clamped = vertcat(windows{:});
         end
     end
 

@@ -1,5 +1,15 @@
 {
   "extends": "../../../firmware/plants/aeropendulum/config.json",
+  "measurementFilter": {
+    "lowPassMinimumCutoffToUsefulBandRatio": 3.0,
+    "lowPassMinimumCutoffToUsefulBandRatioComment": "Minimum Butterworth cutoff divided by the protected useful-band upper frequency (three times the upper-confidence plant bandwidth).",
+    "lowPassButterworthOrders": [2, 4],
+    "maximumPassbandLossDb": 0.25,
+    "maximumPassbandLossDbComment": "Maximum absolute gain error through the protected useful band. This is a design requirement, not a measured tolerance.",
+    "maximumPhaseLagDegrees": 15.0,
+    "maximumPhaseLagDegreesComment": "Maximum added phase lag through the protected useful band. Fresh firmware validation is required after deployment.",
+    "cutoffCandidateCount": 24
+  },
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
     "maximumExcursionFromHangingDegreesComment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",

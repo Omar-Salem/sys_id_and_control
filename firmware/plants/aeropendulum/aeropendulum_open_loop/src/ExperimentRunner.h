@@ -5,7 +5,7 @@
 #include <OpenLoopExperimentRunner.h>
 #include <ResultSample.h>
 
-#include "AeropendulumNotchFilter.h"
+#include "MeasurementFilter.h"
 
 #ifndef AEROPENDULUM_CONTROL_LOOP_RATE_HZ
 #error "AEROPENDULUM_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
@@ -35,7 +35,7 @@ private:
 
   Actuator& actuator;
   Bmi160AngleSensor& angleSensor;
-  AeropendulumNotchFilter pitchNotchFilter;
+  MeasurementFilter measurementFilter;
 
   void primeSensor(uint32_t loopPeriodUs);
   Sample readSample(

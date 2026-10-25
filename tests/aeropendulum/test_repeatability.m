@@ -56,6 +56,27 @@ verifyEqual(testCase, calls, 5);
     end
 end
 
+function testRepeatabilityUsesFilteredPrimaryInsteadOfRawDiagnostic(testCase)
+[cfg, protocol, dynamics] = fixture();
+calls = 0;
+analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
+    cfg, protocol, dynamics, @acquire);
+result = analysis.run();
+
+verifyLessThan(testCase, result.Metrics.RepeatabilityNoisePercent, 2);
+rawDiagnostic = cellfun(@(run) run.y(:, 2), result.AnalysisRuns, ...
+    'UniformOutput', false);
+diagnosticMetrics = RepeatabilityAnalysis.calculate_metrics( ...
+    result.TimeSeconds, cat(2, rawDiagnostic{:}));
+verifyGreaterThan(testCase, diagnosticMetrics.RepeatabilityNoisePercent, 5);
+
+    function rawRun = acquire(actualCfg, ~, input, ~)
+        calls = calls + 1;
+        rawRun = step_response(actualCfg, input, calls, .001);
+        rawRun.y(:, 2) = rawRun.y(:, 1) + (calls-3)*.1;
+    end
+end
+
 function testSettledResetIgnoresEarlierReturnTransient(testCase)
 [cfg, ~, ~] = fixture();
 time = (0:2*cfg.mcu.sampleRateHz-1).' / cfg.mcu.sampleRateHz;
@@ -114,7 +135,7 @@ input = [1000*ones(sampleRateHz, 1); 1133*ones(5*sampleRateHz, 1); ...
     1000*ones(numel(tailPitch), 1)];
 pitch = [1.6*ones(sampleRateHz, 1); ones(5*sampleRateHz, 1); tailPitch];
 rawRun = struct('t', (0:numel(input)-1).' * 1e6/sampleRateHz, ...
-    'u', input, 'y', [pitch, pitch+.2]);
+    'u', input, 'y', [pitch, pitch]);
 end
 
 function rawRun = step_response(cfg, input, runIndex, runScatter)
@@ -125,7 +146,7 @@ activeTime = (0:numel(active)-1).' / cfg.mcu.sampleRateHz;
 pitch(active) = 1.6 - .5 * (1-exp(-activeTime/.3)) + ...
     (runIndex-3) * runScatter;
 rawRun = struct('t', time * 1e6, 'u', double(input(:)), ...
-    'y', [pitch, pitch+.2]);
+    'y', [pitch, pitch]);
 end
 
 function [cfg, protocol, dynamics] = fixture()

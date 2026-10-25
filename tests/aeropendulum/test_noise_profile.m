@@ -154,10 +154,31 @@ verifyError(testCase, @() NoiseProfileAnalysis.require_clean_signal(result), ...
     end
 end
 
+function testNoiseGateUsesFilteredPrimaryInsteadOfRawDiagnostic(testCase)
+[cfg, protocol, dynamics] = fixture();
+time = dynamics.TimeSeconds;
+dynamics.RawRun.y(:, 2) = dynamics.RawRun.y(:, 1) + .2*sin(2*pi*17*time);
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
+result = analysis.run();
+
+verifyTrue(testCase, result.SignalIsClean);
+verifyLessThan(testCase, result.Free.RmsNoise, .002);
+verifyLessThan(testCase, max([result.Clamped.RmsNoise]), .003);
+free = time >= dynamics.StepStartTime + dynamics.SettlingTime;
+verifyGreaterThan(testCase, std(dynamics.RawRun.y(free, 2)), .1);
+NoiseProfileAnalysis.require_clean_signal(result);
+
+    function rawRun = acquire(actualCfg, ~, input, ~)
+        rawRun = clamped_response(actualCfg, input, dynamics.SettlingTime);
+        rawTime = signals.RunData.elapsed_time_seconds(rawRun.t);
+        rawRun.y(:, 2) = rawRun.y(:, 1) + .2*sin(2*pi*17*rawTime);
+    end
+end
+
 function dynamics = with_free_noise(dynamics, amplitude, frequencyHz)
 free = dynamics.TimeSeconds >= dynamics.StepStartTime + dynamics.SettlingTime;
 pitch = 1.4 + amplitude*sin(2*pi*frequencyHz*dynamics.TimeSeconds(free));
-dynamics.RawRun.y(free, :) = [pitch, pitch+.2];
+dynamics.RawRun.y(free, :) = [pitch, pitch];
 end
 
 function verify_native_spectrum(testCase, stats, sampleCount, sampleRateHz)
@@ -183,7 +204,7 @@ end
 
 function rawRun = make_run(sampleRateHz, input, pitch)
 rawRun = struct('t', (0:numel(input)-1).' * 1e6/sampleRateHz, ...
-    'u', double(input(:)), 'y', [pitch(:), pitch(:)+.2]);
+    'u', double(input(:)), 'y', [pitch(:), pitch(:)]);
 end
 
 function [cfg, protocol, dynamics] = fixture()

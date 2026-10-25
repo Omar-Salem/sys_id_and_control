@@ -49,7 +49,8 @@ rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)}, .
 repeatabilityCaptures = containers.Map({'RawRuns'}, {cell(0, 1)});
 aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', stepCommandUs, ...
     'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], 'NoiseProfile', [], ...
-    'Repeatability', [], 'HorizontalHover', horizontalHover, 'RawRuns', rawRuns, 'Passed', false);
+    'FilterDesign', [], 'Repeatability', [], 'HorizontalHover', horizontalHover, ...
+    'RawRuns', rawRuns, 'RequiresFirmwareValidation', false, 'Passed', false);
 aeropendulumValidation.StepSelection = stepSelection;
 aeropendulumValidation.ThrustMapPath = thrustMapPath;
 workflowTimer = tic;
@@ -86,6 +87,39 @@ try
     rawRuns.NoiseProfile{end + 1, 1} = noiseProfile.RawRun;
 
     aeropendulumValidation.RawRuns = rawRuns;
+
+    %% Optional FilterDesign: prepare a replacement only when the measurement is noisy.
+    if ~noiseProfile.SignalIsClean
+        currentStage = "FilterDesign";
+        designer = AeropendulumFilterDesign(cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
+        filterDesign = designer.run();
+        fprintf('\nFilter design %s: %s\n', filterDesign.Status, filterDesign.Reason);
+        if filterDesign.RequiresFirmwareValidation
+            firmwareRoot = fullfile(fileparts(fileparts(fileparts(plantRoot))), ...
+                'firmware', 'plants', 'aeropendulum', 'aeropendulum_open_loop');
+            filterDesign.FirmwareHeaderPath = MeasurementFilterCodeWriter.write( ...
+                fullfile(firmwareRoot, 'src', 'generated_measurement_filter'), ...
+                filterDesign.SecondOrderSections, cfg.mcu.sampleRateHz);
+            aeropendulumValidation.RequiresFirmwareValidation = true;
+            fprintf('Butterworth order %.0f, cutoff %.2f Hz; gain error %.3f dB, phase lag %.2f deg through %.2f Hz.\n', ...
+                filterDesign.Order, filterDesign.CutoffHz, filterDesign.GainErrorDb, ...
+                filterDesign.PhaseLagDegrees, filterDesign.ProtectedBandUpperHz);
+            disp(filterDesign.ClampedSummary);
+            fprintf('Generated firmware filter: %s\n', filterDesign.FirmwareHeaderPath);
+        end
+        dataRoot = fullfile(plantRoot, 'data');
+        if ~isfolder(dataRoot)
+            mkdir(dataRoot);
+        end
+        filterDesign.ArtifactPath = fullfile(dataRoot, 'aeropendulum_filter_design.mat');
+        aeropendulumValidation.FilterDesign = filterDesign;
+        save(filterDesign.ArtifactPath, 'cfg', 'aeropendulumValidation');
+        if filterDesign.RequiresFirmwareValidation
+            fprintf('Motor is off. Rebuild and deploy the firmware, then rerun validation before Repeatability.\n');
+            systemDynamics = aeropendulumValidation.SystemDynamics;
+            return
+        end
+    end
     NoiseProfileAnalysis.require_clean_signal(noiseProfile);
 
     %% Stage 5: repeat the same bounded step using the shared repeatability gate.
