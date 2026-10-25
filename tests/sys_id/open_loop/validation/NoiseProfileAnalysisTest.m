@@ -60,6 +60,45 @@ classdef NoiseProfileAnalysisTest < matlab.unittest.TestCase
         testCase.verifyTrue(isfinite(longResult.Spectrum.SegmentInBandRms));
         end
 
+        function dynamicsPlotPreservesEachWindowSpectrumAndShowsBandwidth(testCase)
+        sampleRateHz = 100;
+        offTime = (0:99).' / sampleRateHz;
+        freeTime = (0:399).' / sampleRateHz;
+        off = NoiseProfileAnalysis.analyze_window( ...
+            offTime, 1.6 + .001*sin(2*pi*15*offTime), sampleRateHz, 2);
+        free = NoiseProfileAnalysis.analyze_window( ...
+            freeTime, .6 + .02*sin(2*pi*15*freeTime), sampleRateHz, 2);
+        [cfg, ~, ~, ~] = NoiseProfileAnalysisTest.assessment_fixture(.01, 15, 2);
+        assessment = NoiseProfileAnalysis.assess_signal(cfg, ...
+            [off.SteadyOutput; free.SteadyOutput], [off; free], free.Spectrum);
+        dynamics = struct('BandwidthHz', 1.5);
+
+        figureHandle = NoiseProfileAnalysis.plot_dynamics_band( ...
+            [off.Spectrum; free.Spectrum], ["Motor off"; "Free step"], ...
+            [off.Residual; free.Residual], dynamics, assessment, "rad");
+        cleanup = onCleanup(@() close(figureHandle));
+        amplitudeAxes = findall(figureHandle, 'Type', 'axes', 'YLabel', ...
+            findall(figureHandle, 'Type', 'text', 'String', 'Amplitude (rad)'));
+        lines = findall(amplitudeAxes, 'Type', 'line');
+        lengths = arrayfun(@(line) numel(line.XData), lines);
+
+        testCase.verifyEqual(sort(lengths), [51; 201]);
+        for index = 1:numel(lines)
+            if numel(lines(index).XData) == 51
+                expected = off.Spectrum;
+            else
+                expected = free.Spectrum;
+            end
+            testCase.verifyEqual(lines(index).XData(:), expected.FrequencyHz);
+            testCase.verifyEqual(lines(index).YData(:), expected.LevelAmplitude);
+        end
+        patches = findall(amplitudeAxes, 'Type', 'patch');
+        testCase.verifyEqual(sort(arrayfun(@(patch) max(patch.XData), patches)), [1.5; 2]);
+        spectrogramTitle = findall(figureHandle, 'Type', 'text', 'String', ...
+            'Concatenated steady-window residual spectrogram');
+        testCase.verifyNumElements(spectrogramTitle, 1);
+        end
+
         function rejectsInsufficientSamples(testCase)
         time = (0:6).' / 100;
         testCase.verifyError(@() NoiseProfileAnalysis.analyze_window( ...

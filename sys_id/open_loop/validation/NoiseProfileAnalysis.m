@@ -128,6 +128,65 @@ classdef NoiseProfileAnalysis
         stats.Mean = mean(output);
         stats.Spectrum = NoiseProfileAnalysis.analyze_spectrum(stats, settings);
         end
+
+        function figureHandle = plot_dynamics_band( ...
+                spectra, labels, steadyResiduals, systemDynamics, assessment, outputUnits)
+        nyquistHz = spectra(1).SampleRateHz / 2;
+        plantBandwidthHz = min(max(double(systemDynamics.BandwidthHz(:))), nyquistHz);
+        confidenceBoundaryHz = assessment.Metrics.SpectralBandUpperHz;
+
+        figureHandle = figure("Name", "Dynamics Band vs Measured Output", "NumberTitle", "off");
+        layout = tiledlayout(figureHandle, 2, 1, "TileSpacing", "compact");
+        amplitudeAxes = nexttile(layout);
+        hold(amplitudeAxes, "on");
+        amplitudeLines = gobjects(0, 1);
+        for index = 1:numel(spectra)
+            spectrum = spectra(index);
+            % Plot each acquired window at its native frequency resolution.
+            amplitudeLines = [amplitudeLines; plot(amplitudeAxes, ...
+                spectrum.FrequencyHz, spectrum.LevelAmplitude, "LineWidth", 1.5)]; %#ok<AGROW>
+        end
+        amplitudeLimits = ylim(amplitudeAxes);
+        fittedRegion = patch(amplitudeAxes, ...
+            [0, plantBandwidthHz, plantBandwidthHz, 0], ...
+            [amplitudeLimits(1), amplitudeLimits(1), amplitudeLimits(2), amplitudeLimits(2)], ...
+            [1.00, 1.00, 1.00], "FaceAlpha", 0.20, "EdgeColor", "none");
+        confidenceRegion = patch(amplitudeAxes, ...
+            [plantBandwidthHz, confidenceBoundaryHz, confidenceBoundaryHz, plantBandwidthHz], ...
+            [amplitudeLimits(1), amplitudeLimits(1), amplitudeLimits(2), amplitudeLimits(2)], ...
+            [0.75, 0.00, 0.75], "FaceAlpha", 0.24, "EdgeColor", "none");
+        uistack([fittedRegion, confidenceRegion], "bottom");
+        legend(amplitudeAxes, [amplitudeLines; fittedRegion; confidenceRegion], ...
+            [labels(:); "Fitted bandwidth"; "Upper confidence boundary"], ...
+            "Location", "northeast");
+        xlabel(amplitudeAxes, "Frequency (Hz)");
+        ylabel(amplitudeAxes, sprintf("Amplitude (%s)", outputUnits));
+        if assessment.Checks.SpectralBandResolved
+            spectralGateSummary = sprintf( ...
+                "0 to %.2f Hz RMS noise: %.2f%% of span (limit %.2f%%): %s", ...
+                confidenceBoundaryHz, 100 * assessment.Metrics.InBandNoiseRatio, ...
+                100 * assessment.Metrics.MaximumInBandNoiseToResponseSpanRatio, ...
+                reporting.StatusText.pass_fail(assessment.Checks.InBandNoiseClean));
+        else
+            spectralGateSummary = "In-band spectral check failed: frequency resolution is insufficient";
+        end
+        title(amplitudeAxes, [ ...
+            "Steady-window residual amplitude spectrum"; string(spectralGateSummary)]);
+        grid(amplitudeAxes, "on");
+
+        spectrogramAxes = nexttile(layout);
+        axes(spectrogramAxes);
+        pspectrum(steadyResiduals, spectra(1).SampleRateHz, ...
+            "spectrogram", "TimeResolution", 0.1);
+        hold(spectrogramAxes, "on");
+        fittedBoundary = yline(spectrogramAxes, plantBandwidthHz, "-", ...
+            "Color", [0.00, 0.00, 0.00], "LineWidth", 2.0);
+        confidenceBoundary = yline(spectrogramAxes, confidenceBoundaryHz, "--", ...
+            "Color", [0.75, 0.00, 0.75], "LineWidth", 2.0);
+        legend(spectrogramAxes, [fittedBoundary; confidenceBoundary], ...
+            ["Fitted bandwidth"; "Upper confidence boundary"], "Location", "northeast");
+        title(spectrogramAxes, "Concatenated steady-window residual spectrogram");
+        end
     end
 
     methods (Access = private)

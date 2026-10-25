@@ -198,42 +198,42 @@ classdef AeropendulumNoiseProfileAnalysis
         function plot_result(obj, result)
         clamped = result.Clamped;
         hasClamped = result.ClampedMeasured;
-        figure('Name', 'Aeropendulum Noise Profile', 'NumberTitle', 'off');
-        tiledlayout(2 + hasClamped, 1);
-        nexttile;
-        hold on;
+        windows = {result.Off};
+        labels = compose("Motor off %.0f us", obj.SystemDynamics.BaselineCommand);
         if hasClamped
             commands = [clamped.CommandUs];
-            plot(commands, [clamped.RmsNoise], '-o', 'DisplayName', 'Clamped total RMS');
-            plot(commands, arrayfun(@(window) window.Spectrum.SegmentInBandRms, clamped), ...
-                '-o', 'DisplayName', 'Clamped in-band RMS');
+            windows = [windows; num2cell(clamped)];
+            labels = [labels; compose("Clamped %.0f us", commands.')];
         end
+        if ~isempty(result.Free)
+            windows{end+1} = result.Free;
+            labels(end+1) = compose("Free step %.0f us", obj.SystemDynamics.StepCommand);
+        end
+        spectra = repmat(result.Off.Spectrum, numel(windows), 1);
+        residuals = cell(numel(windows), 1);
+        for index = 1:numel(windows)
+            spectra(index) = windows{index}.Spectrum;
+            residuals{index} = windows{index}.Residual;
+        end
+        NoiseProfileAnalysis.plot_dynamics_band(spectra, labels, vertcat(residuals{:}), ...
+            obj.SystemDynamics, result, config.SignalConfig.primary_output_units(obj.Config));
+        if ~hasClamped
+            return
+        end
+
+        figure('Name', 'Aeropendulum Clamped Noise Diagnostics', 'NumberTitle', 'off');
+        tiledlayout(2, 1);
+        nexttile;
+        plot(commands, [clamped.RmsNoise], '-o', 'DisplayName', 'Clamped total RMS');
+        hold on;
+        plot(commands, arrayfun(@(window) window.Spectrum.SegmentInBandRms, clamped), ...
+            '-o', 'DisplayName', 'Clamped in-band RMS');
         yline(result.Off.RmsNoise, ':', 'DisplayName', 'Motor off');
         if ~isempty(result.Free)
             scatter(obj.SystemDynamics.StepCommand, result.Free.RmsNoise, ...
                 'filled', 'DisplayName', 'Free step');
         end
         xlabel('Command (us)'); ylabel('RMS (rad)'); grid on; legend('show');
-        nexttile;
-        windows = {result.Off};
-        labels = "Motor off";
-        if hasClamped
-            windows = [windows; num2cell(clamped)];
-            labels = [labels; compose("Clamped %.0f us", commands.')];
-        end
-        if ~isempty(result.Free)
-            windows{end+1} = result.Free;
-            labels(end+1) = "Free step";
-        end
-        for index = 1:numel(windows)
-            spectrum = windows{index}.Spectrum;
-            semilogy(spectrum.FrequencyHz, spectrum.MeanPowerDensity, 'DisplayName', labels(index));
-            hold on;
-        end
-        xlabel('Frequency (Hz)'); ylabel('PSD (rad^2/Hz)'); grid on; legend('show');
-        if ~hasClamped
-            return
-        end
         nexttile;
         plot(commands, [clamped.MeanPitchShiftRadians], '-o');
         xlabel('Command (us)'); ylabel('Mean pitch shift (rad)'); grid on;

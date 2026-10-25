@@ -49,6 +49,13 @@ analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
 
 verifyError(testCase, @() analysis.run(), 'SYSID:RepeatabilityCriticalFailure');
 verifyEqual(testCase, calls, 5);
+diagnosticFigure = findall(groot, 'Type', 'figure', ...
+    'Name', 'Repeatability: ENERGY-BOUNDED STEP');
+assertNumElements(testCase, diagnosticFigure, 1);
+medianResponse = findall(diagnosticFigure, 'Type', 'line', ...
+    'DisplayName', 'Median response');
+assertNumElements(testCase, medianResponse, 1);
+verifyNumElements(testCase, medianResponse.YData, 5 * cfg.mcu.sampleRateHz);
 
     function rawRun = acquire(actualCfg, ~, input, ~)
         calls = calls + 1;

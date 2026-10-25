@@ -71,6 +71,10 @@ NoiseProfile and Repeatability:
    remain diagnostics because clamping suppresses the true response span.
    `ClampedMeasured` records whether these measurements were acquired; skipped
    clamped data and results remain empty.
+   Both plants use the same noise plot: native-bin residual amplitude spectra
+   with fitted-bandwidth and confidence shading, followed by a concatenated
+   steady-window residual spectrogram. Optional clamped RMS and pitch-shift
+   diagnostics appear in a separate figure.
    Raw captures and results are retained before the gate can stop validation.
 5. Repeatability: after the noise gate passes, the script prompts you to unclamp
    only if a clamped measurement was acquired. The shared DC motor `RepeatabilityAnalysis`
