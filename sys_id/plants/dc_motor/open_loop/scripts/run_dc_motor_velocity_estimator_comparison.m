@@ -56,27 +56,15 @@ fprintf("Only holds passing the trailing %.1f s stability screen contribute to s
 fprintf("Stability screen: half-window median drift <= max(%.3f rad/s, %.0f%% of level); this is a heuristic.\n", ...
     steadyAbsoluteDriftLimitRadPerSec, 100 * steadyRelativeDriftLimit);
 
+fprintf("\ncd firmware from firmware/plants/dc_motor/dc_motor_open_loop:\n");
+
 for methodIndex = 1:methodCount
     methodName = methodNames(methodIndex);
     firmwareEnvironment = firmwareEnvironments(methodIndex);
-
-    fprintf("\nFlash %s firmware from firmware/plants/dc_motor/dc_motor_open_loop:\n", ...
-        methodName);
-    fprintf("  pio run -e %s -t upload\n", firmwareEnvironment);
+    fprintf("./upload.sh usb %s", firmwareEnvironment);
+    input('\n\nPress enter when done');
 
     for repetitionIndex = 1:repetitionsPerMethod
-        if repetitionIndex == 1
-            prompt = sprintf([ ...
-                "Verify %s firmware is active, then stop the motor and wait " ...
-                "for a comparable temperature. Press Enter for run %d/%d: "], ...
-                methodName, repetitionIndex, repetitionsPerMethod);
-        else
-            prompt = sprintf([ ...
-                "Verify %s firmware is still active and the motor is stopped " ...
-                "at a comparable temperature. Press Enter for run %d/%d: "], ...
-                methodName, repetitionIndex, repetitionsPerMethod);
-        end
-        input(prompt, "s");
 
         runName = sprintf("Velocity estimator comparison: %s, run %d", ...
             methodName, repetitionIndex);
