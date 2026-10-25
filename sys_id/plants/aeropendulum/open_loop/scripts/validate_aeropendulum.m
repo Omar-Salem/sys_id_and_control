@@ -88,7 +88,7 @@ try
 
     aeropendulumValidation.RawRuns = rawRuns;
 
-    %% Optional FilterDesign: prepare a replacement only when the measurement is noisy.
+    %% Stage 5: FilterDesign: prepare a replacement only when the measurement is noisy.
     if ~noiseProfile.SignalIsClean
         currentStage = "FilterDesign";
         designer = AeropendulumFilterDesign(cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
@@ -122,7 +122,7 @@ try
     end
     NoiseProfileAnalysis.require_clean_signal(noiseProfile);
 
-    %% Stage 5: repeat the same bounded step using the shared repeatability gate.
+    %% Stage 6: repeat the same bounded step using the shared repeatability gate.
     currentStage = "Repeatability";
     input('Motor is off. Unclamp the rig and let it hang at rest, then press Enter to begin repeatability.', 's');
     repeatabilityPolicy = AeropendulumRepeatabilityPolicy(stepCommandUs);
