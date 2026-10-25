@@ -51,9 +51,32 @@ result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
 verifyEqual(testCase, result.Status, "ReadyForDeployment");
 verifyTrue(testCase, result.Assessment.SignalIsClean);
 replayed = AeropendulumFilterDesign.apply_filter( ...
-    result.SecondOrderSections, dynamics.RawRun.y(:, 2));
+    result.SecondOrderSections, noise.FreeCapture.RawRun.y(:, 2));
 assessment = step_assessment(cfg, dynamics, double(replayed));
 verifyTrue(testCase, assessment.SignalIsClean);
+end
+
+function testDesignReplaysSeparateFreeCaptureInsteadOfIdentificationStep(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 20);
+% The fitted identification capture can be shorter and lack a raw diagnostic.
+% The independently acquired free capture is the evidence used for design.
+dynamics.TimeSeconds = dynamics.TimeSeconds(1:10);
+dynamics.RawRun = struct('t', dynamics.RawRun.t(1:10), ...
+    'u', dynamics.RawRun.u(1:10), 'y', dynamics.RawRun.y(1:10, 1));
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+
+verifyEqual(testCase, result.Status, "ReadyForDeployment");
+verifyTrue(testCase, result.Assessment.SignalIsClean);
+capture = noise.FreeCapture;
+replayed = AeropendulumFilterDesign.apply_filter( ...
+    result.SecondOrderSections, capture.RawRun.y(:, 2));
+time = signals.RunData.elapsed_time_seconds(capture.RawRun.t);
+expected = NoiseProfileAnalysis.analyze_window( ...
+    time(capture.SettledIndices), double(replayed(capture.SettledIndices)), ...
+    cfg.mcu.sampleRateHz, dynamics.BandwidthUpperConfidenceHz);
+verifyEqual(testCase, result.Assessment.Free.Mean, expected.Mean, 'AbsTol', 1e-12);
+verifyEqual(testCase, result.Assessment.Free.RmsNoise, expected.RmsNoise, 'AbsTol', 1e-12);
+verifyEqual(testCase, numel(result.Assessment.Free.Residual), numel(capture.SettledIndices));
 end
 
 function testMissingOrInvalidEvidenceCannotProduceDeployableFilter(testCase)
@@ -65,17 +88,19 @@ keep = dynamics.TimeSeconds < dynamics.StepStartTime+dynamics.SettlingTime+.1;
 shortDynamics.TimeSeconds = dynamics.TimeSeconds(keep);
 shortDynamics.RawRun = struct('t', dynamics.RawRun.t(keep), ...
     'u', dynamics.RawRun.u(keep), 'y', dynamics.RawRun.y(keep, :));
-[assessment, off, free] = step_assessment(cfg, shortDynamics, shortDynamics.RawRun.y(:, 1));
+[assessment, off, free, shortCapture] = step_assessment( ...
+    cfg, shortDynamics, shortDynamics.RawRun.y(:, 1));
 unresolved = noise;
+unresolved.FreeCapture = shortCapture;
 unresolved.Off = off;
 unresolved.Free = free;
 unresolved.Metrics = assessment.Metrics;
 unresolved.Checks = assessment.Checks;
 unresolved.SignalIsClean = assessment.SignalIsClean;
 verifyFalse(testCase, unresolved.Checks.SpectralBandResolved);
-nonfiniteDynamics = dynamics;
-nonfiniteDynamics.RawRun.y(end, 2) = NaN;
-cases = {dynamics, missingFree; shortDynamics, unresolved; nonfiniteDynamics, noise};
+nonfinite = noise;
+nonfinite.FreeCapture.RawRun.y(end, 2) = NaN;
+cases = {dynamics, missingFree; shortDynamics, unresolved; dynamics, nonfinite};
 for index = 1:size(cases, 1)
     result = AeropendulumFilterDesign(cfg, cases{index, 1}, cases{index, 2}).run();
     verifyEqual(testCase, result.Status, "Rejected");
@@ -139,7 +164,7 @@ dynamics = struct('RawRun', make_run(time, 1000+133*active, primary, raw), ...
     'TimeSeconds', time, 'StepStartTime', 3, 'SettlingTime', 2, ...
     'StepCommand', 1133, 'BaselineCommand', 1000, ...
     'BandwidthHz', 1.5, 'BandwidthUpperConfidenceHz', 2);
-[assessment, off, free] = step_assessment(cfg, dynamics, primary);
+[assessment, off, free, freeCapture] = step_assessment(cfg, dynamics, primary);
 
 levels = [1000; 1100; 1200];
 holdCount = 5*fs;
@@ -166,16 +191,19 @@ for index = 1:3
     window.MeanPitchShiftRadians = window.Mean-.8;
     windows{index} = window;
 end
-noise = struct('Off', off, 'Free', free, 'Clamped', vertcat(windows{:}), ...
+noise = struct('Off', off, 'Free', free, 'FreeCapture', freeCapture, ...
+    'Clamped', vertcat(windows{:}), ...
     'Profile', profile, 'RawRun', make_run(clampedTime, input, primary, raw), ...
     'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
     'SignalIsClean', assessment.SignalIsClean);
 end
 
-function [assessment, off, free] = step_assessment(cfg, dynamics, pitch)
+function [assessment, off, free, capture] = step_assessment(cfg, dynamics, pitch)
 time = dynamics.TimeSeconds;
 baseline = time < dynamics.StepStartTime;
 settled = time >= dynamics.StepStartTime+dynamics.SettlingTime;
+capture = struct('RawRun', dynamics.RawRun, ...
+    'BaselineIndices', find(baseline), 'SettledIndices', find(settled));
 bandHz = max(dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz);
 off = NoiseProfileAnalysis.analyze_window( ...
     time(baseline), pitch(baseline), cfg.mcu.sampleRateHz, bandHz);

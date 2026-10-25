@@ -27,11 +27,14 @@ classdef AeropendulumMovementCheck < handle
         end
 
         function rawRun = run(obj)
+        protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
+            obj.Config.actuators, obj.Config.outputs);
+        restGuard = AeropendulumRestGuard();
+        restGuard.wait(obj.Config, protocol);
+        obj.Baseline = restGuard.BaselineAngleRadians;
         obj.create_window();
         windowCleanup = onCleanup(@() obj.close_window());
         obj.RefreshTimer = tic;
-        protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
-            obj.Config.actuators, obj.Config.outputs);
         fs = double(obj.Config.mcu.sampleRateHz);
         % Desktop UI callbacks cannot reliably refill a 20 ms command queue.
         % Keep half a second buffered; changes take effect after that queue.
@@ -59,7 +62,7 @@ classdef AeropendulumMovementCheck < handle
         uilabel(layout, 'Text', ...
             'Start hanging at rest. Clear propeller path. Commands/off have ~0.5 s queue delay plus network latency.');
         obj.Slider = uislider(layout, 'Limits', [obj.LowerCommand obj.UpperCommand], ...
-            'Value', obj.LowerCommand, 'Enable', 'off', ...
+            'Value', obj.LowerCommand, 'Enable', 'on', ...
             'ValueChangingFcn', @(~, event) obj.set_command(event.Value), ...
             'ValueChangedFcn', @(source, ~) obj.set_command(source.Value));
         obj.Status = uilabel(layout, 'Text', 'Connecting at motor-off...');
@@ -114,13 +117,7 @@ classdef AeropendulumMovementCheck < handle
             end
             if any(~isfinite(pitch))
                 obj.request_stop();
-            elseif elapsed(end) >= 1
-                if ~isfinite(obj.Baseline)
-                    obj.Baseline = median(pitch(elapsed < 1));
-                    if ~obj.StopRequested
-                        obj.Slider.Enable = 'on';
-                    end
-                end
+            else
                 excursion = atan2(sin(pitch - obj.Baseline), cos(pitch - obj.Baseline));
                 if max(abs(excursion)) >= deg2rad( ...
                         obj.Config.safeStep.maximumExcursionFromHangingDegrees)

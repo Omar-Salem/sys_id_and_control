@@ -14,6 +14,9 @@ try
     protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
         cfg.actuators, ...
         cfg.outputs);
+    restGuard = AeropendulumRestGuard();
+    readFromRest = @(runCfg, runProtocol, input, runName) ...
+        restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
     require_toolbox();
     % Validate search settings and available estimator interfaces before hardware use.
@@ -35,9 +38,11 @@ try
         AeropendulumSystemDynamicsInputPolicy(selection.CommandUs), cfg, protocol);
     dynamicsPlan = dynamicsPlanner.run();
     passiveStep = dynamicsPlan.Candidates(1);
-    fullRun = acquisition.RunAcquisition.acquire_raw_run( ...
+    fullRun = readFromRest( ...
         cfg, protocol, passiveStep.InputVector, "aeropendulum passive-identification step");
-    save(ringdownPath, "fullRun", "cfg", "selection", "passiveStep");
+    baselineAngleRadians = restGuard.BaselineAngleRadians;
+    save(outputPath, "baselineAngleRadians", "-append");
+    save(ringdownPath, "fullRun", "cfg", "selection", "passiveStep", "baselineAngleRadians");
     ringdownAcquisition = AeropendulumRingdownAcquisition(cfg, protocol, ringdownPath);
     [decayRun, passiveDynamics] = ringdownAcquisition.run();
     systemDynamics = struct('PassiveDynamics', passiveDynamics, 'StepRun', fullRun, ...
@@ -48,12 +53,14 @@ try
     save(outputPath, "systemDynamics", "passiveDynamics", "-append");
 
     %% Stage 2: find the aeropendulum breakaway command.
-    deadzoneDiscovery = AeropendulumDeadzoneDiscovery(cfg, protocol, mapArtifact.thrustMapFitNewton);
+    deadzoneDiscovery = AeropendulumDeadzoneDiscovery( ...
+        cfg, protocol, mapArtifact.thrustMapFitNewton, readFromRest);
     deadzone = deadzoneDiscovery.run();
     save(outputPath, "deadzone", "-append");
 
     %% Stage 3: acquire training, validation, and test datasets.
-    identificationAcquirer = AeropendulumIdentificationAcquirer(cfg, protocol, selection, systemDynamics);
+    identificationAcquirer = AeropendulumIdentificationAcquirer( ...
+        cfg, protocol, selection, systemDynamics, readFromRest);
     identification = identificationAcquirer.run(outputPath);
     training = identification.Training;
     validation = identification.Validation;

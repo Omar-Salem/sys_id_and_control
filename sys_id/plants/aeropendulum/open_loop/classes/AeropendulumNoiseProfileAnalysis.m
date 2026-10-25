@@ -20,7 +20,43 @@ classdef AeropendulumNoiseProfileAnalysis
         obj.AcquireRun = acquireRun;
         end
 
-        function result = run(obj)
+        function capture = prepare_free_capture(obj, acquireRun)
+        arguments
+            obj
+            acquireRun (1, 1) function_handle = obj.AcquireRun
+        end
+        dynamics = obj.SystemDynamics;
+        capture = AeropendulumNoiseProfileAnalysis.step_capture(dynamics);
+        fs = obj.Config.mcu.sampleRateHz;
+        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
+        profile = obj.build_profile(bandHz);
+        if numel(capture.SettledIndices) >= profile.WindowSampleCount
+            return
+        end
+
+        holdCount = profile.HoldSampleCount;
+        windowCount = profile.WindowSampleCount;
+        tailCount = max(2, round(SystemDynamicsPlanner.DefaultPreStepDurationSeconds * fs));
+        input = [repmat(dynamics.BaselineCommand, holdCount, 1); ...
+            repmat(dynamics.StepCommand, holdCount, 1); ...
+            repmat(dynamics.BaselineCommand, tailCount, 1)];
+        input = signals.ActuatorInput.cast_actuator_input_values(obj.Config.actuators, input);
+        fprintf(['\nFree-step noise capture: %.0f us; %.2f s motor-off reset and baseline, ' ...
+            '%.2f s powered hold (%.2f s settled analysis).\n'], ...
+            dynamics.StepCommand, holdCount/fs, holdCount/fs, windowCount/fs);
+        capture.RawRun = acquireRun(obj.Config, obj.Protocol, input, ...
+            "aeropendulum free-step noise profile");
+        acquisition.RunValidator.validate_finite_vector( ...
+            capture.RawRun.y, "y", "free-step noise profile");
+        capture.BaselineIndices = (holdCount-windowCount+1:holdCount).';
+        capture.SettledIndices = (2*holdCount-windowCount+1:2*holdCount).';
+        end
+
+        function result = run(obj, freeCapture)
+        arguments
+            obj
+            freeCapture struct = AeropendulumNoiseProfileAnalysis.step_capture(obj.SystemDynamics)
+        end
         cfg = obj.Config;
         dynamics = obj.SystemDynamics;
         fs = cfg.mcu.sampleRateHz;
@@ -35,7 +71,8 @@ classdef AeropendulumNoiseProfileAnalysis
         rawRun = obj.AcquireRun(cfg, obj.Protocol, profile.InputVector, ...
             "aeropendulum clamped noise profile");
         acquisition.RunValidator.validate_finite_vector(rawRun.y, "y", "clamped noise profile");
-        assessment = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, rawRun, profile);
+        assessment = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+            cfg, dynamics, rawRun, profile, freeCapture);
         off = assessment.Off;
         free = assessment.Free;
         clamped = assessment.Clamped;
@@ -44,10 +81,10 @@ classdef AeropendulumNoiseProfileAnalysis
         end
 
         summary = AeropendulumNoiseProfileAnalysis.summary_row( ...
-            "Motor off (reused)", dynamics.BaselineCommand, off, NaN, fs);
+            "Motor off", dynamics.BaselineCommand, off, NaN, fs);
         if ~isempty(free)
             summary = [summary; AeropendulumNoiseProfileAnalysis.summary_row( ...
-                "Free step (reused)", dynamics.StepCommand, free, NaN, fs)];
+                "Free step", dynamics.StepCommand, free, NaN, fs)];
         end
         for index = 1:numel(clamped)
             summary = [summary; AeropendulumNoiseProfileAnalysis.summary_row( ...
@@ -55,7 +92,7 @@ classdef AeropendulumNoiseProfileAnalysis
                 clamped(index).MeanPitchShiftRadians, fs)]; %#ok<AGROW>
         end
         result = struct('Off', off, 'Free', free, 'Clamped', clamped, ...
-            'Profile', profile, 'RawRun', rawRun, 'Summary', summary, ...
+            'Profile', profile, 'RawRun', rawRun, 'FreeCapture', freeCapture, 'Summary', summary, ...
             'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
             'SignalIsClean', assessment.SignalIsClean);
         disp(summary);
@@ -71,17 +108,24 @@ classdef AeropendulumNoiseProfileAnalysis
     end
 
     methods (Static)
-        function result = analyze_captures(cfg, dynamics, rawRun, profile)
+        function result = analyze_captures(cfg, dynamics, rawRun, profile, freeCapture)
+        arguments
+            cfg struct
+            dynamics struct
+            rawRun struct
+            profile struct
+            freeCapture struct = AeropendulumNoiseProfileAnalysis.step_capture(dynamics)
+        end
         % Shared analysis for live acquisition and causal filter replay.
         fs = cfg.mcu.sampleRateHz;
         bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
-        time = dynamics.TimeSeconds;
-        pitch = signals.RunData.primary_output(dynamics.RawRun);
-        baseline = time < dynamics.StepStartTime;
+        time = signals.RunData.elapsed_time_seconds(freeCapture.RawRun.t);
+        pitch = signals.RunData.primary_output(freeCapture.RawRun);
+        baseline = freeCapture.BaselineIndices;
         off = NoiseProfileAnalysis.analyze_window(time(baseline), pitch(baseline), fs, bandHz);
         free = [];
-        settled = time >= dynamics.StepStartTime + dynamics.SettlingTime;
-        if nnz(settled) >= 8
+        settled = freeCapture.SettledIndices;
+        if numel(settled) >= 8
             free = NoiseProfileAnalysis.analyze_window(time(settled), pitch(settled), fs, bandHz);
         end
         stats = off;
@@ -148,18 +192,18 @@ classdef AeropendulumNoiseProfileAnalysis
         hold on;
         plot(commands, arrayfun(@(window) window.Spectrum.SegmentInBandRms, clamped), ...
             '-o', 'DisplayName', 'Clamped in-band RMS');
-        yline(result.Off.RmsNoise, ':', 'DisplayName', 'Motor off (reused)');
+        yline(result.Off.RmsNoise, ':', 'DisplayName', 'Motor off');
         if ~isempty(result.Free)
             scatter(obj.SystemDynamics.StepCommand, result.Free.RmsNoise, ...
-                'filled', 'DisplayName', 'Free step (reused)');
+                'filled', 'DisplayName', 'Free step');
         end
         xlabel('Command (us)'); ylabel('RMS (rad)'); grid on; legend('show');
         nexttile;
         windows = [{result.Off}; num2cell(clamped)];
-        labels = ["Motor off (reused)"; compose("Clamped %.0f us", commands.')];
+        labels = ["Motor off"; compose("Clamped %.0f us", commands.')];
         if ~isempty(result.Free)
             windows{end+1} = result.Free;
-            labels(end+1) = "Free step (reused)";
+            labels(end+1) = "Free step";
         end
         for index = 1:numel(windows)
             spectrum = windows{index}.Spectrum;
@@ -175,6 +219,14 @@ classdef AeropendulumNoiseProfileAnalysis
     end
 
     methods (Static, Access = private)
+        function capture = step_capture(dynamics)
+        time = dynamics.TimeSeconds;
+        powered = double(dynamics.RawRun.u(:)) == double(dynamics.StepCommand);
+        capture = struct('RawRun', dynamics.RawRun, ...
+            'BaselineIndices', find(time < dynamics.StepStartTime), ...
+            'SettledIndices', find(time >= dynamics.StepStartTime + dynamics.SettlingTime & powered));
+        end
+
         function row = summary_row(condition, command, window, shift, fs)
         row = table(condition, command, window.Mean, shift, window.RmsNoise, ...
             window.Spectrum.SegmentInBandRms, numel(window.Residual)/fs, ...

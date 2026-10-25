@@ -41,6 +41,9 @@ if size(limits, 1) ~= 1 || stepCommandUs <= limits(1, 1) || stepCommandUs > limi
         'The selected step requires one actuator and must be above baseline within its configured limits.');
 end
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
+restGuard = AeropendulumRestGuard();
+readFromRest = @(runCfg, runProtocol, commands, runName) ...
+    restGuard.acquire(runCfg, runProtocol, commands, runName);
 planner = SystemDynamicsPlanner( ...
     AeropendulumSystemDynamicsInputPolicy(stepCommandUs), cfg, protocol);
 plan = planner.run();
@@ -58,14 +61,15 @@ currentStage = "OutputSanity";
 try
     %% Stage 1: validate output with a staircase up to the energy-bounded step.
     outputSanityAnalysis = AeropendulumOutputSanityAnalysis( ...
-        cfg, protocol, thrustMapArtifact.thrustMapFitNewton);
+        cfg, protocol, thrustMapArtifact.thrustMapFitNewton, readFromRest);
     outputSanity = outputSanityAnalysis.run();
     aeropendulumValidation.OutputSanity = outputSanity;
+    aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineAngleRadians;
     rawRuns.OutputSanity = outputSanity.RawRuns;
 
     %% Stage 2: validate the physics-selected powered step response.
     currentStage = "SystemDynamics";
-    acquirer = SystemDynamicsAcquisition(cfg, protocol);
+    acquirer = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
     dataset = acquirer.run_candidate(plan, 1);
     rawRuns.SystemDynamics{end + 1, 1} = dataset.RawRun;
     analysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
@@ -76,13 +80,15 @@ try
     audit = SampleRateAudit(cfg, aeropendulumValidation.SystemDynamics);
     aeropendulumValidation.SampleRateAudit = audit.run();
 
-    %% Stage 4: reuse free-rig noise windows, then measure clamped motor vibration.
+    %% Stage 4: resolve free-rig noise, then measure clamped motor vibration.
     currentStage = "NoiseProfile";
-    % Completed acquisitions stop the motor before this manual setup pause.
-    input('Motor is off. Clamp the rig securely, then press Enter to begin the vibration measurement.', 's');
     noiseAnalysis = AeropendulumNoiseProfileAnalysis( ...
         cfg, protocol, aeropendulumValidation.SystemDynamics);
-    noiseProfile = noiseAnalysis.run();
+    freeNoiseCapture = noiseAnalysis.prepare_free_capture(readFromRest);
+    rawRuns.NoiseProfile{end + 1, 1} = freeNoiseCapture.RawRun;
+    % Completed acquisitions stop the motor before this manual setup pause.
+    input('Motor is off. Clamp the rig securely, then press Enter to begin the vibration measurement.', 's');
+    noiseProfile = noiseAnalysis.run(freeNoiseCapture);
     aeropendulumValidation.NoiseProfile = noiseProfile;
     rawRuns.NoiseProfile{end + 1, 1} = noiseProfile.RawRun;
 
@@ -128,7 +134,7 @@ try
     repeatabilityPolicy = AeropendulumRepeatabilityPolicy(stepCommandUs);
     readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
         runCfg, runProtocol, commands, runName, repeatabilityCaptures, ...
-        repeatabilityPolicy, outputSanity.BaselineAngleRadians);
+        readFromRest);
     repeatabilityAnalysis = RepeatabilityAnalysis(repeatabilityPolicy, cfg, protocol, ...
         aeropendulumValidation.SystemDynamics, readRepeat);
     aeropendulumValidation.Repeatability = repeatabilityAnalysis.run();
@@ -146,10 +152,9 @@ end
 
 systemDynamics = aeropendulumValidation.SystemDynamics;
 
-function rawRun = capture_repeatability_run(cfg, protocol, commands, runName, captures, policy, baseline)
-rawRun = acquisition.RunAcquisition.acquire_raw_run(cfg, protocol, commands, runName);
+function rawRun = capture_repeatability_run(cfg, protocol, commands, runName, captures, acquireRun)
+rawRun = acquireRun(cfg, protocol, commands, runName);
 runs = captures('RawRuns');
 runs{end + 1, 1} = rawRun;
 captures('RawRuns') = runs;
-policy.validate_reset(cfg, rawRun, baseline);
 end

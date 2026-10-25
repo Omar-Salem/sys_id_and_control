@@ -6,7 +6,10 @@ function testReusesExistingCaptureAndAcquiresOnlyClampedFullRangeHolds(testCase)
 [cfg, protocol, dynamics] = fixture();
 calls = 0;
 analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
-result = analysis.run();
+capture = analysis.prepare_free_capture();
+verifyEqual(testCase, calls, 0);
+verifyEqual(testCase, capture.RawRun, dynamics.RawRun);
+result = analysis.run(capture);
 
 verifyEqual(testCase, calls, 1);
 verifyEqual(testCase, double(result.Profile.InputLevels(:)), ...
@@ -22,6 +25,7 @@ verifyGreaterThan(testCase, numel(result.Profile.InputVector), ...
 verifyEqual(testCase, result.Profile.SegmentEndIndices - ...
     result.Profile.SegmentStartIndices + 1, repmat(160, 5, 1));
 verifyEqual(testCase, result.RawRun.u, double(result.Profile.InputVector));
+verifyEqual(testCase, result.FreeCapture, capture);
 
 off = dynamics.TimeSeconds < dynamics.StepStartTime;
 free = dynamics.TimeSeconds >= dynamics.StepStartTime + dynamics.SettlingTime;
@@ -39,6 +43,74 @@ verifyClass(testCase, result.Summary, 'table');
         verifyEqual(testCase, actualProtocol, protocol);
         verifyNotEmpty(testCase, runName);
         rawRun = clamped_response(actualCfg, input, dynamics.SettlingTime);
+    end
+end
+
+function testShortSettledTailAcquiresOneBoundedFreeStepBeforeClampedHolds(testCase)
+[cfg, protocol, dynamics] = fixture();
+cfg.mcu.sampleRateHz = 300;
+fs = cfg.mcu.sampleRateHz;
+time = (0:6*fs-1).' / fs;
+input = 1000 + 133*(time >= 1);
+pitch = 1.6-.7*(time >= 1);
+dynamics.RawRun = make_run(fs, input, pitch);
+dynamics.TimeSeconds = time;
+dynamics.StepCommand = 1133;
+dynamics.SettlingTime = 4.6836;
+dynamics.BandwidthHz = 1.2463;
+dynamics.BandwidthUpperConfidenceHz = 1.26;
+minimumCount = ceil(3*fs/dynamics.BandwidthUpperConfidenceHz);
+settlingCount = ceil(fs*dynamics.SettlingTime);
+calls = 0;
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
+capture = analysis.prepare_free_capture();
+
+verifyEqual(testCase, calls, 1);
+command = double(capture.RawRun.u);
+edges = [1; find(diff(command) ~= 0)+1];
+verifyEqual(testCase, command(edges), [1000; 1133; 1000]);
+verifyGreaterThanOrEqual(testCase, edges(2)-1, settlingCount+minimumCount);
+verifyGreaterThanOrEqual(testCase, edges(3)-edges(2), settlingCount+minimumCount);
+verifyGreaterThanOrEqual(testCase, numel(capture.BaselineIndices), minimumCount);
+verifyGreaterThanOrEqual(testCase, numel(capture.SettledIndices), minimumCount);
+verifyGreaterThan(testCase, min(capture.BaselineIndices), settlingCount);
+verifyLessThan(testCase, max(capture.BaselineIndices), edges(2));
+verifyGreaterThanOrEqual(testCase, min(capture.SettledIndices), edges(2)+settlingCount);
+verifyLessThan(testCase, max(capture.SettledIndices), edges(3));
+verifyEqual(testCase, command(capture.BaselineIndices), ...
+    1000*ones(numel(capture.BaselineIndices), 1));
+verifyEqual(testCase, command(capture.SettledIndices), ...
+    1133*ones(numel(capture.SettledIndices), 1));
+
+result = analysis.run(capture);
+verifyEqual(testCase, calls, 2);
+verifyEqual(testCase, result.FreeCapture, capture);
+verifyEqual(testCase, result.Off.Mean, 1.6, 'AbsTol', .002);
+verifyEqual(testCase, result.Free.Mean, .9, 'AbsTol', .002);
+verifyTrue(testCase, result.Free.Spectrum.SpectralBandResolved);
+verifyLessThan(testCase, result.Free.RmsNoise, .002);
+verifyGreaterThan(testCase, std(capture.RawRun.y(capture.SettledIndices, 2)), .1);
+verifyTrue(testCase, result.SignalIsClean);
+verifyEqual(testCase, numel(result.Clamped), 5);
+
+    function rawRun = acquire(actualCfg, actualProtocol, appliedInput, runName)
+        calls = calls+1;
+        verifyEqual(testCase, actualProtocol, protocol);
+        verifyNotEmpty(testCase, runName);
+        if calls == 1
+            applied = double(appliedInput(:));
+            transitions = [1; find(diff(applied) ~= 0)+1];
+            freeTime = (0:numel(applied)-1).' / fs;
+            primary = 1.6-.7*(applied == 1133) + .001*cos(2*pi*17*freeTime);
+            primary(1:settlingCount) = 2.5;
+            firstPowered = transitions(2);
+            primary(firstPowered:firstPowered+settlingCount-1) = -.5;
+            primary(transitions(3):end) = 3;
+            rawRun = make_run(fs, appliedInput, primary);
+            rawRun.y(:, 2) = primary+.2*sin(2*pi*43*freeTime);
+        else
+            rawRun = clamped_response(actualCfg, appliedInput, dynamics.SettlingTime);
+        end
     end
 end
 

@@ -1003,6 +1003,7 @@
                             <File Location="AeropendulumNoiseProfileAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumFilterDesign.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumRepeatabilityPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumRestGuard.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumHoverAssessment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
                         <File Location="scripts">

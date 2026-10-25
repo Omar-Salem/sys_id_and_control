@@ -37,6 +37,8 @@
     "movementDiscovery": {
       "minimumMovementDegrees": 0.5,
       "maximumRestSpanDegrees": 0.5,
+      "maximumRestWaitSeconds": 60,
+      "maximumRestWaitSecondsComment": "Maximum motor-off observation time while waiting for a stable return to the session's original hanging baseline. Checks use two-second captures.",
       "minimumResponseToNoiseRatio": 12
     }
   },

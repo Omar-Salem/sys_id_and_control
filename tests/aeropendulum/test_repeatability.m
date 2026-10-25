@@ -77,46 +77,50 @@ verifyGreaterThan(testCase, diagnosticMetrics.RepeatabilityNoisePercent, 5);
     end
 end
 
-function testSettledResetIgnoresEarlierReturnTransient(testCase)
-[cfg, ~, ~] = fixture();
-time = (0:2*cfg.mcu.sampleRateHz-1).' / cfg.mcu.sampleRateHz;
-tailPitch = 1.6 - .5*exp(-time/.2);
-rawRun = reset_response(cfg, tailPitch);
-policy = AeropendulumRepeatabilityPolicy(1133);
+function testEachPulseWaitsForOriginalHangingBaseline(testCase)
+[cfg, protocol, dynamics] = fixture();
+restChecks = 0;
+pulses = 0;
+events = strings(0, 1);
+guard = AeropendulumRestGuard(@acquire);
+analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
+    cfg, protocol, dynamics, @(c, p, u, n) guard.acquire(c, p, u, n));
+result = analysis.run();
 
-verifyGreaterThan(testCase, range(tailPitch), ...
-    deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees));
-policy.validate_reset(cfg, rawRun, 1.6);
-end
+verifyEqual(testCase, pulses, 5);
+verifyEqual(testCase, restChecks, 8);
+verifyEqual(testCase, numel(result.RawRuns), 5);
+verifyEqual(testCase, guard.BaselineAngleRadians, 1.6, 'AbsTol', eps);
+verifyEqual(testCase, events, ["rest"; "pulse"; "rest"; "rest"; ...
+    "rest"; "pulse"; "rest"; "rest"; "pulse"; "rest"; "pulse"; ...
+    "rest"; "pulse"]);
 
-function testMovingResetStopsFurtherPulses(testCase)
-[cfg, ~, ~] = fixture();
-time = (0:2*cfg.mcu.sampleRateHz-1).' / cfg.mcu.sampleRateHz;
-rawRun = reset_response(cfg, 1.6 + .02*sin(2*pi*2*time));
-policy = AeropendulumRepeatabilityPolicy(1133);
-
-verifyError(testCase, @() policy.validate_reset(cfg, rawRun, 1.6), ...
-    'AeropendulumRepeatability:NotAtRest');
-end
-
-function testStableResetAwayFromHangingStopsFurtherPulses(testCase)
-[cfg, ~, ~] = fixture();
-rawRun = reset_response(cfg, 1.55*ones(2*cfg.mcu.sampleRateHz, 1));
-policy = AeropendulumRepeatabilityPolicy(1133);
-
-verifyError(testCase, @() policy.validate_reset(cfg, rawRun, 1.6), ...
-    'AeropendulumRepeatability:NotAtRest');
-end
-
-function testNonfiniteResetStopsFurtherPulses(testCase)
-[cfg, ~, ~] = fixture();
-tailPitch = 1.6*ones(2*cfg.mcu.sampleRateHz, 1);
-tailPitch(end) = NaN;
-rawRun = reset_response(cfg, tailPitch);
-policy = AeropendulumRepeatabilityPolicy(1133);
-
-verifyError(testCase, @() policy.validate_reset(cfg, rawRun, 1.6), ...
-    'AeropendulumRepeatability:NotAtRest');
+    function rawRun = acquire(actualCfg, actualProtocol, input, runName)
+        verifyEqual(testCase, actualCfg, cfg);
+        verifyEqual(testCase, actualProtocol, protocol);
+        verifyNotEmpty(testCase, runName);
+        if all(double(input) == 1000)
+            restChecks = restChecks + 1;
+            events(end+1, 1) = "rest";
+            verifyEqual(testCase, numel(input), 2*cfg.mcu.sampleRateHz);
+            time = (0:numel(input)-1).' / cfg.mcu.sampleRateHz;
+            pitch = 1.6*ones(size(time));
+            if restChecks == 2
+                pitch = pitch + .02*sin(2*pi*2*time);
+            elseif restChecks == 3 || restChecks == 5
+                pitch(:) = 1.55;
+            end
+            rawRun = struct('t', time*1e6, 'u', double(input(:)), ...
+                'y', [pitch, pitch]);
+            return
+        end
+        pulses = pulses + 1;
+        events(end+1, 1) = "pulse";
+        rawRun = step_response(actualCfg, input, pulses, .001);
+        % An unsettled tail triggers another rest check, not an immediate abort.
+        active = find(double(input) > 1000);
+        rawRun.y(active(end)+1:end, :) = 1.55;
+    end
 end
 
 function testRejectsCommandOutsideConfiguredPoweredRange(testCase)
@@ -127,15 +131,6 @@ for commandUs = [limits(1), limits(2)+1]
     verifyError(testCase, @() policy.active_input(cfg, (0:.02:1).', ...
         dynamics, cfg.mcu.sampleRateHz), 'Repeatability:InvalidCommandRange');
 end
-end
-
-function rawRun = reset_response(cfg, tailPitch)
-sampleRateHz = cfg.mcu.sampleRateHz;
-input = [1000*ones(sampleRateHz, 1); 1133*ones(5*sampleRateHz, 1); ...
-    1000*ones(numel(tailPitch), 1)];
-pitch = [1.6*ones(sampleRateHz, 1); ones(5*sampleRateHz, 1); tailPitch];
-rawRun = struct('t', (0:numel(input)-1).' * 1e6/sampleRateHz, ...
-    'u', input, 'y', [pitch, pitch]);
 end
 
 function rawRun = step_response(cfg, input, runIndex, runScatter)

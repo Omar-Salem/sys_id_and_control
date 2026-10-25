@@ -13,6 +13,19 @@ order. Without a filter, the primary signal passes through unchanged. MATLAB
 analyses always use the primary measurement. Rebuild and flash matching firmware
 before acquisition when changing the output channel count or order.
 
+Free-rig experiments verify hanging rest before applying power. One session-wide
+`AeropendulumRestGuard` acquires ordinary two-second motor-off blocks and uses
+`filteredPitchAngle`. The first stable block fixes the hanging baseline; later
+blocks must have both a median within the rest tolerance of that baseline and
+a 5th-to-95th percentile span below the same tolerance. Failed checks repeat
+with the motor off. `validation.movementDiscovery.maximumRestSpanDegrees`
+sets the tolerance (0.5 degrees, converted to radians), and
+`maximumRestWaitSeconds` bounds motor-off observation time (60 seconds by
+default). A timeout stops the next powered capture. Validation and open-loop
+reuse one baseline throughout their respective sessions; results retain it.
+Clamped holds use their own reference, and motor-off ringdown starts immediately
+after the powered step to observe the decay.
+
 ## Validation
 
 `validate_aeropendulum` runs five stages, with conditional FilterDesign between
@@ -32,13 +45,18 @@ NoiseProfile and Repeatability:
    that motor vibration is free of aliasing. Verify the BMI160 output rate and
    filter settings before vibration measurements.
 4. Noise profile: reuse the motor-off baseline and settled powered-step samples
-   from stage 2. Completed acquisitions stop the motor. The script then prompts
+   from stage 2 when its powered tail contains the required analysis window.
+   Otherwise acquire one additional fixed step at the same bounded command,
+   with fitted settling time plus a bandwidth-derived analysis window for both
+   the motor-off baseline and powered hold. Initial motor-off settling, powered
+   transients and the final motor-off tail are excluded from noise analysis.
+   Completed acquisitions stop the motor. The script then prompts
    you to clamp the rig securely before acquiring one fixed sequence of clamped
    command holds, including the configured upper limit, followed by motor-off.
    Hold duration includes the fitted settling time and an analysis window with
    three frequency bins across the plant bandwidth's upper confidence boundary.
    Total RMS, in-band RMS, PSD and mean pitch are reported separately for the
-   reused free-rig data and clamped holds. Clamped mean shifts use the new clamped
+   free-rig data and clamped holds. Clamped mean shifts use the new clamped
    motor-off hold as their reference. Each window retains its own spectral
    resolution; unresolved bands and an unavailable free settled window are
    reported. The shared DC motor cleanliness gate checks the free-step response
@@ -52,9 +70,9 @@ NoiseProfile and Repeatability:
    the rig and let it hang at rest. The shared DC motor `RepeatabilityAnalysis`
    acquires five identical 5-second steps at the selected energy-bounded command,
    with motor-off resets and cooldowns based on fitted settling time. The same
-   response-normalized scatter metrics and 5% failure threshold apply. The final
-   40% of each motor-off tail must be stable near the hanging baseline before
-   another pulse is allowed. This is a post-capture check, not a live interlock.
+   response-normalized scatter metrics and 5% failure threshold apply. The
+   shared rest check runs before every pulse, extending motor-off observation
+   in two-second blocks until the original hanging baseline is recovered.
    Repeatability captures are retained even if its gate fails.
 
 When the signal is not clean, FilterDesign reuses the captured raw-pitch diagnostic
@@ -112,7 +130,8 @@ contains the movement/noise and resting-stability thresholds.
 Results are exposed as `outputSanity`, `systemDynamics` and
 `aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`
 and `aeropendulumValidation.NoiseProfile`. The latter includes `Off`, `Free`,
-`Clamped`, a summary table, the applied profile, the new raw capture and the
+`FreeCapture` (raw data and analysis indices), `Clamped`, a summary table,
+the applied profile, the clamped raw capture and the
 shared `Metrics`, `Checks` and `SignalIsClean` results.
 `aeropendulumValidation.Repeatability` contains the shared repeatability result.
 Validation does not identify deadzone or ringdown parameters or measure output range.
@@ -201,7 +220,8 @@ residuals and measured coverage before extending the operating range.
 
 ## Manual movement check and tests
 
-`run_aeropendulum_movement_sanity` opens the existing ESC slider and angle plot.
+`run_aeropendulum_movement_sanity` verifies initial hanging rest, then opens the
+existing ESC slider and angle plot using that fixed baseline.
 It uses the configured actuator range rather than the thrust-map step ceiling.
 MOTOR OFF resets the command; STOP AND SAVE or closing the window records a
 motor-off tail. The host checks the excursion limit and a 60-second session cap.

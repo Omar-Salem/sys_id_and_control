@@ -36,7 +36,7 @@ classdef AeropendulumFilterDesign
 
         cfg = obj.Config;
         rawColumn = find(string({cfg.outputs.name}) == "rawPitchAngle", 1);
-        stepRun = obj.SystemDynamics.RawRun;
+        stepRun = noise.FreeCapture.RawRun;
         clampedRun = noise.RawRun;
         if isempty(rawColumn) || size(stepRun.y, 2) < rawColumn || ...
                 size(clampedRun.y, 2) < rawColumn
@@ -143,11 +143,12 @@ classdef AeropendulumFilterDesign
 
         function assessment = assess_replay(obj, stepPitch, clampedPitch)
         dynamics = obj.SystemDynamics;
-        dynamics.RawRun.y(:, 1) = stepPitch;
+        freeCapture = obj.NoiseProfile.FreeCapture;
+        freeCapture.RawRun.y(:, 1) = stepPitch;
         rawRun = obj.NoiseProfile.RawRun;
         rawRun.y(:, 1) = clampedPitch;
         assessment = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
-            obj.Config, dynamics, rawRun, obj.NoiseProfile.Profile);
+            obj.Config, dynamics, rawRun, obj.NoiseProfile.Profile, freeCapture);
         end
 
         function summary = clamped_summary(obj, before, after)

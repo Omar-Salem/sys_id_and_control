@@ -30,19 +30,5 @@ classdef AeropendulumRepeatabilityPolicy < RepeatabilityPolicy
         function resetCommand = reset_command(~, cfg)
         resetCommand = signals.ActuatorInput.lower_limit(cfg.actuators);
         end
-
-        function validate_reset(obj, cfg, rawRun, hangingPitchRadians)
-        % Check after capture so an unsettled return stops further pulses.
-        powered = find(double(rawRun.u(:)) > double(obj.reset_command(cfg)));
-        resetCount = numel(rawRun.u) - powered(end);
-        windowCount = max(1, floor(.4 * resetCount));
-        pitch = double(rawRun.y(end-windowCount+1:end, 1));
-        tolerance = deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees);
-        if any(~isfinite(pitch)) || range(pitch) > tolerance || ...
-                abs(median(pitch) - hangingPitchRadians) > tolerance
-            error('AeropendulumRepeatability:NotAtRest', ...
-                'The motor-off tail has not settled at hanging rest; stopping further repeatability pulses.');
-        end
-        end
     end
 end
