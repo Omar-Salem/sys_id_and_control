@@ -49,3 +49,82 @@ fitter = SopdtStepResponseFitter();
 verifyError(testCase, @() fitter.run(rawRun, 150, 1, 7, 1/300), ...
     'SystemDynamics:StepResponseTooSmall');
 end
+
+function testNoisyFiveSecondFitIsIndependentOfCommandAndAngleUnits(testCase)
+[rawRun, sampleTime, stepStart, duration] = noisy_step_capture(5.6);
+commandDeltas = [133, 1e6, 133, 133];
+angleScales = [1, 1, .001, 1000];
+results = cell(size(commandDeltas));
+fitter = SopdtStepResponseFitter();
+for index = 1:numel(commandDeltas)
+    scaledRun = rawRun;
+    scaledRun.y = angleScales(index) * rawRun.y;
+    result = fitter.run(scaledRun, commandDeltas(index), stepStart, duration, sampleTime);
+    results{index} = result;
+    expectedGain = -.0049 * angleScales(index) * 133 / commandDeltas(index);
+
+    verifyEqual(testCase, result.Gain, expectedGain, 'RelTol', .04);
+    verifyEqual(testCase, dcgain(tf(result.Model)), result.Gain, 'RelTol', 1e-10);
+    verifyEqual(testCase, result.NaturalFrequencyRadPerSecond, 5.6, 'RelTol', .04);
+    verifyEqual(testCase, result.DampingRatio, .35, 'RelTol', .10);
+    verifyEqual(testCase, result.InputDelay, .21, 'AbsTol', .03);
+    verifyGreaterThan(testCase, result.FitQuality.RSquared, .90);
+    verifyLessThan(testCase, result.FitQuality.NormalizedRmse, .12);
+    lower = [result.GainLowerConfidence, result.InputDelayLowerConfidence, ...
+        result.TauLowerConfidence, result.BandwidthLowerConfidenceHz];
+    upper = [result.GainUpperConfidence, result.InputDelayUpperConfidence, ...
+        result.TauUpperConfidence, result.BandwidthUpperConfidenceHz];
+    verifyTrue(testCase, all(isfinite([lower upper])));
+    verifyGreaterThan(testCase, upper, lower);
+    verifyGreaterThan(testCase, result.BandwidthLowerConfidenceHz, 0);
+end
+
+reference = results{1};
+for index = 2:numel(results)
+    result = results{index};
+    gainScale = angleScales(index) * commandDeltas(1) / commandDeltas(index);
+    verifyEqual(testCase, result.Gain, gainScale * reference.Gain, 'RelTol', .005);
+    verifyEqual(testCase, ...
+        [result.Tau, result.InputDelay, result.BandwidthHz, result.DampingRatio], ...
+        [reference.Tau, reference.InputDelay, reference.BandwidthHz, reference.DampingRatio], ...
+        'RelTol', .005);
+    verifyEqual(testCase, result.FitQuality.RSquared, reference.FitQuality.RSquared, ...
+        'AbsTol', 1e-4);
+    verifyEqual(testCase, result.GainUpperConfidence - result.GainLowerConfidence, ...
+        gainScale * (reference.GainUpperConfidence - reference.GainLowerConfidence), ...
+        'RelTol', .02);
+    verifyEqual(testCase, result.FittedOutput / angleScales(index), ...
+        reference.FittedOutput, 'AbsTol', .001);
+end
+end
+
+function testUnresolvedSlowOscillationRejectedBeforeUncertaintyEvaluation(testCase)
+[rawRun, sampleTime, stepStart, duration] = noisy_step_capture(.8);
+fitter = SopdtStepResponseFitter();
+failureIdentifier = "";
+
+verifyWarningFree(testCase, @fit_short_capture);
+verifyEqual(testCase, failureIdentifier, "SystemDynamics:SopdtWindowTooShort");
+
+    function fit_short_capture()
+        try
+            fitter.run(rawRun, 133, stepStart, duration, sampleTime);
+        catch fitError
+            failureIdentifier = string(fitError.identifier);
+        end
+    end
+end
+
+function [rawRun, sampleTime, stepStart, duration] = noisy_step_capture(naturalFrequency)
+sampleTime = 1/300;
+stepStart = 1;
+duration = 5;
+time = (0:sampleTime:stepStart+duration).';
+active = double(time >= stepStart);
+plant = tf(-.0049 * naturalFrequency^2, ...
+    [1, 2*.35*naturalFrequency, naturalFrequency^2], 'InputDelay', .21);
+vibration = .001*cos(2*pi*17*time) + ...
+    active .* (.06*sin(2*pi*43*time) + .025*cos(2*pi*71*time));
+pitch = 1.6 + lsim(plant, 133*active, time, 'zoh') + vibration;
+rawRun = struct('t', time*1e6, 'y', pitch);
+end
