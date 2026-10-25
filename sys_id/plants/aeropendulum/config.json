@@ -24,6 +24,8 @@
   },
   "validation": {
     "noiseProfile": {
+      "clampedMeasurementEnabled": false,
+      "clampedMeasurementEnabledComment": "Enable the separate clamped full-range vibration measurement and clamp/unclamp prompts. When false, assess only motor-off and bounded free-step captures.",
       "maximumRmsNoiseToResponseSpanRatio": 0.05,
       "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS as a fraction of the measured free-step response span, matching the DC motor noise gate.",
       "maximumInBandNoiseToResponseSpanRatio": 0.01,

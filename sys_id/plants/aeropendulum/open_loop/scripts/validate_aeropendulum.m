@@ -80,17 +80,21 @@ try
     audit = SampleRateAudit(cfg, aeropendulumValidation.SystemDynamics);
     aeropendulumValidation.SampleRateAudit = audit.run();
 
-    %% Stage 4: resolve free-rig noise, then measure clamped motor vibration.
+    %% Stage 4: resolve free-rig noise, with optional clamped motor vibration.
     currentStage = "NoiseProfile";
     noiseAnalysis = AeropendulumNoiseProfileAnalysis( ...
         cfg, protocol, aeropendulumValidation.SystemDynamics);
     freeNoiseCapture = noiseAnalysis.prepare_free_capture(readFromRest);
     rawRuns.NoiseProfile{end + 1, 1} = freeNoiseCapture.RawRun;
     % Completed acquisitions stop the motor before this manual setup pause.
-    input('Motor is off. Clamp the rig securely, then press Enter to begin the vibration measurement.', 's');
+    if cfg.validation.noiseProfile.clampedMeasurementEnabled
+        input('Motor is off. Clamp the rig securely, then press Enter to begin the vibration measurement.', 's');
+    end
     noiseProfile = noiseAnalysis.run(freeNoiseCapture);
     aeropendulumValidation.NoiseProfile = noiseProfile;
-    rawRuns.NoiseProfile{end + 1, 1} = noiseProfile.RawRun;
+    if noiseProfile.ClampedMeasured
+        rawRuns.NoiseProfile{end + 1, 1} = noiseProfile.RawRun;
+    end
 
     aeropendulumValidation.RawRuns = rawRuns;
 
@@ -130,7 +134,9 @@ try
 
     %% Stage 6: repeat the same bounded step using the shared repeatability gate.
     currentStage = "Repeatability";
-    input('Motor is off. Unclamp the rig and let it hang at rest, then press Enter to begin repeatability.', 's');
+    if noiseProfile.ClampedMeasured
+        input('Motor is off. Unclamp the rig and let it hang at rest, then press Enter to begin repeatability.', 's');
+    end
     repeatabilityPolicy = AeropendulumRepeatabilityPolicy(stepCommandUs);
     readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
         runCfg, runProtocol, commands, runName, repeatabilityCaptures, ...

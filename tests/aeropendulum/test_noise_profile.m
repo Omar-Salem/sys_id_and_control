@@ -2,6 +2,86 @@ function tests = test_noise_profile
 tests = functiontests(localfunctions);
 end
 
+function testDisabledClampedMeasurementReusesFreeCaptureWithoutAcquisition(testCase)
+[cfg, protocol, dynamics] = fixture();
+cfg.validation.noiseProfile.clampedMeasurementEnabled = false;
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, ...
+    @(~, ~, ~, ~) error('Test:UnexpectedAcquisition', 'No new capture is needed.'));
+capture = analysis.prepare_free_capture();
+result = analysis.run(capture);
+
+verifyEqual(testCase, capture.RawRun, dynamics.RawRun);
+verifyEqual(testCase, result.FreeCapture, capture);
+verifyEqual(testCase, result.Summary.Condition, ["Motor off"; "Free step"]);
+verifyFalse(testCase, result.ClampedMeasured);
+verifyEmpty(testCase, result.Clamped);
+verifyEmpty(testCase, fieldnames(result.Profile));
+verifyEmpty(testCase, result.RawRun.t);
+verifyEmpty(testCase, result.RawRun.u);
+verifySize(testCase, result.RawRun.y, [0 2]);
+verifyTrue(testCase, result.SignalIsClean);
+NoiseProfileAnalysis.require_clean_signal(result);
+
+replay = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+    cfg, dynamics, result.RawRun, result.Profile, result.FreeCapture);
+verifyEmpty(testCase, replay.Clamped);
+verifyEqual(testCase, replay.Metrics, result.Metrics);
+verifyEqual(testCase, replay.Checks, result.Checks);
+end
+
+function testDisabledClampedMeasurementStillRejectsNoisyFreeSignal(testCase)
+[cfg, protocol, dynamics] = fixture();
+cfg.validation.noiseProfile.clampedMeasurementEnabled = false;
+cases = [.025 17; .006 1.5];
+for index = 1:size(cases, 1)
+    noisy = with_free_noise(dynamics, cases(index, 1), cases(index, 2));
+    analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, noisy, ...
+        @(~, ~, ~, ~) error('Test:UnexpectedAcquisition', 'No new capture is needed.'));
+    result = analysis.run();
+
+    verifyFalse(testCase, result.ClampedMeasured);
+    verifyEmpty(testCase, result.Clamped);
+    verifyTrue(testCase, result.Checks.ResponseSpanUsable);
+    verifyTrue(testCase, result.Checks.SpectralBandResolved);
+    verifyEqual(testCase, result.Checks.NoiseAmplitudeClean, index == 2);
+    verifyEqual(testCase, result.Checks.InBandNoiseClean, index == 1);
+    verifyFalse(testCase, result.SignalIsClean);
+    verifyError(testCase, @() NoiseProfileAnalysis.require_clean_signal(result), ...
+        'NoiseProfile:SignalNotClean');
+end
+end
+
+function testDisabledClampedMeasurementStillAcquiresNeededBoundedFreeCapture(testCase)
+[cfg, protocol, dynamics] = fixture();
+cfg.validation.noiseProfile.clampedMeasurementEnabled = false;
+dynamics.SettlingTime = 3;
+calls = 0;
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
+capture = analysis.prepare_free_capture();
+verifyEqual(testCase, calls, 1);
+result = analysis.run(capture);
+
+verifyEqual(testCase, calls, 1);
+verifyEqual(testCase, result.FreeCapture, capture);
+verifyTrue(testCase, result.Free.Spectrum.SpectralBandResolved);
+verifyTrue(testCase, result.SignalIsClean);
+verifyFalse(testCase, result.ClampedMeasured);
+verifyEmpty(testCase, result.Clamped);
+verifyEmpty(testCase, result.RawRun.t);
+verifyEqual(testCase, unique(double(capture.RawRun.u)), ...
+    [dynamics.BaselineCommand; dynamics.StepCommand]);
+
+    function rawRun = acquire(actualCfg, actualProtocol, input, runName)
+        calls = calls + 1;
+        verifyEqual(testCase, calls, 1);
+        verifyEqual(testCase, actualProtocol, protocol);
+        verifyNotEmpty(testCase, runName);
+        time = (0:numel(input)-1).' / actualCfg.mcu.sampleRateHz;
+        pitch = 1.6-.2*(double(input) == dynamics.StepCommand) + .001*cos(2*pi*13*time);
+        rawRun = make_run(actualCfg.mcu.sampleRateHz, input, pitch);
+    end
+end
+
 function testReusesExistingCaptureAndAcquiresOnlyClampedFullRangeHolds(testCase)
 [cfg, protocol, dynamics] = fixture();
 calls = 0;
@@ -284,6 +364,7 @@ root = fileparts(which('setup_sys_id_paths'));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, ...
     'sys_id', 'plants', 'aeropendulum', 'config.json'));
 cfg.mcu.sampleRateHz = 100;
+cfg.validation.noiseProfile.clampedMeasurementEnabled = true;
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
 time = (0:1/cfg.mcu.sampleRateHz:5).';
 input = 1000 + 150 * (time >= 1);

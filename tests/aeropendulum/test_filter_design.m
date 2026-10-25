@@ -29,6 +29,7 @@ verifyLessThanOrEqual(testCase, abs(result.GainErrorDb), ...
 verifyLessThanOrEqual(testCase, result.PhaseLagDegrees, ...
     cfg.measurementFilter.maximumPhaseLagDegrees);
 verifyEqual(testCase, height(result.ClampedSummary), 3);
+verifyTrue(testCase, result.ClampedMeasured);
 verifyTrue(testCase, all(result.ClampedSummary.Passed));
 constantPitch = 1.6*ones(100, 1);
 filtered = AeropendulumFilterDesign.apply_filter( ...
@@ -40,6 +41,45 @@ testCase.addTeardown(@() rmdir(folder, 's'));
 headerPath = MeasurementFilterCodeWriter.write( ...
     folder, double(result.SecondOrderSections), cfg.mcu.sampleRateHz);
 verifyTrue(testCase, isfile(headerPath));
+end
+
+function testFreeOnlyHighFrequencyDesignDoesNotClaimClampedEvidence(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 50);
+noise = without_clamped(noise, cfg);
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+
+verifyEqual(testCase, result.Status, "ReadyForDeployment");
+verifyTrue(testCase, result.Assessment.SignalIsClean);
+verifyTrue(testCase, result.RequiresFirmwareValidation);
+verifyFalse(testCase, result.ClampedMeasured);
+verifyEmpty(testCase, result.RawAssessment.Clamped);
+verifyEmpty(testCase, result.Assessment.Clamped);
+verifyEmpty(testCase, result.ClampedSummary);
+verifyTrue(testCase, all(isnan(result.Candidates.ClampedClean)));
+verifyTrue(testCase, contains(result.Reason, "recorded free-step range"));
+verifyTrue(testCase, contains(result.Reason, "clamped vibration was not measured"));
+end
+
+function testFreeOnlyCleanSignalReportsItsMeasurementScope(testCase)
+[cfg, dynamics, noise] = fixture(50, .001, 50);
+noise = without_clamped(noise, cfg);
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+
+verifyEqual(testCase, result.Status, "NotRequired");
+verifyFalse(testCase, result.ClampedMeasured);
+verifyFalse(testCase, result.RequiresFirmwareValidation);
+verifyTrue(testCase, contains(result.Reason, "recorded free-step range"));
+end
+
+function testFreeOnlyInBandMotionStillRejectsFiltering(testCase)
+[cfg, dynamics, noise] = fixture(1, .02, 1);
+noise = without_clamped(noise, cfg);
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+
+verifyEqual(testCase, result.Status, "Rejected");
+verifyFalse(testCase, result.ClampedMeasured);
+verifyEmpty(testCase, result.SecondOrderSections);
+verifyFalse(testCase, result.RequiresFirmwareValidation);
 end
 
 function testDesignReplaysRawDiagnosticInsteadOfCurrentPrimaryFilter(testCase)
@@ -145,7 +185,15 @@ verifyTrue(testCase, noise.Checks.InBandNoiseClean);
 result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
 
 verifyEqual(testCase, result.Status, "Rejected");
+verifyTrue(testCase, result.ClampedMeasured);
 verifyEmpty(testCase, result.SecondOrderSections);
+end
+
+function noise = without_clamped(noise, cfg)
+noise.Clamped = struct([]);
+noise.Profile = struct();
+noise.RawRun = struct('t', [], 'u', [], 'y', zeros(0, numel(cfg.outputs)));
+noise.ClampedMeasured = false;
 end
 
 function [cfg, dynamics, noise] = fixture(rawFrequencyHz, noiseAmplitude, primaryFrequencyHz)

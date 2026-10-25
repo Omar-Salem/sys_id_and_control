@@ -64,13 +64,21 @@ classdef AeropendulumNoiseProfileAnalysis
         validateattributes(bandHz, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(dynamics.SettlingTime, {'numeric'}, {'scalar', 'finite', 'nonnegative'});
 
-        profile = obj.build_profile(bandHz);
-        fprintf('\nClamped noise profile: %.0f to %.0f us; %.2f s per hold (%.2f s analysis); %.2f s total.\n', ...
-            profile.InputLevels(1), profile.InputLevels(end), ...
-            profile.HoldSampleCount/fs, profile.WindowSampleCount/fs, numel(profile.InputVector)/fs);
-        rawRun = obj.AcquireRun(cfg, obj.Protocol, profile.InputVector, ...
-            "aeropendulum clamped noise profile");
-        acquisition.RunValidator.validate_finite_vector(rawRun.y, "y", "clamped noise profile");
+        measureClamped = cfg.validation.noiseProfile.clampedMeasurementEnabled;
+        validateattributes(measureClamped, {'logical'}, {'scalar'});
+        if measureClamped
+            profile = obj.build_profile(bandHz);
+            fprintf('\nClamped noise profile: %.0f to %.0f us; %.2f s per hold (%.2f s analysis); %.2f s total.\n', ...
+                profile.InputLevels(1), profile.InputLevels(end), ...
+                profile.HoldSampleCount/fs, profile.WindowSampleCount/fs, numel(profile.InputVector)/fs);
+            rawRun = obj.AcquireRun(cfg, obj.Protocol, profile.InputVector, ...
+                "aeropendulum clamped noise profile");
+            acquisition.RunValidator.validate_finite_vector(rawRun.y, "y", "clamped noise profile");
+        else
+            fprintf('\nClamped vibration measurement disabled; assessing free-rig captures only.\n');
+            profile = struct();
+            rawRun = struct('t', [], 'u', [], 'y', zeros(0, numel(cfg.outputs)));
+        end
         assessment = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
             cfg, dynamics, rawRun, profile, freeCapture);
         off = assessment.Off;
@@ -92,6 +100,7 @@ classdef AeropendulumNoiseProfileAnalysis
                 clamped(index).MeanPitchShiftRadians, fs)]; %#ok<AGROW>
         end
         result = struct('Off', off, 'Free', free, 'Clamped', clamped, ...
+            'ClampedMeasured', ~isempty(clamped), ...
             'Profile', profile, 'RawRun', rawRun, 'FreeCapture', freeCapture, 'Summary', summary, ...
             'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
             'SignalIsClean', assessment.SignalIsClean);
@@ -138,6 +147,10 @@ classdef AeropendulumNoiseProfileAnalysis
         result = NoiseProfileAnalysis.assess_signal(cfg, pitch, stats, spectrum);
         result.Off = off;
         result.Free = free;
+        result.Clamped = struct([]);
+        if isempty(rawRun.t)
+            return
+        end
 
         clampedTime = signals.RunData.elapsed_time_seconds(rawRun.t);
         clampedPitch = signals.RunData.primary_output(rawRun);
@@ -184,14 +197,17 @@ classdef AeropendulumNoiseProfileAnalysis
 
         function plot_result(obj, result)
         clamped = result.Clamped;
-        commands = [clamped.CommandUs];
+        hasClamped = result.ClampedMeasured;
         figure('Name', 'Aeropendulum Noise Profile', 'NumberTitle', 'off');
-        tiledlayout(3, 1);
+        tiledlayout(2 + hasClamped, 1);
         nexttile;
-        plot(commands, [clamped.RmsNoise], '-o', 'DisplayName', 'Clamped total RMS');
         hold on;
-        plot(commands, arrayfun(@(window) window.Spectrum.SegmentInBandRms, clamped), ...
-            '-o', 'DisplayName', 'Clamped in-band RMS');
+        if hasClamped
+            commands = [clamped.CommandUs];
+            plot(commands, [clamped.RmsNoise], '-o', 'DisplayName', 'Clamped total RMS');
+            plot(commands, arrayfun(@(window) window.Spectrum.SegmentInBandRms, clamped), ...
+                '-o', 'DisplayName', 'Clamped in-band RMS');
+        end
         yline(result.Off.RmsNoise, ':', 'DisplayName', 'Motor off');
         if ~isempty(result.Free)
             scatter(obj.SystemDynamics.StepCommand, result.Free.RmsNoise, ...
@@ -199,8 +215,12 @@ classdef AeropendulumNoiseProfileAnalysis
         end
         xlabel('Command (us)'); ylabel('RMS (rad)'); grid on; legend('show');
         nexttile;
-        windows = [{result.Off}; num2cell(clamped)];
-        labels = ["Motor off"; compose("Clamped %.0f us", commands.')];
+        windows = {result.Off};
+        labels = "Motor off";
+        if hasClamped
+            windows = [windows; num2cell(clamped)];
+            labels = [labels; compose("Clamped %.0f us", commands.')];
+        end
         if ~isempty(result.Free)
             windows{end+1} = result.Free;
             labels(end+1) = "Free step";
@@ -211,6 +231,9 @@ classdef AeropendulumNoiseProfileAnalysis
             hold on;
         end
         xlabel('Frequency (Hz)'); ylabel('PSD (rad^2/Hz)'); grid on; legend('show');
+        if ~hasClamped
+            return
+        end
         nexttile;
         plot(commands, [clamped.MeanPitchShiftRadians], '-o');
         xlabel('Command (us)'); ylabel('Mean pitch shift (rad)'); grid on;

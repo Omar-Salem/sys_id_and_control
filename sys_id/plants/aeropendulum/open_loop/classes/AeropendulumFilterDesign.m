@@ -19,13 +19,17 @@ classdef AeropendulumFilterDesign
         end
 
         function result = run(obj)
+        noise = obj.NoiseProfile;
         result = struct('Status', "NotRequired", 'Reason', "Signal is already clean.", ...
             'SecondOrderSections', single([]), 'Order', NaN, 'CutoffHz', NaN, ...
             'ProtectedBandUpperHz', NaN, 'GainErrorDb', NaN, 'PhaseLagDegrees', NaN, ...
             'RawAssessment', [], 'Assessment', [], 'ClampedSummary', table(), ...
+            'ClampedMeasured', ~isempty(noise.Clamped), ...
             'Candidates', table(), 'RequiresFirmwareValidation', false);
-        noise = obj.NoiseProfile;
         if noise.SignalIsClean
+            if ~result.ClampedMeasured
+                result.Reason = "Signal is clean over the recorded free-step range; clamped vibration was not measured.";
+            end
             return
         end
         result.Status = "Rejected";
@@ -39,12 +43,15 @@ classdef AeropendulumFilterDesign
         stepRun = noise.FreeCapture.RawRun;
         clampedRun = noise.RawRun;
         if isempty(rawColumn) || size(stepRun.y, 2) < rawColumn || ...
-                size(clampedRun.y, 2) < rawColumn
+                (~isempty(clampedRun.t) && size(clampedRun.y, 2) < rawColumn)
             result.Reason = "The raw-pitch diagnostic is required to design a replacement filter.";
             return
         end
         rawStep = double(stepRun.y(:, rawColumn));
-        rawClamped = double(clampedRun.y(:, rawColumn));
+        rawClamped = [];
+        if result.ClampedMeasured
+            rawClamped = double(clampedRun.y(:, rawColumn));
+        end
         if any(~isfinite([rawStep; rawClamped]))
             result.Reason = "Raw-pitch diagnostics contain non-finite samples.";
             return
@@ -78,20 +85,26 @@ classdef AeropendulumFilterDesign
                 dynamicsPreserved = stable && gainError <= settings.maximumPassbandLossDb && ...
                     phaseLag <= settings.maximumPhaseLagDegrees;
                 signalClean = false;
-                clampedClean = false;
+                clampedClean = NaN;
                 if dynamicsPreserved
                     assessment = obj.assess_replay( ...
                         double(obj.apply_filter(sos, rawStep)), ...
                         double(obj.apply_filter(sos, rawClamped)));
                     summary = obj.clamped_summary(rawAssessment, assessment);
                     signalClean = assessment.SignalIsClean;
-                    clampedClean = all(summary.Passed);
+                    if result.ClampedMeasured
+                        clampedClean = all(summary.Passed);
+                    end
                 end
-                accepted = dynamicsPreserved && signalClean && clampedClean;
+                accepted = dynamicsPreserved && signalClean && ...
+                    (~result.ClampedMeasured || clampedClean);
                 rows(end + 1, :) = [order, cutoff, gainError, phaseLag, signalClean, clampedClean, accepted]; %#ok<AGROW>
                 if accepted
                     result.Status = "ReadyForDeployment";
                     result.Reason = "Causal replay passed; deploy and validate fresh firmware captures before Repeatability.";
+                    if ~result.ClampedMeasured
+                        result.Reason = "Causal replay passed over the recorded free-step range; clamped vibration was not measured. Deploy and validate fresh firmware captures before Repeatability.";
+                    end
                     result.SecondOrderSections = sos;
                     result.Order = order;
                     result.CutoffHz = cutoff;
@@ -114,6 +127,9 @@ classdef AeropendulumFilterDesign
         function output = apply_filter(sos, pitch)
         % MATLAB's causal DF2T filter, with the same constant-input reset as MCU code.
         output = single(pitch(:));
+        if isempty(output)
+            return
+        end
         initialInput = output(1);
         for index = 1:size(sos, 1)
             b = single(sos(index, 1:3));
@@ -146,12 +162,21 @@ classdef AeropendulumFilterDesign
         freeCapture = obj.NoiseProfile.FreeCapture;
         freeCapture.RawRun.y(:, 1) = stepPitch;
         rawRun = obj.NoiseProfile.RawRun;
-        rawRun.y(:, 1) = clampedPitch;
+        if ~isempty(rawRun.t)
+            rawRun.y(:, 1) = clampedPitch;
+        end
         assessment = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
             obj.Config, dynamics, rawRun, obj.NoiseProfile.Profile, freeCapture);
         end
 
         function summary = clamped_summary(obj, before, after)
+        names = {'CommandUs', 'BeforeRmsRadians', 'AfterRmsRadians', ...
+            'InBandRmsRadians', 'MeanPitchShiftRadians', 'Passed'};
+        if isempty(after.Clamped)
+            summary = table(zeros(0, 1), zeros(0, 1), zeros(0, 1), ...
+                zeros(0, 1), zeros(0, 1), false(0, 1), 'VariableNames', names);
+            return
+        end
         limits = obj.Config.validation.noiseProfile;
         span = after.Metrics.ResponseSpan;
         rmsAfter = [after.Clamped.RmsNoise].';
@@ -162,8 +187,7 @@ classdef AeropendulumFilterDesign
             inBand <= limits.maximumInBandNoiseToResponseSpanRatio * span;
         summary = table([after.Clamped.CommandUs].', [before.Clamped.RmsNoise].', ...
             rmsAfter, inBand, [after.Clamped.MeanPitchShiftRadians].', passed, ...
-            'VariableNames', {'CommandUs', 'BeforeRmsRadians', 'AfterRmsRadians', ...
-            'InBandRmsRadians', 'MeanPitchShiftRadians', 'Passed'});
+            'VariableNames', names);
         end
     end
 

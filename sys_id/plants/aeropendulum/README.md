@@ -50,9 +50,13 @@ NoiseProfile and Repeatability:
    with fitted settling time plus a bandwidth-derived analysis window for both
    the motor-off baseline and powered hold. Initial motor-off settling, powered
    transients and the final motor-off tail are excluded from noise analysis.
-   Completed acquisitions stop the motor. The script then prompts
-   you to clamp the rig securely before acquiring one fixed sequence of clamped
-   command holds, including the configured upper limit, followed by motor-off.
+   Completed acquisitions stop the motor. The optional clamped vibration
+   measurement is currently disabled by
+   `validation.noiseProfile.clampedMeasurementEnabled = false`; validation
+   proceeds using motor-off and bounded free-step measurements, with no
+   clamp/unclamp prompts. Set it to `true` to restore the prompt and a fixed
+   sequence of clamped command holds, including the configured upper limit,
+   followed by motor-off. This full-range sequence is acquired only when clamped.
    Hold duration includes the fitted settling time and an analysis window with
    three frequency bins across the plant bandwidth's upper confidence boundary.
    Total RMS, in-band RMS, PSD and mean pitch are reported separately for the
@@ -65,9 +69,11 @@ NoiseProfile and Repeatability:
    settled free window or unresolved powered spectrum fails the gate. The short
    off spectrum retains its diagnostic resolution status. Clamped measurements
    remain diagnostics because clamping suppresses the true response span.
+   `ClampedMeasured` records whether these measurements were acquired; skipped
+   clamped data and results remain empty.
    Raw captures and results are retained before the gate can stop validation.
 5. Repeatability: after the noise gate passes, the script prompts you to unclamp
-   the rig and let it hang at rest. The shared DC motor `RepeatabilityAnalysis`
+   only if a clamped measurement was acquired. The shared DC motor `RepeatabilityAnalysis`
    acquires five identical 5-second steps at the selected energy-bounded command,
    with motor-off resets and cooldowns based on fitted settling time. The same
    response-normalized scatter metrics and 5% failure threshold apply. The
@@ -79,10 +85,13 @@ When the signal is not clean, FilterDesign reuses the captured raw-pitch diagnos
 to design a replacement Butterworth low-pass. No additional experiment is acquired.
 It replays each complete step and clamped capture causally, with single-precision
 coefficients and the same constant-input initialization as firmware. Existing
-noise calculations check the free response; each clamped command must also meet
+noise calculations check the free response; each acquired clamped command must also meet
 the total and in-band noise limits relative to the free response span. Motor-off
 and motor-on results remain separate. Mean pitch shifts remain diagnostics;
 reduced RMS does not demonstrate correction of bias or aliased vibration.
+With clamped measurements disabled, filter design uses the recorded free-step
+data and reports that limited command range as its evidence; full-range
+vibration rejection remains unmeasured.
 
 `measurementFilter` configures even Butterworth orders, cutoff search resolution,
 minimum cutoff-to-useful-band ratio, maximum gain error and maximum added phase.
