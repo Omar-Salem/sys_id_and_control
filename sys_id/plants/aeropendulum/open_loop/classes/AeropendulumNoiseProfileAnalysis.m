@@ -40,6 +40,15 @@ classdef AeropendulumNoiseProfileAnalysis
         else
             fprintf('Free-step noise unavailable: the existing capture has no usable settled window.\n');
         end
+        operatingStats = off;
+        operatingSpectrum = off.Spectrum;
+        if ~isempty(free)
+            operatingStats = [off; free];
+            % The powered window resolves the operating band independently of the short baseline.
+            operatingSpectrum = free.Spectrum;
+        end
+        assessment = NoiseProfileAnalysis.assess_signal( ...
+            cfg, pitch, operatingStats, operatingSpectrum);
 
         profile = obj.build_profile(bandHz);
         fprintf('\nClamped noise profile: %.0f to %.0f us; %.2f s per hold (%.2f s analysis); %.2f s total.\n', ...
@@ -77,8 +86,17 @@ classdef AeropendulumNoiseProfileAnalysis
                 clamped(index).MeanPitchShiftRadians, fs)]; %#ok<AGROW>
         end
         result = struct('Off', off, 'Free', free, 'Clamped', clamped, ...
-            'Profile', profile, 'RawRun', rawRun, 'Summary', summary);
+            'Profile', profile, 'RawRun', rawRun, 'Summary', summary, ...
+            'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
+            'SignalIsClean', assessment.SignalIsClean);
         disp(summary);
+        fprintf('Free-step signal clean    : %s\n', reporting.StatusText.pass_fail(result.SignalIsClean));
+        fprintf('P95 RMS noise ratio       : %.2f%% of response span (limit %.2f%%)\n', ...
+            100 * result.Metrics.RmsNoiseRatio, ...
+            100 * result.Metrics.MaximumRmsNoiseToResponseSpanRatio);
+        fprintf('In-band RMS noise ratio   : %.2f%% of response span (limit %.2f%%)\n', ...
+            100 * result.Metrics.InBandNoiseRatio, ...
+            100 * result.Metrics.MaximumInBandNoiseToResponseSpanRatio);
         obj.plot_result(result);
         end
     end

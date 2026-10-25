@@ -35,8 +35,13 @@ The newest map is loaded; supply, motor, propeller and rig must match its calibr
    reused free-rig data and clamped holds. Clamped mean shifts use the new clamped
    motor-off hold as their reference. Each window retains its own spectral
    resolution; unresolved bands and an unavailable free settled window are
-   reported. These are diagnostics, without a response-span cleanliness gate
-   for the clamped rig.
+   reported. The shared DC motor cleanliness gate checks the free-step response
+   span, finite output, P95 RMS noise (5% of span) and powered-window in-band
+   RMS noise (1% of span). Limits are under `validation.noiseProfile`. A missing
+   settled free window or unresolved powered spectrum fails the gate. The short
+   off spectrum retains its diagnostic resolution status. Clamped measurements
+   remain diagnostics because clamping suppresses the true response span.
+   Raw captures and results are retained before the gate can stop validation.
 
 The complete input vector is built before acquisition, using the same normal
 acquisition path as the DC motor. It starts with a 1-second motor-off baseline,
@@ -54,7 +59,8 @@ contains the movement/noise and resting-stability thresholds.
 Results are exposed as `outputSanity`, `systemDynamics` and
 `aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`
 and `aeropendulumValidation.NoiseProfile`. The latter includes `Off`, `Free`,
-`Clamped`, a summary table, the applied profile and the new raw capture.
+`Clamped`, a summary table, the applied profile, the new raw capture and the
+shared `Metrics`, `Checks` and `SignalIsClean` results.
 Validation does not identify deadzone or ringdown parameters, or run
 repeatability and output-range stages.
 

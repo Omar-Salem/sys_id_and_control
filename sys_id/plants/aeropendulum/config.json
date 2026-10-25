@@ -5,7 +5,7 @@
     "maximumExcursionFromHangingDegreesComment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",
     "energyReserveFraction": 0.2,
     "energyReserveFractionComment": "Fraction of the minimum restoring potential energy reserved from the motor-work budget. Must be at least 0 and less than 1.",
-    "commandBackoffFraction": 0.2,
+    "commandBackoffFraction": 0.3,
     "commandBackoffFractionComment": "Fraction removed from the bounded command increment above motor-off before selecting the experiment command. Must be at least 0 and less than 1.",
     "centerOfMassArmRelativeUncertainty": 0.1,
     "centerOfMassArmRelativeUncertaintyComment": "Symmetric fractional uncertainty in the COM-arm estimate; the shortest arm sets the conservative restoring-energy bound. Must be at least 0 and less than 1.",
@@ -13,6 +13,12 @@
     "thrustMapRelativeUncertaintyComment": "Assumed upper fractional error in thrust change, including transient overshoot. 0.20 inflates map-predicted thrust by 20%; validate this allowance experimentally."
   },
   "validation": {
+    "noiseProfile": {
+      "maximumRmsNoiseToResponseSpanRatio": 0.05,
+      "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS as a fraction of the measured free-step response span, matching the DC motor noise gate.",
+      "maximumInBandNoiseToResponseSpanRatio": 0.01,
+      "maximumInBandNoiseToResponseSpanRatioComment": "Maximum settled free-step RMS integrated through the fitted plant bandwidth's upper confidence boundary, as a fraction of response span."
+    },
     "outputSanity": {
       "isolatedSpikeOutputSpanFraction": 0.1,
       "isolatedSpikeJumpFloor": 0.01,

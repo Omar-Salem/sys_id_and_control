@@ -69,6 +69,7 @@ try
     rawRuns.NoiseProfile{end + 1, 1} = noiseProfile.RawRun;
 
     aeropendulumValidation.RawRuns = rawRuns;
+    NoiseProfileAnalysis.require_clean_signal(noiseProfile);
     aeropendulumValidation.Passed = true;
     fprintf('\nAeropendulum validation completed in %.2f seconds.\n', toc(workflowTimer));
 catch validationError

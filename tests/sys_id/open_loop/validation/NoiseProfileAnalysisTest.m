@@ -72,5 +72,135 @@ classdef NoiseProfileAnalysisTest < matlab.unittest.TestCase
             (0:9).' / 100, ones(9, 1), 100, 10), ...
             'NoiseProfile:WindowLengthMismatch');
         end
+
+        function sharedAssessmentAcceptsCleanSignal(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.01, 15, 2);
+
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+
+        testCase.verifyTrue(result.SignalIsClean);
+        testCase.verifyEqual(result.Metrics.ResponseSpan, 1, 'AbsTol', 1e-12);
+        NoiseProfileAnalysis.require_clean_signal(result);
+        end
+
+        function totalNoiseFailureIsIndependentOfInBandNoise(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.1, 15, 2);
+
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+
+        testCase.verifyFalse(result.SignalIsClean);
+        testCase.verifyFalse(result.Checks.NoiseAmplitudeClean);
+        testCase.verifyTrue(result.Checks.InBandNoiseClean);
+        testCase.verifyTrue(result.Checks.ResponseSpanUsable);
+        testCase.verifyError(@() NoiseProfileAnalysis.require_clean_signal(result), ...
+            'NoiseProfile:SignalNotClean');
+        end
+
+        function inBandNoiseFailureIsIndependentOfTotalNoise(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.04, 1, 2);
+
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+
+        testCase.verifyFalse(result.SignalIsClean);
+        testCase.verifyTrue(result.Checks.NoiseAmplitudeClean);
+        testCase.verifyFalse(result.Checks.InBandNoiseClean);
+        testCase.verifyError(@() NoiseProfileAnalysis.require_clean_signal(result), ...
+            'NoiseProfile:SignalNotClean');
+        end
+
+        function unresolvedBandFailsSharedAssessment(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.01, 15, .05);
+
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+
+        testCase.verifyFalse(result.SignalIsClean);
+        testCase.verifyFalse(result.Checks.SpectralBandResolved);
+        testCase.verifyFalse(result.Checks.InBandNoiseClean);
+        testCase.verifyError(@() NoiseProfileAnalysis.require_clean_signal(result), ...
+            'NoiseProfile:SignalNotClean');
+        end
+
+        function unusableResponseSpanFailsSharedAssessment(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.01, 15, 2);
+        stats(2).SteadyMedian = stats(1).SteadyMedian;
+
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+
+        testCase.verifyFalse(result.SignalIsClean);
+        testCase.verifyFalse(result.Checks.ResponseSpanUsable);
+        testCase.verifyError(@() NoiseProfileAnalysis.require_clean_signal(result), ...
+            'NoiseProfile:SignalNotClean');
+        end
+
+        function sharedAssessmentRejectsNonfiniteOutput(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.01, 15, 2);
+        output(end) = NaN;
+
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+
+        testCase.verifyFalse(result.SignalIsClean);
+        testCase.verifyFalse(result.Checks.OutputFinite);
+        testCase.verifyError(@() NoiseProfileAnalysis.require_clean_signal(result), ...
+            'NoiseProfile:SignalNotClean');
+        end
+
+        function sharedAssessmentUsesConfiguredLimits(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.04, 1, 2);
+        cfg.validation.noiseProfile.maximumInBandNoiseToResponseSpanRatio = .04;
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+        testCase.verifyTrue(result.SignalIsClean);
+
+        cfg.validation.noiseProfile.maximumRmsNoiseToResponseSpanRatio = .01;
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+        testCase.verifyFalse(result.Checks.NoiseAmplitudeClean);
+        end
+
+        function sharedAssessmentValidatesConfiguredLimits(testCase)
+        [cfg, output, stats, spectrum] = ...
+            NoiseProfileAnalysisTest.assessment_fixture(.01, 15, 2);
+        invalidCfg = cfg;
+        invalidCfg.validation.noiseProfile.maximumRmsNoiseToResponseSpanRatio = 0;
+        testCase.verifyError(@() NoiseProfileAnalysis.assess_signal( ...
+            invalidCfg, output, stats, spectrum), ...
+            'NoiseProfile:InvalidNoiseRatioLimit');
+        invalidCfg = cfg;
+        invalidCfg.validation.noiseProfile.maximumInBandNoiseToResponseSpanRatio = NaN;
+        testCase.verifyError(@() NoiseProfileAnalysis.assess_signal( ...
+            invalidCfg, output, stats, spectrum), ...
+            'NoiseProfile:InvalidInBandNoiseRatioLimit');
+        invalidCfg = cfg;
+        invalidCfg.mcu.sampleRateHz = -1;
+        testCase.verifyError(@() NoiseProfileAnalysis.assess_signal( ...
+            invalidCfg, output, stats, spectrum), ...
+            'NoiseProfile:InvalidSampleRate');
+        end
+    end
+
+    methods (Static, Access = private)
+        function [cfg, output, stats, spectrum] = assessment_fixture( ...
+                amplitude, frequencyHz, spectralBandUpperHz)
+        sampleRateHz = 100;
+        cfg = struct('mcu', struct('sampleRateHz', sampleRateHz), ...
+            'validation', struct('noiseProfile', struct( ...
+            'maximumRmsNoiseToResponseSpanRatio', .05, ...
+            'maximumInBandNoiseToResponseSpanRatio', .02)));
+        time = (0:999).' / sampleRateHz;
+        offOutput = 1.6 + .001*sin(2*pi*15*time);
+        freeOutput = .6 + amplitude*sin(2*pi*frequencyHz*time);
+        off = NoiseProfileAnalysis.analyze_window( ...
+            time, offOutput, sampleRateHz, spectralBandUpperHz);
+        free = NoiseProfileAnalysis.analyze_window( ...
+            time, freeOutput, sampleRateHz, spectralBandUpperHz);
+        output = [offOutput; freeOutput];
+        stats = [off; free];
+        spectrum = free.Spectrum;
+        end
     end
 end

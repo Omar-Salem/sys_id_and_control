@@ -73,10 +73,59 @@ result = analysis.run();
 verifyEqual(testCase, [result.Clamped.Mean], .8 * ones(1, 5), 'AbsTol', 1e-12);
 verifyEqual(testCase, [result.Clamped.RmsNoise], zeros(1, 5), 'AbsTol', 1e-12);
 verifyEqual(testCase, [result.Clamped.MeanPitchShiftRadians], zeros(1, 5), 'AbsTol', 1e-12);
+verifyTrue(testCase, result.SignalIsClean);
+verifyTrue(testCase, result.Checks.ResponseSpanUsable);
+NoiseProfileAnalysis.require_clean_signal(result);
 
     function rawRun = acquire(actualCfg, ~, input, ~)
         rawRun = make_run(actualCfg.mcu.sampleRateHz, input, .8 * ones(size(input)));
     end
+end
+
+function testClampedNoiseRemainsDiagnosticOnly(testCase)
+[cfg, protocol, dynamics] = fixture();
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, @acquire);
+result = analysis.run();
+
+verifyGreaterThan(testCase, result.Clamped(end).RmsNoise, .05);
+verifyTrue(testCase, result.SignalIsClean);
+NoiseProfileAnalysis.require_clean_signal(result);
+
+    function rawRun = acquire(actualCfg, ~, input, ~)
+        time = (0:numel(input)-1).' / actualCfg.mcu.sampleRateHz;
+        rawRun = make_run(actualCfg.mcu.sampleRateHz, input, .8 + .1*sin(2*pi*17*time));
+    end
+end
+
+function testHighFrequencyFreeNoiseFailsTotalRmsOnly(testCase)
+[cfg, protocol, dynamics] = fixture();
+dynamics = with_free_noise(dynamics, .025, 17);
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, ...
+    @(actualCfg, ~, input, ~) clamped_response(actualCfg, input, dynamics.SettlingTime));
+result = analysis.run();
+
+verifyTrue(testCase, result.Checks.ResponseSpanUsable);
+verifyFalse(testCase, result.Checks.NoiseAmplitudeClean);
+verifyTrue(testCase, result.Checks.InBandNoiseClean);
+verifyFalse(testCase, result.SignalIsClean);
+verifyError(testCase, @() NoiseProfileAnalysis.require_clean_signal(result), ...
+    'NoiseProfile:SignalNotClean');
+end
+
+function testLowFrequencyFreeNoiseFailsInBandOnly(testCase)
+[cfg, protocol, dynamics] = fixture();
+dynamics = with_free_noise(dynamics, .006, 1.5);
+analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics, ...
+    @(actualCfg, ~, input, ~) clamped_response(actualCfg, input, dynamics.SettlingTime));
+result = analysis.run();
+
+verifyTrue(testCase, result.Checks.ResponseSpanUsable);
+verifyTrue(testCase, result.Checks.NoiseAmplitudeClean);
+verifyTrue(testCase, result.Checks.SpectralBandResolved);
+verifyFalse(testCase, result.Checks.InBandNoiseClean);
+verifyFalse(testCase, result.SignalIsClean);
+verifyError(testCase, @() NoiseProfileAnalysis.require_clean_signal(result), ...
+    'NoiseProfile:SignalNotClean');
 end
 
 function testMissingFreeSteadyWindowDoesNotAcquireAnotherFreeCapture(testCase)
@@ -94,11 +143,21 @@ verifyEmpty(testCase, result.Free);
 verifyNotEmpty(testCase, result.Off);
 verifyEqual(testCase, calls, 1);
 verifyEqual(testCase, numel(result.Clamped), 5);
+verifyFalse(testCase, result.Checks.ResponseSpanUsable);
+verifyFalse(testCase, result.SignalIsClean);
+verifyError(testCase, @() NoiseProfileAnalysis.require_clean_signal(result), ...
+    'NoiseProfile:SignalNotClean');
 
     function rawRun = acquire(actualCfg, ~, input, ~)
         calls = calls + 1;
         rawRun = clamped_response(actualCfg, input, dynamics.SettlingTime);
     end
+end
+
+function dynamics = with_free_noise(dynamics, amplitude, frequencyHz)
+free = dynamics.TimeSeconds >= dynamics.StepStartTime + dynamics.SettlingTime;
+pitch = 1.4 + amplitude*sin(2*pi*frequencyHz*dynamics.TimeSeconds(free));
+dynamics.RawRun.y(free, :) = [pitch, pitch+.2];
 end
 
 function verify_native_spectrum(testCase, stats, sampleCount, sampleRateHz)

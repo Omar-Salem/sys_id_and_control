@@ -63,7 +63,7 @@ try
             outputName = options.Label + ": " + outputName;
         end
         noiseFigure.Name = string(noiseFigure.Name) + " [" + outputName + "]";
-        require_clean_signal(result.NoiseProfile(channel));
+        NoiseProfileAnalysis.require_clean_signal(result.NoiseProfile(channel));
     end
 
     % Shared excitation covers the faster wheel; shared settling time allows
@@ -188,31 +188,6 @@ planner = SystemDynamicsPlanner(DcMotorSystemDynamicsInputPolicy(), cfg, protoco
 acquirer = SystemDynamicsAcquisition(cfg, protocol, acquireRun);
 analysis = SystemDynamicsAnalysis(cfg);
 result = analysis.run_candidate(planner.run(), acquirer);
-end
-
-function require_clean_signal(noiseProfile)
-if noiseProfile.SignalIsClean
-    return
-end
-
-failedCriteria = strings(0, 1);
-if ~noiseProfile.Checks.OutputFinite
-    failedCriteria(end + 1) = "output contains non-finite samples";
-end
-if ~noiseProfile.Checks.ResponseSpanUsable
-    failedCriteria(end + 1) = "response span is too small relative to noise";
-end
-if ~noiseProfile.Checks.NoiseAmplitudeClean
-    failedCriteria(end + 1) = "P95 RMS noise exceeds its response-span limit";
-end
-if ~noiseProfile.Checks.SpectralBandResolved
-    failedCriteria(end + 1) = "plant bandwidth is unresolved by the noise-profile spectrum";
-elseif ~noiseProfile.Checks.InBandNoiseClean
-    failedCriteria(end + 1) = "in-band RMS noise exceeds its response-span limit";
-end
-error("NoiseProfile:SignalNotClean", ...
-    "Noise profile failed: %s. Review the measured signal and filter design before continuing.", ...
-    char(strjoin(failedCriteria, ", ")));
 end
 
 function plot_dynamics_band_vs_output_spectra( ...
