@@ -23,4 +23,4 @@ sudo chmod +x /usr/local/bin/mpm
 sudo HOME="${HOME}" mpm install --release="${RELEASE}" --products "${products[@]}" --matlabroot="/Applications/MATLAB_${RELEASE}.app"
 
 # Install PlatformIO
-brew install platformio --quiet
+brew install platformio --yes

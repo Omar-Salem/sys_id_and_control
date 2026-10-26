@@ -3,17 +3,25 @@ classdef AeropendulumRingdownAcquisition
         Config
         Protocol
         ArtifactPath
+        AcquireRun
     end
 
     methods
-        function obj = AeropendulumRingdownAcquisition(cfg, protocol, artifactPath)
+        function obj = AeropendulumRingdownAcquisition(cfg, protocol, artifactPath, acquireRun)
+        arguments
+            cfg
+            protocol
+            artifactPath
+            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
+        end
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.ArtifactPath = artifactPath;
+        obj.AcquireRun = acquireRun;
         end
 
         function [rawRun, ringdown] = run(obj)
-        % Observe continuous motor-off decay, checking parameter convergence periodically.
+        % Capture continuous motor-off decay before evaluating convergence.
         cfg = obj.Config;
         protocol = obj.Protocol;
         artifactPath = obj.ArtifactPath;
@@ -37,17 +45,27 @@ classdef AeropendulumRingdownAcquisition
         converged = false;
         motorOff = signals.ActuatorInput.cast_actuator_input_values( ...
             cfg.actuators, signals.ActuatorInput.lower_limit(cfg.actuators));
-        rawRun = acquisition.Firmware.read_interactive_hardware_run( ...
-            cfg.mcu, protocol, motorOff, round(maximumDuration * fs), ...
-            max(1, round(.1 * fs)), @(~) motorOff, @check_progress, ...
-            @(~) repmat(motorOff, max(1, round(.1 * fs)), 1), "aeropendulum motor-off ringdown");
+        commands = repmat(motorOff, round(maximumDuration * fs), 1);
+        fprintf('Motor-off ringdown: capturing %.1f s continuously before convergence analysis.\n', ...
+            maximumDuration);
+        rawRun = obj.AcquireRun(cfg, protocol, commands, "aeropendulum motor-off ringdown");
         save(artifactPath, 'rawRun', 'cfg', '-append');
+        checkpoints = unique([nextCheck:checkCount:numel(rawRun.t), numel(rawRun.t)]);
+        checkpoint = rawRun;
+        for sampleCount = checkpoints
+            checkpoint.t = rawRun.t(1:sampleCount, :);
+            checkpoint.u = rawRun.u(1:sampleCount, :);
+            checkpoint.y = rawRun.y(1:sampleCount, :);
+            if check_progress(checkpoint)
+                break
+            end
+        end
         if ~converged
             error('AeropendulumRingdown:NotConverged', ...
                 'Decay estimates did not stabilize within the %.0f-second timeout. Capture saved to %s.', ...
                 maximumDuration, artifactPath);
         end
-        decay = trim_coast(rawRun);
+        decay = trim_coast(checkpoint);
         ringdown = AeropendulumRingdownAnalysis.run(decay, fs);
         save(artifactPath, 'ringdown', '-append');
 

@@ -18,7 +18,6 @@ try
     readFromRest = @(runCfg, runProtocol, input, runName) ...
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
-    require_toolbox();
     % Validate search settings and available estimator interfaces before hardware use.
     AeropendulumModelInitializer.candidates([], 1, settings);
     thrustMapPath = latest_artifact(fullfile(sysIdRoot, "plants", "thrust_stand"), ...
@@ -115,12 +114,6 @@ catch scriptError
     rethrow(scriptError);
 end
 
-function require_toolbox()
-if exist('idnlgrey', 'file') ~= 2 || exist('nlgreyest', 'file') ~= 2
-    error("AeropendulumIdentification:MissingToolbox", ...
-        "System Identification Toolbox is required.");
-end
-end
 
 function path = latest_artifact(root, pattern)
 files = dir(fullfile(root, pattern));

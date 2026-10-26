@@ -161,8 +161,11 @@ The script follows the DC motor stage order:
 
 1. Plant dynamics: a bounded powered step followed by continuous motor-off decay.
    MATLAB peak detection and logarithmic decrement estimate natural frequency,
-   damping ratio, gravity gain and damping. Checks run every 2 seconds, stopping
-   after two stable estimates with new peaks; 60 seconds is a timeout. `identification.ringdown`
+   damping ratio, gravity gain and damping. The motor-off stream captures the
+   configured maximum duration (60 seconds by default) without analysis callbacks
+   interrupting command delivery. After capture, checks evaluate successive
+   2-second prefixes and select the first prefix with two stable estimates and
+   new peaks. The full capture is saved even when convergence fails. `identification.ringdown`
    configures these checks and the initial motor coast-down exclusion.
 2. Breakaway: the fixed staircase confirms motion in two measurement windows
    at the same command after capture. A compatible `data/aeropendulum_deadzone.mat` checkpoint
