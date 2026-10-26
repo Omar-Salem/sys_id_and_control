@@ -12,6 +12,12 @@ Firmware reports `filteredPitchAngle` as the primary measurement and
 order. Without a filter, the primary signal passes through unchanged. MATLAB
 analyses always use the primary measurement. Rebuild and flash matching firmware
 before acquisition when changing the output channel count or order.
+The repository-wide measurement contract is in `AGENTS.md`: filtered outputs
+drive control, protection, identification and response validation for every plant.
+Channels marked `diagnostic` are excluded from response checks and identification
+datasets. Raw diagnostics remain available for noise analysis and filter replay.
+Firmware logs and protects using the same filtered sample from a single sensor
+read per tick; no-filter operation passes that measurement through unchanged.
 
 Free-rig experiments verify hanging rest before applying power. One session-wide
 `AeropendulumRestGuard` acquires ordinary two-second motor-off blocks and uses

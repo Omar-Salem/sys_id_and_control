@@ -10,6 +10,10 @@ bool Bmi160AngleSensor::begin() {
   if (!BMI160.begin(BMI160GenClass::I2C_MODE, i2cAddress)) {
     return false;
   }
+  
+  BMI160.setAccelRate(BMI160_ACCEL_RATE_100HZ);
+  BMI160.setGyroRate(BMI160_GYRO_RATE_100HZ);
+
 
   delay(500);
   return true;

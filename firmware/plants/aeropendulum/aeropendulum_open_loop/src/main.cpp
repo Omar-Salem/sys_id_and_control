@@ -51,7 +51,6 @@ EscActuator esc(
 Bmi160AngleSensor angleSensor;
 HorizonProtectedActuator protectedEsc(
   esc,
-  angleSensor,
   AEROPENDULUM_HORIZON_THRESHOLD_RAD);
 ExperimentRunner experimentRunner(protectedEsc, angleSensor);
 WifiCommandServer commandServer;

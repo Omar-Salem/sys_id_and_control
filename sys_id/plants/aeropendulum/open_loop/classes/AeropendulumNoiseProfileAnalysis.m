@@ -47,7 +47,7 @@ classdef AeropendulumNoiseProfileAnalysis
         capture.RawRun = acquireRun(obj.Config, obj.Protocol, input, ...
             "aeropendulum free-step noise profile");
         acquisition.RunValidator.validate_finite_vector( ...
-            capture.RawRun.y, "y", "free-step noise profile");
+            signals.RunData.operational_outputs(capture.RawRun, obj.Config), "y", "free-step noise profile");
         capture.BaselineIndices = (holdCount-windowCount+1:holdCount).';
         capture.SettledIndices = (2*holdCount-windowCount+1:2*holdCount).';
         end
@@ -73,7 +73,8 @@ classdef AeropendulumNoiseProfileAnalysis
                 profile.HoldSampleCount/fs, profile.WindowSampleCount/fs, numel(profile.InputVector)/fs);
             rawRun = obj.AcquireRun(cfg, obj.Protocol, profile.InputVector, ...
                 "aeropendulum clamped noise profile");
-            acquisition.RunValidator.validate_finite_vector(rawRun.y, "y", "clamped noise profile");
+            acquisition.RunValidator.validate_finite_vector( ...
+                signals.RunData.operational_outputs(rawRun, cfg), "y", "clamped noise profile");
         else
             fprintf('\nClamped vibration measurement disabled; assessing free-rig captures only.\n');
             profile = struct();

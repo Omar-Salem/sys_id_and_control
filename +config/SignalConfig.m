@@ -1,5 +1,13 @@
 classdef SignalConfig
     methods (Static)
+        function indices = operational_output_indices(cfg)
+        indices = find(lower(strtrim(string({cfg.outputs.signalType}))) ~= "diagnostic");
+        if isempty(indices)
+            error('SYSID:MissingOperationalOutput', ...
+                'At least one filtered operational output must be configured.');
+        end
+        end
+
         function name = primary_input_name(cfg)
         name = config.SignalConfig.channel_text( ...
             cfg.actuators(1), ...

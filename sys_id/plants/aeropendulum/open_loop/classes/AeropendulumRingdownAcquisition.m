@@ -61,7 +61,7 @@ classdef AeropendulumRingdownAcquisition
                 save(artifactPath, 'rawCheckpoint', '-append');
                 decay = trim_coast(run);
                 acquisition.RunValidator.validate_output_sanity( ...
-                    decay, "motor-off ringdown", cfg.validation.outputSanity);
+                    decay, "motor-off ringdown", cfg);
                 try
                     estimate = AeropendulumRingdownAnalysis.run(decay, fs, Report=false);
                 catch analysisError

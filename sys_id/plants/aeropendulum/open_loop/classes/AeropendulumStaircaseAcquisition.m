@@ -52,7 +52,7 @@ classdef AeropendulumStaircaseAcquisition
                 commands(1), commands(end), plateauCount/fs, numel(input)/fs);
             rawRun = obj.AcquireRun(cfg, obj.Protocol, input, "aeropendulum staircase");
             acquisition.RunValidator.validate_output_sanity(rawRun, ...
-                "aeropendulum staircase", cfg.validation.outputSanity);
+                "aeropendulum staircase", cfg);
 
             pitch = double(rawRun.y(:, 1));
             rest = pitch(1:baselineCount);

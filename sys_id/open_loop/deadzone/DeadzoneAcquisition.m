@@ -26,7 +26,7 @@ classdef DeadzoneAcquisition
             appliedInput, ...
             sequencePlan.RunName);
         acquisition.RunValidator.validate_finite_vector( ...
-            rawRun.y, "y", sequencePlan.RunName);
+            signals.RunData.operational_outputs(rawRun, obj.Config), "y", sequencePlan.RunName);
 
         output = zeros(numel(inputSequence), 1);
         samples = cell(numel(inputSequence), 1);

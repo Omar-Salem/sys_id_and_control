@@ -17,6 +17,7 @@ classdef RunData
         end
 
         function output = primary_output(rawRun)
+        % The primary channel is the filtered measurement, including pass-through.
         outputMatrix = rawRun.y;
         if isvector(outputMatrix)
             output = outputMatrix(:);
@@ -24,6 +25,14 @@ classdef RunData
         end
 
         output = outputMatrix(:, 1);
+        end
+
+        function output = operational_outputs(rawRun, cfg)
+        outputMatrix = rawRun.y;
+        if isvector(outputMatrix)
+            outputMatrix = outputMatrix(:);
+        end
+        output = outputMatrix(:, config.SignalConfig.operational_output_indices(cfg));
         end
     end
 end

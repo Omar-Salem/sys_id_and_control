@@ -13,6 +13,14 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function rejectsDiagnosticChannelBeforeAcquisition(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/dc_motor/config.json');
+        acquire = @(~, ~, ~, ~) error('Test:UnexpectedAcquisition', ...
+            'Diagnostic channels must not be used for operational validation.');
+        testCase.verifyError(@() run_motor_validation(cfg, 2, acquire), ...
+            'MotorValidation:InvalidChannelPairs');
+        end
+
         function isolatedMotorsThenBothRouteEveryAcquisitionCorrectly(testCase)
         cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json'); %#ok<NASGU> Used by evalc.
         selections = {1, 2, [1 2]};

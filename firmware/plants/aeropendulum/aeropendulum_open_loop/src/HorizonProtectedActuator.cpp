@@ -16,24 +16,25 @@ int pitchSignOutsideHorizonDeadband(
 
 HorizonProtectedActuator::HorizonProtectedActuator(
     Actuator& newActuator,
-    Bmi160AngleSensor& newAngleSensor,
     float newHorizonThresholdRad)
   : actuator(newActuator),
-    angleSensor(newAngleSensor),
     horizonThresholdRad(newHorizonThresholdRad) {}
 
-void HorizonProtectedActuator::setInput(float input) {
+void HorizonProtectedActuator::observePitch(float filteredPitchRad) {
   if (protectionTripped) {
     return;
   }
 
-  if (crossedHorizonDeadband(angleSensor.readPitchRad())) {
+  if (!isfinite(filteredPitchRad) || crossedHorizonDeadband(filteredPitchRad)) {
     protectionTripped = true;
     actuator.stop();
-    return;
   }
+}
 
-  actuator.setInput(input);
+void HorizonProtectedActuator::setInput(float input) {
+  if (!protectionTripped && referencePitchSign != 0) {
+    actuator.setInput(input);
+  }
 }
 
 void HorizonProtectedActuator::stop() {

@@ -7,7 +7,8 @@ classdef AeropendulumRingdownAnalysis
             sampleRateHz (1, 1) double {mustBeFinite, mustBePositive}
             options.Report (1, 1) logical = true
         end
-        acquisition.RunValidator.validate_finite_vector(rawRun.y, "y", "motor-off ringdown");
+        acquisition.RunValidator.validate_finite_vector( ...
+            signals.RunData.primary_output(rawRun), "y", "motor-off ringdown");
         if size(rawRun.y, 1) < 4
             error('AeropendulumRingdown:TooFewSamples', 'Ringdown needs at least four samples.');
         end

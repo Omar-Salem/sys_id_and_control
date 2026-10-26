@@ -58,7 +58,7 @@ classdef AeropendulumIdentificationAcquirer
                     captures{levelIndex, splitIndex} = rawRun;
                     save(outputPath, "captures", "-append");
                     acquisition.RunValidator.validate_output_sanity( ...
-                        rawRun, runName, cfg.validation.outputSanity);
+                        rawRun, runName, cfg);
                     check_capture(rawRun, profile.RestSampleCount, maximumRestSpanDegrees, selection);
                 end
             end

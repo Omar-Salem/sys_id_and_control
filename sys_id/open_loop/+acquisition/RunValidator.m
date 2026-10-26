@@ -54,12 +54,12 @@ classdef RunValidator
             fieldName);
         end
 
-        function validate_output_sanity(rawRun, runName, outputSanity)
+        function validate_output_sanity(rawRun, runName, cfg)
         y = acquisition.RunValidator.as_channel_matrix(rawRun.y);
         input = acquisition.RunValidator.as_channel_matrix(rawRun.u);
-        acquisition.RunValidator.validate_finite_vector(y, "y", runName);
-
-        for channelIndex = 1:size(y, 2)
+        responseChannels = config.SignalConfig.operational_output_indices(cfg);
+        acquisition.RunValidator.validate_finite_vector(y(:, responseChannels), "y", runName);
+        for channelIndex = responseChannels
             fieldName = sprintf("y(:,%.0f)", channelIndex);
             acquisition.RunValidator.validate_no_gross_isolated_spikes( ...
                 y(:, channelIndex), ...
@@ -70,7 +70,7 @@ classdef RunValidator
                 input, ...
                 fieldName, ...
                 runName, ...
-                outputSanity);
+                cfg.validation.outputSanity);
         end
         end
 
