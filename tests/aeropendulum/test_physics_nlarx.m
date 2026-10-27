@@ -12,17 +12,27 @@ model = AeropendulumPhysicsNlarx.fit(training,2,3,normalization,options);
 metrics = model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
 verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
 verifyClass(testCase,model.OutputFcn,'idLinear');
-verifyTrue(testCase,contains(string(model.Notes{1}),'sine gravity'));
+verifyTrue(testCase,contains(string(model.Notes{1}),'Small-angle'));
 end
 
 function testCommandNormalizationPreservesPhysicalFitAcrossUnits(testCase)
 options = nlarxOptions('Display','off','Focus','simulation');
 options.SearchOptions.MaxIterations = 15;
+% Operational identification data is already expressed above motor-off.
 model = AeropendulumPhysicsNlarx.fit(dataset(0,0,10),2,3, ...
     struct('MotorOffCommandUs',0,'CommandSpanUs',10),options);
 metrics = model_fitting.ModelFitMetrics.evaluate_dataset(dataset(2,0,10), ...
     model,compareOptions('InitialCondition','z'));
 verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
+end
+
+function testSmallAngleFeaturesDoNotFitIndependentSineCoefficient(testCase)
+data = dataset(0,0,200);
+verifyLessThan(testCase,max(abs(data.OutputData)),.2);
+regressors = AeropendulumPhysicsNlarx.regressors(data,2,3, ...
+    struct('MotorOffCommandUs',0,'CommandSpanUs',200));
+verifyNumElements(testCase,regressors,3);
+verifyClass(testCase,regressors(1),'linearRegressor');
 end
 
 function testFactoryAddsSeparatePhysicsFamilyOnEveryRequestedDelay(testCase)
@@ -44,7 +54,7 @@ y = zeros(size(v));
 for index = 4:numel(y)
     delayed = v(index-3);
     y(index) = 1.25*y(index-1)-.4*y(index-2)-.1*sin(y(index-1)) + ...
-        .3*delayed+.15*delayed^2;
+        .03*delayed+.015*delayed^2;
 end
 data = iddata(y,off+span*v,.02);
 end

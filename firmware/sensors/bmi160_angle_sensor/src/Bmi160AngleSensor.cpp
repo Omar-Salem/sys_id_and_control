@@ -8,7 +8,6 @@ namespace {
 constexpr float radiansPerDegree = 3.14159265f / 180.0f;
 constexpr float gyroCountsPerDegreePerSecond = 131.072f; // +/-250 deg/s
 constexpr float accelerometerCountsPerG = 16384.0f; // +/-2 g
-// Approximately alpha=0.98 at a 100 Hz update rate.
 constexpr float fusionTimeConstantSeconds = 0.5f;
 constexpr float maximumIntegrationGapSeconds = 1.0f;
 

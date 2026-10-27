@@ -21,7 +21,7 @@ try
     preflightNormalization = struct('MotorOffCommandUs',0, ...
         'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
     AeropendulumModelInitializer.candidates([], 1, settings, 0, preflightNormalization);
-    [selection, thrustMapFitNewton, thrustMapPath] = ...
+    [selection, ~, thrustMapPath] = ...
         AeropendulumStepSetup.prepare(cfg, plantRoot);
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
@@ -42,15 +42,21 @@ try
     systemDynamics = dynamicsAnalysis.run(stepDataset);
     save(outputPath, "systemDynamics", "-append");
 
-    %% Stage 2: find the aeropendulum breakaway command.
-    deadzoneDiscovery = AeropendulumDeadzoneDiscovery( ...
-        cfg, protocol, thrustMapFitNewton, readFromRest);
-    deadzone = deadzoneDiscovery.run();
-    save(outputPath, "deadzone", "-append");
+    %% Stage 2: discover deadzone and map equilibria in one capture.
+    restGuard.wait(cfg,protocol);
+    equilibriumMapPath = fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
+        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
+    equilibriumMap = AeropendulumEquilibriumMap.run(cfg,protocol,systemDynamics,equilibriumMapPath);
+    equilibriumEvidence = load(equilibriumMapPath,'rawRun','plan');
+    equilibriumEvidence.Result = equilibriumMap;
+    deadzone = equilibriumMap.Deadzone;
+    save(outputPath,'deadzone','equilibriumMap','equilibriumMapPath','-append');
+    assert(deadzone.Confirmed,'AeropendulumDeadzone:NotFound', ...
+        'The combined sweep did not establish a deadzone with a stable hanging reference. Review the saved capture.');
 
-    %% Stage 3: acquire training, validation, and test datasets.
+    %% Stage 3: acquire mapped identification experiments.
     identificationAcquirer = AeropendulumIdentificationAcquirer( ...
-        cfg, protocol, selection, systemDynamics, readFromRest);
+        cfg, protocol, equilibriumEvidence, systemDynamics, readFromRest);
     identification = identificationAcquirer.run(outputPath);
     training = identification.Training;
     validation = identification.Validation;
@@ -60,7 +66,9 @@ try
 
     %% Stage 4: verify dataset richness and discover the model order candidate.
     richnessAnalysis = DataRichnessAnalysis();
-    richness = richnessAnalysis.run(identification, systemDynamics);
+    richnessIdentification = AeropendulumIdentificationAcquirer.richness_data(identification);
+    fprintf('Richness checks use excitation only; motor-off baseline, preparation and calibration ramp are excluded.\n');
+    richness = richnessAnalysis.run(richnessIdentification, systemDynamics);
     richness_check_table = richness.CheckTable;
     richness_diagnosis_table = richness.DiagnosisTable;
     save(outputPath, "richness", "-append");

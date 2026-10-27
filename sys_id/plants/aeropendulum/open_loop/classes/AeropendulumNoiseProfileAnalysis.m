@@ -116,7 +116,19 @@ classdef AeropendulumNoiseProfileAnalysis
         if ~result.SteadyState.Established
             disp(result.SteadyState.Diagnostics);
         end
-        fprintf('Free-step signal clean    : %s\n', reporting.StatusText.pass_fail(result.SignalIsClean));
+        fprintf('\nFree-step noise-profile checks:\n');
+        fprintf('  Finite filtered output  : %s\n', reporting.StatusText.pass_fail(result.Checks.OutputFinite));
+        fprintf('  Usable response span    : %s\n', reporting.StatusText.pass_fail(result.Checks.ResponseSpanUsable));
+        fprintf('  Resolved spectral band  : %s\n', reporting.StatusText.pass_fail(result.Checks.SpectralBandResolved));
+        fprintf('  RMS noise amplitude     : %s\n', reporting.StatusText.pass_fail(result.Checks.NoiseAmplitudeClean));
+        fprintf('  In-band noise amplitude : %s\n', reporting.StatusText.pass_fail(result.Checks.InBandNoiseClean));
+        fprintf('  Operating-point stability: %s\n', reporting.StatusText.pass_fail(result.SteadyState.Established));
+        fprintf('Overall profile accepted  : %s (requires every check above)\n', ...
+            reporting.StatusText.pass_fail(result.SignalIsClean));
+        if ~result.SteadyState.Established && result.Checks.NoiseAmplitudeClean && result.Checks.InBandNoiseClean
+            fprintf('Noise amplitudes meet their limits, but the operating point is not stationary.\n');
+            fprintf('Drift, changing window means or changing RMS prevent acceptance; this is separate from excessive noise amplitude.\n');
+        end
         fprintf('P95 RMS noise ratio       : %.2f%% of response span (limit %.2f%%)\n', ...
             100 * result.Metrics.RmsNoiseRatio, ...
             100 * result.Metrics.MaximumRmsNoiseToResponseSpanRatio);

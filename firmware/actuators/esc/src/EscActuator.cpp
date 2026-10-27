@@ -24,7 +24,11 @@ bool EscActuator::begin() {
     return false;
   }
 
+  esc.setPeriodHertz(50);
   esc.attach(pulsePin, fullScaleLowerLimitUs, fullScaleUpperLimitUs);
+  // attach() resets timer width. Set it afterward, before the motor-off pulse
+  // and arming delay: 16 bits at 50 Hz gives 0.305 us ticks, not 19.53 us.
+  esc.setTimerWidth(16);
   stop();
   delay(armDelayMs);
 

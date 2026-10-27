@@ -1,13 +1,14 @@
 classdef AeropendulumNoiseHoldAcquisition
     % One uninterrupted hold, extended only until stationarity or a fixed cap.
     methods (Static)
-        function capture = run(cfg, protocol, dynamics, profile, readRun)
+        function capture = run(cfg, protocol, dynamics, profile, readRun, options)
         arguments
             cfg struct
             protocol struct
             dynamics struct
             profile struct
             readRun (1, 1) function_handle = @acquisition.Firmware.read_interactive_hardware_run
+            options.UseBackgroundAssessment (1,1) logical = true
         end
         fs = cfg.mcu.sampleRateHz;
         maximumWindows = cfg.validation.noiseProfile.steadyWindow.maximumObservationWindows;
@@ -21,12 +22,21 @@ classdef AeropendulumNoiseHoldAcquisition
         lastWindow = 0;
         decisionEnd = [];
         limitReached = false;
+        pending = [];
+        pendingEnd = [];
+        pendingWindows = 0;
+        assessmentCleanup = [];
+        if options.UseBackgroundAssessment
+            % Start workers before commands begin, not at the first live window.
+            warmup = parfeval(backgroundPool,@() true,1);
+            fetchOutputs(warmup);
+        end
         fprintf('\nAdaptive free-step noise hold: %.0f us; check after 3 windows of %.2f s, maximum %d windows (%.2f s powered plus command lead).\n', ...
             dynamics.StepCommand, width/fs, maximumWindows, ...
             (profile.SettlingSampleCount+maximumWindows*width)/fs);
         raw = readRun(cfg.mcu, protocol, dynamics.BaselineCommand, maximumSamples, ...
             lead, @command, @should_stop, ...
-            @(~) repmat(dynamics.BaselineCommand, tailCount, 1), ...
+            @motor_off_remainder, ...
             'aeropendulum adaptive free-step noise profile');
         acquisition.RunValidator.validate_acquisition(raw, raw.requestedInput, protocol, fs, ...
             'adaptive free-step noise profile');
@@ -39,12 +49,26 @@ classdef AeropendulumNoiseHoldAcquisition
         capture.DecisionEndIndex = decisionEnd;
         capture.ObservationLimitReached = limitReached;
         capture.MaximumObservationWindows = maximumWindows;
+        if limitReached
+            finalAssessment = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+                cfg,dynamics,make_capture(raw,decisionEnd));
+            capture.ObservationLimitReached = ~finalAssessment.SteadyState.Established;
+        end
 
             function value = command(run)
                 value = dynamics.BaselineCommand;
                 if numel(run.t) >= profile.HoldSampleCount
                     value = dynamics.StepCommand;
                 end
+            end
+
+            function commands = motor_off_remainder(~)
+                % The MCU request declares maximumSamples up front. A short
+                % tail would empty its queue before that count and invalidate
+                % the run, dropping the last result. Firmware clips this batch
+                % to the remaining request count, completing it at motor-off.
+                fprintf('  Finishing the declared request at motor-off; powered observation has ended.\n');
+                commands = repmat(dynamics.BaselineCommand,maximumSamples,1);
             end
 
             function stop = should_stop(run)
@@ -55,13 +79,41 @@ classdef AeropendulumNoiseHoldAcquisition
                 end
                 completed = floor((numel(run.t)-start+1-profile.SettlingSampleCount)/width);
                 completed = min(completed, maximumWindows);
+                if completed >= maximumWindows
+                    decisionEnd = start+profile.SettlingSampleCount+maximumWindows*width-1;
+                    limitReached = true;
+                    stop = true;
+                    return
+                end
+                if ~isempty(pending)
+                    if ~strcmp(pending.State,'finished'), return; end
+                    assessment = fetchOutputs(pending);
+                    pending = [];
+                    stop = accept_assessment(assessment,pendingEnd,pendingWindows);
+                    if stop, return; end
+                end
                 if completed < 3 || completed <= lastWindow
                     return
                 end
                 lastWindow = completed;
                 ending = start+profile.SettlingSampleCount+completed*width-1;
                 observed = make_capture(run, ending);
-                assessment = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, observed);
+                if options.UseBackgroundAssessment
+                    pendingEnd = ending;
+                    pendingWindows = completed;
+                    pending = parfeval(backgroundPool, ...
+                        @AeropendulumNoiseProfileAnalysis.analyze_captures,1,cfg,dynamics,observed);
+                    job = pending;
+                    assessmentCleanup = onCleanup(@() cancel(job));
+                else
+                    % Deterministic hardware-free simulation of window decisions.
+                    assessment = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg,dynamics,observed);
+                    stop = accept_assessment(assessment,ending,completed);
+                end
+            end
+
+            function stop = accept_assessment(assessment,ending,completed)
+                stop = false;
                 fprintf('  Powered observation: %d/%d complete windows; %s\n', ...
                     completed, maximumWindows, assessment.SteadyState.Reason);
                 if assessment.SteadyState.Established || completed >= maximumWindows

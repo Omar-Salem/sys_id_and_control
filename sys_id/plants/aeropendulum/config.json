@@ -1,8 +1,8 @@
 {
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
-    "maximumExcursionFromHangingDegrees": 45.0,
-    "maximumExcursionFromHangingDegreesComment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",
+    "maximumExcursionFromHangingDegrees": 50.0,
+    "maximumExcursionFromHangingDegreesComment": "Maximum excursion from hanging used for the work-energy step bound and the live equilibrium-staircase turnaround.",
     "energyReserveFraction": 0.2,
     "energyReserveFractionComment": "Fraction of the minimum restoring potential energy reserved from the motor-work budget. Must be at least 0 and less than 1.",
     "commandBackoffFraction": 0.3,

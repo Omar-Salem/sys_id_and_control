@@ -9,18 +9,38 @@ classdef Firmware
         protocol = acquisition.FirmwareProtocol.build_contract(actuatorCfg, outputCfg);
         end
 
-        function rawRun = read_hardware_run(mcu, protocol, appliedCommand, runName)
+        function rawRun = read_hardware_run(mcu, protocol, appliedCommand, runName, reportProgress)
+        arguments
+            mcu
+            protocol
+            appliedCommand
+            runName
+            reportProgress (1,1) function_handle = @(received,total) []
+        end
         rawRun = acquisition.Firmware.read_hardware_run_impl( ...
             mcu, ...
             protocol, ...
             appliedCommand, ...
-            runName);
+            runName, reportProgress);
         end
 
         function rawRun = read_interactive_hardware_run( ...
                 mcu, protocol, initialCommand, maximumSampleCount, ...
                 commandLeadSampleCount, commandProvider, stopCondition, ...
-                recoveryCommandProvider, runName)
+                recoveryCommandProvider, runName, reportProgress, options)
+        arguments
+            mcu
+            protocol
+            initialCommand
+            maximumSampleCount
+            commandLeadSampleCount
+            commandProvider
+            stopCondition
+            recoveryCommandProvider
+            runName
+            reportProgress (1,1) function_handle = @(received,total) []
+            options.CloseOnStop (1,1) logical = false
+        end
         rawRun = acquisition.Firmware.read_interactive_hardware_run_impl( ...
             mcu, ...
             protocol, ...
@@ -30,7 +50,7 @@ classdef Firmware
             commandProvider, ...
             stopCondition, ...
             recoveryCommandProvider, ...
-            runName);
+            runName, reportProgress, options.CloseOnStop);
         end
 
         function endpointText = describe_mcu_endpoint(mcu)
@@ -40,7 +60,7 @@ classdef Firmware
 
     methods (Static, Access = private)
         function rawRun = read_hardware_run_impl( ...
-                mcu, protocol, appliedCommand, runName)
+                mcu, protocol, appliedCommand, runName, reportProgress)
         tcpClient = acquisition.Firmware.open_mcu_tcp_client(mcu);
 
         try
@@ -87,7 +107,7 @@ classdef Firmware
                 payloadByteCount, ...
                 protocol, ...
                 mcu, ...
-                runName);
+                runName, reportProgress);
 
             rawRun = acquisition.FirmwareProtocol.decode_samples( ...
                 payloadBytes, ...
@@ -105,7 +125,7 @@ classdef Firmware
         function rawRun = read_interactive_hardware_run_impl( ...
                 mcu, protocol, initialCommand, maximumSampleCount, ...
                 commandLeadSampleCount, commandProvider, stopCondition, ...
-                recoveryCommandProvider, runName)
+                recoveryCommandProvider, runName, reportProgress, closeOnStop)
         tcpClient = acquisition.Firmware.open_mcu_tcp_client(mcu);
 
         try
@@ -163,6 +183,7 @@ classdef Firmware
             recoveryCommands = zeros(0, commandColumnCount);
             recoveryCommandIndex = 1;
             recoveryStarted = false;
+            stoppedByCondition = false;
             recoveryStartSampleIndex = NaN;
             recoveryTargetSampleCount = Inf;
             lastProgressTimer = tic;
@@ -179,6 +200,10 @@ classdef Firmware
                     runName);
 
                 if ~recoveryStarted && stopCondition(rawRun)
+                    if closeOnStop
+                        stoppedByCondition = true;
+                        break
+                    end
                     recoveryCommands = acquisition.FirmwareProtocol.validate_commands( ...
                         recoveryCommandProvider(rawRun), ...
                         protocol, ...
@@ -225,6 +250,8 @@ classdef Firmware
                         numel(rawRun.t));
                 end
 
+                reportProgress(numel(rawRun.t),maximumSampleCount);
+
                 if recoveryStarted && numel(rawRun.t) >= recoveryTargetSampleCount
                     break
                 end
@@ -233,7 +260,13 @@ classdef Firmware
                 pause(0.001);
             end
 
-            rawRun.requestedInput = requestedInput(1:sentCommandCount, :);
+            receivedSampleCount = numel(rawRun.t);
+            retainedCommandCount = sentCommandCount;
+            if stoppedByCondition
+                retainedCommandCount = receivedSampleCount;
+            end
+            rawRun.requestedInput = requestedInput(1:retainedCommandCount, :);
+            rawRun.stoppedByCondition = stoppedByCondition;
             rawRun.expectedSampleCount = maximumSampleCount;
             rawRun.sentCommandCount = sentCommandCount;
             rawRun.isPartial = numel(rawRun.t) < maximumSampleCount;
@@ -309,7 +342,7 @@ classdef Firmware
 
         function payloadBytes = read_streamed_payload_bytes( ...
             tcpClient, appliedCommand, sentCommandCount, payloadByteCount, ...
-            protocol, mcu, runName)
+            protocol, mcu, runName, reportProgress)
         payloadBytes = zeros(payloadByteCount, 1, "uint8");
         receivedByteCount = 0;
         commandSampleCount = size(appliedCommand, 1);
@@ -342,6 +375,8 @@ classdef Firmware
                 nextReceivedByteCount = receivedByteCount + numel(receivedBytes);
                 payloadBytes((receivedByteCount + 1):nextReceivedByteCount) = receivedBytes;
                 receivedByteCount = nextReceivedByteCount;
+                reportProgress(floor(receivedByteCount/protocol.sampleByteCount), ...
+                    payloadByteCount/protocol.sampleByteCount);
             end
 
             if sentCommandCount ~= previousSentCommandCount || ...

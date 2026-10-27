@@ -3,102 +3,128 @@ tests = functiontests(localfunctions);
 end
 
 function setup(testCase)
-state = rng;
-visibility = get(groot, 'DefaultFigureVisible');
-set(groot, 'DefaultFigureVisible', 'off');
+state=rng;visibility=get(groot,'DefaultFigureVisible');
+set(groot,'DefaultFigureVisible','off');
 testCase.addTeardown(@() rng(state));
-testCase.addTeardown(@() set(groot, 'DefaultFigureVisible', visibility));
+testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
 testCase.addTeardown(@() close('all'));
 end
 
-function testUsesDcMotorProfilesWithFilteredAndCenteredDatasets(testCase)
-[cfg, protocol, selection, dynamics] = fixture();
-path = checkpoint(testCase);
-acquirer = AeropendulumIdentificationAcquirer(cfg, protocol, selection, dynamics, @response);
-result = acquirer.run(path);
-verifyEqual(testCase, numel(result.RawRuns), 15);
-verifyEqual(testCase, result.Profile.PhaseDurationSeconds, 10);
-verifyEqual(testCase, result.Profile.OutputChannelCount, 1);
-verifyEqual(testCase, result.Profile.AbsoluteInputBounds, [1000 1161]);
-verifyEqual(testCase, result.Test, result.Extrapolation);
-verifyEqual(testCase, numel(result.Training.OutputData), 5);
-verifyEqual(testCase, numel(result.Validation.OutputData), 5);
-verifySubstring(testCase, result.DataSets(1).PlotTitle, 'APRBS');
-verifySubstring(testCase, result.DataSets(2).PlotTitle, 'Chirp');
-for index = 1:15
-    run = result.RawRuns{index};
-    verifyGreaterThanOrEqual(testCase, double(run.u), 1000*ones(size(run.u)));
-    verifyLessThanOrEqual(testCase, double(run.u), 1161*ones(size(run.u)));
+function testMappedExperimentsIncludeTrainingRampButKeepHeldOutSplitsSeparate(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();path=checkpoint(testCase);
+result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(path);
+verifyEqual(testCase,numel(result.RawRuns),15);
+verifyEqual(testCase,numel(result.Training.ExperimentName),6);
+verifyEqual(testCase,numel(result.ExcitationTraining.ExperimentName),5);
+verifyEqual(testCase,numel(result.Validation.ExperimentName),5);
+verifyEqual(testCase,numel(result.Test.ExperimentName),5);
+verifyEqual(testCase,result.Test,result.Extrapolation);
+verifyEqual(testCase,result.Profile.OperatingInputBounds,[1115 1160]);
+verifyEqual(testCase,result.Profile.ExtrapolationInputBounds,[1115 1160]);
+verifyEqual(testCase,result.CommandLimits,[1000 1200]);
+verifyEqual(testCase,result.Training.InputData{end},double(evidence.rawRun.u)-1000);
+verifyEqual(testCase,result.Training.OutputData{end},evidence.rawRun.y(:,1)-1.6,'AbsTol',1e-12);
+verifyTrue(testCase,result.TrainingIncludesEquilibriumMap);
+for index=1:5
+ raw=result.RawRuns{index};
+ verifyEqual(testCase,result.Training.InputData{index},double(raw.u)-1000);
+ verifyEqual(testCase,result.Training.OutputData{index},raw.y(:,1)-1.6,'AbsTol',1e-12);
 end
-for index = 1:5
-    run = result.RawRuns{index};
-    verifyEqual(testCase, result.Training.InputData{index}, double(run.u)-1000);
-    verifyEqual(testCase, result.Training.OutputData{index}, run.y(:, 1)-1.6, 'AbsTol', 1e-12);
-    verifyGreaterThan(testCase, numel(unique(run.u)), 3);
-end
-verifyEqual(testCase, result.DataSets(1).InputSamples, result.Training.InputData);
-verifyEqual(testCase, result.DataSets(1).OutputSamples, result.Training.OutputData);
-verifyEqual(testCase, result.Coordinates.InputOffsetUs, 1000);
-safeCfg = cfg;
-safeCfg.actuators.upperLimit = 1161;
-shared = IdentificationDataAcquirer(DcMotorIdentificationPolicy(), ...
-    safeCfg, protocol, dynamics, @response);
-reference = shared.run();
-for dataset = 1:3
-    verifyEqual(testCase, result.Profile.DataSets(dataset).InputCommands, ...
-        reference.Profile.DataSets(dataset).InputCommands);
-end
-saved = load(path);
-verifyEqual(testCase, saved.captures, result.RawRuns);
-verifyEqual(testCase, saved.identification.Training, result.Training);
+verifyEqual(testCase,result.DataSets(1).InputSamples,result.Training.InputData);
+saved=load(path);verifyEqual(testCase,saved.identification.Training,result.Training);
 end
 
-function testConfiguredCommandCeilingIsRespected(testCase)
-[cfg, protocol, selection, dynamics] = fixture();
-cfg.actuators.upperLimit = 1130;
-acquirer = AeropendulumIdentificationAcquirer(cfg, protocol, selection, dynamics, @response);
-result = acquirer.run(checkpoint(testCase));
-verifyEqual(testCase, result.CommandLimits, [1000 1130]);
-verifyLessThanOrEqual(testCase, max(cellfun(@(r) max(r.u), result.RawRuns)), 1130);
+function testCalibrationDrainIsExcludedAndRichnessUsesExcitationOnly(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+original=evidence.rawRun;
+evidence.rawRun.t=[original.t;original.t(end)+(1:500)'*1e4];
+evidence.rawRun.u=[original.u;1000*ones(500,1)];
+evidence.rawRun.y=[original.y;repmat(original.y(end,:),500,1)];
+result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(checkpoint(testCase));
+verifyEqual(testCase,numel(result.Training.InputData{end}),numel(original.t));
+verifyEqual(testCase,result.CalibrationRawRun,evidence.rawRun);
+rich=AeropendulumIdentificationAcquirer.richness_data(result);
+first=result.Profile.MotorOffBaselineSampleCount+result.Profile.PoweredPreparationSampleCount+1;
+verifyEqual(testCase,rich.Training.InputData{1},result.ExcitationTraining.InputData{1}(first:end,:));
+verifyEqual(testCase,rich.Validation.InputData{1},result.Validation.InputData{1}(first:end,:));
 end
 
-function testExcursionFailureSavesCaptureBeforeStopping(testCase)
-[cfg, protocol, selection, dynamics] = fixture();
-path = checkpoint(testCase);
-calls = 0;
-acquirer = AeropendulumIdentificationAcquirer(cfg, protocol, selection, dynamics, @unsafe_response);
-verifyError(testCase, @() acquirer.run(path), 'AeropendulumIdentification:ExcursionExceeded');
-verifyEqual(testCase, calls, 1);
-saved = load(path);
-verifyEqual(testCase, numel(saved.captures), 1);
-
-    function run = unsafe_response(actualCfg, actualProtocol, input, runName)
-        calls = calls+1;
-        run = response(actualCfg, actualProtocol, input, runName);
-        run.y(:, 1) = 0;
-    end
+function testPoweredPreparationAndAngleLocalTrainingAreRetained(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(checkpoint(testCase));
+prefix=result.Profile.MotorOffBaselineSampleCount;
+preparation=result.Profile.PoweredPreparationSampleCount;
+verifyEqual(testCase,prefix,200);verifyEqual(testCase,preparation,20);
+for index=1:4
+ input=double(result.RawRuns{index}.u);
+ verifyEqual(testCase,input(1:prefix),1000*ones(prefix,1));
+ verifyEqual(testCase,input(prefix+(1:preparation)),evidence.Result.Targets.AscendingCommandUs(index)*ones(preparation,1));
+ excitation=input(prefix+preparation+1:end);
+ centre=evidence.Result.Targets.TargetFromHangingDegrees(index);
+ verifyGreaterThanOrEqual(testCase,min(excitation),1100+max(15,centre-5));
+ verifyLessThanOrEqual(testCase,max(excitation),1100+min(60,centre+5));
+end
+verifyGreaterThan(testCase,range(double(result.RawRuns{5}.u(prefix+preparation+1:end))),35);
+for index=7:10
+ verifyEqual(testCase,result.RawRuns{index}.u,result.RawRuns{6}.u);
+end
 end
 
-function run = response(cfg, ~, input, ~)
-pitch = 1.6-.0002*(double(input)-1000);
-time = (0:numel(input)-1).'/cfg.mcu.sampleRateHz;
-run = struct('t', time*1e6, 'u', double(input), ...
-    'y', [pitch, 100*sin(13*time)]);
+function testInsufficientOrNonmonotonicMapFailsBeforeAcquisition(testCase)
+[cfg,~,evidence,dynamics]=fixture();
+evidence.Result.Targets.AscendingCommandUs(2:end)=NaN;
+verifyError(testCase,@() AeropendulumIdentificationPolicy(evidence.Result),'Identification:InsufficientMappedCoverage');
+[cfg,~,evidence,dynamics]=fixture(); %#ok<ASGLU>
+evidence.Result.Targets.AscendingCommandUs(3)=1120;
+verifyError(testCase,@() AeropendulumIdentificationPolicy(evidence.Result),'Identification:InsufficientMappedCoverage');
 end
 
-function path = checkpoint(testCase)
-path = [tempname '.mat'];
-marker = true;
-save(path, 'marker');
+function testUnavailableTargetsAreNotInvented(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+evidence.Result.Targets.AscendingCommandUs(3:4)=NaN;
+result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(checkpoint(testCase));
+verifyEqual(testCase,result.Profile.MappedAnglesDegrees,[15;30]);
+for index=1:15
+ verifyLessThanOrEqual(testCase,max(double(result.RawRuns{index}.u)),1130);
+end
+end
+
+function testMapOutsideConfiguredRangeFailsBeforeAcquisition(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();cfg.actuators.upperLimit=1140;
+acquirer=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response);
+verifyError(testCase,@() acquirer.run(checkpoint(testCase)),'Identification:MapCommandRange');
+end
+
+function testDefaultSharedPolicyPreservesDcMotorProfiles(testCase)
+[cfg,protocol,~,dynamics]=fixture();
+shared=IdentificationDataAcquirer(DcMotorIdentificationPolicy(),cfg,protocol,dynamics,@response);
+result=shared.run();
+verifyEqual(testCase,result.Profile.OperatingInputBounds,[1050 1170]);
+verifyEqual(testCase,result.Profile.ExtrapolationInputBounds,[1000 1200]);
+verifyEqual(testCase,size(result.Training.InputData{1},1),1000);
+verifyFalse(testCase,ismember('PoweredPreparationSampleCount',fieldnames(result.Profile)));
+end
+
+function raw=response(cfg,~,input,~)
+pitch=1.6-deg2rad(max(0,double(input)-1100));
+time=(0:numel(input)-1)'/cfg.mcu.sampleRateHz;
+raw=struct('t',time*1e6,'u',double(input),'y',[pitch,100*sin(13*time)]);
+end
+
+function path=checkpoint(testCase)
+path=[tempname '.mat'];marker=true;save(path,'marker');
 testCase.addTeardown(@() delete(path));
 end
 
-function [cfg, protocol, selection, dynamics] = fixture()
-root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
-cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-cfg.mcu.sampleRateHz = 100;
-protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
-selection = struct('BaselineCommandUs', 1000, 'CommandUs', 1161, ...
-    'MaximumExcursionFromHangingDegrees', 45);
-dynamics = struct('Tau', .05, 'BandwidthHz', 2, 'YInitial', 1.6);
+function [cfg,protocol,evidence,dynamics]=fixture()
+root=fileparts(which('setup_sys_id_paths'));
+cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
+cfg.mcu.sampleRateHz=100;
+protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+dynamics=struct('Tau',.05,'BandwidthHz',2,'SettlingTime',.2);
+targets=table([15;30;45;60],[1115;1130;1145;1160], ...
+ 'VariableNames',{'TargetFromHangingDegrees','AscendingCommandUs'});
+map=struct('ReferenceStable',true,'Targets',targets,'BaselinePitchRadians',1.6);
+raw=response(cfg,protocol,repelem([1000;1115;1160;1000],200),'fixture');
+evidence=struct('Result',map,'rawRun',raw,'plan',struct('LevelsUs',[1000;1115;1160;1000],'SamplesPerLevel',200));
 end

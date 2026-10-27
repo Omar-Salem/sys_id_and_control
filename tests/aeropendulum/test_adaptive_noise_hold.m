@@ -5,7 +5,7 @@ end
 function testExtendsOneContinuousStepUntilFinalWindowsStabilize(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, [1 1.03 .99 .99 .99 .99], .001, varargin{:});
-capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read);
+capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
 result = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 verifyTrue(testCase, result.SteadyState.Established);
 verifyFalse(testCase, capture.ObservationLimitReached);
@@ -19,7 +19,7 @@ end
 function testFilterReplayLocksTheAdaptiveAcceptedInterval(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, [1 1.03 .99 .99 .99 .99], .001, varargin{:});
-capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read);
+capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
 noise = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 noise.FreeCapture = capture;
 policy = AeropendulumFilterDesignPolicy(cfg, dynamics, noise);
@@ -36,7 +36,7 @@ end
 function testStopsAtCapAndKeepsAllFailedWindows(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, [1 1.03 1 1.03 1 1.03], .001, varargin{:});
-capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read);
+capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
 result = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 verifyTrue(testCase, capture.ObservationLimitReached);
 verifyFalse(testCase, result.SteadyState.Established);
@@ -51,7 +51,7 @@ end
 function testDoesNotExtendToSearchForQuietWindows(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, ones(1,6), .06, varargin{:});
-capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read);
+capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
 result = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 verifyTrue(testCase, result.SteadyState.Established);
 verifyFalse(testCase, result.SignalIsClean);
@@ -62,7 +62,7 @@ end
 function testAdaptivePreparationReusesOnlyAnEstablishedStep(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, ones(1,6), .001, varargin{:});
-capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read);
+capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
 dynamics.RawRun = capture.RawRun;
 dynamics.TimeSeconds = signals.RunData.elapsed_time_seconds(capture.RawRun.t);
 start = find(capture.RawRun.u==1133,1);
@@ -90,14 +90,52 @@ for index = 1:maximum
     if stop(raw)
         tail = recovery(raw);
         n = numel(raw.t);
+        assert(numel(tail)>=maximum-n,'Test:ShortRecovery', ...
+            'Recovery must finish the declared request at motor-off.');
+        tail = tail(1:maximum-n);
         raw.t = [raw.t; (n:n+numel(tail)-1).'/fs*1e6];
         raw.u = [raw.u; tail];
         raw.y = [raw.y; repmat(1.6,numel(tail),protocol.outputColumnCount)];
         break
     end
 end
+
 assert(initial==1000);
 raw.requestedInput = raw.u;
+assert(numel(raw.t)==maximum,'Test:IncompleteRequest', ...
+    'The declared request must complete rather than underrun by one result.');
+end
+
+function testBackgroundAssessmentPreservesCapAndFinalEvidence(testCase)
+[cfg, protocol, dynamics, profile] = fixture();
+read = @(varargin) background_simulation(cfg,dynamics,profile,varargin{:});
+capture = AeropendulumNoiseHoldAcquisition.run(cfg,protocol,dynamics,profile,read);
+assessment = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture);
+verifyTrue(testCase,assessment.SteadyState.Established);
+verifyFalse(testCase,capture.ObservationLimitReached);
+verifyLessThanOrEqual(testCase,numel(capture.SettledIndices),6*profile.WindowSampleCount);
+verifyEqual(testCase,capture.RawRun.u(end),1000);
+verifyEqual(testCase,height(assessment.FreeWindowSummary),3);
+end
+
+function raw = background_simulation(cfg,dynamics,profile,varargin)
+stop = varargin{7};
+varargin{7} = @(run) await_background(stop,run,dynamics,profile);
+raw = simulate(cfg,dynamics,profile,ones(1,6),.001,varargin{:});
+end
+
+function stopped = await_background(stop,run,dynamics,profile)
+stopped = stop(run);
+if nnz(run.u==dynamics.StepCommand)<profile.SettlingSampleCount+3*profile.WindowSampleCount
+    return
+end
+% Freeze simulated sample time while yielding to the real background worker.
+timer = tic;
+while ~stopped && toc(timer)<20
+    pause(.01);
+    stopped = stop(run);
+end
+assert(stopped,'Test:AssessmentTimeout','Background assessment did not finish.');
 end
 
 function [cfg, protocol, dynamics, profile] = fixture()

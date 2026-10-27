@@ -1,11 +1,12 @@
 classdef AeropendulumPhysicsNlarx
-    % Linear coefficients on nonlinear physical features; filtered angle history.
+    % Local small-angle dynamics with nonlinear actuator features.
     methods (Static)
         function model = fit(data, order, delay, normalization, options)
         regressors = AeropendulumPhysicsNlarx.regressors(data, order, delay, normalization);
         model = nlarx(data, regressors, idLinear, options);
-        model.Notes = {'Physics-informed regressors: angle history, sine gravity, normalized command and its square.'; ...
-            'Regressor coefficients are estimated from training data; no fixed deadband is imposed.'};
+        model.Notes = {'Small-angle physics-informed regressors: angle history, normalized command and its square.'; ...
+            'Output history represents local inertia, damping and linearized gravity; no independent near-redundant sine coefficient.'; ...
+            'Actuator coefficients are estimated from training data; no fixed deadband is imposed. Nonlinear gravity is retained in the separate EOM candidate.'};
         end
 
         function regressors = regressors(data, order, delay, normalization)
@@ -22,7 +23,6 @@ classdef AeropendulumPhysicsNlarx
         span = normalization.CommandSpanUs;
         regressors = [ ...
             linearRegressor(data.OutputName, {1:order}); ...
-            customRegressor(data.OutputName, {1}, @(angle) sin(angle)); ...
             customRegressor(data.InputName, {inputLags}, @(command) (command-off)/span); ...
             customRegressor(data.InputName, {inputLags}, @(command) ((command-off)/span).^2)];
         end

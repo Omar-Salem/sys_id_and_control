@@ -33,7 +33,7 @@ classdef AeropendulumDeadzoneDiscovery
             startCommand = baseline;
             if strlength(reusedArtifactPath) > 0 && cachedDeadzone.BreakawayCommandUs <= selection.CommandUs
                 startCommand = cachedDeadzone.LowerBoundUs;
-                fprintf('Reusing breakaway bracket from %s; starting at %.0f us.\n', reusedArtifactPath, startCommand);
+                fprintf('Reusing deadzone bracket from %s; starting at %.0f us.\n', reusedArtifactPath, startCommand);
             else
                 reusedArtifactPath = "";
             end
@@ -53,7 +53,7 @@ classdef AeropendulumDeadzoneDiscovery
             deadzoneSignature = AeropendulumDeadzoneDiscovery.signature(cfg);
             save(artifactPath, "cfg", "deadzone", "commands", "excursions", ...
                 "baselineAngle", "rawRuns", "reusedArtifactPath", "cachedDeadzone", "deadzoneSignature");
-            fprintf('Saved breakaway capture to %s\n', artifactPath);
+            fprintf('Saved deadzone capture to %s\n', artifactPath);
             if ~result.Confirmed
                 error('AeropendulumDeadzone:NotFound', ...
                     'No confirmed movement was found up to the energy-bounded command of %.0f us.', ...
@@ -63,7 +63,7 @@ classdef AeropendulumDeadzoneDiscovery
     end
     methods (Static)
         function signature = signature(cfg)
-        % Settings that affect pendulum breakaway measurements.
+        % Settings that affect pendulum deadzone measurements.
         actuatorFields = {'name', 'units', 'dataType', 'fullScaleLowerLimit', ...
             'fullScaleUpperLimit', 'lowerLimit', 'upperLimit'};
         outputFields = {'name', 'units', 'signalType'};
@@ -103,7 +103,7 @@ estimate = struct('Confirmed', ~isempty(index), 'BaselineCommandUs', baseline, .
     'LowerBoundUs', lower, 'BreakawayCommandUs', breakaway, ...
     'DeadzoneWidthUs', breakaway - baseline, ...
     'MovementThresholdRadians', state.MovementThresholdRadians, 'RequiredConsecutiveWindows', 2, ...
-    'Method', "Fixed ascending-command breakaway; two observed moving windows");
+    'Method', "Fixed ascending-command deadzone discovery; two observed moving windows");
 end
 
 function [deadzone, artifactPath] = load_confirmed_deadzone(dataDirectory, cfg)

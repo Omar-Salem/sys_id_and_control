@@ -1,7 +1,14 @@
 classdef RunAcquisition
     methods (Static)
-        function rawRun = acquire_raw_run(cfg, protocol, appliedInput, runName)
-        rawRun = acquisition.Firmware.read_hardware_run(cfg.mcu, protocol, appliedInput, runName);
+        function rawRun = acquire_raw_run(cfg, protocol, appliedInput, runName, reportProgress)
+        arguments
+            cfg
+            protocol
+            appliedInput
+            runName
+            reportProgress (1,1) function_handle = @(received,total) []
+        end
+        rawRun = acquisition.Firmware.read_hardware_run(cfg.mcu, protocol, appliedInput, runName, reportProgress);
         acquisition.RunValidator.validate_acquisition( ...
             rawRun, ...
             appliedInput, ...

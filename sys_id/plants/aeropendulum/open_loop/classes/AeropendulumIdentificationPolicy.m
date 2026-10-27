@@ -1,8 +1,80 @@
 classdef AeropendulumIdentificationPolicy < IdentificationPolicy
+    properties (Constant)
+        LocalAngleHalfSpanDegrees = 5
+        MotorOffBaselineSeconds = 2
+    end
+    properties (SetAccess=private)
+        AnglesDegrees
+        CommandsUs
+    end
     methods
-        function bounds = operating_envelope_limits(~, cfg, ~)
-        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
-        bounds = limits(1) + [.25 .85]*diff(limits);
+        function obj = AeropendulumIdentificationPolicy(equilibriumMap)
+        assert(equilibriumMap.ReferenceStable,'Identification:UnstableMapReference', ...
+            'Equilibrium-map hanging reference is unstable.');
+        targets = equilibriumMap.Targets;
+        usable = isfinite(targets.AscendingCommandUs);
+        obj.AnglesDegrees = targets.TargetFromHangingDegrees(usable);
+        obj.CommandsUs = targets.AscendingCommandUs(usable);
+        assert(numel(obj.AnglesDegrees)>=2 && all(diff(obj.AnglesDegrees)>0) && ...
+            all(diff(obj.CommandsUs)>0),'Identification:InsufficientMappedCoverage', ...
+            'At least two increasing reachable angle targets are required; do not extrapolate unavailable targets.');
+        end
+
+        function bounds = operating_envelope_limits(obj, cfg, ~)
+        configured = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        assert(obj.CommandsUs(1)>=configured(1) && obj.CommandsUs(end)<=configured(2), ...
+            'Identification:MapCommandRange','Mapped targets must span distinct commands within configured ESC limits.');
+        bounds = double(signals.ActuatorInput.cast_actuator_input_values( ...
+            cfg.actuators,[obj.CommandsUs(1);obj.CommandsUs(end)])).';
+        assert(bounds(1)<bounds(2),'Identification:MapCommandRange','Mapped command span collapses after quantization.');
+        end
+
+        function bounds = extrapolation_envelope_limits(obj,cfg,dynamics)
+        % Independent waveforms within measured coverage, not unmeasured amplitudes.
+        bounds = obj.operating_envelope_limits(cfg,dynamics);
+        end
+
+        function profile = prepare_profile(obj,profile,cfg,dynamics)
+        fs = cfg.mcu.sampleRateHz;
+        baselineCount = ceil(obj.MotorOffBaselineSeconds*fs);
+        validateattributes(baselineCount,{'numeric'},{'scalar','integer','positive'});
+        preparationCount = max(1,ceil(dynamics.SettlingTime*fs));
+        bounds = obj.operating_envelope_limits(cfg,dynamics);
+        lowerAngle = obj.AnglesDegrees(1);upperAngle = obj.AnglesDegrees(end);
+        for dataset = 1:numel(profile.DataSets)
+            inputs = profile.DataSets(dataset).InputCommands;
+            for run = 1:numel(inputs)
+                nominal = double(inputs{run});
+                fraction = min(1,max(0,(nominal-bounds(1))/diff(bounds)));
+                centre = mean([lowerAngle upperAngle]);
+                angles = [lowerAngle upperAngle];
+                if dataset==1 && run<=numel(obj.AnglesDegrees)
+                    centre = obj.AnglesDegrees(run);
+                    angles = [max(lowerAngle,centre-obj.LocalAngleHalfSpanDegrees), ...
+                        min(upperAngle,centre+obj.LocalAngleHalfSpanDegrees)];
+                end
+                requestedAngles = angles(1)+fraction*diff(angles);
+                excitation = interp1(obj.AnglesDegrees,obj.CommandsUs,requestedAngles,'linear');
+                initialCommand = interp1(obj.AnglesDegrees,obj.CommandsUs,centre,'linear');
+                motorOff = signals.ActuatorInput.lower_limit(cfg.actuators);
+                inputs{run} = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
+                    [repmat(motorOff,baselineCount,1); ...
+                    repmat(initialCommand,preparationCount,1);excitation]);
+            end
+            profile.DataSets(dataset).InputCommands = inputs;
+        end
+        profile.DataSets(1).PlotTitle = "1. Training: local and broad mapped-angle APRBS";
+        profile.DataSets(2).PlotTitle = "2. Validation: repeated mapped-angle chirp";
+        profile.DataSets(3).PlotTitle = "3. Independent test: mapped-angle coverage, distinct ramped APRBS";
+        profile.MappedAnglesDegrees = obj.AnglesDegrees;
+        profile.MappedCommandsUs = obj.CommandsUs;
+        profile.MotorOffBaselineSampleCount = baselineCount;
+        profile.PoweredPreparationSampleCount = preparationCount;
+        fprintf('Mapped identification: %.1f..%.1f deg from hanging; %.0f..%.0f us.\n', ...
+            lowerAngle,upperAngle,bounds);
+        fprintf('Training: local APRBS at reachable targets, then broad coverage. Validation/test: independent broad profiles.\n');
+        fprintf('Each record retains %.2f s motor-off baseline and %.2f s powered preparation before %.2f s excitation.\n', ...
+            baselineCount/fs,preparationCount/fs,profile.PhaseDurationSeconds);
         end
     end
 end
