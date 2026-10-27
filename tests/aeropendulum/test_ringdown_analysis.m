@@ -25,6 +25,15 @@ verifyError(testCase, @() AeropendulumRingdownAnalysis.run(rawRun, 300), ...
     'AeropendulumDropTest:InsufficientRingdownPeaks');
 end
 
+function testWeakDecayCannotScheduleLongPoweredExperiments(testCase)
+fs = 300;
+t = (0:1/fs:60).';
+y = 1.6+.15*exp(-t/180.7175).*cos(8*t);
+rawRun = struct('t', t*1e6, 'y', [y y]);
+verifyError(testCase, @() AeropendulumRingdownAnalysis.run(rawRun, fs, Report=false), ...
+    'AeropendulumDropTest:UnresolvedDecay');
+end
+
 function restore_figures(visibility)
 close all;
 set(groot, 'DefaultFigureVisible', visibility);

@@ -159,24 +159,27 @@ Validation does not identify deadzone or ringdown parameters or measure output r
 
 The script follows the DC motor stage order:
 
-1. Plant dynamics: a bounded powered step followed by continuous motor-off decay.
-   MATLAB peak detection and logarithmic decrement estimate natural frequency,
-   damping ratio, gravity gain and damping. The motor-off stream captures the
-   configured maximum duration (60 seconds by default) without analysis callbacks
-   interrupting command delivery. After capture, checks evaluate successive
-   2-second prefixes and select the first prefix with two stable estimates and
-   new peaks. The full capture is saved even when convergence fails. `identification.ringdown`
-   configures these checks and the initial motor coast-down exclusion.
+1. Plant dynamics: acquire the bounded powered step and fit a delayed,
+   underdamped SOPDT model to the filtered output. Its bandwidth drives richness
+   checks and its decay-envelope time constant supplies experiment timing. The
+   fitted natural frequency and damping ratio seed the nonlinear model's free
+   parameters; they are initial guesses, not passive-physics calibration.
+   There is no ringdown acquisition or ringdown-artifact dependency in this workflow.
 2. Breakaway: the fixed staircase confirms motion in two measurement windows
    at the same command after capture. A compatible `data/aeropendulum_deadzone.mat` checkpoint
    can restart at the last nonmoving command. It measures pendulum movement onset,
    not unloaded motor spin-up or a hold/release threshold.
-3. Datasets: independent training, validation and test pulses at three command
-   levels. Pulse holds are 4, 3 and 2 times the measured free-decay amplitude time
-   constant, `Tau = 1/(dampingRatio * naturalFrequency)`, with 4 Tau of motor-off
-   rest before and after each pulse. Durations round up to complete samples and
-   are saved in `identification.Profile`. Each capture starts at hanging rest.
-   Raw data is checkpointed before analysis; rest and excursion checks run after capture.
+3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
+   multi-level APRBS training runs, five swept-chirp validation runs, and five
+   slew-limited extrapolation runs used as the independent test set. Frequency,
+   duration, APRBS clock and transition timing come from the powered-step fit.
+   `AeropendulumIdentificationPolicy` supplies the operating bounds; both those
+   bounds and the extrapolation bounds stay below the selected command ceiling.
+   The existing hanging-rest guard runs once before each continuous experiment;
+   no rest/pulse/rest sequences are inserted within the excitation. Completed
+   captures are saved before filtered-output excursion and response checks.
+   Model datasets use command above motor-off and filtered angle relative to the
+   powered-step hanging baseline; the original captures remain available.
 4. Richness: block fitting if inputs lack command levels, conditioning or frequency
    excitation, or if output response is too small relative to baseline noise.
    Reuse the DC motor's `n4sid`/Hankel singular-value order discovery, then check
@@ -198,7 +201,7 @@ The script follows the DC motor stage order:
    nonlinear frequency responses or certified uncertainty bounds.
 
 Fixed artifacts in `data/` are `aeropendulum_open_loop.mat`,
-`aeropendulum_ringdown.mat` and `aeropendulum_deadzone.mat`. They include settings,
+and `aeropendulum_deadzone.mat`. They include settings,
 raw data and analysis. Model outputs follow the DC motor names: `modelFit`,
 `candidateRows`, `bestCandidate`, `best_model` and `worst_case_relative_model_error`.
 Compare/residual plots support review; model ranking is not automatic acceptance.

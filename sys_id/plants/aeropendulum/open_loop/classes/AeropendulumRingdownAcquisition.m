@@ -84,6 +84,7 @@ classdef AeropendulumRingdownAcquisition
                     estimate = AeropendulumRingdownAnalysis.run(decay, fs, Report=false);
                 catch analysisError
                     expected = ["AeropendulumDropTest:InsufficientRingdownPeaks", ...
+                        "AeropendulumDropTest:UnresolvedDecay", ...
                         "AeropendulumDropTest:NonDecayingRingdown", ...
                         "AeropendulumDropTest:InvalidDampedPeriod"];
                     if ~any(string(analysisError.identifier) == expected)
@@ -92,7 +93,7 @@ classdef AeropendulumRingdownAcquisition
                     stableChecks = 0;
                     previousParameters = [];
                     previousPeakCount = 0;
-                    fprintf('Ringdown %.1f s: collecting usable decay peaks.\n', numel(run.t) / fs);
+                    % fprintf('Ringdown %.1f s: collecting usable decay peaks.\n', numel(run.t) / fs);
                     return
                 end
                 parameters = [estimate.gravityGainEstimate, estimate.dampingEstimate];
@@ -105,8 +106,8 @@ classdef AeropendulumRingdownAcquisition
                 end
                 previousParameters = parameters;
                 previousPeakCount = peakCount;
-                fprintf('Ringdown %.1f s: gravity %.4f, damping %.4f; stable checks %d/%d.\n', ...
-                    numel(run.t) / fs, parameters(1), parameters(2), stableChecks, requiredStableChecks);
+                % fprintf('Ringdown %.1f s: gravity %.4f, damping %.4f; stable checks %d/%d.\n', ...
+                %     numel(run.t) / fs, parameters(1), parameters(2), stableChecks, requiredStableChecks);
                 converged = stableChecks >= requiredStableChecks;
                 stop = converged;
             end

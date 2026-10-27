@@ -1,8 +1,13 @@
 classdef AeropendulumModelInitializer
     methods
-        function model = run(~, cfg, passiveDynamics, modelData, training)
-            gravityGain = double(passiveDynamics.gravityGainEstimate);
-            damping = double(passiveDynamics.dampingEstimate);
+        function model = run(~, cfg, systemDynamics, modelData, training)
+            % Local step dynamics seed the nonlinear fit; these parameters stay free.
+            frequency = double(systemDynamics.NaturalFrequencyRadPerSecond);
+            dampingRatio = double(systemDynamics.DampingRatio);
+            validateattributes(frequency, {'numeric'}, {'scalar', 'finite', 'positive'});
+            validateattributes(dampingRatio, {'numeric'}, {'scalar', 'finite', 'positive'});
+            gravityGain = frequency^2;
+            damping = 2*dampingRatio*frequency;
             validateattributes(gravityGain, {'numeric'}, {'scalar', 'finite', 'positive'});
             validateattributes(damping, {'numeric'}, {'scalar', 'finite', 'positive'});
             angles = vertcat(training.OutputData{:});

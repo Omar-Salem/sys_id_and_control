@@ -22,7 +22,6 @@ try
     AeropendulumModelInitializer.candidates([], 1, settings);
     thrustMapPath = latest_artifact(fullfile(sysIdRoot, "plants", "thrust_stand"), ...
         "thrust_stand_static_map_*.mat");
-    ringdownPath = fullfile(plantRoot, "data", "aeropendulum_ringdown.mat");
     mapArtifact = load(thrustMapPath, "thrustMapFitNewton");
     selection = AeropendulumStepSafety.select_step(cfg, mapArtifact.thrustMapFitNewton);
     outputDirectory = fullfile(plantRoot, "data");
@@ -30,26 +29,19 @@ try
         mkdir(outputDirectory);
     end
     outputPath = fullfile(outputDirectory, "aeropendulum_open_loop.mat");
-    save(outputPath, "cfg", "settings", "selection", "thrustMapPath", "ringdownPath");
+    save(outputPath, "cfg", "settings", "selection", "thrustMapPath");
 
-    %% Stage 1: fit plant dynamics from a bounded step and motor-off decay.
+    %% Stage 1: fit powered plant dynamics from the bounded step.
     dynamicsPlanner = SystemDynamicsPlanner( ...
         AeropendulumSystemDynamicsInputPolicy(selection.CommandUs), cfg, protocol);
     dynamicsPlan = dynamicsPlanner.run();
-    passiveStep = dynamicsPlan.Candidates(1);
-    fullRun = readFromRest( ...
-        cfg, protocol, passiveStep.InputVector, "aeropendulum passive-identification step");
+    dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
+    stepDataset = dynamicsAcquisition.run_candidate(dynamicsPlan, 1);
     baselineAngleRadians = restGuard.BaselineAngleRadians;
-    save(outputPath, "baselineAngleRadians", "-append");
-    save(ringdownPath, "fullRun", "cfg", "selection", "passiveStep", "baselineAngleRadians");
-    ringdownAcquisition = AeropendulumRingdownAcquisition(cfg, protocol, ringdownPath);
-    [decayRun, passiveDynamics] = ringdownAcquisition.run();
-    systemDynamics = struct('PassiveDynamics', passiveDynamics, 'StepRun', fullRun, ...
-        'DecayRun', decayRun, 'ArtifactPath', ringdownPath);
-    % The measured passive amplitude envelope decays as exp(-t/Tau).
-    systemDynamics.Tau = 1 / (passiveDynamics.dampingRatio * passiveDynamics.naturalFrequencyRadPerSecond);
-    fprintf('Measured free-decay amplitude time constant: %.3f s.\n', systemDynamics.Tau);
-    save(outputPath, "systemDynamics", "passiveDynamics", "-append");
+    save(outputPath, "stepDataset", "baselineAngleRadians", "-append");
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
+    systemDynamics = dynamicsAnalysis.run(stepDataset);
+    save(outputPath, "systemDynamics", "-append");
 
     %% Stage 2: find the aeropendulum breakaway command.
     deadzoneDiscovery = AeropendulumDeadzoneDiscovery( ...
@@ -69,7 +61,7 @@ try
 
     %% Stage 4: verify dataset richness and discover the model order candidate.
     richnessAnalysis = AeropendulumDataRichnessAnalysis();
-    richness = richnessAnalysis.run(identification, passiveDynamics);
+    richness = richnessAnalysis.run(identification, systemDynamics);
     richness_check_table = richness.CheckTable;
     save(outputPath, "richness", "-append");
     if ~richness.Passed
@@ -82,7 +74,7 @@ try
     modelData = struct("MotorOffCommandUs", 0, ...
         "CommandSpanUs", diff(identification.CommandLimits));
     modelInitializer = AeropendulumModelInitializer();
-    initialModel = modelInitializer.run(cfg, passiveDynamics, modelData, training);
+    initialModel = modelInitializer.run(cfg, systemDynamics, modelData, training);
     specifications = AeropendulumModelInitializer.candidates(initialModel, richness.CandidateOrders, settings);
 
     modelFitter = model_fitting.NonlinearModelComparison();

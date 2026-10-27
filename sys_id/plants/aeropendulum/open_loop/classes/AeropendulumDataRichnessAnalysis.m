@@ -1,13 +1,13 @@
 classdef AeropendulumDataRichnessAnalysis
     methods
-        function result = run(~, identification, passiveDynamics)
+        function result = run(~, identification, systemDynamics)
             limits = struct('maximumConditionNumber', 1e7, ...
                 'minimumHighFrequencyPowerPercent', 5, ...
                 'minimumResponseToNoiseRatio', 9, 'minimumCommandLevels', 3);
-            validateattributes(passiveDynamics.naturalFrequencyRadPerSecond, {'numeric'}, ...
+            validateattributes(systemDynamics.BandwidthHz, {'numeric'}, ...
                 {'scalar', 'finite', 'positive'});
             rowCount = 2;
-            frequencyHz = passiveDynamics.naturalFrequencyRadPerSecond / (2 * pi);
+            frequencyHz = systemDynamics.BandwidthHz;
             checks = check_datasets(identification, rowCount, frequencyHz, limits);
             result = struct();
             if all(checks.Passed)

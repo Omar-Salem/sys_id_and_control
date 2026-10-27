@@ -26,7 +26,7 @@ end
 
 function testMissingFrequencyExcitationBlocked(testCase)
 [data, dynamics] = fixture();
-dynamics.naturalFrequencyRadPerSecond = 1000;
+dynamics.BandwidthHz = 1000/(2*pi);
 analysis = AeropendulumDataRichnessAnalysis();
 result = analysis.run(data, dynamics);
 verifyFalse(testCase, result.Passed);
@@ -56,5 +56,5 @@ for index = 1:3
 end
 data = merge(experiments{:});
 identification = struct('Training', data, 'Validation', data, 'Test', data);
-dynamics = struct('naturalFrequencyRadPerSecond', 8, 'dampingRatio', .5);
+dynamics = struct('BandwidthHz', 8/(2*pi));
 end

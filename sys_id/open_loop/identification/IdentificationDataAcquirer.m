@@ -4,21 +4,24 @@ classdef IdentificationDataAcquirer
         Config
         Protocol
         SystemDynamics
+        AcquireRun
     end
 
     methods
-        function obj = IdentificationDataAcquirer(policy, cfg, protocol, systemDynamics)
+        function obj = IdentificationDataAcquirer(policy, cfg, protocol, systemDynamics, acquireRun)
         arguments
             policy
             cfg
             protocol
             systemDynamics
+            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
 
         obj.Policy = policy;
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.SystemDynamics = systemDynamics;
+        obj.AcquireRun = acquireRun;
         end
 
         function result = run(obj)
@@ -215,25 +218,29 @@ classdef IdentificationDataAcquirer
         end
 
         function [outputSamples, inputSamples, timeSeconds] = ...
-                acquire_data_set_run(~, cfg, protocol, dataSetSpec, runIndex, runCount)
+                acquire_data_set_run(obj, cfg, protocol, dataSetSpec, runIndex, runCount)
         inputCommand = signals.ActuatorInput.cast_actuator_input_values( ...
             cfg.actuators, ...
             dataSetSpec.InputCommands{runIndex});
         runName = sprintf("%s %02d", ...
             dataSetSpec.RunNamePrefix, ...
             runIndex);
-        fprintf("  %s run %.0f/%.0f...", ...
-            lower(dataSetSpec.Name), runIndex, runCount);
-        rawRun = acquisition.RunAcquisition.acquire_validated_run( ...
+        fprintf("  %s run %.0f/%.0f: %.2f s expected...\n", ...
+            lower(dataSetSpec.Name), runIndex, runCount, size(inputCommand, 1)/cfg.mcu.sampleRateHz);
+        runTimer = tic;
+        rawRun = obj.AcquireRun( ...
             cfg, ...
             protocol, ...
             inputCommand, ...
             runName);
+        acquisition.RunValidator.validate_acquisition( ...
+            rawRun, inputCommand, protocol, cfg.mcu.sampleRateHz, runName);
+        acquisition.RunValidator.validate_output_sanity(rawRun, runName, cfg);
 
         outputSamples = signals.RunData.operational_outputs(rawRun, cfg);
         inputSamples = IdentificationDataAcquirer.as_sample_matrix(rawRun.u);
         timeSeconds = signals.RunData.elapsed_time_seconds(rawRun.t);
-        fprintf("done\n");
+        fprintf("done (%.2f s elapsed)\n", toc(runTimer));
         end
 
         function dataSet = build_data_set_result(~, cfg, profile, dataSetSpec, ...
