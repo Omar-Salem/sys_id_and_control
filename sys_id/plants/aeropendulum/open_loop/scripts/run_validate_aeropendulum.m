@@ -67,16 +67,19 @@ try
     currentStage = "NoiseProfile";
     noiseAnalysis = AeropendulumNoiseProfileAnalysis( ...
         cfg, protocol, aeropendulumValidation.SystemDynamics);
-    freeNoiseCapture = noiseAnalysis.prepare_free_capture(readFromRest);
+    freeNoiseCapture = noiseAnalysis.prepare_adaptive_free_capture( ...
+        @(runCfg, runProtocol, dynamics, profile) acquire_noise_hold_from_rest( ...
+            restGuard, runCfg, runProtocol, dynamics, profile));
     rawRuns.NoiseProfile{end + 1, 1} = freeNoiseCapture.RawRun;
     noiseProfile = noiseAnalysis.run(freeNoiseCapture);
     aeropendulumValidation.NoiseProfile = noiseProfile;
+    save_noise_profile_result(plantRoot, cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
 
     aeropendulumValidation.RawRuns = rawRuns;
 
     if ~noiseProfile.SteadyState.Established
         error('NoiseProfile:UnsettledResponse', ...
-            'No stable final window sequence was established. Review window mean, drift and RMS before filter design.');
+            'No stable final window sequence was established within the observation bound. Review stationarity diagnostics before filter design.');
     end
 
     dynamicNoise = AeropendulumDynamicNoiseAcquisition.run( ...
@@ -191,4 +194,9 @@ end
 artifactPath = fullfile(dataRoot, 'aeropendulum_noise_profile.mat');
 save(artifactPath, 'cfg', 'systemDynamics', 'noiseProfile');
 fprintf('Saved independent noise-profile evidence: %s\n', artifactPath);
+end
+
+function capture = acquire_noise_hold_from_rest(restGuard, cfg, protocol, dynamics, profile)
+restGuard.wait(cfg, protocol);
+capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile);
 end

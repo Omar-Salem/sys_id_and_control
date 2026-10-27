@@ -24,6 +24,25 @@ classdef AeropendulumNoiseProfileAnalysis
         obj.AcquireRun = acquireRun;
         end
 
+        function capture = prepare_adaptive_free_capture(obj, acquireHold)
+        arguments
+            obj
+            acquireHold (1, 1) function_handle = @AeropendulumNoiseHoldAcquisition.run
+        end
+        dynamics = obj.SystemDynamics;
+        capture = AeropendulumNoiseProfileAnalysis.step_capture(dynamics);
+        fs = obj.Config.mcu.sampleRateHz;
+        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
+        profile = obj.build_profile(bandHz);
+        if numel(capture.SettledIndices) >= obj.FreeWindowCount*profile.WindowSampleCount
+            existing = AeropendulumNoiseProfileAnalysis.analyze_captures(obj.Config, dynamics, capture);
+            if existing.SteadyState.Established
+                return
+            end
+        end
+        capture = acquireHold(obj.Config, obj.Protocol, dynamics, profile);
+        end
+
         function capture = prepare_free_capture(obj, acquireRun)
         arguments
             obj
@@ -94,6 +113,9 @@ classdef AeropendulumNoiseProfileAnalysis
         disp(result.FreeWindowSummary);
         fprintf('Steady state established: %s; %s\n', ...
             reporting.StatusText.pass_fail(result.SteadyState.Established), result.SteadyState.Reason);
+        if ~result.SteadyState.Established
+            disp(result.SteadyState.Diagnostics);
+        end
         fprintf('Free-step signal clean    : %s\n', reporting.StatusText.pass_fail(result.SignalIsClean));
         fprintf('P95 RMS noise ratio       : %.2f%% of response span (limit %.2f%%)\n', ...
             100 * result.Metrics.RmsNoiseRatio, ...
@@ -122,8 +144,12 @@ classdef AeropendulumNoiseProfileAnalysis
         free = [];
         settled = freeCapture.SettledIndices;
         poweredStart = find(double(freeCapture.RawRun.u(:)) == double(dynamics.StepCommand), 1);
+        windowSampleCount = [];
+        if ismember('WindowSampleCount', fieldnames(freeCapture))
+            windowSampleCount = freeCapture.WindowSampleCount;
+        end
         windows = AeropendulumNoiseProfileAnalysis.free_window_summary( ...
-            time, pitch, settled, fs, bandHz, time(poweredStart));
+            time, pitch, settled, fs, bandHz, time(poweredStart), windowSampleCount);
         settings = cfg.validation.noiseProfile.steadyWindow;
         validateattributes(settings.minimumConsecutiveWindows, {'numeric'}, {'scalar', 'integer', '>=', 2, '<=', 3});
         validateattributes(settings.maximumDriftToResponseSpanRatio, {'numeric'}, {'scalar', 'finite', 'positive'});
@@ -132,8 +158,8 @@ classdef AeropendulumNoiseProfileAnalysis
         selection = AeropendulumSteadyWindowSelection.run(windows, responseSpan, settings);
         steady = zeros(0, 1);
         if selection.Established
-            edges = floor(linspace(0, numel(settled), height(windows)+1));
-            steady = settled(edges(selection.FirstWindow)+1:end);
+            edges = AeropendulumNoiseProfileAnalysis.window_edges(numel(settled), fs, bandHz, windowSampleCount);
+            steady = settled(edges(selection.FirstWindow)+1:edges(end));
         end
         % Filter replay uses the interval established by the captured operational
         % output, so candidates cannot discard windows to improve their score.
@@ -223,15 +249,25 @@ classdef AeropendulumNoiseProfileAnalysis
             'SettledIndices', find(time >= dynamics.StepStartTime + dynamics.SettlingTime & powered));
         end
 
-        function summary = free_window_summary(time, pitch, settled, fs, bandHz, stepStart)
+        function edges = window_edges(sampleCount, fs, bandHz, windowSampleCount)
+        if isempty(windowSampleCount)
+            % Preserve the existing partition for saved and fixed-duration captures.
+            minimum = max(8, ceil(3*fs/bandHz));
+            count = max(1, min(AeropendulumNoiseProfileAnalysis.FreeWindowCount, floor(sampleCount/minimum)));
+            edges = floor(linspace(0, sampleCount, count+1));
+        else
+            % Adaptive windows retain their original boundaries as the hold grows.
+            edges = 0:windowSampleCount:sampleCount;
+        end
+        end
+
+        function summary = free_window_summary(time, pitch, settled, fs, bandHz, stepStart, windowSampleCount)
         summary = table();
         if numel(settled) < 8
             return
         end
-        minimumWindowCount = max(8, ceil(3 * fs / bandHz));
-        count = max(1, min(AeropendulumNoiseProfileAnalysis.FreeWindowCount, ...
-            floor(numel(settled) / minimumWindowCount)));
-        edges = floor(linspace(0, numel(settled), count+1));
+        edges = AeropendulumNoiseProfileAnalysis.window_edges(numel(settled), fs, bandHz, windowSampleCount);
+        count = numel(edges)-1;
         rows = cell(count, 1);
         for index = 1:count
             indices = settled(edges(index)+1:edges(index+1));

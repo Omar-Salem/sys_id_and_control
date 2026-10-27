@@ -34,6 +34,8 @@
         "maximumNoiseToResponseSpanRatioComment": "Maximum P95 robust residual across independently acquired dynamic noise trials. This does not replace the separate repeatability gate."
       },
       "steadyWindow": {
+        "maximumObservationWindows": 6,
+        "maximumObservationWindowsComment": "Maximum fixed bandwidth-derived windows observed during one uninterrupted powered noise hold. Check stationarity after the initial three, then extend one window at a time; stop without relaxing limits.",
         "minimumConsecutiveWindows": 2,
         "maximumDriftToResponseSpanRatio": 0.01,
         "maximumRmsVariationFraction": 0.25,

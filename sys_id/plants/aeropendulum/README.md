@@ -49,10 +49,16 @@ reuse one baseline throughout their respective sessions; results retain it.
    filter settings before vibration measurements.
 4. Noise profile: reuse the motor-off baseline and settled powered-step samples
    from stage 2 when its powered tail contains the required analysis window.
-   Otherwise acquire one additional fixed step at the same bounded command,
+   Otherwise acquire one uninterrupted adaptive hold at the same bounded command,
    with fitted settling time plus a bandwidth-derived analysis window for both
    the motor-off baseline and powered hold. Initial motor-off settling, powered
    transients and the final motor-off tail are excluded from noise analysis.
+   Stationarity is checked after three fixed bandwidth-derived windows, then
+   once per additional window until a final stable sequence is established or
+   `steadyWindow.maximumObservationWindows` is reached (six by default). The
+   powered step is never restarted to extend observation. All complete windows
+   are retained; failed checks report measured mean/drift/RMS values and limits.
+   Extension depends only on stationarity, never on finding lower noise.
    Completed acquisitions stop the motor. Steady analysis uses motor-off and bounded
    free-step evidence. Native-bin spectra, in-band RMS, total RMS and window
    stability are reported, preserving the early transient windows as diagnostics.
@@ -300,6 +306,6 @@ in the diagnostics, with `UsedForSteadyNoise` marking the
 selected sequence. `validation.noiseProfile.steadyWindow` requires stable mean,
 drift and RMS across a final consecutive sequence (at least two windows). The
 earliest qualifying suffix is used; isolated quiet middle windows do not qualify.
-If no sequence stabilizes, validation stops before filter design. Filter replay
+If no sequence stabilizes within the configured window cap, validation stops before filter design. Filter replay
 locks the captured operational output's selected indices; each candidate must
 remain stable on that same interval and cannot shorten it to improve its score.
