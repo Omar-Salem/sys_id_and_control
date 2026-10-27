@@ -63,17 +63,18 @@ The recent move fixed the destination folder, but not this configuration-pattern
 difference. Add the existing configuration contract and consume the resolved
 path rather than maintaining another path-building convention.
 
-### 4. Repeatability tests cover different behavior
+### 4. Repeatability excitation — resolved after this audit
 
-`DcMotorRepeatabilityPolicy` supplies a bandwidth-scaled two-tone profile.
-`AeropendulumRepeatabilityPolicy` supplies a constant powered step. Both use the
-shared `RepeatabilityAnalysis` gate, but a passing repeated step is not equivalent
-to repeatability under changing excitation used later for identification.
+Both plant policies now call `RepeatabilityPolicy.bounded_two_tone_input`, using
+the same bandwidth-scaled frequencies and waveform. Aeropendulum spans motor-off
+to its selected step-command ceiling; DC spans its configured actuator limits.
+The shared five-run analysis, motor-off reset and hanging-rest acquisition guard
+remain in place. The ceiling is a command bound, not a new proof of an invariant
+angle envelope under time-varying excitation.
 
-The pendulum command ceiling and motor-off return are justified differences;
-constant excitation is an unresolved coverage choice. A bounded dynamic policy
-could retain the shared two-tone pattern within the selected pendulum ceiling.
-The current step test should not be described as equivalent coverage.
+Regression coverage compares the pendulum waveform directly with the DC policy
+under the same command bounds, checks nonconstant excitation and endpoint bounds,
+and retains filtered-output, excessive-scatter and hanging-rest checks.
 
 ### 5. Output-range validation is missing as an explicit stage
 

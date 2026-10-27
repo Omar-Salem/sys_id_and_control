@@ -84,10 +84,11 @@ NoiseProfile and Repeatability:
    Raw captures and results are retained before the gate can stop validation.
 5. Repeatability: after the noise gate passes, the script prompts you to unclamp
    only if a clamped measurement was acquired. The shared DC motor `RepeatabilityAnalysis`
-   acquires five identical 5-second steps at the selected energy-bounded command,
+   acquires five identical 5-second two-tone profiles between motor-off and the
+   selected step-command ceiling, using the same bandwidth-scaled waveform as DC motor,
    with motor-off resets and cooldowns based on fitted settling time. The same
    response-normalized scatter metrics and 5% failure threshold apply. The
-   shared rest check runs before every pulse, extending motor-off observation
+   shared rest check runs before every run, extending motor-off observation
    in two-second blocks until the original hanging baseline is recovered.
    Repeatability captures are retained even if its gate fails.
 

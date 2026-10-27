@@ -12,7 +12,7 @@ function teardown(~)
 close all;
 end
 
-function testRepeatsBoundedStepWithMotorOffBeforeAndAfterEachRun(testCase)
+function testRepeatsDcMotorTwoToneWithinSelectedCeilingWithMotorOffResets(testCase)
 [cfg, protocol, dynamics] = fixture();
 commandUs = 1133;
 calls = 0;
@@ -22,8 +22,15 @@ result = analysis.run();
 
 verifyEqual(testCase, calls, 5);
 verifyEqual(testCase, numel(result.RawRuns), 5);
-verifyEqual(testCase, double(result.ActiveInput), ...
-    repmat(commandUs, 5 * cfg.mcu.sampleRateHz, 1));
+boundedCfg = cfg;
+boundedCfg.actuators.upperLimit = commandUs;
+dcPolicy = DcMotorRepeatabilityPolicy();
+time = (0:5*cfg.mcu.sampleRateHz-1).' / cfg.mcu.sampleRateHz;
+expected = dcPolicy.active_input(boundedCfg, time, dynamics, cfg.mcu.sampleRateHz);
+verifyEqual(testCase, result.ActiveInput, expected);
+verifyGreaterThan(testCase, numel(unique(result.ActiveInput)), 10);
+verifyEqual(testCase, min(double(result.ActiveInput)), 1000);
+verifyEqual(testCase, max(double(result.ActiveInput)), commandUs);
 verifyEqual(testCase, double(result.ResetInput), 1000);
 verifyLessThan(testCase, result.Metrics.RepeatabilityNoisePercent, 2);
 for index = 1:numel(result.RawRuns)
@@ -50,7 +57,7 @@ analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
 verifyError(testCase, @() analysis.run(), 'SYSID:RepeatabilityCriticalFailure');
 verifyEqual(testCase, calls, 5);
 diagnosticFigure = findall(groot, 'Type', 'figure', ...
-    'Name', 'Repeatability: ENERGY-BOUNDED STEP');
+    'Name', 'Repeatability: BOUNDED TWO-TONE');
 assertNumElements(testCase, diagnosticFigure, 1);
 medianResponse = findall(diagnosticFigure, 'Type', 'line', ...
     'DisplayName', 'Median response');

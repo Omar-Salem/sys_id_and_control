@@ -115,7 +115,7 @@ try
     end
     NoiseProfileAnalysis.require_clean_signal(noiseProfile);
 
-    %% Stage 6: repeat the same bounded step using the shared repeatability gate.
+    %% Stage 6: repeat the bounded two-tone profile using the shared repeatability gate.
     currentStage = "Repeatability";
     if noiseProfile.ClampedMeasured
         input('Motor is off. Unclamp the rig and let it hang at rest, then press Enter to begin repeatability.', 's');
