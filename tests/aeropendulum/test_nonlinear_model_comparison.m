@@ -33,10 +33,10 @@ end
 function testModelSearchUsesDiscoveredCandidateOrders(testCase)
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specifications = AeropendulumModelInitializer.candidates([], [1 3], cfg.identification.modelSelection, 1);
+specifications = AeropendulumModelInitializer.candidates([], [1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'CommandSpanUs',200));
 verifyEqual(testCase, string({specifications.Name}), ...
-    ["Nonlinear EOM", "Sigmoid NLARX order 1 delay 1", "Hammerstein-Wiener order 1 delay 1", ...
-    "Sigmoid NLARX order 3 delay 1", "Hammerstein-Wiener order 3 delay 1"]);
+    ["Nonlinear EOM delay 1", "Sigmoid NLARX order 1 delay 1", "Physics-informed NLARX order 1 delay 1", "Hammerstein-Wiener order 1 delay 1", ...
+    "Sigmoid NLARX order 3 delay 1", "Physics-informed NLARX order 3 delay 1", "Hammerstein-Wiener order 3 delay 1"]);
 end
 
 function testAllBelowBaselineCandidatesAreRejected(testCase)
@@ -75,14 +75,78 @@ verifyEqual(testCase, numel(equivalent.FamilyFinalists), 2);
 verifyLessThan(testCase, equivalent.BestCandidate.FreeParameterCount, exact.BestCandidate.FreeParameterCount);
 end
 
-function testDelaySearchIncludesStepDelayAndDcMotorDefaults(testCase)
-delays = model_fitting.InputDelaySearch.candidates(.3, 1/300);
-verifyEqual(testCase, delays, [1:6 89:91]);
+function testDelaySearchUsesStepConfidenceIntervalForEveryFamily(testCase)
+dynamics = struct('InputDelay',.3,'InputDelayLowerConfidence',.295,'InputDelayUpperConfidence',.305);
+delays = model_fitting.InputDelaySearch.from_dynamics(dynamics,1/300);
+verifyEqual(testCase, delays, 88:92);
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specs = AeropendulumModelInitializer.candidates([], 1, cfg.identification.modelSelection, delays);
-verifyEqual(testCase, numel(specs), 1+2*numel(delays));
-verifyTrue(testCase, any(contains(string({specs.Name}), 'delay 90')));
+specs = AeropendulumModelInitializer.candidates([], 1, cfg.identification.modelSelection, delays, struct('MotorOffCommandUs',0,'CommandSpanUs',200));
+verifyEqual(testCase, numel(specs), 4*numel(delays));
+verifyEqual(testCase, nnz(string({specs.Family})=="idnlgrey"),numel(delays));
+verifyFalse(testCase, any(endsWith(string({specs.Name}), 'delay 1')));
+zero = struct('InputDelay',0,'InputDelayLowerConfidence',0,'InputDelayUpperConfidence',0);
+verifyEqual(testCase,model_fitting.InputDelaySearch.from_dynamics(zero,.01),0);
+end
+
+function testCandidateSeedsAreRepeatableAndDoNotAlterCallerRandomState(testCase)
+[~,~,data,~] = fixture();
+specs = [struct('Name',"random A",'Family',"test",'Fit',@random_fit), ...
+    struct('Name',"random B",'Family',"test",'Fit',@random_fit)];
+settings = struct('MinimumValidationFitPercent',-1e10,'ResidualMaximumLagSamples',10);
+fitter = model_fitting.NonlinearModelComparison();
+state = rng;
+first = fitter.run(specs,data,data,data,settings,UseParallel=false);
+verifyEqual(testCase,rng,state);
+second = fitter.run(specs,data,data,data,settings);
+verifyEqual(testCase,rng,state);
+verifyEqual(testCase,first.Ranking,second.Ranking);
+verifyEqual(testCase,first.CandidateRandomSeeds,[0 1]);
+verifyEqual(testCase,first.ExecutionMode,"Serial");
+end
+
+function testParallelCandidatesMatchSerialSelection(testCase)
+assumeTrue(testCase,~isempty(ver('parallel')) && license('test','Distrib_Computing_Toolbox'));
+[~,~,data,~] = fixture();
+specs = [struct('Name',"random A",'Family',"test",'Fit',@random_fit), ...
+    struct('Name',"random B",'Family',"test",'Fit',@random_fit), ...
+    struct('Name',"failure",'Family',"test",'Fit',@fail_fit)];
+settings = struct('MinimumValidationFitPercent',-1e10,'ResidualMaximumLagSamples',10);
+fitter = model_fitting.NonlinearModelComparison();
+serial = fitter.run(specs,data,data,data,settings,UseParallel=false);
+parallel = fitter.run(specs,data,data,data,settings,UseParallel=true);
+verifyEqual(testCase,parallel.ExecutionMode,"Parallel");
+verifyEqual(testCase,parallel.Ranking,serial.Ranking,'AbsTol',1e-10);
+verifyEqual(testCase,parallel.Failures,serial.Failures);
+verifyEqual(testCase,parallel.BestCandidateName,serial.BestCandidateName);
+verifyEqual(testCase,parallel.TestMetrics,serial.TestMetrics,'AbsTol',1e-10);
+end
+
+function model = random_fit(~)
+model = idtf(.001+rand*.001,[1 .3],0);
+end
+
+function testResumedCandidatePreservesSeedAndCanDeferTest(testCase)
+[~,~,data,~] = fixture();
+spec = struct('Name',"resumed",'Family',"test",'Fit',@random_fit);
+settings = struct('MinimumValidationFitPercent',-1e10,'ResidualMaximumLagSamples',10);
+path = [tempname,'.mat'];
+cleanup = onCleanup(@() delete(path)); %#ok<NASGU>
+observer = @(index,outcome) save_observed(path,index,outcome);
+[outcomes,mode] = model_fitting.NonlinearCandidateExecutor.run( ...
+    spec,data,data,settings,false,Completed=observer,RandomSeeds=17);
+saved = load(path);
+verifyEqual(testCase,saved.index,1);
+verifyEqual(testCase,saved.outcome.RandomSeed,17);
+verifyEqual(testCase,saved.outcome.Row.Validation,outcomes{1}.Row.Validation);
+selection = model_fitting.NonlinearModelComparison().select( ...
+    outcomes,data,[],settings,mode,EvaluateTest=false);
+verifyEqual(testCase,selection.CandidateRandomSeeds,17);
+verifyEqual(testCase,selection.BestCandidateName,"resumed");
+end
+
+function save_observed(path,index,outcome)
+save(path,'index','outcome');
 end
 
 function model = fail_fit(~)
@@ -92,19 +156,19 @@ end
 
 function [good, other, validation, test] = fixture()
 normalization = struct('MotorOffCommandUs', 0, 'CommandSpanUs', 200);
-good = idnlgrey('aeropendulum_nonlinear_eom', [1 1 3], ...
+good = idnlgrey('aeropendulum_eom', [1 1 3], ...
     [20; 1; 2; 3; .2; .1], zeros(3, 1), 0);
 good.FileArgument = {normalization};
 other = good;
 other.Parameters(3).Value = 10;
 t = (0:.02:4).';
 u = 80 + 40 * sin(2*t);
-[~, x] = ode45(@(time, state) aeropendulum_nonlinear_eom( ...
+[~, x] = ode45(@(time, state) aeropendulum_eom( ...
     time, state, interp1(t, u, time, 'previous', 'extrap'), ...
     20, 1, 2, 3, .2, .1, {normalization}), t, zeros(3, 1));
 validation = iddata(x(:, 1), u, .02);
 % Test favors the other model; this must never change the validation winner.
-[~, x] = ode45(@(time, state) aeropendulum_nonlinear_eom( ...
+[~, x] = ode45(@(time, state) aeropendulum_eom( ...
     time, state, interp1(t, u, time, 'previous', 'extrap'), ...
     20, 1, 10, 3, .2, .1, {normalization}), t, zeros(3, 1));
 test = iddata(x(:, 1), u, .02);

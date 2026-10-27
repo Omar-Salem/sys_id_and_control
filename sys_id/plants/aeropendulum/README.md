@@ -230,15 +230,48 @@ The script follows the DC motor stage order:
    winner without refitting or reselection. Candidate orders come
    from richness analysis; nonlinear network size and iteration limits are under
    `identification.modelSelection`, matching the DC motor configuration structure.
-   NLARX and Hammerstein-Wiener search delays 1–6 samples plus the measured step
-   delay rounded to samples and its immediate neighbors. The nonlinear EOM
-   models actuator lag but has no explicit transport-delay element; its model
-   notes record this limitation. EOM parameters remain free initial guesses.
+   A separate physics-informed NLARX family estimates linear coefficients on
+   filtered-angle lags, `sin(y(k-1))`, and delayed normalized command and its square.
+   It uses `idLinear` on these nonlinear regressors, retaining sigmoid NLARX as a
+   separate baseline. Command normalization uses the same motor-off reference and
+   command span as the EOM. No fixed deadband is assumed. Its candidates use the
+   same discovered orders, delay grid, simulation-focused fitting and validation
+   selection as the other families.
+   Every family searches the sample-delay bins intersecting the step fit's nominal
+   95% delay confidence interval, using the training data's sample time. Half a
+   sample accounts for nearest-grid quantization; there is no added 1–6-sample
+   heuristic. This interval is conditional on the step model, not a guarantee
+   across all operating points. Bounds and samples are retained in `modelFit.DelaySearch`.
+   EOM candidates preserve the continuous `idnlgrey` plant inside
+   `model_fitting.DelayedNonlinearModel`. Its stored `DelaySamples` and `InputDelay`
+   apply the same zero-padded transport delay during fitting, comparison,
+   simulation and residual analysis, independently for each experiment. Outputs
+   are never shifted or cropped; zero prehistory represents motor off in the
+   normalized command. The inner physical model is available as `.Plant`.
+   Actuator lag and transport delay remain separate. EOM parameters stay free.
+   Independent candidates run on a process pool when Parallel Computing Toolbox
+   is installed and licensed (`useParallel` defaults to true). Pool startup
+   failure or an existing thread pool falls back to serial execution. No filter
+   candidate search is parallelized by this setting. Each specification has a
+   deterministic seed (`modelFit.CandidateRandomSeeds`); candidate order and
+   ranking do not depend on completion order. Workers receive training and
+   validation data only. The selected model is evaluated on held-out test data
+   afterward. `modelFit.ExecutionMode` reports the actual execution mode.
 6. Uncertainty: compare the best candidate from each family on the same validation
    inputs. `modelUncertainty` reports model-family spread and measured residuals
    over sufficiently excited spectral bins, with per-experiment input/angle ranges.
    Unsupported bins remain NaN. These are empirical discrepancies, not global
    nonlinear frequency responses or certified uncertainty bounds.
+
+For offline model-search iteration, run `run_fit_aeropendulum_models` after
+`setup_sys_id_paths`. This temporary fitting-only script loads the preserved
+`data/aeropendulum_fitting_datasets.mat` snapshot (training, validation, test,
+acquisition configuration, fitted dynamics and richness results). It never
+acquires data or connects to firmware. Model-selection settings are read from the
+current `config.json`; acquisition metadata remains from the snapshot. Results
+are written separately to `data/aeropendulum_model_fitting.mat`. The full pipeline
+and offline script share `AeropendulumModelFitting`; the current search strategy
+is unchanged. The offline script does not run the subsequent uncertainty stage.
 
 Fixed artifacts in `data/` are `aeropendulum_open_loop.mat`,
 and `aeropendulum_deadzone.mat`. They include settings,
@@ -284,6 +317,27 @@ Viscous damping and first-order actuator dynamics are approximations; review
 residuals and measured coverage before extending the operating range.
 
 ## Manual movement check and tests
+
+For offline model experiments, run `run_fit_aeropendulum_models` after path setup.
+It reads `data/aeropendulum_fitting_datasets.mat`; it never acquires hardware data.
+When the saved candidate archive is available, the temporary workbench refines
+three successful piecewise Hammerstein models and one quadratic Hammerstein model
+in a process pool. Completed refinements are checkpointed individually and reused
+only when the dataset, archive and workbench source match. The original datasets
+remain unchanged. Results are saved to `data/aeropendulum_model_fitting.mat`.
+
+The archived research fits use anti-aliased copies at 300/7 Hz. This retains over
+ten samples per cycle at the step-derived identification ceiling. The saved
+`preprocessing` records both sample times; the resulting model is not a 300 Hz
+firmware model. Research selection minimizes validation error with zero practical
+equivalence allowance, while reporting repeated-run spread separately. This
+temporary policy does not change production selection. Test data is evaluated
+after selection and must not be used to tune the next search.
+The archive also retains exploratory shorter delays prompted by `delayest` on
+training data (one sample at the reduced rate). Those hypotheses are outside the
+motor-off step's delay interval; a good fit there does not establish the physical
+transport delay. Candidate-generation scripts are retained in the archive's
+`sources` field for provenance.
 
 `run_aeropendulum_movement_sanity` verifies initial hanging rest, then opens the
 existing ESC slider and angle plot using that fixed baseline.

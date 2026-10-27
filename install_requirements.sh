@@ -7,6 +7,7 @@ products=(
   Control_System_Toolbox
   MATLAB_Coder
   Optimization_Toolbox
+  Parallel_Computing_Toolbox
   Robust_Control_Toolbox
   Signal_Processing_Toolbox
   Simulink

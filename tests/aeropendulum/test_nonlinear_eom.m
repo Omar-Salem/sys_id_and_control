@@ -28,6 +28,6 @@ end
 
 function [dx, y] = evaluate(state, command)
 normalization = struct('MotorOffCommandUs', 1000, 'CommandSpanUs', 200);
-[dx, y] = aeropendulum_nonlinear_eom(0, state, command, ...
+[dx, y] = aeropendulum_eom(0, state, command, ...
     20, 1, 2, 3, .2, .1, {normalization});
 end

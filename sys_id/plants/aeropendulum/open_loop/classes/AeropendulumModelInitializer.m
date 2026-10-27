@@ -19,7 +19,7 @@ classdef AeropendulumModelInitializer
                     "Training captures contain no usable angular response.");
             end
             accelerationGain = direction * gravityGain * responseMagnitude;
-            model = idnlgrey('aeropendulum_nonlinear_eom', [1 1 3], ...
+            model = idnlgrey('aeropendulum_eom', [1 1 3], ...
                 [gravityGain; damping; accelerationGain; 0; 0.1; 0], ...
                 zeros(3, numel(training.OutputData)), 0);
             model.FileArgument = {modelData};
@@ -42,17 +42,20 @@ classdef AeropendulumModelInitializer
             model.OutputUnit = training.OutputUnit;
             model.TimeUnit = 's';
             model.Notes = {'Step-derived local dynamics seed free nonlinear parameters.'; ...
-                'Actuator lag is modeled; this EOM has no explicit transport-delay element.'};
+                'Actuator lag is modeled here; candidate models add an explicit sampled transport delay.'};
         end
     end
     methods (Static)
-        function specifications = candidates(initialModel, candidateOrders, settings, delaySamples)
+        function specifications = candidates(initialModel, candidateOrders, settings, delaySamples, modelData)
         arguments
             initialModel
             candidateOrders
             settings
-            delaySamples (1, :) double {mustBeFinite, mustBeInteger, mustBePositive} = model_fitting.InputDelaySearch.candidates(0, 1)
+            delaySamples (1, :) double {mustBeFinite, mustBeInteger, mustBeNonnegative}
+            modelData struct
         end
+        validateattributes(modelData.CommandSpanUs, {'numeric'}, {'scalar','finite','positive'});
+        validateattributes(modelData.MotorOffCommandUs, {'numeric'}, {'scalar','finite'});
         % All families learn their nonlinear actuator behavior from pendulum captures.
         validateattributes(candidateOrders, {'numeric'}, ...
             {'vector', 'integer', 'positive', 'finite'});
@@ -66,14 +69,20 @@ classdef AeropendulumModelInitializer
         arxOptions.SearchOptions.MaxIterations = settings.maximumFitIterations;
         hwOptions = nlhwOptions('Display', 'off');
         hwOptions.SearchOptions.MaxIterations = settings.maximumFitIterations;
-        specifications = struct('Name', "Nonlinear EOM", 'Family', "idnlgrey", ...
-            'Fit', @(data) nlgreyest(data, initialModel, greyOptions));
+        specifications = struct('Name', {}, 'Family', {}, 'Fit', {});
+        for delay = unique(delaySamples)
+            specifications(end+1) = struct('Name', "Nonlinear EOM delay " + delay, 'Family', "idnlgrey", ...
+                'Fit', @(data) model_fitting.DelayedNonlinearModel.fit(data, initialModel, delay, greyOptions)); %#ok<AGROW>
+        end
         for order = candidateOrders(:).'
           for delay = unique(delaySamples)
             specifications(end + 1) = struct( ...
                 'Name', "Sigmoid NLARX order " + order + " delay " + delay, 'Family', "nlarx", ...
                 'Fit', @(data) nlarx(data, [order order delay], ...
                     idSigmoidNetwork(settings.nonlinearUnits), arxOptions)); %#ok<AGROW>
+            specifications(end + 1) = struct( ...
+                'Name', "Physics-informed NLARX order " + order + " delay " + delay, 'Family', "physics-nlarx", ...
+                'Fit', @(data) AeropendulumPhysicsNlarx.fit(data, order, delay, modelData, arxOptions)); %#ok<AGROW>
             specifications(end + 1) = struct( ...
                 'Name', "Hammerstein-Wiener order " + order + " delay " + delay, 'Family', "nlhw", ...
                 'Fit', @(data) nlhw(data, [order order delay], ...

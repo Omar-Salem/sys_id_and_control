@@ -1,17 +1,45 @@
 classdef NonlinearModelComparison
     % Fit on training, screen/select on validation, evaluate test only afterward.
     methods
-        function result = run(~, specifications, training, validation, test, settings)
+        function result = run(obj, specifications, training, validation, test, settings, options)
         arguments
-            ~
+            obj
             specifications struct
             training
             validation
             test
             settings struct = struct('MinimumValidationFitPercent', 0, 'ResidualMaximumLagSamples', 25)
+            options.UseParallel (1, 1) logical = true
         end
         validateattributes(settings.MinimumValidationFitPercent, {'numeric'}, {'scalar', 'finite', 'real'});
         validateattributes(settings.ResidualMaximumLagSamples, {'numeric'}, {'scalar', 'integer', 'positive', 'finite'});
+        previousRandomState = rng;
+        restoreRandomState = onCleanup(@() rng(previousRandomState)); %#ok<NASGU>
+        [outcomes, executionMode] = model_fitting.NonlinearCandidateExecutor.run( ...
+            specifications,training,validation,settings,options.UseParallel);
+        result = obj.select(outcomes,validation,test,settings,executionMode);
+        end
+
+        function result = select(~, outcomes, validation, test, settings, executionMode, options)
+        arguments
+            ~
+            outcomes cell
+            validation
+            test
+            settings struct
+            executionMode string
+            options.EvaluateTest (1,1) logical = true
+        end
+        validateattributes(settings.MinimumValidationFitPercent, {'numeric'}, {'scalar','finite','real'});
+        validateattributes(settings.ResidualMaximumLagSamples, {'numeric'}, {'scalar','integer','positive','finite'});
+        previousRandomState = rng;
+        restoreRandomState = onCleanup(@() rng(previousRandomState)); %#ok<NASGU>
+        candidateSeeds = nan(1,numel(outcomes));
+        for index = 1:numel(outcomes)
+            if ismember('RandomSeed',fieldnames(outcomes{index}))
+                candidateSeeds(index) = outcomes{index}.RandomSeed;
+            end
+        end
         repeatability = model_fitting.ModelFitMetrics.validation_repeatability(validation);
         margin = 0;
         if repeatability.Available
@@ -21,40 +49,22 @@ classdef NonlinearModelComparison
             margin = settings.ValidationPracticalEquivalenceNrmse;
         end
         validateattributes(margin, {'numeric'}, {'scalar', 'finite', 'nonnegative'});
-        previousRandomState = rng;
-        restoreRandomState = onCleanup(@() rng(previousRandomState)); %#ok<NASGU>
-        rng(0, 'twister');
         candidates = struct('Name', {}, 'Family', {}, 'Model', {}, ...
             'Validation', {}, 'FreeParameterCount', {}, 'ResidualDiagnostics', {});
         rejected = candidates;
         failures = struct('Name', {}, 'Message', {});
-        options = compareOptions('InitialCondition', 'z');
-        for index = 1:numel(specifications)
-            spec = specifications(index);
-            fprintf('Fitting nonlinear candidate: %s\n', spec.Name);
-            try
-                model = spec.Fit(training);
-                metrics = model_fitting.ModelFitMetrics.evaluate_dataset(validation, model, options);
-                complexity = nparams(model, 'free');
-                validateattributes(complexity, {'numeric'}, {'scalar', 'finite', 'nonnegative'});
-                try
-                    residuals = model_fitting.ModelFitMetrics.residual_diagnostics( ...
-                        validation, model, settings.ResidualMaximumLagSamples);
-                catch residualError
-                    residuals = model_fitting.ModelFitMetrics.unavailable_residual_diagnostics(residualError.message);
-                end
-                row = struct('Name', spec.Name, 'Family', spec.Family, 'Model', model, ...
-                    'Validation', metrics, 'FreeParameterCount', complexity, 'ResidualDiagnostics', residuals);
-                if metrics.MinimumFitPercent < settings.MinimumValidationFitPercent
-                    rejected(end+1) = row; %#ok<AGROW>
-                    fprintf('  Rejected: worst validation fit %.2f%% is below %.2f%%.\n', ...
-                        metrics.MinimumFitPercent, settings.MinimumValidationFitPercent);
-                else
-                    candidates(end+1) = row; %#ok<AGROW>
-                end
-            catch exception
-                failures(end+1) = struct('Name', spec.Name, 'Message', string(exception.message)); %#ok<AGROW>
-                fprintf('  Failed: %s\n', exception.message);
+        % Retain specification order, regardless of worker completion order.
+        for index = 1:numel(outcomes)
+            outcome = outcomes{index};
+            switch outcome.State
+                case {"Accepted","Rejected"}
+                    if outcome.Row.Validation.MinimumFitPercent >= settings.MinimumValidationFitPercent
+                        candidates(end+1) = outcome.Row; %#ok<AGROW>
+                    else
+                        rejected(end+1) = outcome.Row; %#ok<AGROW>
+                    end
+                case "Failed"
+                    failures(end+1) = outcome.Failure; %#ok<AGROW>
             end
         end
         if isempty(candidates)
@@ -75,10 +85,13 @@ classdef NonlinearModelComparison
         remaining = setdiff(1:numel(candidates), ranked, 'stable');
         candidates = candidates([ranked(:).' remaining(:).']);
         best = familyFinalists(1);
-        try
-            testMetrics = model_fitting.ModelFitMetrics.evaluate_dataset(test, best.Model, options);
-        catch exception
-            testMetrics = model_fitting.ModelFitMetrics.unavailable_dataset_metrics(exception.message);
+        testMetrics = model_fitting.ModelFitMetrics.unavailable_dataset_metrics("Held out during search.");
+        if options.EvaluateTest
+            try
+                testMetrics = model_fitting.ModelFitMetrics.evaluate_dataset(test, best.Model, compareOptions('InitialCondition','z'));
+            catch exception
+                testMetrics = model_fitting.ModelFitMetrics.unavailable_dataset_metrics(exception.message);
+            end
         end
         metrics = [candidates.Validation];
         ranking = table(string({candidates.Name}).', string({candidates.Family}).', ...
@@ -90,7 +103,8 @@ classdef NonlinearModelComparison
             'FamilyFinalists', familyFinalists, 'Ranking', ranking, 'BestCandidate', best, ...
             'BestModel', best.Model, 'BestCandidateName', best.Name, 'TestMetrics', testMetrics, ...
             'ValidationRepeatability', repeatability, 'ValidationPracticalEquivalenceNrmse', margin, ...
-            'Settings', settings, 'RandomSeed', 0);
+            'Settings', settings, 'RandomSeed', 0, ...
+            'CandidateRandomSeeds', candidateSeeds, 'ExecutionMode', executionMode);
         end
     end
 end

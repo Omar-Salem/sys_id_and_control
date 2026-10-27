@@ -18,7 +18,9 @@ try
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
     % Validate search settings and available estimator interfaces before hardware use.
-    AeropendulumModelInitializer.candidates([], 1, settings);
+    preflightNormalization = struct('MotorOffCommandUs',0, ...
+        'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
+    AeropendulumModelInitializer.candidates([], 1, settings, 0, preflightNormalization);
     [selection, thrustMapFitNewton, thrustMapPath] = ...
         AeropendulumStepSetup.prepare(cfg, plantRoot);
     outputDirectory = fullfile(plantRoot, "data");
@@ -66,18 +68,8 @@ try
     estimated_order = richness.EstimatedOrder;
 
     %% Stage 5: fit and rank nonlinear model candidates.
-    modelData = struct("MotorOffCommandUs", 0, ...
-        "CommandSpanUs", diff(identification.CommandLimits));
-    modelInitializer = AeropendulumModelInitializer();
-    initialModel = modelInitializer.run(cfg, systemDynamics, modelData, training);
-    delaySamples = model_fitting.InputDelaySearch.candidates( ...
-        systemDynamics.InputDelay, 1/cfg.mcu.sampleRateHz);
-    specifications = AeropendulumModelInitializer.candidates(initialModel, richness.CandidateOrders, settings, delaySamples);
-
-    modelFitter = model_fitting.NonlinearModelComparison();
-    selectionSettings = struct('MinimumValidationFitPercent', settings.minimumValidationFitPercent, ...
-        'ResidualMaximumLagSamples', settings.residualMaximumLagSamples);
-    modelFit = modelFitter.run(specifications, training, validation, test, selectionSettings);
+    [modelFit, modelData] = AeropendulumModelFitting.run( ...
+        cfg, systemDynamics, identification, richness, settings);
     candidateRows = modelFit.Candidates;
     bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;

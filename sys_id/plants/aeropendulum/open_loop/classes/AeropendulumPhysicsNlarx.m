@@ -1,0 +1,30 @@
+classdef AeropendulumPhysicsNlarx
+    % Linear coefficients on nonlinear physical features; filtered angle history.
+    methods (Static)
+        function model = fit(data, order, delay, normalization, options)
+        regressors = AeropendulumPhysicsNlarx.regressors(data, order, delay, normalization);
+        model = nlarx(data, regressors, idLinear, options);
+        model.Notes = {'Physics-informed regressors: angle history, sine gravity, normalized command and its square.'; ...
+            'Regressor coefficients are estimated from training data; no fixed deadband is imposed.'};
+        end
+
+        function regressors = regressors(data, order, delay, normalization)
+        validateattributes(order, {'numeric'}, {'scalar','finite','integer','positive'});
+        validateattributes(delay, {'numeric'}, {'scalar','finite','integer','nonnegative'});
+        validateattributes(normalization.CommandSpanUs, {'numeric'}, {'scalar','finite','positive'});
+        validateattributes(normalization.MotorOffCommandUs, {'numeric'}, {'scalar','finite'});
+        if numel(data.InputName) ~= 1 || numel(data.OutputName) ~= 1
+            error('AeropendulumPhysicsNlarx:SingleChannelRequired', ...
+                'Physics-informed pendulum regressors require one input and one filtered angle output.');
+        end
+        inputLags = delay+(0:order-1);
+        off = normalization.MotorOffCommandUs;
+        span = normalization.CommandSpanUs;
+        regressors = [ ...
+            linearRegressor(data.OutputName, {1:order}); ...
+            customRegressor(data.OutputName, {1}, @(angle) sin(angle)); ...
+            customRegressor(data.InputName, {inputLags}, @(command) (command-off)/span); ...
+            customRegressor(data.InputName, {inputLags}, @(command) ((command-off)/span).^2)];
+        end
+    end
+end
