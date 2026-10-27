@@ -21,11 +21,14 @@ classdef AeropendulumFilterDesign
         function result = run(obj)
         noise = obj.NoiseProfile;
         result = struct('Status', "NotRequired", 'Reason', "Signal is already clean.", ...
+            'Family', "", 'NotchCenterHz', NaN, 'NotchBandwidthHz', NaN, ...
             'SecondOrderSections', single([]), 'Order', NaN, 'CutoffHz', NaN, ...
             'ProtectedBandUpperHz', NaN, 'GainErrorDb', NaN, 'PhaseLagDegrees', NaN, ...
             'RawAssessment', [], 'Assessment', [], 'ClampedSummary', table(), ...
             'ClampedMeasured', ~isempty(noise.Clamped), ...
-            'Candidates', table(), 'RequiresFirmwareValidation', false);
+            'Candidates', table(), 'NoiseHeadroomFraction', NaN, ...
+            'WorstRmsNoiseRatio', NaN, 'WorstInBandNoiseRatio', NaN, ...
+            'RequiresFirmwareValidation', false);
         if noise.SignalIsClean
             if ~result.ClampedMeasured
                 result.Reason = "Signal is clean over the recorded free-step range; clamped vibration was not measured.";
@@ -69,57 +72,76 @@ classdef AeropendulumFilterDesign
         protectedBand = 3 * max([obj.SystemDynamics.BandwidthHz, ...
             obj.SystemDynamics.BandwidthUpperConfidenceHz]);
         result.ProtectedBandUpperHz = protectedBand;
-        minimumCutoff = settings.lowPassMinimumCutoffToUsefulBandRatio * protectedBand;
-        maximumCutoff = .45 * fs;
-        if minimumCutoff >= maximumCutoff
-            result.Reason = "The sample rate leaves no cutoff search range above the protected useful band.";
-            return
-        end
-        cutoffs = logspace(log10(maximumCutoff), log10(minimumCutoff), settings.cutoffCandidateCount);
+        specifications = AeropendulumFilterCandidates.build(settings, fs, protectedBand, rawAssessment.Free.Spectrum);
         frequencyHz = linspace(0, protectedBand, 128).';
-        rows = zeros(0, 7);
-        for order = sort(unique(settings.lowPassButterworthOrders(:))).'
-            for cutoff = cutoffs
-                sos = AeropendulumFilterDesign.design_sections(order, cutoff, fs);
-                [gainError, phaseLag, stable] = AeropendulumFilterDesign.band_response(sos, frequencyHz, fs);
-                dynamicsPreserved = stable && gainError <= settings.maximumPassbandLossDb && ...
-                    phaseLag <= settings.maximumPhaseLagDegrees;
-                signalClean = false;
-                clampedClean = NaN;
-                if dynamicsPreserved
-                    assessment = obj.assess_replay( ...
-                        double(obj.apply_filter(sos, rawStep)), ...
-                        double(obj.apply_filter(sos, rawClamped)));
-                    summary = obj.clamped_summary(rawAssessment, assessment);
-                    signalClean = assessment.SignalIsClean;
-                    if result.ClampedMeasured
-                        clampedClean = all(summary.Passed);
-                    end
+        rows = zeros(0, 12);
+        bestUtilization = Inf;
+        for specification = specifications
+            order = specification.Order;
+            cutoff = specification.CutoffHz;
+            sos = specification.Sections;
+            [gainError, phaseLag, stable] = AeropendulumFilterDesign.band_response(sos, frequencyHz, fs);
+            dynamicsPreserved = stable && gainError <= settings.maximumPassbandLossDb && ...
+                phaseLag <= settings.maximumPhaseLagDegrees;
+            signalClean = false;
+            clampedClean = NaN;
+            rmsRatio = NaN;
+            inBandRatio = NaN;
+            utilization = Inf;
+            windowsResolved = false;
+            if dynamicsPreserved
+                assessment = obj.assess_replay( ...
+                    double(obj.apply_filter(sos, rawStep)), ...
+                    double(obj.apply_filter(sos, rawClamped)));
+                summary = obj.clamped_summary(rawAssessment, assessment);
+                signalClean = assessment.SignalIsClean;
+                if result.ClampedMeasured
+                    clampedClean = all(summary.Passed);
                 end
-                accepted = dynamicsPreserved && signalClean && ...
-                    (~result.ClampedMeasured || clampedClean);
-                rows(end + 1, :) = [order, cutoff, gainError, phaseLag, signalClean, clampedClean, accepted]; %#ok<AGROW>
-                if accepted
-                    result.Status = "ReadyForDeployment";
-                    result.Reason = "Causal replay passed; deploy and validate fresh firmware captures before Repeatability.";
-                    if ~result.ClampedMeasured
-                        result.Reason = "Causal replay passed over the recorded free-step range; clamped vibration was not measured. Deploy and validate fresh firmware captures before Repeatability.";
-                    end
-                    result.SecondOrderSections = sos;
-                    result.Order = order;
-                    result.CutoffHz = cutoff;
-                    result.GainErrorDb = gainError;
-                    result.PhaseLagDegrees = phaseLag;
-                    result.Assessment = assessment;
-                    result.ClampedSummary = summary;
-                    result.Candidates = AeropendulumFilterDesign.candidate_table(rows);
-                    result.RequiresFirmwareValidation = true;
-                    return
+                [rmsRatio, inBandRatio, utilization, windowsResolved] = ...
+                    obj.noise_budget(assessment);
+            end
+            accepted = dynamicsPreserved && signalClean && windowsResolved && ...
+                utilization <= 1-settings.minimumNoiseHeadroomFraction && ...
+                (~result.ClampedMeasured || clampedClean);
+            rows(end + 1, :) = [order, cutoff, gainError, phaseLag, signalClean, ...
+                clampedClean, rmsRatio, inBandRatio, 1-utilization, windowsResolved, accepted, stable]; %#ok<AGROW>
+            % Prefer the largest worst-window noise reserve; equal reserve
+            % prefers less phase distortion, then the simpler filter.
+            key = [utilization, phaseLag, order, -cutoff];
+            bestKey = [bestUtilization, result.PhaseLagDegrees, result.Order, -result.CutoffHz];
+            [~, ranking] = sortrows([key; bestKey]);
+            if accepted && (isinf(bestUtilization) || ranking(1) == 1)
+                bestUtilization = utilization;
+                result.Status = "ReadyForDeployment";
+                result.Reason = "All candidates evaluated; selected maximum worst-window noise headroom within gain/phase limits. Fresh firmware validation is required.";
+                if ~result.ClampedMeasured
+                    result.Reason = result.Reason + " Evidence covers the recorded free-step range; clamped vibration was not measured.";
                 end
+                result.SecondOrderSections = sos;
+                result.Family = specification.Family;
+                result.NotchCenterHz = specification.NotchCenterHz;
+                result.NotchBandwidthHz = specification.NotchBandwidthHz;
+                result.Order = order;
+                result.CutoffHz = cutoff;
+                result.GainErrorDb = gainError;
+                result.PhaseLagDegrees = phaseLag;
+                result.NoiseHeadroomFraction = 1-utilization;
+                result.WorstRmsNoiseRatio = rmsRatio;
+                result.WorstInBandNoiseRatio = inBandRatio;
+                result.Assessment = assessment;
+                result.ClampedSummary = summary;
+                result.RequiresFirmwareValidation = true;
             end
         end
-        result.Candidates = AeropendulumFilterDesign.candidate_table(rows);
-        result.Reason = "No configured Butterworth candidate met the noise, gain and phase limits.";
+        result.Candidates = AeropendulumFilterDesign.candidate_table( ...
+            rows, settings, cfg.validation.noiseProfile, result.ClampedMeasured);
+        result.Candidates.Family = string({specifications.Family}).';
+        result.Candidates.NotchCenterHz = [specifications.NotchCenterHz].';
+        result.Candidates.NotchBandwidthHz = [specifications.NotchBandwidthHz].';
+        if ~result.RequiresFirmwareValidation
+            result.Reason = "No candidate met the gain/phase limits and required noise headroom across three resolved settled windows and measured clamped holds.";
+        end
         end
     end
 
@@ -154,6 +176,11 @@ classdef AeropendulumFilterDesign
             {'scalar', 'finite', '>=', 1});
         validateattributes(settings.maximumPassbandLossDb, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(settings.maximumPhaseLagDegrees, {'numeric'}, {'scalar', 'finite', 'positive', '<', 180});
+        validateattributes(settings.notchMaximumPeakCount, {'numeric'}, {'scalar', 'integer', 'nonnegative', 'finite'});
+        validateattributes(settings.notchMinimumPeakToMedianRatio, {'numeric'}, {'scalar', 'finite', '>', 1});
+        validateattributes(settings.notchBandwidthToCenterRatios, {'numeric'}, {'vector', 'nonempty', 'finite', 'positive', '<', 1});
+        validateattributes(settings.minimumNoiseHeadroomFraction, {'numeric'}, ...
+            {'scalar', 'finite', '>', 0, '<', 1});
         validateattributes(settings.cutoffCandidateCount, {'numeric'}, {'scalar', 'finite', 'integer', '>=', 2});
         end
 
@@ -167,6 +194,27 @@ classdef AeropendulumFilterDesign
         end
         assessment = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
             obj.Config, dynamics, rawRun, obj.NoiseProfile.Profile, freeCapture);
+        end
+
+        function [rmsRatio, inBandRatio, utilization, resolved] = noise_budget(obj, assessment)
+        windows = assessment.FreeWindowSummary;
+        resolved = height(windows) >= 3 && all(windows.SpectralBandResolved);
+        span = assessment.Metrics.ResponseSpan;
+        rmsValues = [assessment.Metrics.RmsNoiseRatio; windows.RmsNoiseRadians/span];
+        bandValues = [assessment.Metrics.InBandNoiseRatio; windows.InBandRmsRadians/span];
+        if ~isempty(assessment.Clamped)
+            rmsValues = [rmsValues; [assessment.Clamped.RmsNoise].'/span];
+            bandValues = [bandValues; arrayfun(@(window) ...
+                window.Spectrum.SegmentInBandRms, assessment.Clamped)/span];
+        end
+        rmsRatio = max(rmsValues);
+        inBandRatio = max(bandValues);
+        limits = obj.Config.validation.noiseProfile;
+        utilization = max([rmsValues/limits.maximumRmsNoiseToResponseSpanRatio; ...
+            bandValues/limits.maximumInBandNoiseToResponseSpanRatio]);
+        if any(~isfinite([rmsValues; bandValues]))
+            utilization = Inf;
+        end
         end
 
         function summary = clamped_summary(obj, before, after)
@@ -197,16 +245,6 @@ classdef AeropendulumFilterDesign
             checks.SpectralBandResolved && checks.InBandNoiseClean;
         end
 
-        function sos = design_sections(order, cutoffHz, sampleRateHz)
-        [z, p, gain] = butter(order, cutoffHz / (sampleRateHz/2));
-        sos = single(zp2sos(z, p, gain));
-        % Normalize each section to unity DC gain to limit intermediate amplitudes.
-        for index = 1:size(sos, 1)
-            sos(index, 1:3) = sos(index, 1:3) * ...
-                (sum(sos(index, 4:6)) / sum(sos(index, 1:3)));
-        end
-        end
-
         function [gainError, phaseLag, stable] = band_response(sos, frequencyHz, sampleRateHz)
         response = ones(size(frequencyHz));
         stable = all(isfinite(sos), 'all');
@@ -223,9 +261,54 @@ classdef AeropendulumFilterDesign
         phaseLag = max(abs(unwrap(angle(response)))) * 180/pi;
         end
 
-        function candidates = candidate_table(rows)
+        function candidates = candidate_table(rows, settings, noiseLimits, clampedMeasured)
         candidates = array2table(rows, 'VariableNames', ...
-            {'Order', 'CutoffHz', 'GainErrorDb', 'PhaseLagDegrees', 'SignalClean', 'ClampedClean', 'Accepted'});
+            {'Order', 'CutoffHz', 'GainErrorDb', 'PhaseLagDegrees', 'SignalClean', 'ClampedClean', ...
+            'WorstRmsNoiseRatio', 'WorstInBandNoiseRatio', 'NoiseHeadroomFraction', 'WindowsResolved', 'Accepted', 'StableAndUnityDc'});
+        candidates.GainMarginDb = settings.maximumPassbandLossDb-candidates.GainErrorDb;
+        candidates.PhaseMarginDegrees = settings.maximumPhaseLagDegrees-candidates.PhaseLagDegrees;
+        candidates.ReplayEvaluated = logical(candidates.StableAndUnityDc) & ...
+            candidates.GainMarginDb >= 0 & candidates.PhaseMarginDegrees >= 0;
+        candidates.NoiseHeadroomFraction(~candidates.ReplayEvaluated) = NaN;
+        candidates.RmsHeadroomPercent = 100*(1-candidates.WorstRmsNoiseRatio/ ...
+            noiseLimits.maximumRmsNoiseToResponseSpanRatio);
+        candidates.InBandHeadroomPercent = 100*(1-candidates.WorstInBandNoiseRatio/ ...
+            noiseLimits.maximumInBandNoiseToResponseSpanRatio);
+        candidates.ReserveMarginPercentagePoints = ...
+            100*(candidates.NoiseHeadroomFraction-settings.minimumNoiseHeadroomFraction);
+        candidates.FailedConditions = strings(height(candidates), 1);
+        for index = 1:height(candidates)
+            failed = strings(0, 1);
+            if ~candidates.StableAndUnityDc(index)
+                failed(end+1) = "stability/unity DC gain";
+            end
+            if candidates.GainMarginDb(index) < 0
+                failed(end+1) = "gain error";
+            end
+            if candidates.PhaseMarginDegrees(index) < 0
+                failed(end+1) = "phase lag";
+            end
+            if candidates.ReplayEvaluated(index)
+                if ~candidates.SignalClean(index)
+                    failed(end+1) = "whole-capture noise gate";
+                end
+                if ~candidates.WindowsResolved(index)
+                    failed(end+1) = "three resolved windows";
+                end
+                if candidates.RmsHeadroomPercent(index) < 100*settings.minimumNoiseHeadroomFraction
+                    failed(end+1) = "total RMS reserve";
+                end
+                if candidates.InBandHeadroomPercent(index) < 100*settings.minimumNoiseHeadroomFraction
+                    failed(end+1) = "in-band RMS reserve";
+                end
+                if clampedMeasured && ~candidates.ClampedClean(index)
+                    failed(end+1) = "clamped-hold noise gate";
+                end
+            else
+                failed(end+1) = "replay not evaluated";
+            end
+            candidates.FailedConditions(index) = strjoin(failed, ", ");
+        end
         end
     end
 end

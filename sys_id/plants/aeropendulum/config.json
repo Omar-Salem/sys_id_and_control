@@ -1,15 +1,5 @@
 {
   "extends": "../../../firmware/plants/aeropendulum/config.json",
-  "measurementFilter": {
-    "lowPassMinimumCutoffToUsefulBandRatio": 3.0,
-    "lowPassMinimumCutoffToUsefulBandRatioComment": "Minimum Butterworth cutoff divided by the protected useful-band upper frequency (three times the upper-confidence plant bandwidth).",
-    "lowPassButterworthOrders": [2, 4],
-    "maximumPassbandLossDb": 0.25,
-    "maximumPassbandLossDbComment": "Maximum absolute gain error through the protected useful band. This is a design requirement, not a measured tolerance.",
-    "maximumPhaseLagDegrees": 15.0,
-    "maximumPhaseLagDegreesComment": "Maximum added phase lag through the protected useful band. Fresh firmware validation is required after deployment.",
-    "cutoffCandidateCount": 24
-  },
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
     "maximumExcursionFromHangingDegreesComment": "Maximum angle from hanging rest allowed by the conservative work-energy bound used to select the step command.",
@@ -23,6 +13,18 @@
     "thrustMapRelativeUncertaintyComment": "Assumed upper fractional error in thrust change, including transient overshoot. 0.20 inflates map-predicted thrust by 20%; validate this allowance experimentally."
   },
   "validation": {
+    "movementDiscovery": {
+      "minimumMovementDegrees": 0.5,
+      "maximumRestSpanDegrees": 0.5,
+      "maximumRestWaitSeconds": 60,
+      "maximumRestWaitSecondsComment": "Maximum motor-off observation time while waiting for a stable return to the session's original hanging baseline. Checks use two-second captures.",
+      "minimumResponseToNoiseRatio": 12
+    },
+    "outputSanity": {
+      "isolatedSpikeOutputSpanFraction": 0.1,
+      "isolatedSpikeJumpFloor": 0.01,
+      "isolatedSpikeJumpFloorComment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
+    },
     "noiseProfile": {
       "clampedMeasurementEnabled": false,
       "clampedMeasurementEnabledComment": "Enable the separate clamped full-range vibration measurement and clamp/unclamp prompts. When false, assess only motor-off and bounded free-step captures.",
@@ -30,19 +32,23 @@
       "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS as a fraction of the measured free-step response span, matching the DC motor noise gate.",
       "maximumInBandNoiseToResponseSpanRatio": 0.01,
       "maximumInBandNoiseToResponseSpanRatioComment": "Maximum settled free-step RMS integrated through the fitted plant bandwidth's upper confidence boundary, as a fraction of response span."
-    },
-    "outputSanity": {
-      "isolatedSpikeOutputSpanFraction": 0.1,
-      "isolatedSpikeJumpFloor": 0.01,
-      "isolatedSpikeJumpFloorComment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
-    },
-    "movementDiscovery": {
-      "minimumMovementDegrees": 0.5,
-      "maximumRestSpanDegrees": 0.5,
-      "maximumRestWaitSeconds": 60,
-      "maximumRestWaitSecondsComment": "Maximum motor-off observation time while waiting for a stable return to the session's original hanging baseline. Checks use two-second captures.",
-      "minimumResponseToNoiseRatio": 12
     }
+  },
+  "measurementFilter": {
+    "lowPassMinimumCutoffToUsefulBandRatio": 3.0,
+    "lowPassMinimumCutoffToUsefulBandRatioComment": "Minimum Butterworth cutoff divided by the protected useful-band upper frequency (three times the upper-confidence plant bandwidth).",
+    "lowPassButterworthOrders": [2, 4, 8, 16],
+    "maximumPassbandLossDb": 0.25,
+    "maximumPassbandLossDbComment": "Maximum absolute gain error through the protected useful band. This is a design requirement, not a measured tolerance.",
+    "maximumPhaseLagDegrees": 15.0,
+    "maximumPhaseLagDegreesComment": "Maximum added phase lag through the protected useful band. Fresh firmware validation is required after deployment.",
+    "minimumNoiseHeadroomFraction": 0.20,
+    "minimumNoiseHeadroomFractionComment": "Design reserve below both validation noise limits for every settled window and measured clamped hold. 0.20 targets at most 80% of each limit; this engineering requirement is not a statistical confidence bound.",
+    "notchMaximumPeakCount": 2,
+    "notchMinimumPeakToMedianRatio": 10,
+    "notchBandwidthToCenterRatios": [0.02, 0.05, 0.10],
+    "notchDesignComment": "Search prominent raw-spectrum peaks outside the protected band, with widths at least two spectral bins. Evaluate standalone second-order band-stop notches and notch plus each low-pass candidate. Zero maximum peak count disables notches.",
+    "cutoffCandidateCount": 24
   },
   "identification": {
     "modelSelection": {

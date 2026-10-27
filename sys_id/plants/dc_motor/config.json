@@ -1,6 +1,18 @@
 {
   "extends": "../../../firmware/plants/dc_motor/config.json",
-
+  "validation": {
+    "outputSanity": {
+      "isolatedSpikeOutputSpanFraction": 0.10,
+      "isolatedSpikeJumpFloor": 1.0,
+      "isolatedSpikeJumpFloorComment": "Keep the absolute floor below the span- and noise-based spike threshold so one-sample glitches near one encoder-count velocity quantum are detected."
+    },
+    "noiseProfile": {
+      "maximumRmsNoiseToResponseSpanRatio": 0.05,
+      "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS across the full measured spectrum as a fraction of response span; 5% matches the existing modeling-quality threshold used by repeatability validation.",
+      "maximumInBandNoiseToResponseSpanRatio": 0.01,
+      "maximumInBandNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS integrated from 0 Hz through the upper confidence boundary of the fitted plant bandwidth, as a fraction of response span. The 1% limit is a conservative initial target because noise in the identified dynamics band masks the response; tune it against repeatability and required fit precision."
+    }
+  },
   "identification": {
     "modelSelection": {
       "minimumValidationFitPercent": 0.0,
@@ -9,19 +21,6 @@
       "residualSignificanceLevelComment": "Nominal alpha for optional approximate Bonferroni residual bounds. Inference defaults to unavailable for chirps; enable only after asserting stationary records and a white residual null independent of input. No rigorous familywise guarantee is claimed.",
       "residualMaximumLagSamples": 25,
       "residualMaximumLagSamplesComment": "Maximum lag tested in both directions for residual-input correlation; 25 is MATLAB resid's default maximum lag and can be increased when longer unmodeled dynamics are expected."
-    }
-  },
-  "validation": {
-    "noiseProfile": {
-      "maximumRmsNoiseToResponseSpanRatio": 0.05,
-      "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS across the full measured spectrum as a fraction of response span; 5% matches the existing modeling-quality threshold used by repeatability validation.",
-      "maximumInBandNoiseToResponseSpanRatio": 0.01,
-      "maximumInBandNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS integrated from 0 Hz through the upper confidence boundary of the fitted plant bandwidth, as a fraction of response span. The 1% limit is a conservative initial target because noise in the identified dynamics band masks the response; tune it against repeatability and required fit precision."
-    },
-    "outputSanity": {
-      "isolatedSpikeOutputSpanFraction": 0.10,
-      "isolatedSpikeJumpFloor": 1.0,
-      "isolatedSpikeJumpFloorComment": "Keep the absolute floor below the span- and noise-based spike threshold so one-sample glitches near one encoder-count velocity quantum are detected."
     }
   },
   "controller": {

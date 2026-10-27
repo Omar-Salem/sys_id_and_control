@@ -160,6 +160,7 @@ end
 
 function testNoiseNearProtectedBandCannotMeetNoiseAndDistortionLimits(testCase)
 [cfg, dynamics, noise] = fixture(8, .06, 8);
+cfg.measurementFilter.notchMaximumPeakCount = 0;
 verifyTrue(testCase, noise.Checks.InBandNoiseClean);
 result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
 
@@ -167,13 +168,18 @@ verifyEqual(testCase, result.Status, "Rejected");
 verifyEmpty(testCase, result.SecondOrderSections);
 end
 
-function testPhaseBudgetCanPreventOtherwiseUsefulFilter(testCase)
+function testNotchCanMeetPhaseBudgetThatRejectsLowPass(testCase)
 [cfg, dynamics, noise] = fixture(50, .06, 50);
 cfg.measurementFilter.maximumPhaseLagDegrees = 1;
 result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
-
-verifyEqual(testCase, result.Status, "Rejected");
-verifyEmpty(testCase, result.SecondOrderSections);
+verifyEqual(testCase, result.Status, "ReadyForDeployment");
+verifyEqual(testCase, result.Family, "Butterworth notch");
+verifyLessThanOrEqual(testCase, result.PhaseLagDegrees, 1);
+verifyFalse(testCase, any(result.Candidates.Accepted(result.Candidates.Family == "Butterworth LPF")));
+cfg.measurementFilter.notchMaximumPeakCount = 0;
+lowPassOnly = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+verifyEqual(testCase, lowPassOnly.Status, "Rejected");
+verifyEmpty(testCase, lowPassOnly.SecondOrderSections);
 end
 
 function testEveryClampedHoldMustPassAfterReplay(testCase)
@@ -187,6 +193,95 @@ result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
 verifyEqual(testCase, result.Status, "Rejected");
 verifyTrue(testCase, result.ClampedMeasured);
 verifyEmpty(testCase, result.SecondOrderSections);
+end
+
+function testSearchEvaluatesEveryCandidateAndSelectsLargestNoiseReserve(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 50);
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+verifyEqual(testCase, result.Status, "ReadyForDeployment");
+verifyEqual(testCase, nnz(result.Candidates.Family == "Butterworth LPF"), ...
+    numel(unique(cfg.measurementFilter.lowPassButterworthOrders))*cfg.measurementFilter.cutoffCandidateCount);
+accepted = result.Candidates(result.Candidates.Accepted == 1, :);
+verifyGreaterThan(testCase, height(accepted), 1);
+verifyEqual(testCase, result.NoiseHeadroomFraction, max(accepted.NoiseHeadroomFraction), 'AbsTol', 1e-12);
+verifyGreaterThanOrEqual(testCase, result.NoiseHeadroomFraction, cfg.measurementFilter.minimumNoiseHeadroomFraction);
+verifyLessThanOrEqual(testCase, result.WorstRmsNoiseRatio, ...
+    (1-cfg.measurementFilter.minimumNoiseHeadroomFraction)*cfg.validation.noiseProfile.maximumRmsNoiseToResponseSpanRatio);
+end
+
+function testBareReplayPassCannotBypassRequiredReserve(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 50);
+cfg.measurementFilter.minimumNoiseHeadroomFraction = .999999;
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+verifyEqual(testCase, result.Status, "Rejected");
+verifyTrue(testCase, any(result.Candidates.SignalClean == 1));
+verifyFalse(testCase, any(result.Candidates.Accepted == 1));
+verifyFalse(testCase, result.RequiresFirmwareValidation);
+verifyEmpty(testCase, result.SecondOrderSections);
+end
+
+function testEarlyWindowNoiseCannotBeHiddenByQuietLaterWindows(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 50);
+noise = without_clamped(noise, cfg);
+indices = noise.FreeCapture.SettledIndices;
+first = indices(1:floor(numel(indices)/3));
+time = signals.RunData.elapsed_time_seconds(noise.FreeCapture.RawRun.t);
+noise.FreeCapture.RawRun.y(first, 2) = noise.FreeCapture.RawRun.y(first, 2) + .011*sin(2*pi*time(first));
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+verifyTrue(testCase, result.RawAssessment.Checks.InBandNoiseClean);
+verifyEqual(testCase, result.Status, "Rejected");
+verifyFalse(testCase, result.RequiresFirmwareValidation);
+verifyEmpty(testCase, result.SecondOrderSections);
+end
+
+function testCandidateReportDistinguishesFailedAndUnevaluatedChecks(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 50);
+noise = without_clamped(noise, cfg);
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+rows = result.Candidates;
+verifyEqual(testCase, rows.GainMarginDb, cfg.measurementFilter.maximumPassbandLossDb-rows.GainErrorDb);
+verifyEqual(testCase, rows.PhaseMarginDegrees, cfg.measurementFilter.maximumPhaseLagDegrees-rows.PhaseLagDegrees);
+evaluated = rows.ReplayEvaluated;
+verifyTrue(testCase, any(~evaluated));
+verifyTrue(testCase, all(isnan(rows.NoiseHeadroomFraction(~evaluated))));
+verifyTrue(testCase, all(contains(rows.FailedConditions(~evaluated), "replay not evaluated")));
+verifyTrue(testCase, all(strlength(rows.FailedConditions(rows.Accepted == 1)) == 0));
+verifyEqual(testCase, rows.RmsHeadroomPercent(evaluated), ...
+    100*(1-rows.WorstRmsNoiseRatio(evaluated)/cfg.validation.noiseProfile.maximumRmsNoiseToResponseSpanRatio));
+verifyEqual(testCase, rows.ReserveMarginPercentagePoints(evaluated), ...
+    100*(rows.NoiseHeadroomFraction(evaluated)-cfg.measurementFilter.minimumNoiseHeadroomFraction));
+report = evalc('AeropendulumFilterDesignReport.print(result, cfg);');
+verifySubstring(testCase, report, 'NOT MEASURED');
+verifySubstring(testCase, report, 'NOT EVALUATED');
+verifySubstring(testCase, report, 'FailedConditions');
+verifySubstring(testCase, report, 'ReserveMarginPercentagePoints');
+end
+
+function testSpectrumGuidedNotchesAndCascadesAreEvaluatedAndCodegenCompatible(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 50);
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+rows = result.Candidates;
+verifyTrue(testCase, any(rows.Family == "Butterworth notch"));
+verifyTrue(testCase, any(rows.Family == "Notch + Butterworth LPF"));
+notches = rows(rows.Family == "Butterworth notch", :);
+verifyTrue(testCase, any(abs(notches.NotchCenterHz-50) < .2));
+verifyGreaterThan(testCase, notches.NotchCenterHz-notches.NotchBandwidthHz/2, result.ProtectedBandUpperHz);
+verifyTrue(testCase, any(notches.Accepted == 1));
+verifyEqual(testCase, result.Status, "ReadyForDeployment");
+folder = string(tempname);
+mkdir(folder);
+testCase.addTeardown(@() rmdir(folder, 's'));
+header = MeasurementFilterCodeWriter.write(folder, double(result.SecondOrderSections), cfg.mcu.sampleRateHz);
+verifyTrue(testCase, isfile(header));
+end
+
+function testInBandPeaksNeverBecomeNotchCandidates(testCase)
+[cfg, dynamics, noise] = fixture(1, .02, 1);
+spectrum = noise.Free.Spectrum;
+candidates = AeropendulumFilterCandidates.build(cfg.measurementFilter, cfg.mcu.sampleRateHz, ...
+    3*dynamics.BandwidthUpperConfidenceHz, spectrum);
+centers = [candidates.NotchCenterHz];
+verifyTrue(testCase, all(isnan(centers) | centers > 3*dynamics.BandwidthUpperConfidenceHz));
 end
 
 function noise = without_clamped(noise, cfg)

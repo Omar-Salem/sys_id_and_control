@@ -93,7 +93,7 @@ NoiseProfile and Repeatability:
    Repeatability captures are retained even if its gate fails.
 
 When the signal is not clean, FilterDesign reuses the captured raw-pitch diagnostic
-to design a replacement Butterworth low-pass. No additional experiment is acquired.
+to design a replacement SOS filter. No additional experiment is acquired.
 It replays each complete step and clamped capture causally, with single-precision
 coefficients and the same constant-input initialization as firmware. Existing
 noise calculations check the free response; each acquired clamped command must also meet
@@ -104,14 +104,37 @@ With clamped measurements disabled, filter design uses the recorded free-step
 data and reports that limited command range as its evidence; full-range
 vibration rejection remains unmeasured.
 
-`measurementFilter` configures even Butterworth orders, cutoff search resolution,
+The search includes Butterworth low-pass filters, second-order Butterworth
+band-stop notches, and one notch cascaded with each low-pass candidate. Notch
+centers come from prominent peaks in the raw free-step residual spectrum above
+the protected band. `notchMaximumPeakCount` limits selected peaks,
+`notchMinimumPeakToMedianRatio` requires prominence over the out-of-band median,
+and `notchBandwidthToCenterRatios` defines trial widths (at least two measured
+spectral bins). A notch's entire nominal stop band must be outside the protected
+band. This search does not infer a fixed mechanical vibration frequency across
+unmeasured motor commands; every candidate still needs all replay checks.
+
+`measurementFilter` configures even Butterworth low-pass orders, cutoff search resolution,
 minimum cutoff-to-useful-band ratio, maximum gain error and maximum added phase.
 The protected band extends to three times the larger of fitted bandwidth and
 its upper confidence boundary, following the sample-rate audit's identification
 ceiling. Defaults of 0.25 dB and 15 degrees are design requirements, not measured
-tolerances. The simplest acceptable order and highest tested cutoff are selected.
+tolerances. Every configured candidate is evaluated; selection maximizes the
+worst-window noise headroom while meeting the gain/phase limits. Equal headroom
+prefers lower phase lag, then lower order. `minimumNoiseHeadroomFraction` defaults
+to 0.20: total and in-band RMS must each stay below 80% of their validation limit
+in all three resolved settled windows and every measured clamped hold. This is an
+explicit engineering reserve, not a confidence bound or proof across independent
+captures. `Candidates` records predicted ratios, headroom, and acceptance for the
+full search; the selected design reports its worst-case ratios and reserve.
+Validation prints all candidate orders/cutoffs, stability/DC-gain checks,
+gain/phase margins, replay status, worst noise ratios, separate total/in-band
+headroom, reserve margin in percentage points and failed conditions. Negative
+headroom exceeds the validation limit; a negative reserve margin misses the
+additional design reserve. Skipped replay checks and unmeasured clamped holds
+are explicitly distinguished from measured failures.
 Non-finite data, missing settled measurements, unresolved spectra and failed
-in-band prerequisites cannot be rescued by this low-pass stage. If no candidate
+in-band prerequisites cannot be rescued by this filter-design stage. If no candidate
 meets every limit, the original clean-signal gate still stops validation.
 
 An accepted candidate generates
@@ -268,3 +291,11 @@ Its queued commands and network delay make this a diagnostic, not an emergency s
 The plant uses `open_loop/scripts/` for entry points and `open_loop/classes/`
 for active acquisition/analysis. The EOM stays at the plant root for `idnlgrey`.
 Run hardware-free regression tests with `runtests('tests/aeropendulum')` after setup.
+
+Free-step noise captures retain three consecutive settled analysis windows. Each
+window spans at least three cycles at the upper-confidence bandwidth; the powered
+hold includes the fitted settling time before those windows. Existing captures
+are reused only when long enough. `NoiseProfile.FreeWindowSummary` reports each
+window's time after the step, mean, RMS, in-band RMS, drift and spectral resolution
+to distinguish decaying oscillation from persistent variability. Quality thresholds
+are unchanged and the gate uses the complete settled interval, not its quietest tail.

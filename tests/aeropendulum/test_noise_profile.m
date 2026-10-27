@@ -152,7 +152,7 @@ verifyEqual(testCase, command(edges), [1000; 1133; 1000]);
 verifyGreaterThanOrEqual(testCase, edges(2)-1, settlingCount+minimumCount);
 verifyGreaterThanOrEqual(testCase, edges(3)-edges(2), settlingCount+minimumCount);
 verifyGreaterThanOrEqual(testCase, numel(capture.BaselineIndices), minimumCount);
-verifyGreaterThanOrEqual(testCase, numel(capture.SettledIndices), minimumCount);
+verifyEqual(testCase, numel(capture.SettledIndices), 3*minimumCount);
 verifyGreaterThan(testCase, min(capture.BaselineIndices), settlingCount);
 verifyLessThan(testCase, max(capture.BaselineIndices), edges(2));
 verifyGreaterThanOrEqual(testCase, min(capture.SettledIndices), edges(2)+settlingCount);
@@ -325,6 +325,38 @@ NoiseProfileAnalysis.require_clean_signal(result);
         rawTime = signals.RunData.elapsed_time_seconds(rawRun.t);
         rawRun.y(:, 2) = rawRun.y(:, 1) + .2*sin(2*pi*17*rawTime);
     end
+end
+
+function testSuccessiveWindowsExposeDecayingOscillationWithoutSelectingQuietTail(testCase)
+[cfg, ~, dynamics] = fixture();
+settled = dynamics.TimeSeconds >= dynamics.StepStartTime+dynamics.SettlingTime;
+time = dynamics.TimeSeconds(settled);
+elapsed = time-time(1);
+pitch = 1.4 + .08*exp(-elapsed/.8).*sin(2*pi*(5/3)*elapsed);
+dynamics.RawRun.y(settled, :) = [pitch, pitch];
+result = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+    cfg, dynamics, struct('t', []), struct());
+summary = result.FreeWindowSummary;
+verifyEqual(testCase, height(summary), 3);
+verifyTrue(testCase, all(summary.SpectralBandResolved));
+verifyGreaterThan(testCase, summary.InBandRmsRadians(1), 5*summary.InBandRmsRadians(end));
+verifyGreaterThan(testCase, summary.RmsNoiseRadians(1), 5*summary.RmsNoiseRadians(end));
+verifyGreaterThan(testCase, summary.StartAfterStepSeconds(2:end), summary.EndAfterStepSeconds(1:end-1));
+verifyEqual(testCase, sum(summary.WindowSeconds), nnz(settled)/cfg.mcu.sampleRateHz, 'AbsTol', 1e-12);
+verifyFalse(testCase, result.SignalIsClean);
+verifyEqual(testCase, numel(result.Free.Residual), nnz(settled));
+end
+
+function testSuccessiveWindowsExposePersistentInBandNoise(testCase)
+[cfg, ~, dynamics] = fixture();
+dynamics = with_free_noise(dynamics, .01, 5/3);
+result = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+    cfg, dynamics, struct('t', []), struct());
+summary = result.FreeWindowSummary;
+verifyEqual(testCase, height(summary), 3);
+verifyGreaterThan(testCase, summary.InBandRmsRadians(end), .8*summary.InBandRmsRadians(1));
+verifyFalse(testCase, result.Checks.InBandNoiseClean);
+verifyFalse(testCase, result.SignalIsClean);
 end
 
 function dynamics = with_free_noise(dynamics, amplitude, frequencyHz)

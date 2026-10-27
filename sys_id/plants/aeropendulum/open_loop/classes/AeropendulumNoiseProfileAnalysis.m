@@ -1,4 +1,8 @@
 classdef AeropendulumNoiseProfileAnalysis
+    properties (Constant, Access = private)
+        FreeWindowCount = 3
+    end
+
     properties (Access = private)
         Config
         Protocol
@@ -30,26 +34,28 @@ classdef AeropendulumNoiseProfileAnalysis
         fs = obj.Config.mcu.sampleRateHz;
         bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
         profile = obj.build_profile(bandHz);
-        if numel(capture.SettledIndices) >= profile.WindowSampleCount
+        requiredCount = obj.FreeWindowCount * profile.WindowSampleCount;
+        if numel(capture.SettledIndices) >= requiredCount
             return
         end
 
         holdCount = profile.HoldSampleCount;
         windowCount = profile.WindowSampleCount;
+        poweredCount = profile.SettlingSampleCount + requiredCount;
         tailCount = max(2, round(SystemDynamicsPlanner.DefaultPreStepDurationSeconds * fs));
         input = [repmat(dynamics.BaselineCommand, holdCount, 1); ...
-            repmat(dynamics.StepCommand, holdCount, 1); ...
+            repmat(dynamics.StepCommand, poweredCount, 1); ...
             repmat(dynamics.BaselineCommand, tailCount, 1)];
         input = signals.ActuatorInput.cast_actuator_input_values(obj.Config.actuators, input);
         fprintf(['\nFree-step noise capture: %.0f us; %.2f s motor-off reset and baseline, ' ...
-            '%.2f s powered hold (%.2f s settled analysis).\n'], ...
-            dynamics.StepCommand, holdCount/fs, holdCount/fs, windowCount/fs);
+            '%.2f s powered hold (%.0f settled windows of %.2f s).\n'], ...
+            dynamics.StepCommand, holdCount/fs, poweredCount/fs, obj.FreeWindowCount, windowCount/fs);
         capture.RawRun = acquireRun(obj.Config, obj.Protocol, input, ...
             "aeropendulum free-step noise profile");
         acquisition.RunValidator.validate_finite_vector( ...
             signals.RunData.operational_outputs(capture.RawRun, obj.Config), "y", "free-step noise profile");
         capture.BaselineIndices = (holdCount-windowCount+1:holdCount).';
-        capture.SettledIndices = (2*holdCount-windowCount+1:2*holdCount).';
+        capture.SettledIndices = (holdCount+profile.SettlingSampleCount+1:holdCount+poweredCount).';
         end
 
         function result = run(obj, freeCapture)
@@ -103,9 +109,12 @@ classdef AeropendulumNoiseProfileAnalysis
         result = struct('Off', off, 'Free', free, 'Clamped', clamped, ...
             'ClampedMeasured', ~isempty(clamped), ...
             'Profile', profile, 'RawRun', rawRun, 'FreeCapture', freeCapture, 'Summary', summary, ...
+            'FreeWindowSummary', assessment.FreeWindowSummary, ...
             'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
             'SignalIsClean', assessment.SignalIsClean);
         disp(summary);
+        fprintf('Successive settled windows (seconds after the powered step):\n');
+        disp(result.FreeWindowSummary);
         fprintf('Free-step signal clean    : %s\n', reporting.StatusText.pass_fail(result.SignalIsClean));
         fprintf('P95 RMS noise ratio       : %.2f%% of response span (limit %.2f%%)\n', ...
             100 * result.Metrics.RmsNoiseRatio, ...
@@ -148,6 +157,9 @@ classdef AeropendulumNoiseProfileAnalysis
         result = NoiseProfileAnalysis.assess_signal(cfg, pitch, stats, spectrum);
         result.Off = off;
         result.Free = free;
+        poweredStart = find(double(freeCapture.RawRun.u(:)) == double(dynamics.StepCommand), 1);
+        result.FreeWindowSummary = AeropendulumNoiseProfileAnalysis.free_window_summary( ...
+            time, pitch, settled, fs, bandHz, time(poweredStart));
         result.Clamped = struct([]);
         if isempty(rawRun.t)
             return
@@ -249,6 +261,30 @@ classdef AeropendulumNoiseProfileAnalysis
         capture = struct('RawRun', dynamics.RawRun, ...
             'BaselineIndices', find(time < dynamics.StepStartTime), ...
             'SettledIndices', find(time >= dynamics.StepStartTime + dynamics.SettlingTime & powered));
+        end
+
+        function summary = free_window_summary(time, pitch, settled, fs, bandHz, stepStart)
+        summary = table();
+        if numel(settled) < 8
+            return
+        end
+        minimumWindowCount = max(8, ceil(3 * fs / bandHz));
+        count = max(1, min(AeropendulumNoiseProfileAnalysis.FreeWindowCount, ...
+            floor(numel(settled) / minimumWindowCount)));
+        edges = floor(linspace(0, numel(settled), count+1));
+        rows = cell(count, 1);
+        for index = 1:count
+            indices = settled(edges(index)+1:edges(index+1));
+            stats = NoiseProfileAnalysis.analyze_window(time(indices), pitch(indices), fs, bandHz);
+            rows{index} = table(index, time(indices(1))-stepStart, ...
+                time(indices(end))-stepStart, numel(indices)/fs, stats.Mean, ...
+                stats.RmsNoise, stats.Spectrum.SegmentInBandRms, stats.DriftSpan, ...
+                stats.Spectrum.FrequencyResolutionHz, stats.Spectrum.SpectralBandResolved, ...
+                'VariableNames', {'Window', 'StartAfterStepSeconds', 'EndAfterStepSeconds', ...
+                'WindowSeconds', 'MeanPitchRadians', 'RmsNoiseRadians', 'InBandRmsRadians', ...
+                'DriftSpanRadians', 'FrequencyResolutionHz', 'SpectralBandResolved'});
+        end
+        summary = vertcat(rows{:});
         end
 
         function row = summary_row(condition, command, window, shift, fs)
