@@ -1,11 +1,11 @@
 #pragma once
 
 #include <Bmi160AngleSensor.h>
+#include <Actuator.h>
 #include <OpenLoopExperimentRunner.h>
 #include <ResultSample.h>
 
 #include <MeasurementFilter.h>
-#include "HorizonProtectedActuator.h"
 
 #ifndef AEROPENDULUM_CONTROL_LOOP_RATE_HZ
 #error "AEROPENDULUM_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
@@ -28,12 +28,12 @@ public:
   using Command = Base::Command;
   using Sample = Base::Sample;
 
-  ExperimentRunner(HorizonProtectedActuator& actuator, Bmi160AngleSensor& angleSensor);
+  ExperimentRunner(Actuator& actuator, Bmi160AngleSensor& angleSensor);
 
 private:
   friend Base;
 
-  HorizonProtectedActuator& actuator;
+  Actuator& actuator;
   Bmi160AngleSensor& angleSensor;
   MeasurementFilter measurementFilter;
 

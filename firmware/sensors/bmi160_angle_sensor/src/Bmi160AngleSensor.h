@@ -4,17 +4,14 @@
 
 class Bmi160AngleSensor final {
 public:
-  struct AnglesRad {
-    float pitchRad = 0.0f;
-    float rollRad = 0.0f;
-  };
-
   bool begin();
-  AnglesRad readAnglesRad();
   float readPitchRad();
-  float readRollRad();
 
 private:
+  bool calibrateGyroBias();
   static constexpr int i2cAddress = 0x69;
-  static constexpr float accelerometerCountsPerG = 16384.0f;
+  float currentPitchRad = 0.0f;
+  float gyroBiasCounts = 0.0f;
+  uint32_t lastMicros = 0;
+  bool isInitialized = false;
 };

@@ -318,6 +318,22 @@ residuals and measured coverage before extending the operating range.
 
 ## Manual movement check and tests
 
+Keep the rig still during sensor startup: after 500 ms settling, it estimates
+gyro-X bias over one second. Initialization fails if the calibration detects
+excessive angle change, non-gravity acceleration magnitude or gyro variability.
+Pitch fusion uses explicit +/-2 g and +/-250 deg/s ranges, a 0.5 s correction
+time constant, wrapped angular errors and accelerometer reinitialization after
+read gaps longer than one second. Sensor ODR remains 100 Hz; freshness handling
+is unchanged.
+
+`run_aeropendulum_motor_off_check` plots pitch during manual motion while sending
+only the configured motor-off command. Hold hanging still for the first two seconds
+to establish the fixed baseline, then rotate slowly, release gently and observe
+return and drift. The filtered channel drives the relative-angle display; the
+sensor channel before the measurement filter is diagnostic and may already include
+sensor fusion. STOP AND SAVE or closing the window saves the capture in `data/`;
+the session is limited to 120 seconds. This check has no motor-command slider.
+
 For offline model experiments, run `run_fit_aeropendulum_models` after path setup.
 It reads `data/aeropendulum_fitting_datasets.mat`; it never acquires hardware data.
 When the saved candidate archive is available, the temporary workbench refines

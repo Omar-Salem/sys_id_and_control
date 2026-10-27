@@ -1,7 +1,7 @@
 #include "ExperimentRunner.h"
 
 ExperimentRunner::ExperimentRunner(
-    HorizonProtectedActuator& newActuator,
+    Actuator& newActuator,
     Bmi160AngleSensor& newAngleSensor)
   : actuator(newActuator),
     angleSensor(newAngleSensor) {}
@@ -9,7 +9,6 @@ ExperimentRunner::ExperimentRunner(
 void ExperimentRunner::primeSensor(uint32_t) {
   const float initialPitchRad = angleSensor.readPitchRad();
   measurementFilter.reset(initialPitchRad);
-  actuator.observePitch(measurementFilter.update(initialPitchRad));
 }
 
 ExperimentRunner::Sample ExperimentRunner::readSample(
@@ -24,8 +23,6 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
     { filteredPitchAngleRad, rawPitchAngleRad }
   };
 
-  // Echo the command applied during the measured interval, before any cutoff.
-  actuator.observePitch(filteredPitchAngleRad);
   return sample;
 }
 

@@ -4,7 +4,6 @@
 #include <WifiTcpServer.h>
 
 #include "ExperimentRunner.h"
-#include "HorizonProtectedActuator.h"
 #include "WifiCommandServer.h"
 
 #ifndef AEROPENDULUM_ESC_PIN
@@ -35,10 +34,6 @@
 #error "Aeropendulum ESC full-scale upper limit must be set in the plant config."
 #endif
 
-#ifndef AEROPENDULUM_HORIZON_THRESHOLD_RAD
-#error "AEROPENDULUM_HORIZON_THRESHOLD_RAD must be set for open-loop protection."
-#endif
-
 namespace {
 constexpr uint32_t wifiConnectTimeoutMs = 15000;
 
@@ -49,14 +44,11 @@ EscActuator esc(
   AEROPENDULUM_ACTUATOR_1_FULL_SCALE_LOWER_LIMIT,
   AEROPENDULUM_ACTUATOR_1_FULL_SCALE_UPPER_LIMIT);
 Bmi160AngleSensor angleSensor;
-HorizonProtectedActuator protectedEsc(
-  esc,
-  AEROPENDULUM_HORIZON_THRESHOLD_RAD);
-ExperimentRunner experimentRunner(protectedEsc, angleSensor);
+ExperimentRunner experimentRunner(esc, angleSensor);
 WifiCommandServer commandServer;
 
 void halt() {
-  protectedEsc.stop();
+  esc.stop();
 
   while (true) {
     delay(1000);
@@ -79,7 +71,7 @@ void setup() {
     halt();
   }
 
-  protectedEsc.stop();
+  esc.stop();
   experimentRunner.begin();
 
   commandServer.begin(

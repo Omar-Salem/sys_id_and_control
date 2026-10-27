@@ -3,7 +3,7 @@
     "host": "aeropendulum.local",
     "port": 4210,
     "timeoutSeconds": 5,
-    "sampleRateHz": 300,
+    "sampleRateHz": 200,
     "pins": {
       "esc": 12
     }
