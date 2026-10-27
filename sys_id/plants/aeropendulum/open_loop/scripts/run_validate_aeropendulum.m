@@ -79,6 +79,23 @@ try
             'No stable final window sequence was established. Review window mean, drift and RMS before filter design.');
     end
 
+    dynamicNoise = AeropendulumDynamicNoiseAcquisition.run( ...
+        cfg, protocol, aeropendulumValidation.SystemDynamics, readFromRest);
+    rawRuns.NoiseProfile = [rawRuns.NoiseProfile; dynamicNoise.RawRuns];
+    noiseProfile.DynamicCapture = dynamicNoise;
+    aeropendulumValidation.RawRuns = rawRuns;
+    steadyPolicy = AeropendulumFilterDesignPolicy(cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
+    rawColumn = find(string({cfg.outputs.name}) == "rawPitchAngle", 1);
+    operationalPolicy = measurement_filtering.OperationalFilterDesignPolicy( ...
+        steadyPolicy, dynamicNoise, rawColumn, cfg.validation.noiseProfile.dynamic.maximumNoiseToResponseSpanRatio);
+    operationalEvidence = operationalPolicy.prepare();
+    noiseProfile = operationalEvidence.Assessment;
+    noiseProfile.FreeCapture = freeNoiseCapture;
+    noiseProfile.DynamicCapture = dynamicNoise;
+    aeropendulumValidation.NoiseProfile = noiseProfile;
+    save_noise_profile_result(plantRoot, cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
+    fprintf('Operational noise profile clean: %d.\n', noiseProfile.SignalIsClean);
+
     %% Stage 5: FilterDesign: prepare a replacement only when the measurement is noisy.
     if ~noiseProfile.SignalIsClean
         currentStage = "FilterDesign";
@@ -86,7 +103,7 @@ try
             'ProtectedBandUpperHz', 3*max([aeropendulumValidation.SystemDynamics.BandwidthHz, ...
             aeropendulumValidation.SystemDynamics.BandwidthUpperConfidenceHz]), ...
             'NoiseLimits', cfg.validation.noiseProfile);
-        policy = AeropendulumFilterDesignPolicy(cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
+        policy = operationalPolicy;
         designer = measurement_filtering.MeasurementFilterDesigner(cfg.measurementFilter, requirements, policy);
         filterDesign = designer.run();
         fprintf('\nFilter design %s: %s\n', filterDesign.Status, filterDesign.Reason);
@@ -105,6 +122,9 @@ try
             fprintf('Worst-window replay: RMS %.2f%% of response span; in-band %.2f%%; noise headroom %.1f%% (required %.1f%%).\n', ...
                 100*filterDesign.WorstRmsNoiseRatio, 100*filterDesign.WorstInBandNoiseRatio, ...
                 100*filterDesign.NoiseHeadroomFraction, 100*cfg.measurementFilter.minimumNoiseHeadroomFraction);
+            fprintf('Dynamic noise replay: %.2f%% of response span (limit %.2f%%).\n', ...
+                100*filterDesign.Assessment.DynamicMetrics.NoiseRatio, ...
+                100*cfg.validation.noiseProfile.dynamic.maximumNoiseToResponseSpanRatio);
             fprintf('Generated firmware filter: %s\n', filterDesign.FirmwareHeaderPath);
         end
         dataRoot = fullfile(plantRoot, 'data');
@@ -115,14 +135,14 @@ try
         aeropendulumValidation.FilterDesign = filterDesign;
         save(filterDesign.ArtifactPath, 'cfg', 'aeropendulumValidation');
         if filterDesign.RequiresFirmwareValidation
-            fprintf('Motor is off. Rebuild and deploy the firmware, then rerun validation before Repeatability.\n');
+            fprintf('Motor is off. Rebuild and deploy the firmware, then rerun steady and dynamic validation.\n');
             systemDynamics = aeropendulumValidation.SystemDynamics;
             return
         end
     end
     NoiseProfileAnalysis.require_clean_signal(noiseProfile);
 
-    %% Stage 6: repeat the bounded two-tone profile using the shared repeatability gate.
+    %% Stage 6: independent repeatability acceptance with fresh captures.
     currentStage = "Repeatability";
     repeatabilityPolicy = AeropendulumRepeatabilityPolicy(stepCommandUs);
     readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
@@ -161,4 +181,14 @@ end
 artifactPath = fullfile(dataRoot, 'aeropendulum_repeatability.mat');
 save(artifactPath, 'cfg', 'repeatability');
 fprintf('Saved repeatability captures and diagnostics before the acceptance gate: %s\n', artifactPath);
+end
+
+function save_noise_profile_result(plantRoot, cfg, systemDynamics, noiseProfile)
+dataRoot = fullfile(plantRoot, 'data');
+if ~isfolder(dataRoot)
+    mkdir(dataRoot);
+end
+artifactPath = fullfile(dataRoot, 'aeropendulum_noise_profile.mat');
+save(artifactPath, 'cfg', 'systemDynamics', 'noiseProfile');
+fprintf('Saved independent noise-profile evidence: %s\n', artifactPath);
 end

@@ -32,8 +32,7 @@ reuse one baseline throughout their respective sessions; results retain it.
 
 ## Validation
 
-`validate_aeropendulum` runs five stages, with conditional FilterDesign between
-NoiseProfile and Repeatability:
+`validate_aeropendulum` collects steady and dynamic noise evidence before conditional filter design:
 
 1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
    step command. The measured baseline is around 1.6 rad and pitch decreases
@@ -54,39 +53,45 @@ NoiseProfile and Repeatability:
    with fitted settling time plus a bandwidth-derived analysis window for both
    the motor-off baseline and powered hold. Initial motor-off settling, powered
    transients and the final motor-off tail are excluded from noise analysis.
-   Completed acquisitions stop the motor. Analysis uses only motor-off and bounded
+   Completed acquisitions stop the motor. Steady analysis uses motor-off and bounded
    free-step evidence. Native-bin spectra, in-band RMS, total RMS and window
    stability are reported, preserving the early transient windows as diagnostics.
    The shared cleanliness gate checks finite output, response span, spectral
    resolution and the configured noise limits on the established steady sequence.
    Both plants use the shared dynamics-band spectrum and residual spectrogram.
-5. Repeatability: after the noise gate passes, the shared `RepeatabilityAnalysis`
-   acquires five identical 5-second two-tone profiles between motor-off and the
-   selected step-command ceiling, using the same bandwidth-scaled waveform as DC motor,
-   with motor-off resets and cooldowns based on fitted settling time. The same
-   response-normalized scatter metrics and 5% failure threshold apply. The
-   shared rest check runs before every run, extending motor-off observation
-   in two-second blocks until the original hanging baseline is recovered.
-   Repeatability captures are retained even if its gate fails. Per-run diagnostics
-   compare each response with the other runs' median: command mismatches,
-   baseline mean/slope, timestamp cadence error, peak deviation, and descriptive
-   lag/gain/offset fits on a common interior. Colored traces identify each run.
-   These fits never alter acceptance metrics. The full result and captures are
-   saved before the gate to `data/aeropendulum_repeatability.mat`; inspect
-   `repeatability.Diagnostics.RunTable` after a failed run.
+   Noise profiling then acquires its own moving-operation trials through
+   `AeropendulumDynamicNoiseAcquisition`: five bounded two-tone captures by default,
+   each covering two cycles of the lower bandwidth-scaled tone. Motor-off resets
+   use fitted settling time, and the rest guard runs before every trial. Trial
+   count, cycle coverage and the dynamic noise limit belong to
+   `validation.noiseProfile.dynamic`. Time-local robust residuals across these
+   unaligned trials measure response variation without treating the commanded
+   plant response itself as noise. These are independent of repeatability data.
+5. Filter design: when either steady or dynamic noise profiling fails, replay
+   raw diagnostic channels from the noise-profile step and dynamic trials. Each
+   full acquisition is filtered independently, including reset periods, using
+   firmware initialization and single-precision coefficients. Candidates must
+   pass steady and dynamic noise limits and gain/phase constraints. Dynamic
+   residual spectra also contribute notch candidates. Candidate reports include
+   dynamic noise headroom. Reduced RMS does not demonstrate correction of bias,
+   aliasing or performance outside the captured operating conditions.
+6. Repeatability: after noise profiling and filter validation pass, the unchanged
+   shared `RepeatabilityAnalysis` acquires five fresh 5-second bounded two-tone
+   runs. It enforces its own 5% threshold immediately. Its captures are never
+   inputs to filter design. Diagnostics report starting conditions, command
+   mismatches, cadence, peak deviations and descriptive lag/gain/offset fits;
+   these fits never alter acceptance. Results are saved before the gate to
+   `data/aeropendulum_repeatability.mat`.
 
-When the signal is not clean, FilterDesign reuses the captured raw-pitch diagnostic
-to design a replacement SOS filter. No additional experiment is acquired.
-It replays the complete recorded step causally, with single-precision
-coefficients and the same constant-input initialization as firmware. Motor-off
-and motor-on results remain separate. Reduced RMS does not demonstrate correction
-of bias or aliased vibration, or performance outside the recorded command range.
+Noise-profile evidence is saved separately to `data/aeropendulum_noise_profile.mat`.
 
 `measurement_filtering.MeasurementFilterDesigner`, `measurement_filtering.MeasurementFilterCandidates` and
 `measurement_filtering.MeasurementFilterDesignReport` live in the root `+measurement_filtering` package. The designer
 accepts filter settings, explicit sample-rate/band/noise requirements and a
 `measurement_filtering.MeasurementFilterDesignPolicy`. `AeropendulumFilterDesignPolicy` selects the
-pendulum's diagnostic channel and fixes the steady replay interval; the shared
+pendulum's diagnostic channel and fixes the steady replay interval.
+`measurement_filtering.OperationalFilterDesignPolicy` combines it with repeated
+dynamic records and reports dynamic headroom per candidate. The shared
 engine has no dependency on angle channels, plant configuration or acquisition.
 Other plants can implement the same evidence/assessment contract without copying
 the search, ranking, replay implementation or reporting.
@@ -140,7 +145,7 @@ captures are saved to the fixed `data/aeropendulum_filter_design.mat` artifact.
 `aeropendulumValidation.FilterDesign` contains the design and replay results.
 The current run returns with `RequiresFirmwareValidation = true` and `Passed = false`.
 Rebuild and deploy firmware, then rerun validation to refit dynamics and verify
-fresh measurements before Repeatability. The stage does not flash firmware.
+fresh steady and dynamic measurements. The stage does not flash firmware.
 
 Before acquisition, `aeropendulumValidation.HorizontalHover` assesses horizontal
 torque balance from `thrust * motorArm = mass * g * COMArm`. It compares nominal

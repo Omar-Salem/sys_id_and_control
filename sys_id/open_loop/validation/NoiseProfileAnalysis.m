@@ -82,6 +82,10 @@ classdef NoiseProfileAnalysis
                 ~noiseProfile.Checks.SteadyStateEstablished
             failedCriteria(end + 1) = "consecutive windows did not establish steady state";
         end
+        if ismember('DynamicNoiseClean', fieldnames(noiseProfile.Checks)) && ...
+                ~noiseProfile.Checks.DynamicNoiseClean
+            failedCriteria(end + 1) = "dynamic noise trials exceed the response-variation limit";
+        end
         if ~noiseProfile.Checks.OutputFinite
             failedCriteria(end + 1) = "output contains non-finite samples";
         end

@@ -57,7 +57,7 @@ classdef MeasurementFilterDesigner
         result.ProtectedBandUpperHz = protectedBand;
         specifications = measurement_filtering.MeasurementFilterCandidates.build(settings, fs, protectedBand, rawAssessment.Spectrum);
         frequencyHz = linspace(0, protectedBand, 128).';
-        rows = zeros(0, 11);
+        rows = zeros(0, 12);
         bestUtilization = Inf;
         for specification = specifications
             order = specification.Order;
@@ -71,16 +71,21 @@ classdef MeasurementFilterDesigner
             inBandRatio = NaN;
             utilization = Inf;
             windowsResolved = false;
+            operationalUtilization = NaN;
             if dynamicsPreserved
-                assessment = obj.Policy.assess(double(obj.apply_filter(sos, rawOutput)));
+                assessment = obj.Policy.assess(double(obj.Policy.replay(sos, rawOutput)));
                 signalClean = assessment.SignalIsClean;
                 [rmsRatio, inBandRatio, utilization, windowsResolved] = ...
                     obj.noise_budget(assessment);
+                operationalUtilization = obj.Policy.operational_noise_utilization(assessment);
+                if ~isnan(operationalUtilization)
+                    utilization = max(utilization, operationalUtilization);
+                end
             end
             accepted = dynamicsPreserved && signalClean && windowsResolved && ...
                 utilization <= 1-settings.minimumNoiseHeadroomFraction;
             rows(end + 1, :) = [order, cutoff, gainError, phaseLag, signalClean, ...
-                rmsRatio, inBandRatio, 1-utilization, windowsResolved, accepted, stable]; %#ok<AGROW>
+                rmsRatio, inBandRatio, 1-utilization, windowsResolved, accepted, stable, operationalUtilization]; %#ok<AGROW>
             % Prefer the largest worst-window noise reserve; equal reserve
             % prefers less phase distortion, then the simpler filter.
             key = [utilization, phaseLag, order, -cutoff];
@@ -113,7 +118,7 @@ classdef MeasurementFilterDesigner
         result.Candidates.NotchCenterHz = [specifications.NotchCenterHz].';
         result.Candidates.NotchBandwidthHz = [specifications.NotchBandwidthHz].';
         if ~result.RequiresFirmwareValidation
-            result.Reason = "No candidate met the gain/phase limits and required noise headroom across a consecutive stable window sequence.";
+            result.Reason = "No candidate met the gain/phase limits and required noise headroom across steady and supplied operational evidence.";
         end
         end
     end
@@ -206,7 +211,7 @@ classdef MeasurementFilterDesigner
         function candidates = candidate_table(rows, settings, noiseLimits)
         candidates = array2table(rows, 'VariableNames', ...
             {'Order', 'CutoffHz', 'GainErrorDb', 'PhaseLagDegrees', 'SignalClean', ...
-            'WorstRmsNoiseRatio', 'WorstInBandNoiseRatio', 'NoiseHeadroomFraction', 'WindowsResolved', 'Accepted', 'StableAndUnityDc'});
+            'WorstRmsNoiseRatio', 'WorstInBandNoiseRatio', 'NoiseHeadroomFraction', 'WindowsResolved', 'Accepted', 'StableAndUnityDc', 'OperationalNoiseUtilization'});
         candidates.GainMarginDb = settings.maximumPassbandLossDb-candidates.GainErrorDb;
         candidates.PhaseMarginDegrees = settings.maximumPhaseLagDegrees-candidates.PhaseLagDegrees;
         candidates.ReplayEvaluated = logical(candidates.StableAndUnityDc) & ...
@@ -220,8 +225,8 @@ classdef MeasurementFilterDesigner
             100*(candidates.NoiseHeadroomFraction-settings.minimumNoiseHeadroomFraction);
         candidates.FailedConditions = strings(height(candidates), 1);
         labels = ["stability/unity DC gain", "gain error", "phase lag", ...
-            "steady-sequence noise gate", "stable resolved window sequence", ...
-            "total RMS reserve", "in-band RMS reserve", "replay not evaluated"];
+            "measurement cleanliness gate", "stable resolved window sequence", ...
+            "total RMS reserve", "in-band RMS reserve", "replay not evaluated", "dynamic noise reserve"];
         for index = 1:height(candidates)
             replayed = candidates.ReplayEvaluated(index);
             passed = [logical(candidates.StableAndUnityDc(index)), ...
@@ -230,7 +235,8 @@ classdef MeasurementFilterDesigner
                 ~replayed || candidates.WindowsResolved(index), ...
                 ~replayed || candidates.RmsHeadroomPercent(index) >= 100*settings.minimumNoiseHeadroomFraction, ...
                 ~replayed || candidates.InBandHeadroomPercent(index) >= 100*settings.minimumNoiseHeadroomFraction, ...
-                replayed];
+                replayed, ~replayed || isnan(candidates.OperationalNoiseUtilization(index)) || ...
+                    candidates.OperationalNoiseUtilization(index) <= 1-settings.minimumNoiseHeadroomFraction];
             candidates.FailedConditions(index) = strjoin(labels(~passed), ", ");
         end
         end

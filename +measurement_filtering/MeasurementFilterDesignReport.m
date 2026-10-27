@@ -24,7 +24,7 @@ classdef MeasurementFilterDesignReport
         fprintf('Headroom = 100*(1 - measured/limit); negative headroom exceeds the validation limit.\n');
         fprintf('Reserve margin is headroom minus the required %.1f%%, in percentage points.\n', ...
             100*settings.minimumNoiseHeadroomFraction);
-        fprintf('NaN noise values mean NOT EVALUATED because the dynamics constraints failed.\n');
+        fprintf('NaN noise values mean NOT EVALUATED; NaN dynamic headroom also indicates no dynamic evidence policy was supplied.\n');
         noise = candidates(:, {'Family', 'Order', 'CutoffHz', 'AchievedCutoffHz', 'NotchCenterHz', 'NotchBandwidthHz', 'ReplayEvaluated', 'SignalClean', ...
             'WindowsResolved'});
         noise.WorstRmsPercent = 100*candidates.WorstRmsNoiseRatio;
@@ -32,6 +32,7 @@ classdef MeasurementFilterDesignReport
         noise.RmsHeadroomPercent = candidates.RmsHeadroomPercent;
         noise.InBandHeadroomPercent = candidates.InBandHeadroomPercent;
         noise.ReserveMarginPercentagePoints = candidates.ReserveMarginPercentagePoints;
+        noise.DynamicHeadroomPercent = 100*(1-candidates.OperationalNoiseUtilization);
         noise.Accepted = candidates.Accepted;
         noise.FailedConditions = candidates.FailedConditions;
         % Skipped checks must not be presented as failed measurements.

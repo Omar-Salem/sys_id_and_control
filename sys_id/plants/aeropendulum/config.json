@@ -26,6 +26,13 @@
       "isolatedSpikeJumpFloorComment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
     },
     "noiseProfile": {
+      "dynamic": {
+        "runCount": 5,
+        "minimumCycles": 2,
+        "minimumCyclesComment": "Active duration covers this many cycles of the lower bandwidth-scaled excitation tone. Resets use fitted settling time.",
+        "maximumNoiseToResponseSpanRatio": 0.05,
+        "maximumNoiseToResponseSpanRatioComment": "Maximum P95 robust residual across independently acquired dynamic noise trials. This does not replace the separate repeatability gate."
+      },
       "steadyWindow": {
         "minimumConsecutiveWindows": 2,
         "maximumDriftToResponseSpanRatio": 0.01,
@@ -49,7 +56,7 @@
     "maximumPhaseLagDegrees": 15.0,
     "maximumPhaseLagDegreesComment": "Maximum added phase lag through the protected useful band. Fresh firmware validation is required after deployment.",
     "minimumNoiseHeadroomFraction": 0.0,
-    "minimumNoiseHeadroomFractionComment": "Optional extra reserve below validation noise limits in selected steady windows. Disabled by default pending identification evidence; not a statistical confidence bound.",
+    "minimumNoiseHeadroomFractionComment": "Optional extra reserve below validation noise limits in selected steady windows and repeated dynamic captures. Disabled by default pending identification evidence; not a statistical confidence bound.",
     "notchMaximumPeakCount": 2,
     "notchMinimumPeakToMedianRatio": 10,
     "notchBandwidthToCenterRatios": [0.02, 0.05, 0.10],
