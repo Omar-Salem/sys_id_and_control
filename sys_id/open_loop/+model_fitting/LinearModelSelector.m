@@ -313,15 +313,10 @@ classdef LinearModelSelector
 
         function [candidates, equivalent] = mark_validation_practical_equivalence( ...
                 candidates, indices, margin, globalComparison)
-        [~, position] = min([candidates(indices).ValidationMeanNrmse]);
-        bestRuns = candidates(indices(position)).ValidationNrmseByExperiment(:);
-        equivalent = false(numel(indices), 1);
+        equivalent = model_fitting.ModelFitMetrics.practical_equivalence( ...
+            {candidates(indices).ValidationNrmseByExperiment}, margin);
         for position = 1:numel(indices)
             index = indices(position);
-            runs = candidates(index).ValidationNrmseByExperiment(:);
-            equivalent(position) = numel(runs) == numel(bestRuns) && ...
-                all(isfinite(runs)) && all(isfinite(bestRuns)) && ...
-                mean(runs - bestRuns) <= margin && all(runs - bestRuns <= margin);
             if globalComparison
                 candidates(index).GlobalValidationPracticalEquivalent = equivalent(position);
                 candidates(index).GlobalValidationPracticalEquivalenceMargin = margin;

@@ -43,6 +43,7 @@ try
     estimated_order = richness.EstimatedOrder;
     richness_check_table = richness.CheckTable;
     richness_diagnosis_table = richness.DiagnosisTable;
+    DataRichnessAnalysis.require_usable(richness);
 
     %% Stage 5: fit and rank linear model candidates.
     modelFitter = model_fitting.LinearModelFitter();

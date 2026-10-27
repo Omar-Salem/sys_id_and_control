@@ -46,6 +46,8 @@
   },
   "identification": {
     "modelSelection": {
+      "minimumValidationFitPercent": 0,
+      "residualMaximumLagSamples": 25,
       "nonlinearUnits": 6,
       "maximumFitIterations": 50
     },

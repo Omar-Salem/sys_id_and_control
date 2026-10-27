@@ -114,7 +114,7 @@ in-band prerequisites cannot be rescued by this low-pass stage. If no candidate
 meets every limit, the original clean-signal gate still stops validation.
 
 An accepted candidate generates
-`firmware/plants/aeropendulum/aeropendulum_open_loop/src/generated_measurement_filter/GeneratedMeasurementFilter.h`.
+`firmware/plants/aeropendulum/aeropendulum_common/src/generated_measurement_filter/GeneratedMeasurementFilter.h`.
 The firmware wrapper uses it when present and otherwise bypasses unchanged.
 Generated coefficients are checked for stability and unity DC gain; firmware
 compilation rejects a mismatched sample rate. Design results, configuration and
@@ -180,20 +180,32 @@ The script follows the DC motor stage order:
    captures are saved before filtered-output excursion and response checks.
    Model datasets use command above motor-off and filtered angle relative to the
    powered-step hanging baseline; the original captures remain available.
-4. Richness: block fitting if inputs lack command levels, conditioning or frequency
-   excitation, or if output response is too small relative to baseline noise.
-   Reuse the DC motor's `n4sid`/Hankel singular-value order discovery, then check
-   input conditioning with twice the estimated order. `richness.CheckTable`
-   records results; gate defaults live in the analysis class. The discovered
-   linear order guides nonlinear candidate complexity over the captured range.
-   Long single-pulse captures can fail the frequency gate. The step energy bound
+4. Richness: use the same `DataRichnessAnalysis` as the DC motor. Discover the
+   order with `n4sid`/Hankel singular values, then check mean-centered input
+   conditioning with twice that order and input power above the fitted bandwidth.
+   A FAIL blocks fitting; MARGINAL is retained as a diagnosis. Results and reasons
+   are saved in `richness.CheckTable` and `richness.DiagnosisTable`. This input
+   richness check does not infer a noise baseline from the start of a continuous
+   waveform or require different amplitude ranges across chirp repetitions.
+   Output validation remains separate. The discovered linear order guides
+   nonlinear candidate complexity over the captured range. The step energy bound
    does not establish an envelope for repeated APRBS or chirp excitation.
 5. Models: initialize and fit the nonlinear EOM, sigmoid-network NLARX and
-   Hammerstein-Wiener candidates. Training fits parameters; validation ranks by
-   worst experiment fit, mean fit, then parameter count. Independent test data
-   evaluates the winner without refitting or reselection. Candidate orders come
+   Hammerstein-Wiener candidates. Training fits parameters; every accepted model
+   must meet `minimumValidationFitPercent` on every validation run. Within each
+   family and then across family finalists, paired per-run NRMSE equivalence uses
+   the measured repeated-validation spread. Within that band, prefer available
+   residual diagnostics and fewer parameters before actual loss and residual
+   tie-breakers. Residual correlations are diagnostics, not whiteness guarantees
+   for chirps. `BestCandidate`, `FamilyFinalists`, rejected candidates and the
+   measured equivalence margin are retained. Independent test data evaluates the
+   winner without refitting or reselection. Candidate orders come
    from richness analysis; nonlinear network size and iteration limits are under
    `identification.modelSelection`, matching the DC motor configuration structure.
+   NLARX and Hammerstein-Wiener search delays 1–6 samples plus the measured step
+   delay rounded to samples and its immediate neighbors. The nonlinear EOM
+   models actuator lag but has no explicit transport-delay element; its model
+   notes record this limitation. EOM parameters remain free initial guesses.
 6. Uncertainty: compare the best candidate from each family on the same validation
    inputs. `modelUncertainty` reports model-family spread and measured residuals
    over sufficiently excited spectral bins, with per-experiment input/angle ranges.

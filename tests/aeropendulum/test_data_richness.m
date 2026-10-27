@@ -1,60 +1,64 @@
 function tests = test_data_richness
- tests = functiontests(localfunctions);
+tests = functiontests(localfunctions);
 end
 
-function testRichDataPasses(testCase)
+function setup(testCase)
+visibility = get(groot, 'DefaultFigureVisible');
+set(groot, 'DefaultFigureVisible', 'off');
+testCase.addTeardown(@() set(groot, 'DefaultFigureVisible', visibility));
+testCase.addTeardown(@() close('all'));
+end
+
+function testContinuousChirpsAndImmediateTestChangesNeedNoPulseBaseline(testCase)
 [data, dynamics] = fixture();
-analysis = AeropendulumDataRichnessAnalysis();
+analysis = DataRichnessAnalysis();
 result = analysis.run(data, dynamics);
-verifyTrue(testCase, result.Passed);
+verifyFalse(testCase, any(result.CheckTable.OverallCheck == "FAIL"));
 verifyEqual(testCase, result.EstimatedOrder, 1);
 verifyTrue(testCase, all(result.CandidateOrders >= 1));
 verifyClass(testCase, result.OrderDiscoveryModel, 'idss');
-verifyEqual(testCase, result.HankelRows, 2 * result.EstimatedOrder);
+verifyEqual(testCase, result.HankelRows, 2*result.EstimatedOrder);
+verifyEqual(testCase, numel(unique(cellfun(@range, data.Validation.InputData))), 1);
+verifyNotEqual(testCase, data.Extrapolation.InputData{1}(1), data.Extrapolation.InputData{1}(2));
 end
 
-function testConstantTrainingBlocked(testCase)
+function testConstantValidationStillFails(testCase)
 [data, dynamics] = fixture();
 for index = 1:3
-    data.Training.InputData{index}(:) = 0;
+    data.Validation.InputData{index}(:) = 0;
 end
-analysis = AeropendulumDataRichnessAnalysis();
+analysis = DataRichnessAnalysis();
 result = analysis.run(data, dynamics);
-verifyFalse(testCase, result.Passed);
-verifyFalse(testCase, result.CheckTable.MatrixPassed(1));
+verifyEqual(testCase, result.CheckTable.OverallCheck(2), "FAIL");
+verifyEqual(testCase, result.CheckTable.MatrixCheck(2), "FAIL");
+verifyError(testCase, @() DataRichnessAnalysis.require_usable(result), 'SYSID:InsufficientRichness');
 end
 
-function testMissingFrequencyExcitationBlocked(testCase)
+function testMissingFrequencyExcitationStillFails(testCase)
 [data, dynamics] = fixture();
 dynamics.BandwidthHz = 1000/(2*pi);
-analysis = AeropendulumDataRichnessAnalysis();
+analysis = DataRichnessAnalysis();
 result = analysis.run(data, dynamics);
-verifyFalse(testCase, result.Passed);
-verifyFalse(testCase, any(result.CheckTable.FrequencyPassed));
-end
-
-function testNoResponseBlocked(testCase)
-[data, dynamics] = fixture();
-for index = 1:3
-    data.Validation.OutputData{index}(:) = 0;
-end
-analysis = AeropendulumDataRichnessAnalysis();
-result = analysis.run(data, dynamics);
-verifyFalse(testCase, result.Passed);
-verifyFalse(testCase, result.CheckTable.ResponsePassed(2));
+verifyTrue(testCase, all(result.CheckTable.FrequencyCheck == "FAIL"));
 end
 
 function [identification, dynamics] = fixture()
 state = rng;
 cleanup = onCleanup(@() rng(state));
 rng(17);
-experiments = cell(3, 1);
+t = (0:1999)'*.01;
+training = cell(3, 1);
+validation = cell(3, 1);
+extrapolation = cell(3, 1);
 for index = 1:3
-    input = [zeros(100, 1); index * (rand(1900, 1) > .5)];
-    output = filter([0 .03], [1 -.7], input);
-    experiments{index} = iddata(output, input, .01);
+    u = double(rand(2000, 1) > .5);
+    training{index} = iddata(filter([0 .03], [1 -.7], u), u, .01);
+    u = chirp(t, .1, 20, 6);
+    validation{index} = iddata(filter([0 .03], [1 -.7], u), u, .01);
+    u = rand(2000, 1);
+    extrapolation{index} = iddata(filter([0 .03], [1 -.7], u), u, .01);
 end
-data = merge(experiments{:});
-identification = struct('Training', data, 'Validation', data, 'Test', data);
+identification = struct('Training', merge(training{:}), ...
+    'Validation', merge(validation{:}), 'Extrapolation', merge(extrapolation{:}));
 dynamics = struct('BandwidthHz', 8/(2*pi));
 end

@@ -4,7 +4,7 @@
 #include <OpenLoopExperimentRunner.h>
 #include <ResultSample.h>
 
-#include "MeasurementFilter.h"
+#include <MeasurementFilter.h>
 #include "HorizonProtectedActuator.h"
 
 #ifndef AEROPENDULUM_CONTROL_LOOP_RATE_HZ

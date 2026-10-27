@@ -4,16 +4,9 @@ close all;
 
 plantRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
-thrustStandRoot = fullfile(fileparts(plantRoot), "thrust_stand");
-mapFiles = dir(fullfile(thrustStandRoot, "thrust_stand_static_map_*.mat"));
-if isempty(mapFiles)
-    error('AeropendulumValidation:MissingThrustMap', ...
-        'Run the thrust-stand static-map calibration before validation.');
-end
-[~, latestIndex] = max([mapFiles.datenum]);
-thrustMapPath = fullfile(mapFiles(latestIndex).folder, mapFiles(latestIndex).name);
-thrustMapArtifact = load(thrustMapPath, "thrustMapFitNewton");
-horizontalHover = AeropendulumHoverAssessment.assess(cfg, thrustMapArtifact.thrustMapFitNewton);
+[stepSelection, thrustMapFitNewton, thrustMapPath] = ...
+    AeropendulumStepSetup.prepare(cfg, plantRoot);
+horizontalHover = AeropendulumHoverAssessment.assess(cfg, thrustMapFitNewton);
 fprintf('Horizontal torque balance (static map): %.3f N required; %.3f N available.\n', ...
     horizontalHover.NominalRequiredThrustNewton, horizontalHover.MaximumMappedThrustNewton);
 fprintf('With uncertainty: %.3f N required; %.3f N available.\n', ...
@@ -29,17 +22,7 @@ else
         horizontalHover.EvaluatedCommandLimitsUs);
 end
 fprintf('Reaching and sustained controlled hover remain unverified by the static map.\n');
-stepSelection = AeropendulumStepSafety.select_step(cfg, thrustMapArtifact.thrustMapFitNewton);
 stepCommandUs = stepSelection.CommandUs;
-fprintf('Energy-bounded step: %.0f us; thrust allowance %.0f%%; energy reserve %.0f%%.\n', ...
-    stepCommandUs, 100 * stepSelection.ThrustMapRelativeUncertainty, ...
-    100 * stepSelection.EnergyReserveFraction);
-
-limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
-if size(limits, 1) ~= 1 || stepCommandUs <= limits(1, 1) || stepCommandUs > limits(1, 2)
-    error('AeropendulumValidation:InvalidStepCommand', ...
-        'The selected step requires one actuator and must be above baseline within its configured limits.');
-end
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
 restGuard = AeropendulumRestGuard();
 readFromRest = @(runCfg, runProtocol, commands, runName) ...
@@ -61,7 +44,7 @@ currentStage = "OutputSanity";
 try
     %% Stage 1: validate output with a staircase up to the energy-bounded step.
     outputSanityAnalysis = AeropendulumOutputSanityAnalysis( ...
-        cfg, protocol, thrustMapArtifact.thrustMapFitNewton, readFromRest);
+        cfg, protocol, thrustMapFitNewton, readFromRest);
     outputSanity = outputSanityAnalysis.run();
     aeropendulumValidation.OutputSanity = outputSanity;
     aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineAngleRadians;
@@ -106,7 +89,7 @@ try
         fprintf('\nFilter design %s: %s\n', filterDesign.Status, filterDesign.Reason);
         if filterDesign.RequiresFirmwareValidation
             firmwareRoot = fullfile(fileparts(fileparts(fileparts(plantRoot))), ...
-                'firmware', 'plants', 'aeropendulum', 'aeropendulum_open_loop');
+                'firmware', 'plants', 'aeropendulum', 'aeropendulum_common');
             filterDesign.FirmwareHeaderPath = MeasurementFilterCodeWriter.write( ...
                 fullfile(firmwareRoot, 'src', 'generated_measurement_filter'), ...
                 filterDesign.SecondOrderSections, cfg.mcu.sampleRateHz);

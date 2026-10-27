@@ -33,6 +33,13 @@ classdef DataRichnessAnalysis
     end
 
     methods (Static)
+        function require_usable(result)
+        if any(result.CheckTable.OverallCheck == "FAIL")
+            error('SYSID:InsufficientRichness', ...
+                'Dataset richness failed. Review richness.CheckTable and richness.DiagnosisTable before fitting.');
+        end
+        end
+
         function matrix = input_hankel_matrix(experiments, rowCount)
         blocks = cell(size(experiments));
         for experiment = 1:numel(experiments)

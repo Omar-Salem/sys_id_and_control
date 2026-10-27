@@ -50,6 +50,8 @@ classdef AeropendulumIdentificationAcquirer
             data.InputName = {'escPulseWidthAboveMotorOff'};
             data.OutputName = {'angleFromHanging'};
             identification.DataSets(index).IdData = data;
+            identification.DataSets(index).InputSamples = data.InputData;
+            identification.DataSets(index).OutputSamples = data.OutputData;
         end
         identification.Training = identification.DataSets(1).IdData;
         identification.Validation = identification.DataSets(2).IdData;
@@ -57,6 +59,9 @@ classdef AeropendulumIdentificationAcquirer
         identification.Test = identification.Extrapolation;
         identification.CommandLimits = [baselineCommand maximumCommand];
         identification.RawRuns = captures;
+        identification.Coordinates = struct('InputOffsetUs', baselineCommand, ...
+            'OutputOffsetRadians', baselineAngle, ...
+            'Description', "Model data is command above motor-off and filtered angle from hanging; RawRuns retains original coordinates.");
         trainingAngles = vertcat(identification.Training.OutputData{:});
         validationAngles = vertcat(identification.Validation.OutputData{:});
         testAngles = vertcat(identification.Test.OutputData{:});

@@ -14,7 +14,8 @@ initialRandomState = rng;
 fitter = model_fitting.NonlinearModelComparison();
 result = fitter.run(specifications, training, validation, test);
 verifyEqual(testCase, result.BestCandidateName, "correct");
-verifyEqual(testCase, numel(result.Candidates), 2);
+verifyEqual(testCase, numel(result.Candidates)+numel(result.RejectedCandidates), 2);
+verifyEqual(testCase, result.BestCandidate.Model, result.BestModel);
 verifyEqual(testCase, result.Failures(1).Name, "broken");
 verifyTrue(testCase, result.TestMetrics.Available);
 verifyEqual(testCase, rng, initialRandomState);
@@ -32,10 +33,56 @@ end
 function testModelSearchUsesDiscoveredCandidateOrders(testCase)
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specifications = AeropendulumModelInitializer.candidates([], [1 3], cfg.identification.modelSelection);
+specifications = AeropendulumModelInitializer.candidates([], [1 3], cfg.identification.modelSelection, 1);
 verifyEqual(testCase, string({specifications.Name}), ...
-    ["Nonlinear EOM", "Sigmoid NLARX order 1", "Hammerstein-Wiener order 1", ...
-    "Sigmoid NLARX order 3", "Hammerstein-Wiener order 3"]);
+    ["Nonlinear EOM", "Sigmoid NLARX order 1 delay 1", "Hammerstein-Wiener order 1 delay 1", ...
+    "Sigmoid NLARX order 3 delay 1", "Hammerstein-Wiener order 3 delay 1"]);
+end
+
+function testAllBelowBaselineCandidatesAreRejected(testCase)
+[~, bad, data, ~] = fixture();
+bad.Parameters(3).Value = 1000;
+spec = struct('Name', "bad", 'Family', "idnlgrey", 'Fit', @(~) bad);
+fitter = model_fitting.NonlinearModelComparison();
+verifyError(testCase, @() fitter.run(spec, data, data, data), ...
+    'NonlinearComparison:NoCandidatesPassedScreening');
+end
+
+function testPairedEquivalenceMustHoldForEveryRun(testCase)
+losses = {[.1; .2], [.11; .21], [.09; .25]};
+actual = model_fitting.ModelFitMetrics.practical_equivalence(losses, .02);
+verifyEqual(testCase, actual, [true; true; false]);
+end
+
+function testEquivalentModelsPreferSimplicityWithoutUsingTestData(testCase)
+simple = idtf(1, 1, .02);
+complex = idtf([.99 .001], [1 -.009], .02);
+t = (0:.02:8).';
+u = sin(2*t)+.3*sin(7*t);
+y = lsim(tf(complex), u, t);
+data = iddata(y, u, .02);
+specs = [struct('Name', "simple", 'Family', "static", 'Fit', @(~) simple), ...
+    struct('Name', "complex", 'Family', "dynamic", 'Fit', @(~) complex)];
+settings = struct('MinimumValidationFitPercent', 0, 'ResidualMaximumLagSamples', 10, ...
+    'ValidationPracticalEquivalenceNrmse', 0);
+fitter = model_fitting.NonlinearModelComparison();
+exact = fitter.run(specs, data, data, data, settings);
+verifyEqual(testCase, exact.BestCandidateName, "complex");
+settings.ValidationPracticalEquivalenceNrmse = .05;
+equivalent = fitter.run(specs, data, data, data, settings);
+verifyEqual(testCase, equivalent.BestCandidateName, "simple");
+verifyEqual(testCase, numel(equivalent.FamilyFinalists), 2);
+verifyLessThan(testCase, equivalent.BestCandidate.FreeParameterCount, exact.BestCandidate.FreeParameterCount);
+end
+
+function testDelaySearchIncludesStepDelayAndDcMotorDefaults(testCase)
+delays = model_fitting.InputDelaySearch.candidates(.3, 1/300);
+verifyEqual(testCase, delays, [1:6 89:91]);
+root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
+specs = AeropendulumModelInitializer.candidates([], 1, cfg.identification.modelSelection, delays);
+verifyEqual(testCase, numel(specs), 1+2*numel(delays));
+verifyTrue(testCase, any(contains(string({specs.Name}), 'delay 90')));
 end
 
 function model = fail_fit(~)

@@ -7,7 +7,6 @@ scriptTimer = tic;
 try
     scriptRoot = fileparts(mfilename("fullpath"));
     plantRoot = fileparts(fileparts(scriptRoot));
-    sysIdRoot = fileparts(fileparts(plantRoot));
     configPath = fullfile(plantRoot, "config.json");
 
     cfg = config.ProjectConfig.build_cfg(configPath);
@@ -20,10 +19,8 @@ try
     settings = cfg.identification.modelSelection;
     % Validate search settings and available estimator interfaces before hardware use.
     AeropendulumModelInitializer.candidates([], 1, settings);
-    thrustMapPath = latest_artifact(fullfile(sysIdRoot, "plants", "thrust_stand"), ...
-        "thrust_stand_static_map_*.mat");
-    mapArtifact = load(thrustMapPath, "thrustMapFitNewton");
-    selection = AeropendulumStepSafety.select_step(cfg, mapArtifact.thrustMapFitNewton);
+    [selection, thrustMapFitNewton, thrustMapPath] = ...
+        AeropendulumStepSetup.prepare(cfg, plantRoot);
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
         mkdir(outputDirectory);
@@ -45,7 +42,7 @@ try
 
     %% Stage 2: find the aeropendulum breakaway command.
     deadzoneDiscovery = AeropendulumDeadzoneDiscovery( ...
-        cfg, protocol, mapArtifact.thrustMapFitNewton, readFromRest);
+        cfg, protocol, thrustMapFitNewton, readFromRest);
     deadzone = deadzoneDiscovery.run();
     save(outputPath, "deadzone", "-append");
 
@@ -60,14 +57,12 @@ try
     save(outputPath, "identification", "-append");
 
     %% Stage 4: verify dataset richness and discover the model order candidate.
-    richnessAnalysis = AeropendulumDataRichnessAnalysis();
+    richnessAnalysis = DataRichnessAnalysis();
     richness = richnessAnalysis.run(identification, systemDynamics);
     richness_check_table = richness.CheckTable;
+    richness_diagnosis_table = richness.DiagnosisTable;
     save(outputPath, "richness", "-append");
-    if ~richness.Passed
-        error('AeropendulumIdentification:InsufficientRichness', ...
-            'Dataset richness failed. Review the saved richness.CheckTable before fitting.');
-    end
+    DataRichnessAnalysis.require_usable(richness);
     estimated_order = richness.EstimatedOrder;
 
     %% Stage 5: fit and rank nonlinear model candidates.
@@ -75,12 +70,16 @@ try
         "CommandSpanUs", diff(identification.CommandLimits));
     modelInitializer = AeropendulumModelInitializer();
     initialModel = modelInitializer.run(cfg, systemDynamics, modelData, training);
-    specifications = AeropendulumModelInitializer.candidates(initialModel, richness.CandidateOrders, settings);
+    delaySamples = model_fitting.InputDelaySearch.candidates( ...
+        systemDynamics.InputDelay, 1/cfg.mcu.sampleRateHz);
+    specifications = AeropendulumModelInitializer.candidates(initialModel, richness.CandidateOrders, settings, delaySamples);
 
     modelFitter = model_fitting.NonlinearModelComparison();
-    modelFit = modelFitter.run(specifications, training, validation, test);
+    selectionSettings = struct('MinimumValidationFitPercent', settings.minimumValidationFitPercent, ...
+        'ResidualMaximumLagSamples', settings.residualMaximumLagSamples);
+    modelFit = modelFitter.run(specifications, training, validation, test, selectionSettings);
     candidateRows = modelFit.Candidates;
-    bestCandidate = candidateRows(1);
+    bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;
     save(outputPath, "best_model", "modelData", "modelFit", "-append");
 
@@ -104,17 +103,6 @@ try
 catch scriptError
     print_script_elapsed_time("Aeropendulum open-loop", scriptTimer, "failed");
     rethrow(scriptError);
-end
-
-
-function path = latest_artifact(root, pattern)
-files = dir(fullfile(root, pattern));
-if isempty(files)
-    error("AeropendulumIdentification:MissingCalibration", ...
-        "No %s under %s. Run the calibration first.", pattern, root);
-end
-[~, index] = max([files.datenum]);
-path = fullfile(files(index).folder, files(index).name);
 end
 
 

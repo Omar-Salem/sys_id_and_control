@@ -1,5 +1,18 @@
 classdef ModelFitMetrics
     methods (Static)
+        function equivalent = practical_equivalence(losses, margin)
+        means = cellfun(@mean, losses);
+        [~, best] = min(means);
+        reference = losses{best}(:);
+        equivalent = false(numel(losses), 1);
+        for index = 1:numel(losses)
+            runs = losses{index}(:);
+            equivalent(index) = numel(runs) == numel(reference) && ...
+                all(isfinite(runs)) && all(isfinite(reference)) && ...
+                mean(runs-reference) <= margin && all(runs-reference <= margin);
+        end
+        end
+
         function metrics = evaluate_dataset(data, model, comparisonOptions)
         [~, fitOutput] = compare(data, model, Inf, comparisonOptions);
         fitByExperiment = model_fitting.ModelFitMetrics.fit_by_experiment(fitOutput);

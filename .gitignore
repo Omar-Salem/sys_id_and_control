@@ -70,7 +70,7 @@ plants/aeropendulum/config.generated.json
 # Generated controller code
 firmware/plants/dc_motor/dc_motor_closed_loop/src/generated_pid_controller/
 firmware/plants/dc_motor/dc_motor_common/src/generated_measurement_filter/
-firmware/plants/aeropendulum/aeropendulum_open_loop/src/generated_measurement_filter/
+firmware/plants/aeropendulum/aeropendulum_common/src/generated_measurement_filter/
 
 *.fig
 *.png

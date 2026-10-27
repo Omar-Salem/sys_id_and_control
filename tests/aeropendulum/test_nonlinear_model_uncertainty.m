@@ -17,7 +17,7 @@ end
 
 function testIdenticalModelsHaveZeroSpread(testCase)
 [fit, data, settings] = fixture();
-fit.Candidates(2).Model = fit.BestModel;
+fit.FamilyFinalists(2).Model = fit.BestModel;
 estimator = model_fitting.NonlinearModelUncertaintyEstimator();
 result = estimator.run(fit, data, settings, Simulate=@simulate_gain);
 verifyEqual(testCase, result.WorstCaseRelativeError, 0, 'AbsTol', 1e-12);
@@ -25,7 +25,7 @@ end
 
 function testMeasuredErrorIsReportedSeparately(testCase)
 [fit, data, settings] = fixture();
-fit.Candidates(2).Model = fit.BestModel;
+fit.FamilyFinalists(2).Model = fit.BestModel;
 first = getexp(data.Validation, 1);
 data.Validation = iddata(2.5 * first.InputData, first.InputData, first.Ts);
 estimator = model_fitting.NonlinearModelUncertaintyEstimator();
@@ -46,7 +46,7 @@ u = 80 + 40 * sin(2*t);
     20, 1, 2, 3, .2, .1, {normalization}), t, zeros(3, 1));
 data = iddata(x(:, 1), u, .02);
 candidates = struct('Name', {"A", "B"}, 'Family', {"A", "B"}, 'Model', {model, model});
-fit = struct('Candidates', candidates, 'BestModel', model);
+fit = struct('Candidates', candidates, 'FamilyFinalists', candidates, 'BestModel', model);
 identification = struct('Training', merge(data, data), 'Validation', merge(data, data));
 [~, ~, settings] = fixture();
 estimator = model_fitting.NonlinearModelUncertaintyEstimator();
@@ -78,7 +78,7 @@ end
 
 function testMissingFamiliesRejected(testCase)
 [fit, data, settings] = fixture();
-fit.Candidates = fit.Candidates(1);
+fit.FamilyFinalists = fit.FamilyFinalists(1);
 estimator = model_fitting.NonlinearModelUncertaintyEstimator();
 verifyError(testCase, @() estimator.run(fit, data, settings, Simulate=@simulate_gain), ...
     'ModelUncertainty:InsufficientModelFamilies');
@@ -123,7 +123,7 @@ second = iddata(4 * u, 2 * u, .02);
 identification = struct('Training', merge(data, second), 'Validation', merge(data, second));
 candidates = struct('Name', {"Nominal", "Alternative"}, ...
     'Family', {"Physics", "Network"}, 'Model', {2, 2.4});
-fit = struct('Candidates', candidates, 'BestModel', 2);
+fit = struct('Candidates', candidates, 'FamilyFinalists', candidates, 'BestModel', 2);
 settings = struct('minimumInputPowerFraction', .001, ...
     'minimumNominalOutputPowerFraction', .001, 'maximumFrequencyPoints', 128);
 end

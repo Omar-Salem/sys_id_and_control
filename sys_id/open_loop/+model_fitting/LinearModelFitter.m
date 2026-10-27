@@ -77,7 +77,7 @@ classdef LinearModelFitter
     methods (Access = private)
         function searchSettings = build_search_settings(~, modelOrders)
         stateSpaceOrders = modelOrders(:).';
-        inputDelayCandidates = 1:6;
+        inputDelayCandidates = model_fitting.InputDelaySearch.candidates(0, 1);
         polynomialOrders = 1:max(inputDelayCandidates);
         searchSettings = struct( ...
             "PolynomialOrders", polynomialOrders, ...

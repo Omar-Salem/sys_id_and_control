@@ -11,7 +11,7 @@ classdef NonlinearModelUncertaintyEstimator
                 options.Simulate (1, 1) function_handle = @simulate_output
             end
             validate_settings(settings);
-            candidates = modelFit.Candidates;
+            candidates = modelFit.FamilyFinalists;
             [~, indices] = unique(string({candidates.Family}), 'stable');
             candidates = candidates(indices);
             if numel(candidates) < 2

@@ -36,6 +36,9 @@ for index = 1:5
     verifyEqual(testCase, result.Training.OutputData{index}, run.y(:, 1)-1.6, 'AbsTol', 1e-12);
     verifyGreaterThan(testCase, numel(unique(run.u)), 3);
 end
+verifyEqual(testCase, result.DataSets(1).InputSamples, result.Training.InputData);
+verifyEqual(testCase, result.DataSets(1).OutputSamples, result.Training.OutputData);
+verifyEqual(testCase, result.Coordinates.InputOffsetUs, 1000);
 safeCfg = cfg;
 safeCfg.actuators.upperLimit = 1161;
 shared = IdentificationDataAcquirer(DcMotorIdentificationPolicy(), ...
