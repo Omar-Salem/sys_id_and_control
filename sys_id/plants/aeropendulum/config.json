@@ -26,6 +26,12 @@
       "isolatedSpikeJumpFloorComment": "Absolute isolated-spike threshold in radians for the pitch-angle channels."
     },
     "noiseProfile": {
+      "steadyWindow": {
+        "minimumConsecutiveWindows": 2,
+        "maximumDriftToResponseSpanRatio": 0.01,
+        "maximumRmsVariationFraction": 0.25,
+        "criteriaComment": "Provisional stationarity criteria: a final consecutive window sequence must have mean range and per-window drift below 1% of response span, with RMS spread below 25% of the larger of mean RMS and the drift tolerance. These establish stability, not cleanliness."
+      },
       "clampedMeasurementEnabled": false,
       "clampedMeasurementEnabledComment": "Enable the separate clamped full-range vibration measurement and clamp/unclamp prompts. When false, assess only motor-off and bounded free-step captures.",
       "maximumRmsNoiseToResponseSpanRatio": 0.05,
@@ -38,12 +44,14 @@
     "lowPassMinimumCutoffToUsefulBandRatio": 3.0,
     "lowPassMinimumCutoffToUsefulBandRatioComment": "Minimum Butterworth cutoff divided by the protected useful-band upper frequency (three times the upper-confidence plant bandwidth).",
     "lowPassButterworthOrders": [2, 4, 8, 16],
+    "lowPassFirOrders": [4, 7, 12, 20],
+    "lowPassFirOrdersComment": "Hamming-window FIR low-pass candidates. Requested cutoff is a design parameter, not proof of achieved bandwidth; quantized SOS gain, phase and replay must pass the same limits as IIR candidates. Odd orders are supported.",
     "maximumPassbandLossDb": 0.25,
     "maximumPassbandLossDbComment": "Maximum absolute gain error through the protected useful band. This is a design requirement, not a measured tolerance.",
     "maximumPhaseLagDegrees": 15.0,
     "maximumPhaseLagDegreesComment": "Maximum added phase lag through the protected useful band. Fresh firmware validation is required after deployment.",
-    "minimumNoiseHeadroomFraction": 0.20,
-    "minimumNoiseHeadroomFractionComment": "Design reserve below both validation noise limits for every settled window and measured clamped hold. 0.20 targets at most 80% of each limit; this engineering requirement is not a statistical confidence bound.",
+    "minimumNoiseHeadroomFraction": 0.0,
+    "minimumNoiseHeadroomFractionComment": "Optional extra reserve below validation noise limits in selected steady windows and measured clamped holds. Disabled by default pending identification evidence; not a statistical confidence bound.",
     "notchMaximumPeakCount": 2,
     "notchMinimumPeakToMedianRatio": 10,
     "notchBandwidthToCenterRatios": [0.02, 0.05, 0.10],

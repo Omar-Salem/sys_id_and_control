@@ -30,6 +30,21 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
         testCase.verifyEqual(actual, zeros(1000, 1));
         end
 
+        function compiledFirMatchesCausalSinglePrecisionMatlab(testCase, plant)
+        folder = testCase.temporary_folder(plant);
+        sos = tf2sos(fir1(7, 25/150), 1);
+        for index = 1:size(sos, 1)
+            sos(index, 1:3) = sos(index, 1:3)*sum(sos(index, 4:6))/sum(sos(index, 1:3));
+        end
+        MeasurementFilterCodeWriter.write(fullfile(folder, 'generated_measurement_filter'), sos, 300);
+        executable = testCase.compile_replay(folder, 300, plant);
+        time = (0:999).'/300;
+        input = single(1.6-.4*(time >= 1)+.02*sin(2*pi*45*time));
+        actual = testCase.replay(executable, folder, input, single(1.6));
+        expected = MeasurementFilterCodeWriterTest.matlab_filter(sos, input, single(1.6));
+        testCase.verifyEqual(actual, double(expected), 'AbsTol', 2e-6);
+        end
+
         function firmwareWrapperBypassesWhenNoGeneratedHeaderExists(testCase, plant)
         folder = testCase.temporary_folder(plant);
         executable = testCase.compile_replay(folder, 300, plant);

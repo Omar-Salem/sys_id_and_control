@@ -81,6 +81,11 @@ try
 
     aeropendulumValidation.RawRuns = rawRuns;
 
+    if ~noiseProfile.SteadyState.Established
+        error('NoiseProfile:UnsettledResponse', ...
+            'No stable final window sequence was established. Review window mean, drift and RMS before filter design.');
+    end
+
     %% Stage 5: FilterDesign: prepare a replacement only when the measurement is noisy.
     if ~noiseProfile.SignalIsClean
         currentStage = "FilterDesign";

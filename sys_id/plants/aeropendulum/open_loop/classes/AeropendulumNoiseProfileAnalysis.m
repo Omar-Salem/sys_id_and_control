@@ -110,11 +110,14 @@ classdef AeropendulumNoiseProfileAnalysis
             'ClampedMeasured', ~isempty(clamped), ...
             'Profile', profile, 'RawRun', rawRun, 'FreeCapture', freeCapture, 'Summary', summary, ...
             'FreeWindowSummary', assessment.FreeWindowSummary, ...
+            'SteadyState', assessment.SteadyState, 'SteadyIndices', assessment.SteadyIndices, ...
             'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
             'SignalIsClean', assessment.SignalIsClean);
         disp(summary);
         fprintf('Successive settled windows (seconds after the powered step):\n');
         disp(result.FreeWindowSummary);
+        fprintf('Steady state established: %s; %s\n', ...
+            reporting.StatusText.pass_fail(result.SteadyState.Established), result.SteadyState.Reason);
         fprintf('Free-step signal clean    : %s\n', reporting.StatusText.pass_fail(result.SignalIsClean));
         fprintf('P95 RMS noise ratio       : %.2f%% of response span (limit %.2f%%)\n', ...
             100 * result.Metrics.RmsNoiseRatio, ...
@@ -144,8 +147,48 @@ classdef AeropendulumNoiseProfileAnalysis
         off = NoiseProfileAnalysis.analyze_window(time(baseline), pitch(baseline), fs, bandHz);
         free = [];
         settled = freeCapture.SettledIndices;
-        if numel(settled) >= 8
-            free = NoiseProfileAnalysis.analyze_window(time(settled), pitch(settled), fs, bandHz);
+        poweredStart = find(double(freeCapture.RawRun.u(:)) == double(dynamics.StepCommand), 1);
+        windows = AeropendulumNoiseProfileAnalysis.free_window_summary( ...
+            time, pitch, settled, fs, bandHz, time(poweredStart));
+        settings = cfg.validation.noiseProfile.steadyWindow;
+        validateattributes(settings.minimumConsecutiveWindows, {'numeric'}, {'scalar', 'integer', '>=', 2, '<=', 3});
+        validateattributes(settings.maximumDriftToResponseSpanRatio, {'numeric'}, {'scalar', 'finite', 'positive'});
+        validateattributes(settings.maximumRmsVariationFraction, {'numeric'}, {'scalar', 'finite', 'positive'});
+        responseSpan = abs(median(pitch(settled))-off.Mean);
+        selection = AeropendulumSteadyWindowSelection.run(windows, responseSpan, settings);
+        steady = zeros(0, 1);
+        if selection.Established
+            edges = floor(linspace(0, numel(settled), height(windows)+1));
+            steady = settled(edges(selection.FirstWindow)+1:end);
+        end
+        % Filter replay uses the interval established by the captured operational
+        % output, so candidates cannot discard windows to improve their score.
+        if ismember('SteadyIndices', fieldnames(freeCapture))
+            steady = freeCapture.SteadyIndices;
+            selection.Established = ~isempty(steady);
+            selection.FirstWindow = NaN;
+            selection.WindowCount = 0;
+            if selection.Established
+                selection.FirstWindow = find(windows.EndAfterStepSeconds >= time(steady(1))-time(poweredStart), 1);
+                selection.WindowCount = height(windows)-selection.FirstWindow+1;
+                fixed = AeropendulumSteadyWindowSelection.run( ...
+                    windows(selection.FirstWindow:end, :), responseSpan, settings);
+                selection.Established = fixed.Established && fixed.FirstWindow == 1;
+                if ~selection.Established
+                    selection.Reason = "The fixed replay interval fails the stationarity criteria; it cannot be shortened per candidate.";
+                end
+            end
+        end
+        windows.UsedForSteadyNoise = false(height(windows), 1);
+        if selection.Established
+            windows.UsedForSteadyNoise(selection.FirstWindow:end) = true;
+        end
+        analysisIndices = settled;
+        if selection.Established
+            analysisIndices = steady;
+        end
+        if numel(analysisIndices) >= 8
+            free = NoiseProfileAnalysis.analyze_window(time(analysisIndices), pitch(analysisIndices), fs, bandHz);
         end
         stats = off;
         spectrum = off.Spectrum;
@@ -157,9 +200,11 @@ classdef AeropendulumNoiseProfileAnalysis
         result = NoiseProfileAnalysis.assess_signal(cfg, pitch, stats, spectrum);
         result.Off = off;
         result.Free = free;
-        poweredStart = find(double(freeCapture.RawRun.u(:)) == double(dynamics.StepCommand), 1);
-        result.FreeWindowSummary = AeropendulumNoiseProfileAnalysis.free_window_summary( ...
-            time, pitch, settled, fs, bandHz, time(poweredStart));
+        result.FreeWindowSummary = windows;
+        result.SteadyIndices = steady;
+        result.SteadyState = selection;
+        result.Checks.SteadyStateEstablished = selection.Established;
+        result.SignalIsClean = result.SignalIsClean && selection.Established;
         result.Clamped = struct([]);
         if isempty(rawRun.t)
             return

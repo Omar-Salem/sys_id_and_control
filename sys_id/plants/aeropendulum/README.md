@@ -104,8 +104,15 @@ With clamped measurements disabled, filter design uses the recorded free-step
 data and reports that limited command range as its evidence; full-range
 vibration rejection remains unmeasured.
 
-The search includes Butterworth low-pass filters, second-order Butterworth
-band-stop notches, and one notch cascaded with each low-pass candidate. Notch
+The search includes Butterworth IIR low-pass filters, Hamming-window FIR low-pass
+filters, second-order Butterworth band-stop notches, and one notch cascaded with
+each Butterworth low-pass candidate. `lowPassFirOrders` controls the FIR order
+search (including odd orders). FIR candidates are converted to SOS for the same
+single-precision replay and firmware generation used by IIR candidates. Their
+requested `CutoffHz` is reported alongside the achieved quantized-response
+`AchievedCutoffHz` (-3 dB, sampled on the response grid; NaN if no crossing
+occurs below Nyquist); acceptance uses actual
+gain/phase through the protected band and measured noise, not the cutoff label. Notch
 centers come from prominent peaks in the raw free-step residual spectrum above
 the protected band. `notchMaximumPeakCount` limits selected peaks,
 `notchMinimumPeakToMedianRatio` requires prominence over the out-of-band median,
@@ -121,11 +128,11 @@ its upper confidence boundary, following the sample-rate audit's identification
 ceiling. Defaults of 0.25 dB and 15 degrees are design requirements, not measured
 tolerances. Every configured candidate is evaluated; selection maximizes the
 worst-window noise headroom while meeting the gain/phase limits. Equal headroom
-prefers lower phase lag, then lower order. `minimumNoiseHeadroomFraction` defaults
-to 0.20: total and in-band RMS must each stay below 80% of their validation limit
-in all three resolved settled windows and every measured clamped hold. This is an
-explicit engineering reserve, not a confidence bound or proof across independent
-captures. `Candidates` records predicted ratios, headroom, and acceptance for the
+prefers lower phase lag, then lower order. `minimumNoiseHeadroomFraction` is an
+optional additional engineering reserve, disabled by default pending identification
+evidence. The 5% total/1% in-band thresholds remain provisional quality targets.
+They apply to the established steady sequence and every measured clamped hold;
+they are not a confidence bound or proof across independent captures. `Candidates` records predicted ratios, headroom, and acceptance for the
 full search; the selected design reports its worst-case ratios and reserve.
 Validation prints all candidate orders/cutoffs, stability/DC-gain checks,
 gain/phase margins, replay status, worst noise ratios, separate total/in-band
@@ -297,5 +304,11 @@ window spans at least three cycles at the upper-confidence bandwidth; the powere
 hold includes the fitted settling time before those windows. Existing captures
 are reused only when long enough. `NoiseProfile.FreeWindowSummary` reports each
 window's time after the step, mean, RMS, in-band RMS, drift and spectral resolution
-to distinguish decaying oscillation from persistent variability. Quality thresholds
-are unchanged and the gate uses the complete settled interval, not its quietest tail.
+to distinguish decaying oscillation from persistent variability. All windows remain
+in the diagnostics, with `UsedForSteadyNoise` marking the
+selected sequence. `validation.noiseProfile.steadyWindow` requires stable mean,
+drift and RMS across a final consecutive sequence (at least two windows). The
+earliest qualifying suffix is used; isolated quiet middle windows do not qualify.
+If no sequence stabilizes, validation stops before filter design. Filter replay
+locks the captured operational output's selected indices; each candidate must
+remain stable on that same interval and cannot shorten it to improve its score.

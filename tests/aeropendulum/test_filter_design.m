@@ -284,6 +284,22 @@ centers = [candidates.NotchCenterHz];
 verifyTrue(testCase, all(isnan(centers) | centers > 3*dynamics.BandwidthUpperConfidenceHz));
 end
 
+function testFirCandidatesUseMeasuredResponseAndPreserveOddOrder(testCase)
+[cfg, dynamics, noise] = fixture(50, .06, 50);
+result = AeropendulumFilterDesign(cfg, dynamics, noise).run();
+fir = result.Candidates(result.Candidates.Family == "Windowed FIR LPF", :);
+verifyEqual(testCase, height(fir), numel(unique(cfg.measurementFilter.lowPassFirOrders))*cfg.measurementFilter.cutoffCandidateCount);
+verifyTrue(testCase, any(fir.Order == 7));
+verifyTrue(testCase, any(isfinite(fir.AchievedCutoffHz)));
+expectedPhase = 360*result.ProtectedBandUpperHz*(fir.Order/2)/cfg.mcu.sampleRateHz;
+verifyEqual(testCase, fir.PhaseLagDegrees, expectedPhase, 'AbsTol', .05);
+% A short order-7 FIR need not achieve its requested low cutoff.
+short = fir(fir.Order == 7, :);
+[~, index] = min(short.CutoffHz);
+verifyGreaterThan(testCase, short.AchievedCutoffHz(index), short.CutoffHz(index));
+verifyTrue(testCase, all(fir.PhaseLagDegrees(fir.Accepted == 1) <= cfg.measurementFilter.maximumPhaseLagDegrees));
+end
+
 function noise = without_clamped(noise, cfg)
 noise.Clamped = struct([]);
 noise.Profile = struct();

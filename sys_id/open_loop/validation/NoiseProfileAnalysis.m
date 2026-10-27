@@ -78,6 +78,10 @@ classdef NoiseProfileAnalysis
         end
 
         failedCriteria = strings(0, 1);
+        if ismember('SteadyStateEstablished', fieldnames(noiseProfile.Checks)) && ...
+                ~noiseProfile.Checks.SteadyStateEstablished
+            failedCriteria(end + 1) = "consecutive windows did not establish steady state";
+        end
         if ~noiseProfile.Checks.OutputFinite
             failedCriteria(end + 1) = "output contains non-finite samples";
         end

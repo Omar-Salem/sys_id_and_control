@@ -359,6 +359,34 @@ verifyFalse(testCase, result.Checks.InBandNoiseClean);
 verifyFalse(testCase, result.SignalIsClean);
 end
 
+function testTransientWindowIsReportedButExcludedFromEstablishedSteadyNoise(testCase)
+[cfg, ~, dynamics] = fixture();
+settled = find(dynamics.TimeSeconds >= dynamics.StepStartTime+dynamics.SettlingTime);
+first = settled(1:floor(numel(settled)/3));
+dynamics.RawRun.y(first, 1) = dynamics.RawRun.y(first, 1)+linspace(.02, 0, numel(first)).';
+result = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+    cfg, dynamics, struct('t', []), struct());
+verifyTrue(testCase, result.SteadyState.Established);
+verifyEqual(testCase, result.FreeWindowSummary.UsedForSteadyNoise, [false; true; true]);
+verifyEqual(testCase, result.SteadyIndices, settled(numel(first)+1:end));
+verifyEqual(testCase, numel(result.Free.Residual), numel(result.SteadyIndices));
+verifyTrue(testCase, result.SignalIsClean);
+end
+
+function testStableSuffixSelectionDoesNotAcceptQuietMiddleOrOngoingDrift(testCase)
+settings = struct('minimumConsecutiveWindows', 2, ...
+    'maximumDriftToResponseSpanRatio', .01, 'maximumRmsVariationFraction', .25);
+windows = table(true(4, 1), [0;0;0;.02], zeros(4, 1), .08*ones(4, 1), .02*ones(4, 1), ...
+    'VariableNames', {'SpectralBandResolved','DriftSpanRadians','MeanPitchRadians','RmsNoiseRadians','InBandRmsRadians'});
+selection = AeropendulumSteadyWindowSelection.run(windows, .6, settings);
+verifyFalse(testCase, selection.Established);
+% Stable noise can be large: stationarity does not establish cleanliness.
+windows.DriftSpanRadians(:) = 0;
+selection = AeropendulumSteadyWindowSelection.run(windows, .6, settings);
+verifyTrue(testCase, selection.Established);
+verifyEqual(testCase, selection.FirstWindow, 1);
+end
+
 function dynamics = with_free_noise(dynamics, amplitude, frequencyHz)
 free = dynamics.TimeSeconds >= dynamics.StepStartTime + dynamics.SettlingTime;
 pitch = 1.4 + amplitude*sin(2*pi*frequencyHz*dynamics.TimeSeconds(free));

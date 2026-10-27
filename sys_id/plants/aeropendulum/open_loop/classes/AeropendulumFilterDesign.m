@@ -15,6 +15,11 @@ classdef AeropendulumFilterDesign
         end
         obj.Config = cfg;
         obj.SystemDynamics = systemDynamics;
+        baseline = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+            cfg, systemDynamics, noiseProfile.RawRun, noiseProfile.Profile, noiseProfile.FreeCapture);
+        noiseProfile.FreeCapture.SteadyIndices = baseline.SteadyIndices;
+        noiseProfile.Checks.SteadyStateEstablished = baseline.SteadyState.Established;
+        noiseProfile.SignalIsClean = noiseProfile.SignalIsClean && baseline.SteadyState.Established;
         obj.NoiseProfile = noiseProfile;
         end
 
@@ -22,7 +27,7 @@ classdef AeropendulumFilterDesign
         noise = obj.NoiseProfile;
         result = struct('Status', "NotRequired", 'Reason', "Signal is already clean.", ...
             'Family', "", 'NotchCenterHz', NaN, 'NotchBandwidthHz', NaN, ...
-            'SecondOrderSections', single([]), 'Order', NaN, 'CutoffHz', NaN, ...
+            'AchievedCutoffHz', NaN, 'SecondOrderSections', single([]), 'Order', NaN, 'CutoffHz', NaN, ...
             'ProtectedBandUpperHz', NaN, 'GainErrorDb', NaN, 'PhaseLagDegrees', NaN, ...
             'RawAssessment', [], 'Assessment', [], 'ClampedSummary', table(), ...
             'ClampedMeasured', ~isempty(noise.Clamped), ...
@@ -36,7 +41,7 @@ classdef AeropendulumFilterDesign
             return
         end
         result.Status = "Rejected";
-        result.Reason = "Filtering requires finite data, a usable response, a resolved spectrum and clean in-band measurements.";
+        result.Reason = "Filtering requires an established steady sequence, finite data, a usable response, a resolved spectrum and clean in-band measurements.";
         if isempty(noise.Free) || ~AeropendulumFilterDesign.eligible(noise.Checks)
             return
         end
@@ -124,6 +129,7 @@ classdef AeropendulumFilterDesign
                 result.NotchBandwidthHz = specification.NotchBandwidthHz;
                 result.Order = order;
                 result.CutoffHz = cutoff;
+                result.AchievedCutoffHz = specification.AchievedCutoffHz;
                 result.GainErrorDb = gainError;
                 result.PhaseLagDegrees = phaseLag;
                 result.NoiseHeadroomFraction = 1-utilization;
@@ -137,10 +143,11 @@ classdef AeropendulumFilterDesign
         result.Candidates = AeropendulumFilterDesign.candidate_table( ...
             rows, settings, cfg.validation.noiseProfile, result.ClampedMeasured);
         result.Candidates.Family = string({specifications.Family}).';
+        result.Candidates.AchievedCutoffHz = [specifications.AchievedCutoffHz].';
         result.Candidates.NotchCenterHz = [specifications.NotchCenterHz].';
         result.Candidates.NotchBandwidthHz = [specifications.NotchBandwidthHz].';
         if ~result.RequiresFirmwareValidation
-            result.Reason = "No candidate met the gain/phase limits and required noise headroom across three resolved settled windows and measured clamped holds.";
+            result.Reason = "No candidate met the gain/phase limits and required noise headroom across a consecutive stable window sequence and measured clamped holds.";
         end
         end
     end
@@ -176,11 +183,13 @@ classdef AeropendulumFilterDesign
             {'scalar', 'finite', '>=', 1});
         validateattributes(settings.maximumPassbandLossDb, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(settings.maximumPhaseLagDegrees, {'numeric'}, {'scalar', 'finite', 'positive', '<', 180});
+        validateattributes(settings.lowPassFirOrders, {'numeric'}, ...
+            {'vector', 'nonempty', 'finite', 'integer', 'positive'});
         validateattributes(settings.notchMaximumPeakCount, {'numeric'}, {'scalar', 'integer', 'nonnegative', 'finite'});
         validateattributes(settings.notchMinimumPeakToMedianRatio, {'numeric'}, {'scalar', 'finite', '>', 1});
         validateattributes(settings.notchBandwidthToCenterRatios, {'numeric'}, {'vector', 'nonempty', 'finite', 'positive', '<', 1});
         validateattributes(settings.minimumNoiseHeadroomFraction, {'numeric'}, ...
-            {'scalar', 'finite', '>', 0, '<', 1});
+            {'scalar', 'finite', '>=', 0, '<', 1});
         validateattributes(settings.cutoffCandidateCount, {'numeric'}, {'scalar', 'finite', 'integer', '>=', 2});
         end
 
@@ -197,8 +206,10 @@ classdef AeropendulumFilterDesign
         end
 
         function [rmsRatio, inBandRatio, utilization, resolved] = noise_budget(obj, assessment)
-        windows = assessment.FreeWindowSummary;
-        resolved = height(windows) >= 3 && all(windows.SpectralBandResolved);
+        windows = assessment.FreeWindowSummary(assessment.FreeWindowSummary.UsedForSteadyNoise, :);
+        resolved = assessment.SteadyState.Established && ...
+            height(windows) >= obj.Config.validation.noiseProfile.steadyWindow.minimumConsecutiveWindows && ...
+            all(windows.SpectralBandResolved);
         span = assessment.Metrics.ResponseSpan;
         rmsValues = [assessment.Metrics.RmsNoiseRatio; windows.RmsNoiseRadians/span];
         bandValues = [assessment.Metrics.InBandNoiseRatio; windows.InBandRmsRadians/span];
@@ -241,7 +252,7 @@ classdef AeropendulumFilterDesign
 
     methods (Static, Access = private)
         function value = eligible(checks)
-        value = checks.OutputFinite && checks.ResponseSpanUsable && ...
+        value = checks.SteadyStateEstablished && checks.OutputFinite && checks.ResponseSpanUsable && ...
             checks.SpectralBandResolved && checks.InBandNoiseClean;
         end
 
@@ -293,7 +304,7 @@ classdef AeropendulumFilterDesign
                     failed(end+1) = "whole-capture noise gate";
                 end
                 if ~candidates.WindowsResolved(index)
-                    failed(end+1) = "three resolved windows";
+                    failed(end+1) = "stable resolved window sequence";
                 end
                 if candidates.RmsHeadroomPercent(index) < 100*settings.minimumNoiseHeadroomFraction
                     failed(end+1) = "total RMS reserve";

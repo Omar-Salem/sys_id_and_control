@@ -1,9 +1,9 @@
 classdef AeropendulumFilterCandidates
-    % Finite SOS search: low-pass, spectrum-guided band-stop, and their cascades.
+    % Finite SOS search: IIR/FIR low-pass, spectrum-guided notches, and cascades.
     methods (Static)
         function candidates = build(settings, fs, protectedBand, spectrum)
         candidates = struct('Family', {}, 'Order', {}, 'CutoffHz', {}, ...
-            'NotchCenterHz', {}, 'NotchBandwidthHz', {}, 'Sections', {});
+            'NotchCenterHz', {}, 'NotchBandwidthHz', {}, 'AchievedCutoffHz', {}, 'Sections', {});
         minimumCutoff = settings.lowPassMinimumCutoffToUsefulBandRatio*protectedBand;
         if minimumCutoff < .45*fs
             cutoffs = logspace(log10(.45*fs), log10(minimumCutoff), settings.cutoffCandidateCount);
@@ -16,6 +16,20 @@ classdef AeropendulumFilterCandidates
             end
         end
         lowPass = candidates;
+        if protectedBand < .45*fs
+            firCutoffs = logspace(log10(.45*fs), log10(protectedBand), settings.cutoffCandidateCount);
+            for order = sort(unique(settings.lowPassFirOrders(:))).'
+                for cutoff = firCutoffs
+                    coefficients = fir1(order, cutoff/(fs/2), 'low');
+                    candidate = AeropendulumFilterCandidates.make( ...
+                        "Windowed FIR LPF", cutoff, NaN, NaN, tf2sos(coefficients, 1));
+                    % Odd FIR orders use a padded final SOS; report the true order.
+                    candidate.Order = order;
+                    candidate.AchievedCutoffHz = AeropendulumFilterCandidates.achieved_cutoff(candidate.Sections, fs);
+                    candidates(end+1) = candidate; %#ok<AGROW>
+                end
+            end
+        end
         frequency = spectrum.FrequencyHz(:);
         power = spectrum.MeanPowerDensity(:);
         eligible = frequency > protectedBand+spectrum.FrequencyResolutionHz & frequency < .45*fs;
@@ -54,6 +68,20 @@ classdef AeropendulumFilterCandidates
     end
 
     methods (Static, Access = private)
+        function cutoff = achieved_cutoff(sections, fs)
+        frequency = linspace(0, fs/2, 4097).';
+        response = ones(size(frequency));
+        for index = 1:size(sections, 1)
+            response = response.*freqz(double(sections(index, 1:3)), ...
+                double(sections(index, 4:6)), frequency, fs);
+        end
+        index = find(abs(response) <= 1/sqrt(2), 1);
+        cutoff = NaN;
+        if ~isempty(index)
+            cutoff = frequency(index);
+        end
+        end
+
         function candidate = make(family, cutoff, center, bandwidth, sections)
         sections = single(sections);
         for index = 1:size(sections, 1)
@@ -62,7 +90,7 @@ classdef AeropendulumFilterCandidates
         end
         candidate = struct('Family', family, 'Order', 2*size(sections, 1), ...
             'CutoffHz', cutoff, 'NotchCenterHz', center, ...
-            'NotchBandwidthHz', bandwidth, 'Sections', sections);
+            'NotchBandwidthHz', bandwidth, 'AchievedCutoffHz', NaN, 'Sections', sections);
         end
     end
 end
