@@ -29,8 +29,6 @@ sets the tolerance (0.5 degrees, converted to radians), and
 `maximumRestWaitSeconds` bounds motor-off observation time (60 seconds by
 default). A timeout stops the next powered capture. Validation and open-loop
 reuse one baseline throughout their respective sessions; results retain it.
-Clamped holds use their own reference, and motor-off ringdown starts immediately
-after the powered step to observe the decay.
 
 ## Validation
 
@@ -56,53 +54,42 @@ NoiseProfile and Repeatability:
    with fitted settling time plus a bandwidth-derived analysis window for both
    the motor-off baseline and powered hold. Initial motor-off settling, powered
    transients and the final motor-off tail are excluded from noise analysis.
-   Completed acquisitions stop the motor. The optional clamped vibration
-   measurement is currently disabled by
-   `validation.noiseProfile.clampedMeasurementEnabled = false`; validation
-   proceeds using motor-off and bounded free-step measurements, with no
-   clamp/unclamp prompts. Set it to `true` to restore the prompt and a fixed
-   sequence of clamped command holds, including the configured upper limit,
-   followed by motor-off. This full-range sequence is acquired only when clamped.
-   Hold duration includes the fitted settling time and an analysis window with
-   three frequency bins across the plant bandwidth's upper confidence boundary.
-   Total RMS, in-band RMS, PSD and mean pitch are reported separately for the
-   free-rig data and clamped holds. Clamped mean shifts use the new clamped
-   motor-off hold as their reference. Each window retains its own spectral
-   resolution; unresolved bands and an unavailable free settled window are
-   reported. The shared DC motor cleanliness gate checks the free-step response
-   span, finite output, P95 RMS noise (5% of span) and powered-window in-band
-   RMS noise (1% of span). Limits are under `validation.noiseProfile`. A missing
-   settled free window or unresolved powered spectrum fails the gate. The short
-   off spectrum retains its diagnostic resolution status. Clamped measurements
-   remain diagnostics because clamping suppresses the true response span.
-   `ClampedMeasured` records whether these measurements were acquired; skipped
-   clamped data and results remain empty.
-   Both plants use the same noise plot: native-bin residual amplitude spectra
-   with fitted-bandwidth and confidence shading, followed by a concatenated
-   steady-window residual spectrogram. Optional clamped RMS and pitch-shift
-   diagnostics appear in a separate figure.
-   Raw captures and results are retained before the gate can stop validation.
-5. Repeatability: after the noise gate passes, the script prompts you to unclamp
-   only if a clamped measurement was acquired. The shared DC motor `RepeatabilityAnalysis`
+   Completed acquisitions stop the motor. Analysis uses only motor-off and bounded
+   free-step evidence. Native-bin spectra, in-band RMS, total RMS and window
+   stability are reported, preserving the early transient windows as diagnostics.
+   The shared cleanliness gate checks finite output, response span, spectral
+   resolution and the configured noise limits on the established steady sequence.
+   Both plants use the shared dynamics-band spectrum and residual spectrogram.
+5. Repeatability: after the noise gate passes, the shared `RepeatabilityAnalysis`
    acquires five identical 5-second two-tone profiles between motor-off and the
    selected step-command ceiling, using the same bandwidth-scaled waveform as DC motor,
    with motor-off resets and cooldowns based on fitted settling time. The same
    response-normalized scatter metrics and 5% failure threshold apply. The
    shared rest check runs before every run, extending motor-off observation
    in two-second blocks until the original hanging baseline is recovered.
-   Repeatability captures are retained even if its gate fails.
+   Repeatability captures are retained even if its gate fails. Per-run diagnostics
+   compare each response with the other runs' median: command mismatches,
+   baseline mean/slope, timestamp cadence error, peak deviation, and descriptive
+   lag/gain/offset fits on a common interior. Colored traces identify each run.
+   These fits never alter acceptance metrics. The full result and captures are
+   saved before the gate to `data/aeropendulum_repeatability.mat`; inspect
+   `repeatability.Diagnostics.RunTable` after a failed run.
 
 When the signal is not clean, FilterDesign reuses the captured raw-pitch diagnostic
 to design a replacement SOS filter. No additional experiment is acquired.
-It replays each complete step and clamped capture causally, with single-precision
-coefficients and the same constant-input initialization as firmware. Existing
-noise calculations check the free response; each acquired clamped command must also meet
-the total and in-band noise limits relative to the free response span. Motor-off
-and motor-on results remain separate. Mean pitch shifts remain diagnostics;
-reduced RMS does not demonstrate correction of bias or aliased vibration.
-With clamped measurements disabled, filter design uses the recorded free-step
-data and reports that limited command range as its evidence; full-range
-vibration rejection remains unmeasured.
+It replays the complete recorded step causally, with single-precision
+coefficients and the same constant-input initialization as firmware. Motor-off
+and motor-on results remain separate. Reduced RMS does not demonstrate correction
+of bias or aliased vibration, or performance outside the recorded command range.
+
+`measurement_filtering.MeasurementFilterDesigner`, `measurement_filtering.MeasurementFilterCandidates` and
+`measurement_filtering.MeasurementFilterDesignReport` live in the root `+measurement_filtering` package. The designer
+accepts filter settings, explicit sample-rate/band/noise requirements and a
+`measurement_filtering.MeasurementFilterDesignPolicy`. `AeropendulumFilterDesignPolicy` selects the
+pendulum's diagnostic channel and fixes the steady replay interval; the shared
+engine has no dependency on angle channels, plant configuration or acquisition.
+Other plants can implement the same evidence/assessment contract without copying
+the search, ranking, replay implementation or reporting.
 
 The search includes Butterworth IIR low-pass filters, Hamming-window FIR low-pass
 filters, second-order Butterworth band-stop notches, and one notch cascaded with
@@ -131,15 +118,15 @@ worst-window noise headroom while meeting the gain/phase limits. Equal headroom
 prefers lower phase lag, then lower order. `minimumNoiseHeadroomFraction` is an
 optional additional engineering reserve, disabled by default pending identification
 evidence. The 5% total/1% in-band thresholds remain provisional quality targets.
-They apply to the established steady sequence and every measured clamped hold;
+They apply to the established steady sequence;
 they are not a confidence bound or proof across independent captures. `Candidates` records predicted ratios, headroom, and acceptance for the
 full search; the selected design reports its worst-case ratios and reserve.
 Validation prints all candidate orders/cutoffs, stability/DC-gain checks,
 gain/phase margins, replay status, worst noise ratios, separate total/in-band
 headroom, reserve margin in percentage points and failed conditions. Negative
 headroom exceeds the validation limit; a negative reserve margin misses the
-additional design reserve. Skipped replay checks and unmeasured clamped holds
-are explicitly distinguished from measured failures.
+additional design reserve. Skipped replay checks are explicitly distinguished
+from measured failures.
 Non-finite data, missing settled measurements, unresolved spectra and failed
 in-band prerequisites cannot be rescued by this filter-design stage. If no candidate
 meets every limit, the original clean-signal gate still stops validation.
@@ -180,8 +167,7 @@ contains the movement/noise and resting-stability thresholds.
 Results are exposed as `outputSanity`, `systemDynamics` and
 `aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`
 and `aeropendulumValidation.NoiseProfile`. The latter includes `Off`, `Free`,
-`FreeCapture` (raw data and analysis indices), `Clamped`, a summary table,
-the applied profile, the clamped raw capture and the
+`FreeCapture` (raw data and analysis indices), a summary table and the
 shared `Metrics`, `Checks` and `SignalIsClean` results.
 `aeropendulumValidation.Repeatability` contains the shared repeatability result.
 Validation does not identify deadzone or ringdown parameters or measure output range.

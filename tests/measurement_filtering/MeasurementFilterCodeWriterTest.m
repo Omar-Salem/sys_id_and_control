@@ -14,7 +14,7 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
         folder = testCase.temporary_folder(plant);
         % Different section DC gains exercise initialization through the cascade.
         sos = [.125 .25 .125 1 -.5 .5; .5 1 .5 1 0 0];
-        MeasurementFilterCodeWriter.write( ...
+        measurement_filtering.MeasurementFilterCodeWriter.write( ...
             fullfile(folder, 'generated_measurement_filter'), sos, 300);
         executable = testCase.compile_replay(folder, 300, plant);
         time = (0:1499).' / 300;
@@ -36,7 +36,7 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
         for index = 1:size(sos, 1)
             sos(index, 1:3) = sos(index, 1:3)*sum(sos(index, 4:6))/sum(sos(index, 1:3));
         end
-        MeasurementFilterCodeWriter.write(fullfile(folder, 'generated_measurement_filter'), sos, 300);
+        measurement_filtering.MeasurementFilterCodeWriter.write(fullfile(folder, 'generated_measurement_filter'), sos, 300);
         executable = testCase.compile_replay(folder, 300, plant);
         time = (0:999).'/300;
         input = single(1.6-.4*(time >= 1)+.02*sin(2*pi*45*time));
@@ -57,7 +57,7 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
 
         function rejectsFirmwareSampleRateMismatchAtCompileTime(testCase, plant)
         folder = testCase.temporary_folder(plant);
-        MeasurementFilterCodeWriter.write( ...
+        measurement_filtering.MeasurementFilterCodeWriter.write( ...
             fullfile(folder, 'generated_measurement_filter'), [1 0 0 1 0 0], 300);
 
         [status, output] = testCase.compile_replay_command(folder, 200, plant);
@@ -69,7 +69,7 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
 
         function generatedHeaderCompilesWithoutPlantDefines(testCase, plant)
         folder = testCase.temporary_folder(plant);
-        MeasurementFilterCodeWriter.write(folder, [1 0 0 1 0 0], 300);
+        measurement_filtering.MeasurementFilterCodeWriter.write(folder, [1 0 0 1 0 0], 300);
         source = { ...
             '#include "GeneratedMeasurementFilter.h"'
             'static_assert(GeneratedMeasurementFilter::SampleRateHz == 300, "Sample rate metadata");'
@@ -85,17 +85,17 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
 
         function invalidDesignDoesNotReplaceExistingHeader(testCase, plant)
         folder = testCase.temporary_folder(plant);
-        headerPath = MeasurementFilterCodeWriter.write(folder, [1 0 0 1 0 0], 300);
+        headerPath = measurement_filtering.MeasurementFilterCodeWriter.write(folder, [1 0 0 1 0 0], 300);
         original = fileread(headerPath);
 
-        testCase.verifyError(@() MeasurementFilterCodeWriter.write( ...
+        testCase.verifyError(@() measurement_filtering.MeasurementFilterCodeWriter.write( ...
             folder, [.5 0 0 1 0 0], 300), 'MeasurementFilter:NonUnityDcGain');
         testCase.verifyEqual(fileread(headerPath), original);
-        testCase.verifyError(@() MeasurementFilterCodeWriter.write( ...
+        testCase.verifyError(@() measurement_filtering.MeasurementFilterCodeWriter.write( ...
             folder, [1 0 0 1 -1.1 0], 300), 'MeasurementFilter:UnstableCoefficients');
-        testCase.verifyError(@() MeasurementFilterCodeWriter.write( ...
+        testCase.verifyError(@() measurement_filtering.MeasurementFilterCodeWriter.write( ...
             folder, [1 0 0 2 0 0], 300), 'MeasurementFilter:InvalidCoefficients');
-        testCase.verifyError(@() MeasurementFilterCodeWriter.write( ...
+        testCase.verifyError(@() measurement_filtering.MeasurementFilterCodeWriter.write( ...
             folder, [realmax 0 0 1 0 0], 300), 'MeasurementFilter:InvalidCoefficients');
         testCase.verifyEqual(fileread(headerPath), original);
         end

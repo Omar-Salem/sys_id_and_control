@@ -70,45 +70,21 @@ classdef AeropendulumNoiseProfileAnalysis
         validateattributes(bandHz, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(dynamics.SettlingTime, {'numeric'}, {'scalar', 'finite', 'nonnegative'});
 
-        measureClamped = cfg.validation.noiseProfile.clampedMeasurementEnabled;
-        validateattributes(measureClamped, {'logical'}, {'scalar'});
-        if measureClamped
-            profile = obj.build_profile(bandHz);
-            fprintf('\nClamped noise profile: %.0f to %.0f us; %.2f s per hold (%.2f s analysis); %.2f s total.\n', ...
-                profile.InputLevels(1), profile.InputLevels(end), ...
-                profile.HoldSampleCount/fs, profile.WindowSampleCount/fs, numel(profile.InputVector)/fs);
-            rawRun = obj.AcquireRun(cfg, obj.Protocol, profile.InputVector, ...
-                "aeropendulum clamped noise profile");
-            acquisition.RunValidator.validate_finite_vector( ...
-                signals.RunData.operational_outputs(rawRun, cfg), "y", "clamped noise profile");
-        else
-            fprintf('\nClamped vibration measurement disabled; assessing free-rig captures only.\n');
-            profile = struct();
-            rawRun = struct('t', [], 'u', [], 'y', zeros(0, numel(cfg.outputs)));
-        end
-        assessment = AeropendulumNoiseProfileAnalysis.analyze_captures( ...
-            cfg, dynamics, rawRun, profile, freeCapture);
+        assessment = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, freeCapture);
         off = assessment.Off;
         free = assessment.Free;
-        clamped = assessment.Clamped;
         if isempty(free)
             fprintf('Free-step noise unavailable: the existing capture has no usable settled window.\n');
         end
 
         summary = AeropendulumNoiseProfileAnalysis.summary_row( ...
-            "Motor off", dynamics.BaselineCommand, off, NaN, fs);
+            "Motor off", dynamics.BaselineCommand, off, fs);
         if ~isempty(free)
             summary = [summary; AeropendulumNoiseProfileAnalysis.summary_row( ...
-                "Free step", dynamics.StepCommand, free, NaN, fs)];
+                "Free step", dynamics.StepCommand, free, fs)];
         end
-        for index = 1:numel(clamped)
-            summary = [summary; AeropendulumNoiseProfileAnalysis.summary_row( ...
-                "Clamped", clamped(index).CommandUs, clamped(index), ...
-                clamped(index).MeanPitchShiftRadians, fs)]; %#ok<AGROW>
-        end
-        result = struct('Off', off, 'Free', free, 'Clamped', clamped, ...
-            'ClampedMeasured', ~isempty(clamped), ...
-            'Profile', profile, 'RawRun', rawRun, 'FreeCapture', freeCapture, 'Summary', summary, ...
+        result = struct('Off', off, 'Free', free, ...
+            'FreeCapture', freeCapture, 'Summary', summary, ...
             'FreeWindowSummary', assessment.FreeWindowSummary, ...
             'SteadyState', assessment.SteadyState, 'SteadyIndices', assessment.SteadyIndices, ...
             'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
@@ -130,12 +106,10 @@ classdef AeropendulumNoiseProfileAnalysis
     end
 
     methods (Static)
-        function result = analyze_captures(cfg, dynamics, rawRun, profile, freeCapture)
+        function result = analyze_captures(cfg, dynamics, freeCapture)
         arguments
             cfg struct
             dynamics struct
-            rawRun struct
-            profile struct
             freeCapture struct = AeropendulumNoiseProfileAnalysis.step_capture(dynamics)
         end
         % Shared analysis for live acquisition and causal filter replay.
@@ -205,27 +179,7 @@ classdef AeropendulumNoiseProfileAnalysis
         result.SteadyState = selection;
         result.Checks.SteadyStateEstablished = selection.Established;
         result.SignalIsClean = result.SignalIsClean && selection.Established;
-        result.Clamped = struct([]);
-        if isempty(rawRun.t)
-            return
-        end
 
-        clampedTime = signals.RunData.elapsed_time_seconds(rawRun.t);
-        clampedPitch = signals.RunData.primary_output(rawRun);
-        windows = cell(numel(profile.InputLevels), 1);
-        for index = 1:numel(windows)
-            last = profile.SegmentEndIndices(index);
-            indices = last-profile.WindowSampleCount+1:last;
-            window = NoiseProfileAnalysis.analyze_window( ...
-                clampedTime(indices), clampedPitch(indices), fs, bandHz);
-            if index == 1
-                clampedBaseline = window.Mean;
-            end
-            window.CommandUs = profile.InputLevels(index);
-            window.MeanPitchShiftRadians = window.Mean - clampedBaseline;
-            windows{index} = window;
-        end
-        result.Clamped = vertcat(windows{:});
         end
     end
 
@@ -233,36 +187,17 @@ classdef AeropendulumNoiseProfileAnalysis
         function profile = build_profile(obj, bandHz)
         cfg = obj.Config;
         fs = cfg.mcu.sampleRateHz;
-        limits = double(signals.ActuatorInput.configured_input_limits(cfg.actuators));
-        validateattributes(limits, {'numeric'}, {'size', [1 2]});
-        % Match the DC motor levels and include the configured upper endpoint.
-        levels = limits(1) + [0; .30; .60; .90; 1] * diff(limits);
-        levels = unique(double(signals.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuators, levels)), 'stable');
         settlingCount = ceil(obj.SystemDynamics.SettlingTime * fs);
         % Three frequency bins across the fitted plant band, without zero padding.
         windowCount = max(8, ceil(3 * fs / bandHz));
         holdCount = settlingCount + windowCount;
-        offTailCount = max(2, round(SystemDynamicsPlanner.DefaultPreStepDurationSeconds * fs));
-        input = [repelem(levels, holdCount); repmat(limits(1), offTailCount, 1)];
-        profile = struct('InputVector', signals.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuators, input), 'InputLevels', levels, ...
-            'HoldSampleCount', holdCount, 'SettlingSampleCount', settlingCount, ...
-            'WindowSampleCount', windowCount, ...
-            'SegmentStartIndices', (0:numel(levels)-1).' * holdCount + 1, ...
-            'SegmentEndIndices', (1:numel(levels)).' * holdCount);
+        profile = struct('HoldSampleCount', holdCount, ...
+            'SettlingSampleCount', settlingCount, 'WindowSampleCount', windowCount);
         end
 
         function plot_result(obj, result)
-        clamped = result.Clamped;
-        hasClamped = result.ClampedMeasured;
         windows = {result.Off};
         labels = compose("Motor off %.0f us", obj.SystemDynamics.BaselineCommand);
-        if hasClamped
-            commands = [clamped.CommandUs];
-            windows = [windows; num2cell(clamped)];
-            labels = [labels; compose("Clamped %.0f us", commands.')];
-        end
         if ~isempty(result.Free)
             windows{end+1} = result.Free;
             labels(end+1) = compose("Free step %.0f us", obj.SystemDynamics.StepCommand);
@@ -275,27 +210,7 @@ classdef AeropendulumNoiseProfileAnalysis
         end
         NoiseProfileAnalysis.plot_dynamics_band(spectra, labels, vertcat(residuals{:}), ...
             obj.SystemDynamics, result, config.SignalConfig.primary_output_units(obj.Config));
-        if ~hasClamped
-            return
-        end
 
-        figure('Name', 'Aeropendulum Clamped Noise Diagnostics', 'NumberTitle', 'off');
-        tiledlayout(2, 1);
-        nexttile;
-        plot(commands, [clamped.RmsNoise], '-o', 'DisplayName', 'Clamped total RMS');
-        hold on;
-        plot(commands, arrayfun(@(window) window.Spectrum.SegmentInBandRms, clamped), ...
-            '-o', 'DisplayName', 'Clamped in-band RMS');
-        yline(result.Off.RmsNoise, ':', 'DisplayName', 'Motor off');
-        if ~isempty(result.Free)
-            scatter(obj.SystemDynamics.StepCommand, result.Free.RmsNoise, ...
-                'filled', 'DisplayName', 'Free step');
-        end
-        xlabel('Command (us)'); ylabel('RMS (rad)'); grid on; legend('show');
-        nexttile;
-        plot(commands, [clamped.MeanPitchShiftRadians], '-o');
-        xlabel('Command (us)'); ylabel('Mean pitch shift (rad)'); grid on;
-        title('Pitch shift relative to the clamped motor-off hold');
         end
     end
 
@@ -332,12 +247,12 @@ classdef AeropendulumNoiseProfileAnalysis
         summary = vertcat(rows{:});
         end
 
-        function row = summary_row(condition, command, window, shift, fs)
-        row = table(condition, command, window.Mean, shift, window.RmsNoise, ...
+        function row = summary_row(condition, command, window, fs)
+        row = table(condition, command, window.Mean, window.RmsNoise, ...
             window.Spectrum.SegmentInBandRms, numel(window.Residual)/fs, ...
             window.Spectrum.FrequencyResolutionHz, window.Spectrum.SpectralBandResolved, ...
             'VariableNames', {'Condition', 'CommandUs', 'MeanPitchRadians', ...
-            'ClampedPitchShiftRadians', 'RmsNoiseRadians', 'InBandRmsRadians', ...
+            'RmsNoiseRadians', 'InBandRmsRadians', ...
             'WindowSeconds', 'FrequencyResolutionHz', 'SpectralBandResolved'});
         end
     end

@@ -1,4 +1,4 @@
-classdef AeropendulumFilterCandidates
+classdef MeasurementFilterCandidates
     % Finite SOS search: IIR/FIR low-pass, spectrum-guided notches, and cascades.
     methods (Static)
         function candidates = build(settings, fs, protectedBand, spectrum)
@@ -10,7 +10,7 @@ classdef AeropendulumFilterCandidates
             for order = sort(unique(settings.lowPassButterworthOrders(:))).'
                 for cutoff = cutoffs
                     [z, p, k] = butter(order, cutoff/(fs/2));
-                    candidates(end+1) = AeropendulumFilterCandidates.make( ...
+                    candidates(end+1) = measurement_filtering.MeasurementFilterCandidates.make( ...
                         "Butterworth LPF", cutoff, NaN, NaN, zp2sos(z, p, k)); %#ok<AGROW>
                 end
             end
@@ -21,11 +21,11 @@ classdef AeropendulumFilterCandidates
             for order = sort(unique(settings.lowPassFirOrders(:))).'
                 for cutoff = firCutoffs
                     coefficients = fir1(order, cutoff/(fs/2), 'low');
-                    candidate = AeropendulumFilterCandidates.make( ...
+                    candidate = measurement_filtering.MeasurementFilterCandidates.make( ...
                         "Windowed FIR LPF", cutoff, NaN, NaN, tf2sos(coefficients, 1));
                     % Odd FIR orders use a padded final SOS; report the true order.
                     candidate.Order = order;
-                    candidate.AchievedCutoffHz = AeropendulumFilterCandidates.achieved_cutoff(candidate.Sections, fs);
+                    candidate.AchievedCutoffHz = measurement_filtering.MeasurementFilterCandidates.achieved_cutoff(candidate.Sections, fs);
                     candidates(end+1) = candidate; %#ok<AGROW>
                 end
             end
@@ -54,11 +54,11 @@ classdef AeropendulumFilterCandidates
                 % A first-order Butterworth prototype gives a second-order notch.
                 [z, p, k] = butter(1, edges/(fs/2), 'stop');
                 actualCenter = abs(angle(z(1)))*fs/(2*pi);
-                notch = AeropendulumFilterCandidates.make( ...
+                notch = measurement_filtering.MeasurementFilterCandidates.make( ...
                     "Butterworth notch", NaN, actualCenter, bandwidth, zp2sos(z, p, k));
                 candidates(end+1) = notch; %#ok<AGROW>
                 for low = lowPass
-                    candidates(end+1) = AeropendulumFilterCandidates.make( ...
+                    candidates(end+1) = measurement_filtering.MeasurementFilterCandidates.make( ...
                         "Notch + Butterworth LPF", low.CutoffHz, actualCenter, bandwidth, ...
                         [notch.Sections; low.Sections]); %#ok<AGROW>
                 end

@@ -32,8 +32,6 @@
         "maximumRmsVariationFraction": 0.25,
         "criteriaComment": "Provisional stationarity criteria: a final consecutive window sequence must have mean range and per-window drift below 1% of response span, with RMS spread below 25% of the larger of mean RMS and the drift tolerance. These establish stability, not cleanliness."
       },
-      "clampedMeasurementEnabled": false,
-      "clampedMeasurementEnabledComment": "Enable the separate clamped full-range vibration measurement and clamp/unclamp prompts. When false, assess only motor-off and bounded free-step captures.",
       "maximumRmsNoiseToResponseSpanRatio": 0.05,
       "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS as a fraction of the measured free-step response span, matching the DC motor noise gate.",
       "maximumInBandNoiseToResponseSpanRatio": 0.01,
@@ -51,7 +49,7 @@
     "maximumPhaseLagDegrees": 15.0,
     "maximumPhaseLagDegreesComment": "Maximum added phase lag through the protected useful band. Fresh firmware validation is required after deployment.",
     "minimumNoiseHeadroomFraction": 0.0,
-    "minimumNoiseHeadroomFractionComment": "Optional extra reserve below validation noise limits in selected steady windows and measured clamped holds. Disabled by default pending identification evidence; not a statistical confidence bound.",
+    "minimumNoiseHeadroomFractionComment": "Optional extra reserve below validation noise limits in selected steady windows. Disabled by default pending identification evidence; not a statistical confidence bound.",
     "notchMaximumPeakCount": 2,
     "notchMinimumPeakToMedianRatio": 10,
     "notchBandwidthToCenterRatios": [0.02, 0.05, 0.10],

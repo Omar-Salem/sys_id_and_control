@@ -24,7 +24,11 @@ classdef RepeatabilityAnalysis
         obj.SystemDynamics = systemDynamics;
         end
 
-        function result = run(obj)
+        function result = run(obj, options)
+        arguments
+            obj
+            options.ResultObserver (1, 1) function_handle = @(~) []
+        end
         cfg = obj.Config;
         settings = obj.build_settings();
         activeTimeSeconds = (0:settings.SampleTimeSeconds: ...
@@ -58,6 +62,9 @@ classdef RepeatabilityAnalysis
             "Metrics", metrics, ...
             "Settings", settings);
 
+        result.Diagnostics = RepeatabilityDiagnostics.run(result);
+        RepeatabilityDiagnostics.print(result.Diagnostics, config.SignalConfig.primary_output_units(cfg));
+        options.ResultObserver(result);
         RepeatabilityAnalysis.plot_repeatability( ...
             result, ...
             config.SignalConfig.primary_input_units(cfg), ...
@@ -315,21 +322,23 @@ classdef RepeatabilityAnalysis
             'off');
 
         subplot(2, 1, 1);
-        stairs( ...
-            result.TimeSeconds, ...
-            result.MeasuredInput, ...
-            'Color', ...
-            [0.45 0.45 0.45], ...
-            'LineWidth', ...
-            1.1);
+        hold on;
+        for run = 1:numel(result.AnalysisRuns)
+            stairs(result.TimeSeconds, double(result.AnalysisRuns{run}.u(:)), ...
+                'LineWidth', .8, 'DisplayName', sprintf('Run %d applied command', run));
+        end
+        legend('Location', 'best');
         title(result.Settings.ProfileName + " command");
         xlabel('Time (seconds)');
         ylabel(sprintf('Command (%s)', actuatorUnits));
         grid on;
 
         subplot(2, 1, 2);
-        plot(result.TimeSeconds, result.OutputMatrix, 'Color', [0.8 0.8 0.8], 'LineWidth', 0.8);
         hold on;
+        for run = 1:size(result.OutputMatrix, 2)
+            plot(result.TimeSeconds, result.OutputMatrix(:, run), 'LineWidth', .8, ...
+                'DisplayName', sprintf('Run %d', run));
+        end
         plot( ...
             result.TimeSeconds, ...
             metrics.EnsembleCenter, ...

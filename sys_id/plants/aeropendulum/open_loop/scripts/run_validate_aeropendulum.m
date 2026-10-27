@@ -63,21 +63,14 @@ try
     audit = SampleRateAudit(cfg, aeropendulumValidation.SystemDynamics);
     aeropendulumValidation.SampleRateAudit = audit.run();
 
-    %% Stage 4: resolve free-rig noise, with optional clamped motor vibration.
+    %% Stage 4: resolve free-rig noise.
     currentStage = "NoiseProfile";
     noiseAnalysis = AeropendulumNoiseProfileAnalysis( ...
         cfg, protocol, aeropendulumValidation.SystemDynamics);
     freeNoiseCapture = noiseAnalysis.prepare_free_capture(readFromRest);
     rawRuns.NoiseProfile{end + 1, 1} = freeNoiseCapture.RawRun;
-    % Completed acquisitions stop the motor before this manual setup pause.
-    if cfg.validation.noiseProfile.clampedMeasurementEnabled
-        input('Motor is off. Clamp the rig securely, then press Enter to begin the vibration measurement.', 's');
-    end
     noiseProfile = noiseAnalysis.run(freeNoiseCapture);
     aeropendulumValidation.NoiseProfile = noiseProfile;
-    if noiseProfile.ClampedMeasured
-        rawRuns.NoiseProfile{end + 1, 1} = noiseProfile.RawRun;
-    end
 
     aeropendulumValidation.RawRuns = rawRuns;
 
@@ -89,14 +82,19 @@ try
     %% Stage 5: FilterDesign: prepare a replacement only when the measurement is noisy.
     if ~noiseProfile.SignalIsClean
         currentStage = "FilterDesign";
-        designer = AeropendulumFilterDesign(cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
+        requirements = struct('SampleRateHz', cfg.mcu.sampleRateHz, ...
+            'ProtectedBandUpperHz', 3*max([aeropendulumValidation.SystemDynamics.BandwidthHz, ...
+            aeropendulumValidation.SystemDynamics.BandwidthUpperConfidenceHz]), ...
+            'NoiseLimits', cfg.validation.noiseProfile);
+        policy = AeropendulumFilterDesignPolicy(cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
+        designer = measurement_filtering.MeasurementFilterDesigner(cfg.measurementFilter, requirements, policy);
         filterDesign = designer.run();
         fprintf('\nFilter design %s: %s\n', filterDesign.Status, filterDesign.Reason);
-        AeropendulumFilterDesignReport.print(filterDesign, cfg);
+        measurement_filtering.MeasurementFilterDesignReport.print(filterDesign, cfg.measurementFilter, cfg.validation.noiseProfile);
         if filterDesign.RequiresFirmwareValidation
             firmwareRoot = fullfile(fileparts(fileparts(fileparts(plantRoot))), ...
                 'firmware', 'plants', 'aeropendulum', 'aeropendulum_common');
-            filterDesign.FirmwareHeaderPath = MeasurementFilterCodeWriter.write( ...
+            filterDesign.FirmwareHeaderPath = measurement_filtering.MeasurementFilterCodeWriter.write( ...
                 fullfile(firmwareRoot, 'src', 'generated_measurement_filter'), ...
                 filterDesign.SecondOrderSections, cfg.mcu.sampleRateHz);
             aeropendulumValidation.RequiresFirmwareValidation = true;
@@ -107,7 +105,6 @@ try
             fprintf('Worst-window replay: RMS %.2f%% of response span; in-band %.2f%%; noise headroom %.1f%% (required %.1f%%).\n', ...
                 100*filterDesign.WorstRmsNoiseRatio, 100*filterDesign.WorstInBandNoiseRatio, ...
                 100*filterDesign.NoiseHeadroomFraction, 100*cfg.measurementFilter.minimumNoiseHeadroomFraction);
-            disp(filterDesign.ClampedSummary);
             fprintf('Generated firmware filter: %s\n', filterDesign.FirmwareHeaderPath);
         end
         dataRoot = fullfile(plantRoot, 'data');
@@ -127,16 +124,14 @@ try
 
     %% Stage 6: repeat the bounded two-tone profile using the shared repeatability gate.
     currentStage = "Repeatability";
-    if noiseProfile.ClampedMeasured
-        input('Motor is off. Unclamp the rig and let it hang at rest, then press Enter to begin repeatability.', 's');
-    end
     repeatabilityPolicy = AeropendulumRepeatabilityPolicy(stepCommandUs);
     readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
         runCfg, runProtocol, commands, runName, repeatabilityCaptures, ...
         readFromRest);
     repeatabilityAnalysis = RepeatabilityAnalysis(repeatabilityPolicy, cfg, protocol, ...
         aeropendulumValidation.SystemDynamics, readRepeat);
-    aeropendulumValidation.Repeatability = repeatabilityAnalysis.run();
+    aeropendulumValidation.Repeatability = repeatabilityAnalysis.run( ...
+        ResultObserver=@(result) save_repeatability_result(plantRoot, cfg, result));
     rawRuns.Repeatability = repeatabilityCaptures('RawRuns');
     aeropendulumValidation.RawRuns = rawRuns;
     aeropendulumValidation.Passed = true;
@@ -156,4 +151,14 @@ rawRun = acquireRun(cfg, protocol, commands, runName);
 runs = captures('RawRuns');
 runs{end + 1, 1} = rawRun;
 captures('RawRuns') = runs;
+end
+
+function save_repeatability_result(plantRoot, cfg, repeatability)
+dataRoot = fullfile(plantRoot, 'data');
+if ~isfolder(dataRoot)
+    mkdir(dataRoot);
+end
+artifactPath = fullfile(dataRoot, 'aeropendulum_repeatability.mat');
+save(artifactPath, 'cfg', 'repeatability');
+fprintf('Saved repeatability captures and diagnostics before the acceptance gate: %s\n', artifactPath);
 end

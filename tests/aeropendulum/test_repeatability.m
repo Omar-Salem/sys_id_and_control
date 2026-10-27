@@ -51,11 +51,13 @@ end
 function testExcessiveRunScatterFailsSharedRepeatabilityGate(testCase)
 [cfg, protocol, dynamics] = fixture();
 calls = 0;
+observed = false;
 analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
     cfg, protocol, dynamics, @acquire);
 
-verifyError(testCase, @() analysis.run(), 'SYSID:RepeatabilityCriticalFailure');
+verifyError(testCase, @() analysis.run(ResultObserver=@observe), 'SYSID:RepeatabilityCriticalFailure');
 verifyEqual(testCase, calls, 5);
+verifyTrue(testCase, observed);
 diagnosticFigure = findall(groot, 'Type', 'figure', ...
     'Name', 'Repeatability: BOUNDED TWO-TONE');
 assertNumElements(testCase, diagnosticFigure, 1);
@@ -68,6 +70,12 @@ verifyNumElements(testCase, medianResponse.YData, 5 * cfg.mcu.sampleRateHz);
         calls = calls + 1;
         rawRun = step_response(actualCfg, input, calls, .03);
     end
+    function observe(result)
+        observed = true;
+        verifyEqual(testCase, height(result.Diagnostics.RunTable), 5);
+        verifyEqual(testCase, numel(result.RawRuns), 5);
+    end
+
 end
 
 function testRepeatabilityUsesFilteredPrimaryInsteadOfRawDiagnostic(testCase)
