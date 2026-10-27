@@ -8,7 +8,7 @@ ExperimentRunner::ExperimentRunner(
     velocityEstimator(DC_MOTOR_OUTPUT_1_ENCODER_COUNTS_PER_REVOLUTION) {}
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
-  measurementFilter.reset();
+  measurementFilter.reset(0.0f);
   measurementFilter.update(
     velocityEstimator.estimateAngularVelocity(
       encoder,

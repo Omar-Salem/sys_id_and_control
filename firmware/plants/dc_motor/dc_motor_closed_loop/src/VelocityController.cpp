@@ -72,7 +72,7 @@ VelocityController::VelocityController(
 
 void VelocityController::begin() {
   activeController = this;
-  measurementFilter.reset();
+  measurementFilter.reset(0.0f);
   timerSemaphore = xSemaphoreCreateBinary();
   xTaskCreate(runTask, "ControlLoop", 4096, this, 10, nullptr);
   const uint16_t timerDivider =

@@ -1,4 +1,8 @@
 classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
+    properties (TestParameter)
+        plant = struct('Aeropendulum', "aeropendulum", 'DcMotor', "dc_motor")
+    end
+
     methods (TestMethodSetup)
         function prepareEnvironment(~)
         setup_sys_id_paths;
@@ -6,13 +10,13 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function compiledFilterMatchesCausalSinglePrecisionMatlab(testCase)
-        folder = testCase.temporary_folder();
+        function compiledFilterMatchesCausalSinglePrecisionMatlab(testCase, plant)
+        folder = testCase.temporary_folder(plant);
         % Different section DC gains exercise initialization through the cascade.
         sos = [.125 .25 .125 1 -.5 .5; .5 1 .5 1 0 0];
         MeasurementFilterCodeWriter.write( ...
             fullfile(folder, 'generated_measurement_filter'), sos, 300);
-        executable = testCase.compile_replay(folder, 300);
+        executable = testCase.compile_replay(folder, 300, plant);
         time = (0:1499).' / 300;
         input = single(1.6 - .4*(time >= 1) + .02*sin(2*pi*45*time));
         actual = testCase.replay(executable, folder, input, single(1.6));
@@ -26,9 +30,9 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
         testCase.verifyEqual(actual, zeros(1000, 1));
         end
 
-        function firmwareWrapperBypassesWhenNoGeneratedHeaderExists(testCase)
-        folder = testCase.temporary_folder();
-        executable = testCase.compile_replay(folder, 300);
+        function firmwareWrapperBypassesWhenNoGeneratedHeaderExists(testCase, plant)
+        folder = testCase.temporary_folder(plant);
+        executable = testCase.compile_replay(folder, 300, plant);
         input = single([1.6; 1.2; 0; -.2; .7]);
 
         actual = testCase.replay(executable, folder, input, input(1));
@@ -36,20 +40,20 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
         testCase.verifyEqual(actual, double(input), 'AbsTol', 5e-9);
         end
 
-        function rejectsFirmwareSampleRateMismatchAtCompileTime(testCase)
-        folder = testCase.temporary_folder();
+        function rejectsFirmwareSampleRateMismatchAtCompileTime(testCase, plant)
+        folder = testCase.temporary_folder(plant);
         MeasurementFilterCodeWriter.write( ...
             fullfile(folder, 'generated_measurement_filter'), [1 0 0 1 0 0], 300);
 
-        [status, output] = testCase.compile_replay_command(folder, 200);
+        [status, output] = testCase.compile_replay_command(folder, 200, plant);
 
         testCase.verifyNotEqual(status, 0);
         testCase.verifySubstring(regexprep(output, '\s+', ' '), ...
             'Measurement filter sample rate does not match the firmware.');
         end
 
-        function generatedHeaderCompilesWithoutPlantDefines(testCase)
-        folder = testCase.temporary_folder();
+        function generatedHeaderCompilesWithoutPlantDefines(testCase, plant)
+        folder = testCase.temporary_folder(plant);
         MeasurementFilterCodeWriter.write(folder, [1 0 0 1 0 0], 300);
         source = { ...
             '#include "GeneratedMeasurementFilter.h"'
@@ -64,8 +68,8 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
         testCase.verifyEqual(status, 0, output);
         end
 
-        function invalidDesignDoesNotReplaceExistingHeader(testCase)
-        folder = testCase.temporary_folder();
+        function invalidDesignDoesNotReplaceExistingHeader(testCase, plant)
+        folder = testCase.temporary_folder(plant);
         headerPath = MeasurementFilterCodeWriter.write(folder, [1 0 0 1 0 0], 300);
         original = fileread(headerPath);
 
@@ -83,13 +87,13 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
-        function folder = temporary_folder(testCase)
+        function folder = temporary_folder(testCase, plant)
         folder = string(tempname);
         mkdir(folder);
         testCase.addTeardown(@() rmdir(folder, 's'));
         root = fileparts(which('setup_sys_id_paths'));
-        copyfile(fullfile(root, 'firmware', 'plants', 'aeropendulum', ...
-            'aeropendulum_open_loop', 'src', 'MeasurementFilter.h'), folder);
+        copyfile(fullfile(root, 'firmware', 'plants', plant, ...
+            plant + "_common", 'src', 'MeasurementFilter.h'), folder);
         source = { ...
             '#include "MeasurementFilter.h"'
             '#include <cstdio>'
@@ -107,16 +111,16 @@ classdef MeasurementFilterCodeWriterTest < matlab.unittest.TestCase
             strjoin(string(source), newline));
         end
 
-        function executable = compile_replay(testCase, folder, sampleRateHz)
-        [status, output] = testCase.compile_replay_command(folder, sampleRateHz);
+        function executable = compile_replay(testCase, folder, sampleRateHz, plant)
+        [status, output] = testCase.compile_replay_command(folder, sampleRateHz, plant);
         testCase.assertEqual(status, 0, output);
         executable = fullfile(folder, 'replay');
         end
 
-        function [status, output] = compile_replay_command(~, folder, sampleRateHz)
+        function [status, output] = compile_replay_command(~, folder, sampleRateHz, plant)
         command = sprintf( ...
-            'clang++ -std=c++11 -ffp-contract=off -DAEROPENDULUM_CONTROL_LOOP_RATE_HZ=%.17g "%s" -o "%s"', ...
-            sampleRateHz, fullfile(folder, 'replay.cpp'), fullfile(folder, 'replay'));
+            'clang++ -std=c++11 -ffp-contract=off -D%s_CONTROL_LOOP_RATE_HZ=%.17g "%s" -o "%s"', ...
+            upper(plant), sampleRateHz, fullfile(folder, 'replay.cpp'), fullfile(folder, 'replay'));
         [status, output] = system(command);
         end
 
