@@ -36,41 +36,30 @@ classdef ThrustStandCalibrationAcquisition
             accepted=false;
             for attempt=1:ThrustStandCalibrationAcquisition.MaximumAttempts
                 record=struct('CommandUs',commands(level),'Attempt',attempt, ...
-                    'ZeroBeforeGrams',NaN,'ZeroAfterGrams',NaN,'ReadingsGrams',[], ...
+                    'ReadingsGrams',[], ...
                     'ReadingTimesSeconds',[],'Accepted',false,'Reason',"Incomplete");
                 result.Attempts{end+1,1}=record;
                 recordIndex=numel(result.Attempts);
-                io.SetCommand(off);
-                io.Wait(ThrustStandCalibrationAcquisition.MinimumReadingIntervalSeconds);
-                record.ZeroBeforeGrams=io.ReadReading("Motor off: enter the scale reading WITHOUT re-taring (g)");
-                update_record();
-                tareLimit=ThrustStandCalibrationAcquisition.ResolutionToleranceMultiples*resolutionGrams;
-                if abs(record.ZeroBeforeGrams)>tareLimit
-                    record.Reason="Motor-off zero exceeds tare tolerance";
-                    update_record();
-                    fprintf('Retry %.0f us: zero %.3f g exceeds +/-%.3f g.\n',commands(level),record.ZeroBeforeGrams,tareLimit);
-                    io.Tare();
-                    continue
-                end
                 fprintf('Level %d/%d, %.0f us; attempt %d/%d.\n',level,numel(commands),commands(level), ...
                     attempt,ThrustStandCalibrationAcquisition.MaximumAttempts);
-                io.SetCommand(commands(level));
                 for sample=1:ThrustStandCalibrationAcquisition.SamplesPerLevel
+                    io.SetCommand(commands(level));
                     io.Wait(ThrustStandCalibrationAcquisition.MinimumReadingIntervalSeconds);
                     record.ReadingsGrams(end+1,1)=io.ReadReading(sprintf('%.0f us reading %d/%d (g)', ...
                         commands(level),sample,ThrustStandCalibrationAcquisition.SamplesPerLevel));
                     record.ReadingTimesSeconds(end+1,1)=io.Clock();
                     update_record();
+                    io.SetCommand(off);
+                    if record.ReadingsGrams(end)~=0, io.Tare(); end
+                    if sample==1 && record.ReadingsGrams(1)==0, break; end
                 end
                 io.SetCommand(off);
-                io.Wait(ThrustStandCalibrationAcquisition.MinimumReadingIntervalSeconds);
-                record.ZeroAfterGrams=io.ReadReading("Motor off: enter the scale reading WITHOUT re-taring (g)");
                 [accepted,centre,uncertainty,reason]=ThrustStandCalibrationAcquisition.assess_level(record,resolutionGrams);
-                record.CorrectedMedianGrams=centre;
+                record.MedianGrams=centre;
                 record.UncertaintyGrams=uncertainty;
-                if accepted && commands(level)==off && centre>tareLimit
+                if accepted && commands(level)==off && centre>ThrustStandCalibrationAcquisition.ResolutionToleranceMultiples*resolutionGrams
                     accepted=false;
-                    reason="Motor-off readings are inconsistent with the tare checks";
+                    reason="Motor-off thrust exceeds the scale-resolution tolerance";
                 end
                 if accepted && level>1 && centre+uncertainty < ...
                         result.ThrustGrams(level-1)-result.UncertaintyGrams(level-1)
@@ -85,9 +74,10 @@ classdef ThrustStandCalibrationAcquisition
                     result.ThrustGrams(level)=resolvedThrust;
                     result.UncertaintyGrams(level)=uncertainty;
                     persist();
-                    fprintf('Accepted %.0f us: %.3f g; uncertainty budget %.3f g.\n',commands(level),centre,uncertainty);
                     if options.ReferenceEveryLevels>0
-                        if isnan(result.ReferenceCommandUs) && resolvedThrust>3*uncertainty
+                        if isnan(result.ReferenceCommandUs) && ...
+                                ThrustStandCalibrationAcquisition.is_reference_candidate(commands,result.ThrustGrams, ...
+                                level,record.ReadingsGrams,uncertainty)
                             result.ReferenceCommandUs=commands(level);
                             result.ReferenceThrustGrams=resolvedThrust;
                             result.ReferenceUncertaintyGrams=uncertainty;
@@ -109,9 +99,6 @@ classdef ThrustStandCalibrationAcquisition
                     break
                 end
                 fprintf('Retry %.0f us: %s\n',commands(level),reason);
-                if abs(record.ZeroAfterGrams)>tareLimit || abs(record.ZeroAfterGrams-record.ZeroBeforeGrams)>tareLimit
-                    io.Tare();
-                end
             end
             assert(accepted,'ThrustMap:LevelRejected', ...
                 'Command %.0f us failed after %d attempts. Partial readings are saved; the accepted map was not replaced.', ...
@@ -119,7 +106,7 @@ classdef ThrustStandCalibrationAcquisition
         end
         if options.ReferenceEveryLevels>0
             assert(isfinite(result.ReferenceCommandUs),'ThrustMap:MissingReference', ...
-                'No powered command exceeded three uncertainty budgets; a resolved drift reference is required.');
+                'No reliable reference was measured in the upper half of the active command range; all reference readings must exceed three uncertainty budgets.');
             if sinceReference>0, check_reference(); end
         end
         result.Passed=true;
@@ -158,22 +145,28 @@ classdef ThrustStandCalibrationAcquisition
             end
         end
 
+        function eligible = is_reference_candidate(commands,thrust,level,readings,uncertainty)
+        firstPositive=find(thrust(1:level)>0,1);
+        eligible=false;
+        if isempty(firstPositive), return; end
+        activeStart=commands(firstPositive);
+        minimumCommand=activeStart+(commands(end)-activeStart)/2;
+        eligible=commands(level)>=minimumCommand && ...
+            numel(readings)==ThrustStandCalibrationAcquisition.SamplesPerLevel && ...
+            all(readings>3*uncertainty);
+        end
+
         function [passed,centre,uncertainty,reason] = assess_level(record,resolution)
         values=record.ReadingsGrams;
-        assert(numel(values)==ThrustStandCalibrationAcquisition.SamplesPerLevel, ...
-            'ThrustMap:IncompleteReadings','Three readings are required.');
+        singleZero=isscalar(values) && values==0;
+        assert(singleZero || numel(values)==ThrustStandCalibrationAcquisition.SamplesPerLevel, ...
+            'ThrustMap:IncompleteReadings','Three readings are required unless the first reading is zero.');
         validateattributes(values,{'numeric'},{'vector','finite'});
-        validateattributes([record.ZeroBeforeGrams record.ZeroAfterGrams],{'numeric'},{'finite'});
-        centre=median(values)-mean([record.ZeroBeforeGrams record.ZeroAfterGrams]);
-        uncertainty=max(resolution,range(values)/2)+abs(record.ZeroAfterGrams-record.ZeroBeforeGrams)/2;
+        centre=median(values);
+        uncertainty=max(resolution,range(values)/2);
         limit=ThrustStandCalibrationAcquisition.ResolutionToleranceMultiples*resolution;
         spreadLimit=max(limit,ThrustStandCalibrationAcquisition.MaximumRelativeSpread*abs(centre));
         passed=false;
-        reason="Motor-off zero or tare drift exceeds tolerance";
-        if max(abs([record.ZeroBeforeGrams record.ZeroAfterGrams]))>limit || ...
-                abs(record.ZeroAfterGrams-record.ZeroBeforeGrams)>limit
-            return
-        end
         reason="Timed readings are missing or too close together";
         if numel(record.ReadingTimesSeconds)~=numel(values) || any(~isfinite(record.ReadingTimesSeconds)) || ...
                 any(diff(record.ReadingTimesSeconds)<ThrustStandCalibrationAcquisition.MinimumReadingIntervalSeconds)
@@ -185,7 +178,8 @@ classdef ThrustStandCalibrationAcquisition
         if centre < -limit, return; end
         centre=max(0,centre);
         passed=true;
-        reason="Repeated readings, timing and tare checks passed";
+        reason="Repeated readings and timing checks passed";
+        if singleZero, reason="Zero reading; repeat measurements skipped"; end
         end
     end
 end

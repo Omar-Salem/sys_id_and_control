@@ -3,9 +3,5 @@
   "mcu": {
     "host": "thrust-stand.local"
   },
-  "manualThrustMap": {
-    "commandIncrementUs": 5,
-    "scaleResolutionGrams": 1
-  },
   "outputs": []
 }

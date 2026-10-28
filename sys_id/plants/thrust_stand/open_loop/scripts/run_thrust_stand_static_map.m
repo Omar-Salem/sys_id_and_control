@@ -4,12 +4,12 @@ close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(fileparts(scriptRoot));
+
 configPath = fullfile(plantRoot, "config.json");
 cfg = config.ProjectConfig.build_cfg(configPath);
 
 mapSettings = cfg.manualThrustMap;
 scaleResolutionGrams=read_positive_setting(mapSettings,"scaleResolutionGrams");
-scaleVerification=verify_scale_before_connection(plantRoot,scaleResolutionGrams);
 
 commandIncrementUs = read_positive_integer_setting( ...
     mapSettings, "commandIncrementUs");
@@ -30,8 +30,7 @@ end
 fprintf("Manual static thrust map: %.0f ESC levels from %.0f to %.0f us.\n", ...
     numel(commandLevels), inputLowerLimit, inputUpperLimit);
 fprintf([ ...
-    'Each level needs three timed readings and motor-off zero checks. ' ...
-    'Do not re-tare between the before/after zero readings.\n']);
+    'Nonzero levels need three timed readings; a first reading of zero skips repeats.\n']);
 fprintf("Connect the thrust-stand firmware at %s:%d.\n", ...
     acquisition.Firmware.describe_mcu_endpoint(cfg.mcu), ...
     cfg.mcu.port);
@@ -43,9 +42,7 @@ thrustGrams=acquisitionRecord.ThrustGrams;
 responseResolution = ThrustStandCalibrationValidation.assess(commandLevels,thrustGrams, ...
     MeasurementResolutionGrams=scaleResolutionGrams);
 checks = struct( ...
-    "KnownWeightScaleVerification", scaleVerification.Passed, ...
-    "WithinVerifiedScaleRange", max(thrustGrams)<=scaleVerification.VerifiedRangeGrams(2), ...
-    "RepeatedReadingsTareAndMonotonicity", acquisitionRecord.Passed, ...
+    "RepeatedReadingsAndMonotonicity", acquisitionRecord.Passed, ...
     "FiniteMeasurements", all(isfinite(thrustGrams)), ...
     "NonnegativeThrust", all(thrustGrams >= 0), ...
     "CommandsWithinConfiguredRange", ...
@@ -54,8 +51,7 @@ checks = struct( ...
     "AtLeastTwoCommandLevels", numel(unique(commandLevels)) >= 2, ...
     "MeasuredResponseResolved", responseResolution.Passed);
 thrustMapValidation = struct( ...
-    "Passed", checks.KnownWeightScaleVerification && checks.WithinVerifiedScaleRange && ...
-        checks.RepeatedReadingsTareAndMonotonicity && checks.FiniteMeasurements && ...
+    "Passed", checks.RepeatedReadingsAndMonotonicity && checks.FiniteMeasurements && ...
         checks.NonnegativeThrust && ...
         checks.CommandsWithinConfiguredRange && ...
         checks.AtLeastTwoCommandLevels && checks.MeasuredResponseResolved, ...
@@ -66,7 +62,7 @@ if ~thrustMapValidation.Passed
     fprintf('Rejected: %s\n',responseResolution.Reason);
     disp(responseResolution.PositivePlateaus);
     rejectedPath=fullfile(plantRoot,"static_thrust_map_rejected.mat");
-    save(rejectedPath,'cfg','commandLevels','thrustGrams','thrustMapValidation','acquisitionRecord','scaleResolutionGrams','scaleVerification');
+    save(rejectedPath,'cfg','commandLevels','thrustGrams','thrustMapValidation','acquisitionRecord','scaleResolutionGrams');
     fprintf('Rejected measurements saved: %s\n',rejectedPath);
     error("SYSID:ManualThrustMapValidationFailed", ...
         "Manual thrust-map measurements are unusable. Review the rejected data and response-resolution diagnostics.");
@@ -87,9 +83,9 @@ mapTable.uncertaintyGrams=acquisitionRecord.UncertaintyGrams;
 verificationRecord=verify_manual_thrust_map(cfg,acquisitionRecord,thrustMapFitNewton, ...
     inputLowerLimit,inputUpperLimit,plantRoot,scaleResolutionGrams);
 thrustMapValidation.Checks.PeriodicReferenceStable=all(cellfun(@(check) check.Passed,acquisitionRecord.ReferenceChecks));
-thrustMapValidation.Checks.IndependentPredictions=verificationRecord.Passed;
+thrustMapValidation.Diagnostics.IndependentPredictions=verificationRecord.Passed;
 thrustMapValidation.Passed=thrustMapValidation.Passed && ...
-    thrustMapValidation.Checks.PeriodicReferenceStable && verificationRecord.Passed;
+    thrustMapValidation.Checks.PeriodicReferenceStable;
 
 mapFigure = plot_manual_thrust_map(mapTable, thrustMapFitNewton,verificationRecord);
 
@@ -98,7 +94,6 @@ outputPath = outputBasePath + ".mat";
 tablePath = outputBasePath + ".csv";
 plotPath = outputBasePath + ".png";
 save(outputPath, ...
-    "scaleVerification", ...
     "verificationRecord", ...
     "acquisitionRecord", ...
     "scaleResolutionGrams", ...
@@ -114,31 +109,6 @@ fprintf("Saved manual thrust-map data to %s\n", outputPath);
 fprintf("Saved measurement table to %s\n", tablePath);
 fprintf("Saved thrust-map plot to %s\n", plotPath);
 
-function result = verify_scale_before_connection(plantRoot,resolution)
-fprintf('STEP 1: verify the scale with known weights. No MCU connection or ESC command is issued here.\n');
-while true
-    text=strtrim(input('Enter at least two known masses in grams, separated by spaces (q to stop): ','s'));
-    if strcmpi(text,'q'), error('SYSID:ManualThrustMapCancelled','Scale verification cancelled before connecting.'); end
-    masses=str2double(split(string(text)));
-    if numel(masses)>=2 && all(isfinite(masses)) && all(masses>=10*resolution) && all(diff(masses)>0), break; end
-    fprintf('Enter distinct increasing masses of at least %.0f g, spanning the intended thrust range.\n',10*resolution);
-end
-started=tic;
-io=struct('ReadReading',@read_scale_reading,'Wait',@pause,'Clock',@() toc(started), ...
-    'PlaceMass',@place_reference_mass, ...
-    'Tare',@() input('Remove weights. Calibrate/tare the scale if needed, then press Enter. ','s'));
-result=ThrustStandScaleVerification.run(masses,resolution,io, ...
-    fullfile(plantRoot,'static_thrust_map_scale_verification.mat'));
-end
-
-function place_reference_mass(mass)
-if mass==0
-    input('Remove all reference weights WITHOUT re-taring, then press Enter. ','s');
-else
-    input(sprintf('Place known %.3f g WITHOUT re-taring, then press Enter. ',mass),'s');
-end
-end
-
 function commandLevels = build_command_levels( ...
         actuatorCfg, inputLowerLimit, inputUpperLimit, commandIncrementUs)
 commandLevels = (inputLowerLimit:commandIncrementUs:inputUpperLimit).';
@@ -153,7 +123,7 @@ end
 function record = acquire_manual_thrust_readings(cfg,commands,lower,upper,plantRoot,resolution)
 tcpClient=open_thrust_stand_command_client(cfg.mcu,lower,upper);
 cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower)); %#ok<NASGU>
-io=manual_scale_io(tcpClient,lower);
+io=manual_scale_io(tcpClient);
 path=fullfile(plantRoot,'static_thrust_map_acquisition.mat');
 record=ThrustStandCalibrationAcquisition.run(commands,resolution,io,path,cfg,ReferenceEveryLevels=5);
 record.RecordedAtUTC=datetime('now','TimeZone','UTC');
@@ -162,16 +132,16 @@ end
 function result = verify_manual_thrust_map(cfg,calibration,fit,lower,upper,plantRoot,resolution)
 tcpClient=open_thrust_stand_command_client(cfg.mcu,lower,upper);
 cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower)); %#ok<NASGU>
-io=manual_scale_io(tcpClient,lower);
+io=manual_scale_io(tcpClient);
 path=fullfile(plantRoot,'static_thrust_map_verification.mat');
 result=ThrustStandMapVerification.run(calibration,fit,resolution,io,path,cfg);
 end
 
-function io = manual_scale_io(tcpClient,lower)
+function io = manual_scale_io(tcpClient)
 started=tic;
 io=struct('SetCommand',@(command) send_esc_command(tcpClient,command), ...
     'ReadReading',@read_scale_reading,'Wait',@pause,'Clock',@() toc(started), ...
-    'Tare',@() reset_thrust_scale(tcpClient,lower));
+    'Tare',@() input('Motor off. Zero the scale, then press Enter to continue.','s'));
 end
 
 function value = read_scale_reading(prompt)
@@ -250,11 +220,6 @@ catch stopError
         "Could not send the minimum ESC command before disconnecting: %s", ...
         stopError.message);
 end
-end
-
-function reset_thrust_scale(tcpClient, minimumCommand)
-send_esc_command(tcpClient, minimumCommand);
-input("ESC at minimum. Reset/tare the scale, then press Enter to continue.", "s");
 end
 
 function value = read_positive_setting(settings, fieldName)

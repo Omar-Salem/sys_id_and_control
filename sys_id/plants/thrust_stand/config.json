@@ -1,3 +1,7 @@
 {
-  "extends": "../../../firmware/plants/thrust_stand/config.json"
+  "extends": "../../../firmware/plants/thrust_stand/config.json",
+  "manualThrustMap": {
+    "commandIncrementUs": 10,
+    "scaleResolutionGrams": 1
+  }
 }
