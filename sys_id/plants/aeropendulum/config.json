@@ -67,6 +67,7 @@
   },
   "identification": {
     "modelSelection": {
+      "maximumCandidateSeconds": 300,
       "useParallel": true,
       "useParallelComment": "Fit independent nonlinear candidates on a process pool when Parallel Computing Toolbox is available; otherwise run serially. Candidate seeds and selection are deterministic.",
       "minimumValidationFitPercent": 0,

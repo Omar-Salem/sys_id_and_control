@@ -49,8 +49,13 @@ try
     equilibriumMap = AeropendulumEquilibriumMap.run(cfg,protocol,systemDynamics,equilibriumMapPath);
     equilibriumEvidence = load(equilibriumMapPath,'rawRun','plan');
     equilibriumEvidence.Result = equilibriumMap;
+    save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
+    refinementPath=replace(equilibriumMapPath,'.mat','_refinement.mat');
+    equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...
+        cfg,protocol,systemDynamics,equilibriumEvidence,refinementPath);
+    equilibriumMap=equilibriumEvidence.Result;
     deadzone = equilibriumMap.Deadzone;
-    save(outputPath,'deadzone','equilibriumMap','equilibriumMapPath','-append');
+    save(outputPath,'deadzone','equilibriumMap','equilibriumMapPath','refinementPath','-append');
     assert(deadzone.Confirmed,'AeropendulumDeadzone:NotFound', ...
         'The combined sweep did not establish a deadzone with a stable hanging reference. Review the saved capture.');
 

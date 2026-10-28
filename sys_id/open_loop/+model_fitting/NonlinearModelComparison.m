@@ -10,13 +10,18 @@ classdef NonlinearModelComparison
             test
             settings struct = struct('MinimumValidationFitPercent', 0, 'ResidualMaximumLagSamples', 25)
             options.UseParallel (1, 1) logical = true
+            options.Completed (1,1) function_handle = @(index,outcome) []
+            options.InitialOutcomes cell = {}
+            options.MaximumCandidateSeconds (1,1) double {mustBePositive} = Inf
         end
         validateattributes(settings.MinimumValidationFitPercent, {'numeric'}, {'scalar', 'finite', 'real'});
         validateattributes(settings.ResidualMaximumLagSamples, {'numeric'}, {'scalar', 'integer', 'positive', 'finite'});
         previousRandomState = rng;
         restoreRandomState = onCleanup(@() rng(previousRandomState)); %#ok<NASGU>
         [outcomes, executionMode] = model_fitting.NonlinearCandidateExecutor.run( ...
-            specifications,training,validation,settings,options.UseParallel);
+            specifications,training,validation,settings,options.UseParallel, ...
+            Completed=options.Completed,InitialOutcomes=options.InitialOutcomes, ...
+            MaximumCandidateSeconds=options.MaximumCandidateSeconds);
         result = obj.select(outcomes,validation,test,settings,executionMode);
         end
 

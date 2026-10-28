@@ -30,10 +30,6 @@ classdef AeropendulumEquilibriumAcquisition
         movementThreshold=deg2rad(cfg.validation.movementDiscovery.minimumMovementDegrees);
         lastChange = 1;
         previousCount = 0;
-        lastLog = -Inf;
-        lastLoggedCommand=NaN;
-        lastLoggedBranch="";
-        timer = tic;
         status = struct('AngleLimitReached',false,'Reason',"Configured command ceiling reached");
         raw = readRun(cfg.mcu,protocol,off,maximum,lead,@command,@observe,@recover, ...
             'aeropendulum live deadzone/equilibrium map',@(received,total) [],CloseOnStop=true);
@@ -101,29 +97,25 @@ classdef AeropendulumEquilibriumAcquisition
                         firstMovingCommand=double(run.u(end,1));
                     end
                     if branch=="Ascending" && any(excursion>=ceiling-sqrt(eps))
+                        fprintf('ASC %.0f->%.2f/%.1f\n',double(run.u(end,1)),max(excursion),ceiling);
                         branch="Descending";
                         current=next_descending_command();
                         status.Reason="Reached configured maximum excursion; staircase descending";
                     end
                 end
                 previousCount=n;
-                elapsed=toc(timer);
-                applied=double(run.u(end,1));
-                if isfinite(baseline) && branch~="Baseline" && ...
-                        (applied~=lastLoggedCommand || branch~=lastLoggedBranch || elapsed-lastLog>=5)
-                    direction="ASC";
-                    if branch=="Descending", direction="DESC"; end
-                    fprintf('%s %.0f->%.2f/%.1f\n',direction,applied, ...
-                        rad2deg(abs(output(n)-baseline)),ceiling);
-                    lastLoggedCommand=applied;
-                    lastLoggedBranch=branch;
-                    lastLog=elapsed;
-                end
                 % Wait for samples of the newly requested command before advancing.
                 required=plan.SamplesPerLevel;
                 if branch=="Ascending" && ~movementSeen, required=discoveryCount; end
                 if branch=="Baseline", required=max(required,prime+lead); end
                 if double(run.u(end,1))~=current || n-lastChange+1<required, return; end
+                if isfinite(baseline)
+                    direction="ASC";
+                    if branch=="Descending", direction="DESC"; end
+                    width=min(n-lastChange+1,settings.settledWindowCount*plan.WindowSampleCount);
+                    angle=rad2deg(abs(median(output(n-width+1:n))-baseline));
+                    fprintf('%s %.0f->%.2f/%.1f\n',direction,double(run.u(end,1)),angle,ceiling);
+                end
                 if branch=="Baseline"
                     baselineValues=output(n-plan.WindowSampleCount+1:n);
                     baseline=median(baselineValues);

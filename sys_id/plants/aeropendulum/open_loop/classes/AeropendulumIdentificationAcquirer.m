@@ -27,7 +27,7 @@ classdef AeropendulumIdentificationAcquirer
         cfg = obj.Config;
         evidence = obj.EquilibriumEvidence;
         map = evidence.Result;
-        policy = AeropendulumIdentificationPolicy(map);
+        policy = AeropendulumIdentificationPolicy(map,cfg.safeStep.maximumExcursionFromHangingDegrees);
         limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
         validateattributes(limits, {'numeric'}, {'size', [1 2]});
         baselineCommand = double(limits(1));

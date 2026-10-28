@@ -3,13 +3,11 @@ classdef AeropendulumStepSetup
     methods (Static)
         function [selection, thrustMapFitNewton, thrustMapPath] = prepare(cfg, plantRoot)
             thrustStandRoot = fullfile(fileparts(plantRoot), "thrust_stand");
-            files = dir(fullfile(thrustStandRoot, "thrust_stand_static_map_*.mat"));
-            if isempty(files)
+            thrustMapPath = fullfile(thrustStandRoot,"static_thrust_map.mat");
+            if ~isfile(thrustMapPath)
                 error("AeropendulumStep:MissingThrustMap", ...
-                    "Run the thrust-stand static-map calibration before selecting a step.");
+                    "Run the thrust-stand calibration to create static_thrust_map.mat before selecting a step.");
             end
-            [~, latestIndex] = max([files.datenum]);
-            thrustMapPath = fullfile(files(latestIndex).folder, files(latestIndex).name);
             artifact = load(thrustMapPath, "thrustMapFitNewton");
             thrustMapFitNewton = artifact.thrustMapFitNewton;
             selection = AeropendulumStepSafety.select_step(cfg, thrustMapFitNewton);

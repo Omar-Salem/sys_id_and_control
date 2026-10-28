@@ -33,8 +33,19 @@ read=@(varargin) simulate("normal",varargin{:});
 log=evalc('[raw,~,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);');
 verifyEqual(testCase,max(double(raw.u)),1135);
 verifyFalse(testCase,status.AngleLimitReached);
-verifyTrue(testCase,contains(log,'ASC 1135->35.00/35.0') || contains(log,'DESC 1135->35.00/35.0'));
+verifyTrue(testCase,contains(log,'ASC 1135->35.00/35.0'));
 verifyTrue(testCase,contains(log,'DESC 1105->5.00/35.0'));
+end
+
+function testTargetProbeUsesOnlyApproachProbeAndReturn(testCase)
+[cfg,protocol,dynamics,~]=fixture();
+plan=AeropendulumEquilibriumRefinement.probe_plan(cfg,dynamics,1110,1115);
+read=@(varargin) simulate("normal",varargin{:});
+[raw,actual,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
+verifyFalse(testCase,status.AngleLimitReached);
+verifyEqual(testCase,unique(double(raw.u)),[1000;1110;1115]);
+verifyTrue(testCase,any(actual.LevelsUs==1115 & actual.Directions=="Ascending"));
+verifyEqual(testCase,raw.u(end),1000);
 end
 
 function testAngleCrossingStartsDescendingInsteadOfAborting(testCase)

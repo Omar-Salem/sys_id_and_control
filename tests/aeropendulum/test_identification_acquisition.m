@@ -79,14 +79,31 @@ evidence.Result.Targets.AscendingCommandUs(3)=1120;
 verifyError(testCase,@() AeropendulumIdentificationPolicy(evidence.Result),'Identification:InsufficientMappedCoverage');
 end
 
-function testUnavailableTargetsAreNotInvented(testCase)
+function testUnavailableTargetsAboveRequestedExcursionAreNotInvented(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
+cfg.safeStep.maximumExcursionFromHangingDegrees=30;
 evidence.Result.Targets.AscendingCommandUs(3:4)=NaN;
 result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(checkpoint(testCase));
 verifyEqual(testCase,result.Profile.MappedAnglesDegrees,[15;30]);
 for index=1:15
  verifyLessThanOrEqual(testCase,max(double(result.RawRuns{index}.u)),1130);
 end
+end
+
+function testAvailableTargetsAboveExcursionLimitAreExcluded(testCase)
+[cfg,~,evidence,dynamics]=fixture();
+cfg.safeStep.maximumExcursionFromHangingDegrees=30;
+policy=AeropendulumIdentificationPolicy(evidence.Result,cfg.safeStep.maximumExcursionFromHangingDegrees);
+verifyEqual(testCase,policy.AnglesDegrees,[15;30]);
+verifyEqual(testCase,policy.operating_envelope_limits(cfg,dynamics),[1115 1130]);
+end
+
+function testMissingRequestedCoverageStopsBeforeAcquisition(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+cfg.safeStep.maximumExcursionFromHangingDegrees=50;
+evidence.Result.Targets.AscendingCommandUs(3:4)=NaN;
+acquirer=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response);
+verifyError(testCase,@() acquirer.run(checkpoint(testCase)),'Identification:MissingRequestedCoverage');
 end
 
 function testMapOutsideConfiguredRangeFailsBeforeAcquisition(testCase)
@@ -120,6 +137,7 @@ function [cfg,protocol,evidence,dynamics]=fixture()
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 cfg.mcu.sampleRateHz=100;
+cfg.safeStep.maximumExcursionFromHangingDegrees=60;
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
 dynamics=struct('Tau',.05,'BandwidthHz',2,'SettlingTime',.2);
 targets=table([15;30;45;60],[1115;1130;1145;1160], ...

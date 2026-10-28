@@ -6,13 +6,20 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
     properties (SetAccess=private)
         AnglesDegrees
         CommandsUs
+        RequestedAnglesDegrees
     end
     methods
-        function obj = AeropendulumIdentificationPolicy(equilibriumMap)
+        function obj = AeropendulumIdentificationPolicy(equilibriumMap,maximumExcursionDegrees)
+        arguments
+            equilibriumMap struct
+            maximumExcursionDegrees (1,1) double {mustBePositive} = Inf
+        end
         assert(equilibriumMap.ReferenceStable,'Identification:UnstableMapReference', ...
             'Equilibrium-map hanging reference is unstable.');
         targets = equilibriumMap.Targets;
-        usable = isfinite(targets.AscendingCommandUs);
+        obj.RequestedAnglesDegrees=targets.TargetFromHangingDegrees;
+        usable = isfinite(targets.AscendingCommandUs) & ...
+            targets.TargetFromHangingDegrees<=maximumExcursionDegrees;
         obj.AnglesDegrees = targets.TargetFromHangingDegrees(usable);
         obj.CommandsUs = targets.AscendingCommandUs(usable);
         assert(numel(obj.AnglesDegrees)>=2 && all(diff(obj.AnglesDegrees)>0) && ...
@@ -21,6 +28,11 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         end
 
         function bounds = operating_envelope_limits(obj, cfg, ~)
+        required=obj.RequestedAnglesDegrees(obj.RequestedAnglesDegrees<=cfg.safeStep.maximumExcursionFromHangingDegrees);
+        missing=setdiff(required,obj.AnglesDegrees);
+        assert(isempty(missing),'Identification:MissingRequestedCoverage', ...
+            'Missing ascending equilibrium coverage at %s degrees. Review or confirm those targets before identification; the range will not be silently reduced.', ...
+            strjoin(string(missing),', '));
         configured = signals.ActuatorInput.configured_input_limits(cfg.actuators);
         assert(obj.CommandsUs(1)>=configured(1) && obj.CommandsUs(end)<=configured(2), ...
             'Identification:MapCommandRange','Mapped targets must span distinct commands within configured ESC limits.');

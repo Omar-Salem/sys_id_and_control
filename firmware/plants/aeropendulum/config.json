@@ -15,6 +15,16 @@
     "motorMomentArmMillimeters": 319.5,
     "motorMomentArmMillimeters_comment": "Measure the shortest distance from the pivot axis to the motor's thrust line, which follows the propeller shaft centerline. If the thrust line is perpendicular to the arm, measure from the pivot axis to the shaft centerline. Record the result in millimeters."
   },
+  "propulsion": {
+    "motor": {
+      "model": "A2212",
+      "kvRpmPerVolt": 1400
+    },
+    "propeller": {
+      "diameterInches": 10,
+      "pitchInches": 4.5
+    }
+  },
   "power": {
     "supplyVoltageVolts": 12.5
   },
