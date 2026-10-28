@@ -31,6 +31,14 @@ c=struct('CommandLevels',(1000:10:1150)', ...
 commands=ThrustStandMapVerification.intermediate_commands(c);
 verifyEqual(testCase,commands,[1095;1105;1125;1135;1145]);
 end
+function testErrorStatisticsIncludeBiasAndUnitConversion(testCase)
+checks=table([10;20;30],[8;20;26], ...
+    'VariableNames',{'PredictedGrams','MeasuredGrams'});
+statistics=ThrustStandMapVerification.error_statistics(checks);
+expected=[-2;2;sqrt(20/3);4;2];
+verifyEqual(testCase,statistics.Grams,expected,'AbsTol',1e-12);
+verifyEqual(testCase,statistics.Newton,expected*9.80665e-3,'AbsTol',1e-12);
+end
 function testIntermediateCommandsRequireTwoResolvedEndpoints(testCase)
 c=struct('CommandLevels',[1080;1090;1100], ...
     'ThrustGrams',[0;2;10],'UncertaintyGrams',ones(3,1));
@@ -71,6 +79,7 @@ verifyTrue(testCase,r.Passed);verifyTrue(testCase,all(r.Checks.Passed));
 verifyEqual(testCase,numel(r.ReferenceChecks),2);
 verifyEqual(testCase,state(),1000);
 saved=load(path);verifyEqual(testCase,saved.verificationRecord,r);
+verifyEqual(testCase,r.ErrorStatistics.Grams,zeros(5,1),'AbsTol',1e-12);
 verifyFalse(testCase,any(ismember(r.Acquisition.CommandLevels,c.CommandLevels)));
 end
 function testPredictionMismatchIsDiagnosticAndPreservesReadings(testCase)

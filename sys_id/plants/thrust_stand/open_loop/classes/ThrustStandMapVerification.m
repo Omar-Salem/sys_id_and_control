@@ -38,9 +38,12 @@ classdef ThrustStandMapVerification
         check_reference();
         result.Checks=ThrustStandMapVerification.prediction_checks( ...
             calibration,fit,result.Acquisition);
+        result.ErrorStatistics=ThrustStandMapVerification.error_statistics(result.Checks);
         result.Passed=all(result.Checks.Passed);
         result.Stage="Completed";persist();
         disp(result.Checks);
+        fprintf('Independent prediction residuals = measured - predicted (%d commands).\n',height(result.Checks));
+        disp(result.ErrorStatistics);
         if ~result.Passed
             fprintf('Prediction diagnostic: errors exceed the combined measurement budgets. Readings saved; this diagnostic does not reject the calibration.\n');
         end
@@ -71,10 +74,23 @@ classdef ThrustStandMapVerification
         measured=validation.ThrustGrams(:);
         calibrationBudget=interp1(calibration.CommandLevels,calibration.UncertaintyGrams,commands,'linear');
         allowance=calibrationBudget+validation.UncertaintyGrams(:);
-        errorGrams=abs(measured-predicted);
+        residualGrams=measured-predicted;
+        errorGrams=abs(residualGrams);
         passed=isfinite(predicted) & predicted>=0 & errorGrams<=allowance;
         checks=table(commands,predicted,measured,errorGrams,allowance,passed, ...
             'VariableNames',{'CommandUs','PredictedGrams','MeasuredGrams','ErrorGrams','AllowedErrorGrams','Passed'});
+        checks.ResidualGrams=residualGrams;
+        checks.ResidualNewton=residualGrams*9.80665e-3;
+        end
+
+        function statistics = error_statistics(checks)
+        residual=checks.MeasuredGrams-checks.PredictedGrams;
+        grams=[mean(residual);mean(abs(residual));sqrt(mean(residual.^2)); ...
+            max(abs(residual));std(residual)];
+        statistics=table(grams,grams*9.80665e-3, ...
+            'VariableNames',{'Grams','Newton'}, ...
+            'RowNames',{'MeanResidualBias','MeanAbsoluteError','RMSE', ...
+            'MaximumAbsoluteError','SampleResidualStd'});
         end
     end
 end
