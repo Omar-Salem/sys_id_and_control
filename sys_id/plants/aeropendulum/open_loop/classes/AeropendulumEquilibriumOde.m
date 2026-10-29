@@ -13,7 +13,7 @@ classdef AeropendulumEquilibriumOde
         model = model_fitting.DelayedNonlinearModel(plant,delaySamples,experiment.Ts);
         end
 
-        function [model,calibration] = fixed_model(snapshot,baseline,normalization)
+        function [model,calibration] = fixed_model(snapshot,sampleRateHz,normalization)
         identification = snapshot.identification;
         assert(identification.TrainingIncludesEquilibriumMap, ...
             'AeropendulumOde:CalibrationNotTraining','Equilibrium calibration must belong to training.');
@@ -37,14 +37,21 @@ classdef AeropendulumEquilibriumOde
         modelData = normalization;
         modelData.NormalizedDeadband = deadband;
         modelData.Direction = direction;
-        parameters = baseline.Parameters;
+        dynamics=snapshot.systemDynamics;
+        frequency=double(dynamics.NaturalFrequencyRadPerSecond);
+        dampingRatio=double(dynamics.DampingRatio);
+        validateattributes(frequency,{'numeric'},{'scalar','finite','positive'});
+        validateattributes(dampingRatio,{'numeric'},{'scalar','finite','positive'});
+        validateattributes(sampleRateHz,{'numeric'},{'scalar','finite','positive'});
+        assert(any(isfinite(angles) & abs(angles)>eps),'AeropendulumIdentification:NoResponse', ...
+            'Training captures contain no usable angular response.');
         % Correct the local natural-frequency seed for gravity curvature at the step equilibrium.
         equilibriumAngle = snapshot.systemDynamics.YDelta;
         curvature = cos(equilibriumAngle);
         validateattributes(curvature,{'numeric'},{'scalar','finite','positive'});
-        gravity = parameters(1).Value/curvature;
+        gravity = frequency^2/curvature;
         model = idnlgrey('aeropendulum_equilibrium_eom',[1 1 3], ...
-            [gravity;parameters(2).Value;coefficients;parameters(5).Value], ...
+            [gravity;2*dampingRatio*frequency;coefficients;0.1], ...
             zeros(3,numel(identification.Training.ExperimentName)),0);
         model.FileArgument = {modelData};
         names = {'gravityGain','damping','onsetRatio','linearRatio','quadraticRatio', ...
@@ -55,13 +62,13 @@ classdef AeropendulumEquilibriumOde
             model.Parameters(index).Fixed = index>=3 && index<=5;
         end
         model.Parameters(1).Minimum = eps;
-        model.Parameters(6).Minimum = parameters(5).Minimum;
-        model.Parameters(6).Maximum = parameters(5).Maximum;
-        model.InputName = baseline.InputName;model.InputUnit = baseline.InputUnit;
-        model.OutputName = baseline.OutputName;model.OutputUnit = baseline.OutputUnit;
+        model.Parameters(6).Minimum = 1/sampleRateHz;
+        model.Parameters(6).Maximum = 5;
+        model.InputName = identification.Training.InputName;model.InputUnit = identification.Training.InputUnit;
+        model.OutputName = identification.Training.OutputName;model.OutputUnit = identification.Training.OutputUnit;
         model.TimeUnit = 's';
         model.Notes = {'Measured angular-equilibrium onset; nonnegative actuator ratios and dissipative damping.'; ...
-            'Calibration belongs to training. Filtered measurements only; no static thrust map.'};
+            'Calibration belongs to training. Filtered measurements only.'};
         calibration = struct('Holds',holds,'NormalizedDeadband',deadband, ...
             'Direction',direction,'Coefficients',coefficients,'GravitySeed',gravity);
         end

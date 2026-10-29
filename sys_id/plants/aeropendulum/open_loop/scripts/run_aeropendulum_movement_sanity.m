@@ -5,7 +5,7 @@ close all;
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(fileparts(scriptRoot));
 cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
-fprintf("Manual movement check at configured limits; no thrust-map cap.\n");
+fprintf("Manual movement check at configured limits; using configured actuator limits.\n");
 fprintf("Host-side motor-off and angle checks have network/queue latency.\n");
 movementCheck = AeropendulumMovementCheck(cfg);
 rawRun = movementCheck.run();

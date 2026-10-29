@@ -16,38 +16,47 @@ function testPoweredOnsetAndPolynomialDriveActuatorLag(testCase)
 verifyEqual(testCase,dx,[0;-.5;(-6.15+.5)/.2],'AbsTol',1e-12);
 end
 
+function testSimulationLoadDoesNotChangeActuatorDynamics(testCase)
+[baseline,~] = evaluate([.2;.1;.3],100);
+[loaded,~] = evaluate([.2;.1;.3],[100;.25]);
+verifyEqual(testCase,loaded-baseline,[0;.25;0],'AbsTol',1e-12);
+end
+
 function testSeedUsesTrainingEquilibriaAndNonnegativeRatios(testCase)
-[snapshot,baseline,normalization] = seed_fixture();
-[model,calibration] = AeropendulumEquilibriumOde.fixed_model(snapshot,baseline,normalization);
+[snapshot,sampleRateHz,normalization] = seed_fixture();
+[model,calibration] = AeropendulumEquilibriumOde.fixed_model(snapshot,sampleRateHz,normalization);
 verifyEqual(testCase,calibration.NormalizedDeadband,.45,'AbsTol',1e-12);
 verifyEqual(testCase,calibration.Direction,-1);
 verifyGreaterThanOrEqual(testCase,calibration.Coefficients,zeros(3,1));
 verifyNumElements(testCase,model.Parameters,6);
-verifyGreaterThan(testCase,calibration.GravitySeed,baseline.Parameters(1).Value);
+verifyEqual(testCase,calibration.GravitySeed,25/cos(.5),'AbsTol',1e-12);
+verifyEqual(testCase,model.Parameters(2).Value,2);
+verifyEqual(testCase,model.Parameters(6).Value,.1);
+verifyEqual(testCase,model.Parameters(6).Minimum,1/sampleRateHz);
+verifyEqual(testCase,model.OutputName,snapshot.identification.Training.OutputName);
 end
 
 function testProductionFixedCurveKeepsOnlyDynamicsFree(testCase)
-[snapshot,baseline,normalization] = seed_fixture();
-[model,~] = AeropendulumEquilibriumOde.fixed_model(snapshot,baseline,normalization);
+[snapshot,sampleRateHz,normalization] = seed_fixture();
+[model,~] = AeropendulumEquilibriumOde.fixed_model(snapshot,sampleRateHz,normalization);
 verifyTrue(testCase,all([model.Parameters(3:5).Fixed]));
 verifyEqual(testCase,nparams(model,'free'),3);
 end
 
 function testCalibrationOutsideTrainingIsRejected(testCase)
-[snapshot,baseline,normalization] = seed_fixture();
+[snapshot,sampleRateHz,normalization] = seed_fixture();
 snapshot.identification.TrainingIncludesEquilibriumMap = false;
-verifyError(testCase,@() AeropendulumEquilibriumOde.fixed_model(snapshot,baseline,normalization), ...
+verifyError(testCase,@() AeropendulumEquilibriumOde.fixed_model(snapshot,sampleRateHz,normalization), ...
     'AeropendulumOde:CalibrationNotTraining');
 end
 
-function [snapshot,baseline,normalization] = seed_fixture()
+function [snapshot,sampleRateHz,normalization] = seed_fixture()
 root = fileparts(which('setup_sys_id_paths'));
 cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 training = iddata(linspace(0,-.5,100).',linspace(0,140,100).',.005);
 normalization = struct('MotorOffCommandUs',0,'CommandSpanUs',200);
 dynamics = struct('NaturalFrequencyRadPerSecond',5,'DampingRatio',.2,'YDelta',-.5);
-baseline = AeropendulumModelInitializer().run(cfg,dynamics,normalization, ...
-    merge(training,training));
+sampleRateHz = cfg.mcu.sampleRateHz;
 holds = table(repmat("Ascending",3,1),[1100;1120;1140],[15;25;35],true(3,1), ...
     'VariableNames',{'Direction','CommandUs','AngleFromHangingDegrees','Stable'});
 map = struct('Holds',holds,'ReferenceStable',true,'Deadzone',struct('LowerBoundUs',1090));

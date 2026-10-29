@@ -33,13 +33,13 @@ read=@(varargin) simulate("normal",varargin{:});
 log=evalc('[raw,~,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);');
 verifyEqual(testCase,max(double(raw.u)),1135);
 verifyFalse(testCase,status.AngleLimitReached);
-verifyTrue(testCase,contains(log,'ASC 1135->35.00/35.0'));
-verifyTrue(testCase,contains(log,'DESC 1105->5.00/35.0'));
+verifyTrue(testCase,contains(log,'ASC 1135 us -> 35.00 ° (0.6109 rad) / 35.0 ° (0.6109 rad)'));
+verifyTrue(testCase,contains(log,'DESC 1105 us -> 5.00 ° (0.0873 rad) / 35.0 ° (0.6109 rad)'));
 end
 
 function testTargetProbeUsesOnlyApproachProbeAndReturn(testCase)
 [cfg,protocol,dynamics,~]=fixture();
-plan=AeropendulumEquilibriumRefinement.probe_plan(cfg,dynamics,1110,1115);
+plan=AeropendulumEquilibriumMap.probe_plan(cfg,dynamics,1110,1115);
 read=@(varargin) simulate("normal",varargin{:});
 [raw,actual,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
 verifyFalse(testCase,status.AngleLimitReached);
@@ -99,6 +99,7 @@ function [cfg,protocol,dynamics,plan]=fixture()
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 cfg.mcu.sampleRateHz=50;
+cfg.safeStep.maximumExcursionFromHangingDegrees=50;
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
 dynamics=struct('Tau',.1,'SettlingTime',.4,'InputDelay',.1);
 plan=AeropendulumEquilibriumMap.plan(cfg,dynamics);

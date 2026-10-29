@@ -1,0 +1,23 @@
+#include "controller_generated_api.h"
+#include "{{MODEL_NAME}}.h"
+
+void controller_generated_reset(void)
+{
+  {{MODEL_NAME}}_initialize();
+}
+
+float controller_generated_update(
+  float reference,
+  float output,
+  float outMin,
+  float outMax)
+{
+  {{MODEL_NAME}}_U.reference = reference;
+  {{MODEL_NAME}}_U.output = output;
+  {{MODEL_NAME}}_U.outMin = outMin;
+  {{MODEL_NAME}}_U.outMax = outMax;
+
+  {{MODEL_NAME}}_step();
+
+  return {{MODEL_NAME}}_Y.command;
+}

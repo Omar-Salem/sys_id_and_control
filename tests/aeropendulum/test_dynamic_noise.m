@@ -5,7 +5,7 @@ end
 function testDedicatedTrialsUseFilteredOutputAndBandwidthDerivedDuration(testCase)
 [cfg, dynamics] = fixture();
 calls = 0;
-result = AeropendulumDynamicNoiseAcquisition.run(cfg, struct(), dynamics, @acquire);
+result = AeropendulumNoiseAcquisition.dynamic(cfg, struct(), dynamics, @acquire);
 verifyEqual(testCase, calls, 3);
 verifyEqual(testCase, numel(result.RawRuns), 3);
 verifyGreaterThanOrEqual(testCase, size(result.OutputMatrix, 1)/cfg.mcu.sampleRateHz, ...
@@ -16,7 +16,7 @@ for index = 1:3
 end
 slower = dynamics;
 slower.BandwidthHz = dynamics.BandwidthHz/2;
-longer = AeropendulumDynamicNoiseAcquisition.run(cfg, struct(), slower, @acquire);
+longer = AeropendulumNoiseAcquisition.dynamic(cfg, struct(), slower, @acquire);
 verifyEqual(testCase, size(longer.OutputMatrix,1), 2*size(result.OutputMatrix,1));
 
     function raw = acquire(actualCfg, ~, input, name)
@@ -34,7 +34,7 @@ end
 
 function testInvalidOperationalMeasurementStopsNoiseAcquisition(testCase)
 [cfg, dynamics] = fixture();
-verifyError(testCase, @() AeropendulumDynamicNoiseAcquisition.run( ...
+verifyError(testCase, @() AeropendulumNoiseAcquisition.dynamic( ...
     cfg, struct(), dynamics, @acquire), 'SYSID:NonFiniteRunValues');
     function raw = acquire(~, ~, input, ~)
         raw = struct('t',(0:numel(input)-1).','u',double(input),'y',nan(numel(input),2));

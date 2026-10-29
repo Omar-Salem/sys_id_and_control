@@ -29,16 +29,27 @@ classdef AeropendulumRestGuard < handle
             input = signals.ActuatorInput.cast_actuator_input_values( ...
                 cfg.actuators, repmat(motorOff, count, 1));
 
-            for attempt = 1:floor(movement.maximumRestWaitSeconds / 2)
+            maximumAttempts = floor(movement.maximumRestWaitSeconds / 2);
+            waitTimer = tic;
+            fprintf('Checking hanging rest: 2 s motor-off captures; %.0f s elapsed-time limit.\n', ...
+                movement.maximumRestWaitSeconds);
+            for attempt = 1:maximumAttempts
+                if toc(waitTimer) >= movement.maximumRestWaitSeconds
+                    break
+                end
+                if attempt > 1
+                    fprintf('Rest check %d/%d: acquiring filtered motor-off pitch...\n',attempt,maximumAttempts);
+                end
                 rawRun = obj.AcquireRun(cfg, protocol, input, ...
                     "aeropendulum hanging-rest check");
                 pitch = double(signals.RunData.primary_output(rawRun));
                 validateattributes(pitch, {'numeric'}, {'vector', 'nonempty', 'finite'});
                 current = median(pitch);
-                stable = diff(prctile(pitch, [5 95])) <= tolerance;
+                span = diff(prctile(pitch, [5 95]));
+                stable = span <= tolerance;
                 atBaseline = isnan(obj.BaselineAngleRadians) || ...
                     abs(current - obj.BaselineAngleRadians) <= tolerance;
-                if stable && atBaseline
+                if toc(waitTimer) <= movement.maximumRestWaitSeconds && stable && atBaseline
                     if isnan(obj.BaselineAngleRadians)
                         obj.BaselineAngleRadians = current;
                         fprintf('Hanging baseline pitch: %.2f ° (%.5f rad).\n', rad2deg(current),current);
@@ -46,13 +57,21 @@ classdef AeropendulumRestGuard < handle
                     baseline = obj.BaselineAngleRadians;
                     return
                 end
-                if attempt == 1
-                    fprintf('Waiting for hanging rest; checking motor-off pitch every 2 seconds.\n');
+                offsetText = 'not established';
+                if ~isnan(obj.BaselineAngleRadians)
+                    offset = current - obj.BaselineAngleRadians;
+                    offsetText = sprintf('%+.3f° (%+.5f rad)',rad2deg(offset),offset);
                 end
+                fprintf(['Rest check %d/%d, %.1f/%.0f s elapsed: pitch %.2f° (%.5f rad); ' ...
+                    'span %.3f° (%.5f rad); baseline offset %s; ' ...
+                    'limit %.3f° (%.5f rad). Stable=%d, at baseline=%d.\n'], ...
+                    attempt,maximumAttempts,toc(waitTimer),movement.maximumRestWaitSeconds, ...
+                    rad2deg(current),current,rad2deg(span),span,offsetText, ...
+                    rad2deg(tolerance),tolerance,stable,atBaseline);
             end
             error('AeropendulumRest:Timeout', ...
-                'The arm did not settle at its hanging baseline within %.0f seconds; motor remains off.', ...
-                movement.maximumRestWaitSeconds);
+                'Hanging rest was not confirmed after %.1f seconds elapsed (limit %.0f seconds); motor remains off. Inspect the reported filtered span and baseline offset.', ...
+                toc(waitTimer),movement.maximumRestWaitSeconds);
         end
 
         function rawRun = acquire(obj, cfg, protocol, input, runName)

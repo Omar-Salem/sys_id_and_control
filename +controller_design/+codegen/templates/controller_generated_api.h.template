@@ -1,0 +1,16 @@
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void controller_generated_reset(void);
+float controller_generated_update(
+  float reference,
+  float output,
+  float outMin,
+  float outMax);
+
+#ifdef __cplusplus
+}
+#endif

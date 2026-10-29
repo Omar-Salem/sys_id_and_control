@@ -7,27 +7,24 @@ classdef AeropendulumNoiseProfileAnalysis
         Config
         Protocol
         SystemDynamics
-        AcquireRun
     end
 
     methods
-        function obj = AeropendulumNoiseProfileAnalysis(cfg, protocol, systemDynamics, acquireRun)
+        function obj = AeropendulumNoiseProfileAnalysis(cfg, protocol, systemDynamics)
         arguments
             cfg struct
             protocol struct
             systemDynamics struct
-            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.SystemDynamics = systemDynamics;
-        obj.AcquireRun = acquireRun;
         end
 
         function capture = prepare_adaptive_free_capture(obj, acquireHold)
         arguments
             obj
-            acquireHold (1, 1) function_handle = @AeropendulumNoiseHoldAcquisition.run
+            acquireHold (1, 1) function_handle = @AeropendulumNoiseAcquisition.run
         end
         dynamics = obj.SystemDynamics;
         capture = AeropendulumNoiseProfileAnalysis.step_capture(dynamics);
@@ -41,40 +38,6 @@ classdef AeropendulumNoiseProfileAnalysis
             end
         end
         capture = acquireHold(obj.Config, obj.Protocol, dynamics, profile);
-        end
-
-        function capture = prepare_free_capture(obj, acquireRun)
-        arguments
-            obj
-            acquireRun (1, 1) function_handle = obj.AcquireRun
-        end
-        dynamics = obj.SystemDynamics;
-        capture = AeropendulumNoiseProfileAnalysis.step_capture(dynamics);
-        fs = obj.Config.mcu.sampleRateHz;
-        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
-        profile = obj.build_profile(bandHz);
-        requiredCount = obj.FreeWindowCount * profile.WindowSampleCount;
-        if numel(capture.SettledIndices) >= requiredCount
-            return
-        end
-
-        holdCount = profile.HoldSampleCount;
-        windowCount = profile.WindowSampleCount;
-        poweredCount = profile.SettlingSampleCount + requiredCount;
-        tailCount = max(2, round(SystemDynamicsPlanner.DefaultPreStepDurationSeconds * fs));
-        input = [repmat(dynamics.BaselineCommand, holdCount, 1); ...
-            repmat(dynamics.StepCommand, poweredCount, 1); ...
-            repmat(dynamics.BaselineCommand, tailCount, 1)];
-        input = signals.ActuatorInput.cast_actuator_input_values(obj.Config.actuators, input);
-        fprintf(['\nFree-step noise capture: %.0f us; %.2f s motor-off reset and baseline, ' ...
-            '%.2f s powered hold (%.0f settled windows of %.2f s).\n'], ...
-            dynamics.StepCommand, holdCount/fs, poweredCount/fs, obj.FreeWindowCount, windowCount/fs);
-        capture.RawRun = acquireRun(obj.Config, obj.Protocol, input, ...
-            "aeropendulum free-step noise profile");
-        acquisition.RunValidator.validate_finite_vector( ...
-            signals.RunData.operational_outputs(capture.RawRun, obj.Config), "y", "free-step noise profile");
-        capture.BaselineIndices = (holdCount-windowCount+1:holdCount).';
-        capture.SettledIndices = (holdCount+profile.SettlingSampleCount+1:holdCount+poweredCount).';
         end
 
         function result = run(obj, freeCapture)
@@ -167,7 +130,7 @@ classdef AeropendulumNoiseProfileAnalysis
         validateattributes(settings.maximumDriftToResponseSpanRatio, {'numeric'}, {'scalar', 'finite', 'positive'});
         validateattributes(settings.maximumRmsVariationFraction, {'numeric'}, {'scalar', 'finite', 'positive'});
         responseSpan = abs(median(pitch(settled))-off.Mean);
-        selection = AeropendulumSteadyWindowSelection.run(windows, responseSpan, settings);
+        selection = AeropendulumNoiseProfileAnalysis.select_steady_windows(windows, responseSpan, settings);
         steady = zeros(0, 1);
         if selection.Established
             edges = AeropendulumNoiseProfileAnalysis.window_edges(numel(settled), fs, bandHz, windowSampleCount);
@@ -183,7 +146,7 @@ classdef AeropendulumNoiseProfileAnalysis
             if selection.Established
                 selection.FirstWindow = find(windows.EndAfterStepSeconds >= time(steady(1))-time(poweredStart), 1);
                 selection.WindowCount = height(windows)-selection.FirstWindow+1;
-                fixed = AeropendulumSteadyWindowSelection.run( ...
+                fixed = AeropendulumNoiseProfileAnalysis.select_steady_windows( ...
                     windows(selection.FirstWindow:end, :), responseSpan, settings);
                 selection.Established = fixed.Established && fixed.FirstWindow == 1;
                 if ~selection.Established
@@ -304,4 +267,41 @@ classdef AeropendulumNoiseProfileAnalysis
             'WindowSeconds', 'FrequencyResolutionHz', 'SpectralBandResolved'});
         end
     end
+    methods (Static)
+        function selection = select_steady_windows(windows, responseSpan, settings)
+        selection = struct('Established', false, 'FirstWindow', NaN, ...
+            'WindowCount', 0, 'Reason', "No consecutive resolved steady windows were established.", ...
+            'Diagnostics', table());
+        tolerance = settings.maximumDriftToResponseSpanRatio*responseSpan;
+        for first = 1:height(windows)-settings.minimumConsecutiveWindows+1
+            tail = windows(first:end, :);
+            rmsLimit = settings.maximumRmsVariationFraction*max(mean(tail.RmsNoiseRadians), tolerance);
+            bandLimit = max(tolerance, settings.maximumRmsVariationFraction*mean(tail.InBandRmsRadians));
+            drift = max(tail.DriftSpanRadians);
+            meanRange = range(tail.MeanPitchRadians);
+            rmsRange = range(tail.RmsNoiseRadians);
+            bandRange = range(tail.InBandRmsRadians);
+            passed = [all(tail.SpectralBandResolved), drift <= tolerance, meanRange <= tolerance, ...
+                rmsRange <= rmsLimit, bandRange <= bandLimit];
+            labels = ["unresolved spectrum", "within-window drift", "between-window mean change", ...
+                "total RMS variation", "in-band RMS variation"];
+            failed = strjoin(labels(~passed), ", ");
+            row = table(first, height(tail), tolerance, drift, meanRange, rmsLimit, rmsRange, ...
+                bandLimit, bandRange, string(failed), ...
+                'VariableNames', {'FirstWindow', 'WindowCount', 'DriftAndMeanLimit', ...
+                'MaximumDrift', 'MeanRange', 'RmsVariationLimit', 'RmsRange', ...
+                'InBandVariationLimit', 'InBandRange', 'FailedConditions'});
+            selection.Diagnostics = [selection.Diagnostics; row];
+            if all(passed)
+                selection.Established = true;
+                selection.FirstWindow = first;
+                selection.WindowCount = height(tail);
+                selection.Reason = "Consecutive final windows have stable mean, drift and RMS; earlier windows are transient diagnostics.";
+                return
+            end
+            selection.Reason = "Final "+height(tail)+" windows fail: "+failed+".";
+        end
+        end
+    end
+
 end

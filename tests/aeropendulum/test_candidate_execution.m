@@ -15,13 +15,13 @@ function testCheckpointMatchesDataAndRejectsChangedSignature(testCase)
 path=[tempname '.mat'];cleanup=onCleanup(@() remove_checkpoint(path)); %#ok<NASGU>
 data=iddata((1:20)',(21:40)',.1);
 signature=struct('Training',data,'Source',"version one");
-checkpoint=AeropendulumFitCheckpoint(path,signature,2);
+checkpoint=execution.CandidateCheckpoint(path,signature,2);
 outcome=struct('State',"Failed",'Failure',struct('Name',"fixture",'Message',"test"));
 checkpoint.completed(2,outcome);
-resumed=AeropendulumFitCheckpoint(path,signature,2);
+resumed=execution.CandidateCheckpoint(path,signature,2);
 verifyEqual(testCase,resumed.Outcomes{2},outcome);
 signature.Source="changed";
-fresh=AeropendulumFitCheckpoint(path,signature,2);
+fresh=execution.CandidateCheckpoint(path,signature,2);
 verifyTrue(testCase,all(cellfun(@isempty,fresh.Outcomes)));
 end
 
@@ -35,19 +35,32 @@ end
 u=sin((1:200)'*.19);
 y=filter([0 .1],[1 -.9],u);
 data=iddata(y,u,.1);
-specs=[struct('Name',"fast",'Family',"fixture",'Fit',@fast_model), ...
- struct('Name',"slow",'Family',"fixture",'Fit',@slow_model)];
+specs=[struct('Name',"fast",'Family',"fixture",'Fit',@delayed_fast_model), ...
+ struct('Name',"slow",'Family',"fixture",'Fit',@slow_model), ...
+ struct('Name',"queued",'Family',"fixture",'Fit',@queued_model)];
 settings=struct('MinimumValidationFitPercent',0,'ResidualMaximumLagSamples',5);
-completed=cell(2,1);
+completed=cell(3,1);
 outcomes=model_fitting.NonlinearCandidateExecutor.run(specs,data,data,settings,true, ...
     MaximumCandidateSeconds=8,Completed=@record);
 verifyEqual(testCase,outcomes{1}.State,"Accepted");
 verifyEqual(testCase,outcomes{2}.State,"Failed");
+verifyEqual(testCase,outcomes{3}.State,"Accepted");
 verifyTrue(testCase,contains(outcomes{2}.Failure.Message,'exceeded'));
 verifyFalse(testCase,any(cellfun(@isempty,completed)));
     function record(index,outcome)
         completed{index}=outcome;
     end
+end
+
+function model=delayed_fast_model(data)
+pause(3);
+model=fast_model(data);
+end
+
+function model=queued_model(data)
+% Queue wait is excluded from the per-candidate execution budget.
+pause(6);
+model=fast_model(data);
 end
 
 function model=fast_model(~)

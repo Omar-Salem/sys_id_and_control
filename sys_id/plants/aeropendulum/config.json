@@ -2,22 +2,14 @@
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 40.0,
-    "maximumExcursionFromHangingDegreesComment": "Maximum excursion from hanging used for the work-energy step bound and the live equilibrium-staircase turnaround.",
-    "energyReserveFraction": 0.2,
-    "energyReserveFractionComment": "Fraction of the minimum restoring potential energy reserved from the motor-work budget. Must be at least 0 and less than 1.",
-    "commandBackoffFraction": 0.3,
-    "commandBackoffFractionComment": "Fraction removed from the bounded command increment above motor-off before selecting the experiment command. Must be at least 0 and less than 1.",
-    "centerOfMassArmRelativeUncertainty": 0.1,
-    "centerOfMassArmRelativeUncertaintyComment": "Symmetric fractional uncertainty in the COM-arm estimate; the shortest arm sets the conservative restoring-energy bound. Must be at least 0 and less than 1.",
-    "thrustMapRelativeUncertainty": 0.2,
-    "thrustMapRelativeUncertaintyComment": "Assumed upper fractional error in thrust change, including transient overshoot. 0.20 inflates map-predicted thrust by 20%; validate this allowance experimentally."
+    "maximumExcursionFromHangingDegreesComment": "Maximum measured excursion from hanging for live equilibrium-staircase supervision and identification coverage."
   },
   "validation": {
     "movementDiscovery": {
       "minimumMovementDegrees": 0.5,
       "maximumRestSpanDegrees": 0.5,
       "maximumRestWaitSeconds": 60,
-      "maximumRestWaitSecondsComment": "Maximum motor-off observation time while waiting for a stable return to the session's original hanging baseline. Checks use two-second captures.",
+      "maximumRestWaitSecondsComment": "Elapsed-time budget, including acquisition overhead, for confirming stable return to the session's original hanging baseline. Checks use two-second captures; an in-flight capture must return or hit its transport timeout before this budget is checked.",
       "minimumResponseToNoiseRatio": 12
     },
     "outputSanity": {
@@ -74,12 +66,59 @@
       "residualMaximumLagSamples": 25,
       "nonlinearUnits": 6,
       "maximumFitIterations": 50
-    },
-    "ringdown": {
-      "motorOffSettlingSeconds": 1.0,
-      "motorOffSettlingSecondsComment": "Initial motor-off tail excluded from passive dynamics estimation to allow thrust to decay.",
-      "maximumCaptureDurationSeconds": 60,
-      "checkIntervalSeconds": 2
     }
+  },
+  "controller": {
+      "maximumAngleDegrees": 90,
+      "sampleTimeSeconds": 0.02,
+      "referenceRateDegreesPerSecond": 25,
+      "referenceAccelerationDegreesPerSecondSquared": 60,
+      "maximumOvershootDegrees": 5,
+      "maximumSettledErrorDegrees": 3,
+      "measurementNoiseRadians": 0.002,
+      "holdSeconds": 6,
+      "developmentAnglesDegrees": [
+          0,
+          30,
+          60,
+          90,
+          45,
+          0
+      ],
+      "validationAnglesDegrees": [
+          0,
+          45,
+          15,
+          75,
+          90,
+          30,
+          0
+      ],
+      "inverseBandwidthsRadPerSecond": [
+          0.8,
+          1.2,
+          2.0,
+          3.0
+      ],
+      "inverseIntegralGainFactors": [0.15, 0.5, 1.0],
+      "predictionHorizons": [
+          30,
+          50
+      ],
+      "maximumSolverIterations": 5,
+      "useParallel": true,
+      "maximumCandidateSeconds": 600,
+      "maximumCommandRatePerSecond": 2,
+      "parameterVariationFraction": 0.15,
+      "loadAccelerationRadPerSecondSquared": 0.2,
+      "holdingTorqueReserveFraction": 0.1,
+      "target": "esp32dev",
+      "maximumExecutionBudgetFraction": 0.8,
+      "maximumControllerMemoryBytes": 98304,
+      "targetBenchmarkFile": "controller_target_benchmark.mat",
+      "generateVerificationCode": true
+  },
+  "closedLoopMCUProject": {
+    "path": "../../../firmware/plants/aeropendulum/aeropendulum_closed_loop"
   }
 }

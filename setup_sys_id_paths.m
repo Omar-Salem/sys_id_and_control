@@ -2,7 +2,7 @@ function setup_sys_id_paths()
 repoRoot = fileparts(mfilename("fullpath"));
 addpath(repoRoot);
 add_open_loop_paths(repoRoot);
-add_control_script_paths(repoRoot);
+add_control_paths(repoRoot);
 end
 
 function add_open_loop_paths(repoRoot)
@@ -15,7 +15,7 @@ add_path_if_folder(fullfile(openLoopRoot, "validation"));
 add_plant_paths(fullfile(repoRoot, "sys_id", "plants"));
 end
 
-function add_control_script_paths(repoRoot)
+function add_control_paths(repoRoot)
 controlPlantsRoot = fullfile(repoRoot, "control", "plants");
 plantFolders = visible_child_folders(controlPlantsRoot);
 

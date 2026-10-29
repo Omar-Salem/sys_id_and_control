@@ -21,8 +21,8 @@ classdef AeropendulumEquilibriumAcquisition
         ascending = plan.LevelsUs(plan.Directions=="Ascending");
         branch = "Baseline";
         baseline = NaN;
-        discoveryWindow=max(8,ceil(AeropendulumStaircaseAcquisition.MeasurementWindowSeconds*fs));
-        discoveryCount=max(ceil(AeropendulumStaircaseAcquisition.PlateauDurationSeconds*fs), ...
+        discoveryWindow=max(8,ceil(AeropendulumOutputSanityAnalysis.MeasurementWindowSeconds*fs));
+        discoveryCount=max(ceil(AeropendulumOutputSanityAnalysis.PlateauDurationSeconds*fs), ...
             ceil(dynamics.InputDelay*fs)+2*discoveryWindow);
         discoveryCount=min(discoveryCount,plan.SamplesPerLevel);
         movementSeen=false;

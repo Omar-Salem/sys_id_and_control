@@ -106,6 +106,42 @@ verifyTrue(testCase, isnan(guard.BaselineAngleRadians));
     end
 end
 
+function testRestBudgetIncludesAcquisitionOverhead(testCase)
+[cfg, protocol] = fixture();
+cfg.validation.movementDiscovery.maximumRestWaitSeconds = 4;
+calls = 0;
+guard = AeropendulumRestGuard(@acquire);
+verifyError(testCase, @() guard.wait(cfg, protocol), 'AeropendulumRest:Timeout');
+verifyEqual(testCase, calls, 1);
+verifyTrue(testCase, isnan(guard.BaselineAngleRadians));
+
+    function rawRun = acquire(~, ~, input, ~)
+        calls = calls + 1;
+        verify_motor_off(testCase, cfg, input);
+        pause(4.05); % Model connection/transfer overhead exceeding the whole budget.
+        pitch = 1.6 * ones(size(input));
+        rawRun = response(cfg, input, pitch, pitch);
+    end
+end
+
+function testRetryReportsFilteredFailureReason(testCase)
+[cfg, protocol] = fixture();
+calls = 0;
+guard = AeropendulumRestGuard(@acquire);
+guard.wait(cfg, protocol);
+text = evalc('guard.wait(cfg, protocol);');
+verifyTrue(testCase, contains(text, 'baseline offset'));
+verifyTrue(testCase, contains(text, 'Stable=1, at baseline=0'));
+verifyTrue(testCase, contains(text, '° ('));
+verifyTrue(testCase, contains(text, 'rad)'));
+
+    function rawRun = acquire(~, ~, input, ~)
+        calls = calls + 1;
+        pitch = (1.6 - .1 * double(calls == 2)) * ones(size(input));
+        rawRun = response(cfg, input, pitch, pitch);
+    end
+end
+
 function testPoweredAcquisitionStartsOnlyAfterRestPasses(testCase)
 [cfg, protocol] = fixture();
 calls = 0;

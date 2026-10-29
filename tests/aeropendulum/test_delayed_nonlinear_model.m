@@ -49,21 +49,21 @@ initial = plant;
 for index = 1:numel(initial.Parameters)
     initial.Parameters(index).Fixed = true;
 end
-initial.Parameters(3).Fixed = false;
-initial.Parameters(3).Value = 1.5;
+initial.Parameters(4).Fixed = false;
+initial.Parameters(4).Value = .075;
 options = nlgreyestOptions('Display','off');
 options.SearchOptions.MaxIterations = 5;
 fitted = model_fitting.DelayedNonlinearModel.fit(data,initial,6,options);
 verifyEqual(testCase,fitted.DelaySamples,6);
-verifyEqual(testCase,fitted.Plant.Parameters(3).Value,2,'AbsTol',.05);
+verifyEqual(testCase,fitted.Plant.Parameters(4).Value,.1,'AbsTol',.0025);
 metrics = model_fitting.ModelFitMetrics.evaluate_dataset(data,fitted,compareOptions('InitialCondition','z'));
 verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
 end
 
 function [plant,data] = fixture()
-plant = idnlgrey('aeropendulum_eom',[1 1 3], ...
-    [20;1;2;3;.2;.1],zeros(3,1),0);
-plant.FileArgument = {struct('MotorOffCommandUs',0,'CommandSpanUs',200)};
+plant = idnlgrey('aeropendulum_equilibrium_eom',[1 1 3], ...
+    [20;1;0;.1;.15;.2],zeros(3,1),0);
+plant.FileArgument = {struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1)};
 t = (0:.02:4).';
 u = 80+40*sin(2*t);
 data = iddata(zeros(size(t)),u,.02);

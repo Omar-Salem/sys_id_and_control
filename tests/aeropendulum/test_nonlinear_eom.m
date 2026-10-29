@@ -27,7 +27,7 @@ verifyEqual(testCase, dx, [2; -20*sin(pi/3)-2; 0], 'AbsTol', 1e-12);
 end
 
 function [dx, y] = evaluate(state, command)
-normalization = struct('MotorOffCommandUs', 1000, 'CommandSpanUs', 200);
-[dx, y] = aeropendulum_eom(0, state, command, ...
-    20, 1, 2, 3, .2, .1, {normalization});
+normalization = struct('MotorOffCommandUs', 1000, 'CommandSpanUs', 200,'NormalizedDeadband',.1,'Direction',1);
+[dx, y] = aeropendulum_equilibrium_eom(0, state, command, ...
+    20, 1, 0, .1, .15, .2, {normalization});
 end

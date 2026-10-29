@@ -14,6 +14,7 @@ products=(
   Simulink_Coder
   Statistics_and_Machine_Learning_Toolbox
   System_Identification_Toolbox
+  Model_Predictive_Control_Toolbox 
 )
 
 # Download and configure MATLAB Package Manager (mpm)

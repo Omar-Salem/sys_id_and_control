@@ -4,9 +4,7 @@ From the repository root in MATLAB, run `setup_sys_id_paths`, then
 `validate_aeropendulum` or `run_aeropendulum_open_loop`.
 Control System Toolbox, System Identification Toolbox and Signal Processing
 Toolbox are required.
-Use the aeropendulum open-loop firmware and a static thrust map from
-`sys_id/plants/thrust_stand/thrust_stand_static_map_*.mat`.
-The newest map is loaded; supply, motor, propeller and rig must match its calibration.
+Use the aeropendulum open-loop firmware with its matching plant configuration.
 Firmware reports `filteredPitchAngle` as the primary measurement and
 `rawPitchAngle` as a diagnostic, both in radians, matching the DC motor output
 order. Without a filter, the primary signal passes through unchanged. MATLAB
@@ -34,7 +32,7 @@ reuse one baseline throughout their respective sessions; results retain it.
 
 `validate_aeropendulum` collects steady and dynamic noise evidence before conditional filter design:
 
-1. Output sanity: a fixed ascending staircase up to the calculated energy-bounded
+1. Output sanity: a fixed ascending staircase up to the selected 1130 us
    step command. The measured baseline is around 1.6 rad and pitch decreases
    as the arm rises; excursions are relative to that baseline.
 2. Step dynamics: the shared planner, acquisition and analysis on a bounded
@@ -66,7 +64,7 @@ reuse one baseline throughout their respective sessions; results retain it.
    resolution and the configured noise limits on the established steady sequence.
    Both plants use the shared dynamics-band spectrum and residual spectrogram.
    Noise profiling then acquires its own moving-operation trials through
-   `AeropendulumDynamicNoiseAcquisition`: five bounded two-tone captures by default,
+   `AeropendulumNoiseAcquisition.dynamic`: five bounded two-tone captures by default,
    each covering two cycles of the lower bandwidth-scaled tone. Motor-off resets
    use fitted settling time, and the rest guard runs before every trial. Trial
    count, cycle coverage and the dynamic noise limit belong to
@@ -153,25 +151,16 @@ The current run returns with `RequiresFirmwareValidation = true` and `Passed = f
 Rebuild and deploy firmware, then rerun validation to refit dynamics and verify
 fresh steady and dynamic measurements. The stage does not flash firmware.
 
-Before acquisition, `aeropendulumValidation.HorizontalHover` assesses horizontal
-torque balance from `thrust * motorArm = mass * g * COMArm`. It compares nominal
-and conservative capacity using the configured COM and thrust-map uncertainties,
-within the configured actuator limits and measured map domain. It does not apply
-the bounded-step backoff or extrapolate the map. This replaces an output-range
-experiment with a calculation: static torque capacity does not establish dynamic
-arrival, controlled hover stability or continuous motor capability. The map must
-match the supply voltage, motor and propeller. No horizontal-hover run is acquired.
-
 The complete input vector is built before acquisition, using the same normal
 acquisition path as the DC motor. It starts with a 1-second motor-off baseline,
-increases by 1% full scale (10 us), includes the exact calculated final command,
+increases by 1% full scale (10 us), includes the exact selected final command,
 then returns to motor-off for 1 second. Each powered plateau lasts 0.4 seconds.
 There are no intermediate motor-off resets or live command decisions.
 
 Output sanity checks for movement in the expected direction. Reaching or exceeding
-the configured excursion angle is accepted; the staircase ends at its calculated
+the configured excursion angle is accepted; the staircase ends at its selected
 command ceiling. Timing defaults live in
-`AeropendulumStaircaseAcquisition`, as experiment defaults do in the DC motor
+`AeropendulumOutputSanityAnalysis`, as experiment defaults do in the DC motor
 classes. `validation.movementDiscovery`
 contains the movement/noise and resting-stability thresholds.
 
@@ -181,7 +170,7 @@ and `aeropendulumValidation.NoiseProfile`. The latter includes `Off`, `Free`,
 `FreeCapture` (raw data and analysis indices), a summary table and the
 shared `Metrics`, `Checks` and `SignalIsClean` results.
 `aeropendulumValidation.Repeatability` contains the shared repeatability result.
-Validation does not identify deadzone or ringdown parameters or measure output range.
+Validation checks output direction, powered dynamics, noise, filtering and repeatability.
 
 ## Open-loop identification
 
@@ -192,17 +181,17 @@ The script follows the DC motor stage order:
    checks and its decay-envelope time constant supplies experiment timing. The
    fitted natural frequency and damping ratio seed the nonlinear model's free
    parameters; they are initial guesses, not passive-physics calibration.
-   There is no ringdown acquisition or ringdown-artifact dependency in this workflow.
-2. Breakaway: the fixed staircase confirms motion in two measurement windows
-   at the same command after capture. A compatible `data/aeropendulum_deadzone.mat` checkpoint
-   can restart at the last nonmoving command. It measures pendulum movement onset,
-   not unloaded motor spin-up or a hold/release threshold.
+2. Equilibria and breakaway: one supervised ascending/descending capture confirms
+   movement onset and measures command-to-angle holds relative to hanging rest.
+   Missing requested targets are refined with bounded integer-command probes
+   inside measured brackets. Refinement checkpoints preserve completed captures.
 3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
    slew-limited extrapolation runs used as the independent test set. Frequency,
    duration, APRBS clock and transition timing come from the powered-step fit.
    `AeropendulumIdentificationPolicy` supplies the operating bounds; both those
-   bounds and the extrapolation bounds stay below the selected command ceiling.
+   bounds and extrapolation bounds stay within configured limits and confirmed
+   equilibrium coverage.
    The existing hanging-rest guard runs once before each continuous experiment;
    no rest/pulse/rest sequences are inserted within the excitation. Completed
    captures are saved before filtered-output excursion and response checks.
@@ -216,10 +205,10 @@ The script follows the DC motor stage order:
    richness check does not infer a noise baseline from the start of a continuous
    waveform or require different amplitude ranges across chirp repetitions.
    Output validation remains separate. The discovered linear order guides
-   nonlinear candidate complexity over the captured range. The step energy bound
-   does not establish an envelope for repeated APRBS or chirp excitation.
-5. Models: initialize and fit the nonlinear EOM, sigmoid-network NLARX and
-   Hammerstein-Wiener candidates. Training fits parameters; every accepted model
+   nonlinear candidate complexity over the captured range. Experiment coverage must be established from measured responses
+   for both APRBS and chirp excitation.
+5. Models: fit the equilibrium-curve ODE, physics-informed NLARX (same or
+   doubled input history), and Hammerstein-Wiener candidates. Training fits parameters; every accepted model
    must meet `minimumValidationFitPercent` on every validation run. Within each
    family and then across family finalists, paired per-run NRMSE equivalence uses
    the measured repeated-validation spread. Within that band, prefer available
@@ -273,46 +262,36 @@ are written separately to `data/aeropendulum_model_fitting.mat`. The full pipeli
 and offline script share `AeropendulumModelFitting`; the current search strategy
 is unchanged. The offline script does not run the subsequent uncertainty stage.
 
-Fixed artifacts in `data/` are `aeropendulum_open_loop.mat`,
-and `aeropendulum_deadzone.mat`. They include settings,
+The main artifact in `data/` is `aeropendulum_open_loop.mat`. It includes settings,
 raw data and analysis. Model outputs follow the DC motor names: `modelFit`,
 `candidateRows`, `bestCandidate`, `best_model` and `worst_case_relative_model_error`.
 Compare/residual plots support review; model ranking is not automatic acceptance.
-Controller tuning and firmware code generation are not part of this script.
+Controller design follows model fitting and uncertainty evaluation in the full
+pipeline. The dedicated controller-design script reuses the
+saved model evidence without acquiring new hardware data.
 
 ## Physics and model assumptions
 
-Step selection bounds motor work against restoring potential:
-
-`(1 + thrustError) * max(abs(thrust(u) - thrust(off))) * motorArm * thetaLimit`
-`<= (1 - energyReserveFraction) * mass * g`
-`* ((1 - centerOfMassArmRelativeUncertainty) * estimatedCOMArm) * (1 - cos(thetaLimit))`.
-
-The `safeStep` settings `centerOfMassArmRelativeUncertainty`,
-`energyReserveFraction` and `commandBackoffFraction` control the margins as
-fractions between 0 (inclusive) and 1 (exclusive).
-Selection uses the shortest COM arm, reserves the configured
-fraction of restoring energy, assumes no damping and backs off the command
-increment above motor-off by the configured fraction.
-`safeStep.thrustMapRelativeUncertainty` defaults to a 20% upper thrust allowance;
-it must cover calibration error and transient overshoot. The fixed staircase
-uses this calculated command ceiling and records measured excursions without
-failing on an angle-limit crossing. The work-energy calculation depends on
-the stated model and map assumptions and is not a certified physical angle limit.
+The powered step is fixed at 1130 us and checked against configured actuator
+limits by the shared `SystemDynamicsPlanner`. This is an
+experiment command, not a predicted angle bound. Live equilibrium supervision
+and controller protection use the filtered angle and configured excursion limits.
 
 The grey-box EOM uses angle, angular rate and actuator-induced acceleration:
 
 ```
-v = max(0, (command - motorOff)/commandSpan - deadband)
-targetAcceleration = linearCommandGain*v + quadraticCommandGain*v^2
+v = (command - motorOff)/commandSpan
+effective = max(0, v - deadband)
+targetAcceleration = gravityGain*direction*(v > deadband) ...
+    * (onsetRatio + linearRatio*effective + quadraticRatio*effective^2)
 angleAcceleration = -gravityGain*sin(angle) - damping*angularRate + actuatorState
 actuatorStateRate = (targetAcceleration - actuatorState)/tau
 ```
 
-The thrust map bounds experiments; it is not used as the fitted actuator law.
-Ringdown seeds gravity and damping and sets the identification timing from its
-measured amplitude-decay envelope. All models use angle relative to the
-capture's pre-pulse median and command above motor-off, with zero initial states.
+The fitted powered-step dynamics seed gravity and damping. Equilibrium holds
+calibrate the actuator characteristic using the measured arm angle. Models use
+angle relative to the capture's pre-pulse median and command above motor-off,
+with zero initial states.
 Viscous damping and first-order actuator dynamics are approximations; review
 residuals and measured coverage before extending the operating range.
 
@@ -357,7 +336,7 @@ transport delay. Candidate-generation scripts are retained in the archive's
 
 `run_aeropendulum_movement_sanity` verifies initial hanging rest, then opens the
 existing ESC slider and angle plot using that fixed baseline.
-It uses the configured actuator range rather than the thrust-map step ceiling.
+It uses the configured actuator range.
 MOTOR OFF resets the command; STOP AND SAVE or closing the window records a
 motor-off tail. The host checks the excursion limit and a 60-second session cap.
 Its queued commands and network delay make this a diagnostic, not an emergency stop.
@@ -379,3 +358,88 @@ earliest qualifying suffix is used; isolated quiet middle windows do not qualify
 If no sequence stabilizes within the configured window cap, validation stops before filter design. Filter replay
 locks the captured operational output's selected indices; each candidate must
 remain stable on that same interval and cannot shorten it to improve its score.
+
+### Controller alignment audit — 2026-10-29
+
+The controller pipeline follows the DC motor sequence: development-data tuning,
+family finalists, robustness evaluation, deployment checks, and code generation.
+Only development finalists undergo robustness and generation. Model fitting and
+controller evaluation share `execution.run_candidates` for process-worker
+timeouts and checkpoint callbacks. MATLAB futures own the worker queue and
+report running duration; queued time is excluded from execution limits.
+`execution.CandidateCheckpoint` stores shared model/controller outcomes;
+workers do not receive held-out test data.
+
+Simulink owns world simulation through native grey-box, NLARX and
+Hammerstein–Wiener blocks. NLARX input delay is factored into a native Delay block
+and removed from its input-regressor lags, preserving the identified response
+while exposing causality to the scheduler. No extra delay is introduced.
+Algebraic loops are errors, so an implicit instantaneous feedback loop cannot
+silently enter controller qualification.
+Physics-regressor functions embed their normalization constants so native blocks
+can generate them without captured workspaces.
+
+The observer uses MATLAB `extendedKalmanFilter` for prediction, correction and
+covariance updates. Its existing discretized plant Jacobian is retained; this
+migration does not claim improved estimator tuning. MATLAB Coder generates the
+controller and estimator; the handwritten C implementation is removed. Firmware
+consumes `generated_controller` regardless of controller family. Shared PID
+code-generation ports and adapter arguments use `output`.
+The controller code-generation entry reserves the ESP32 Wi-Fi library's
+`xswap` symbol to prevent a linker collision with generated linear-algebra code.
+
+The MPC candidate uses Model Predictive Control Toolbox `nlmpcMultistage` with
+native C/GMRES single shooting. Its state callback reuses the identified delayed
+predictor through an Euler rate `(nextState-state)/Ts`, preserving its sampled
+transport delay and actuator dynamics. Stage costs track the governed angle/rate preview and equilibrium
+input target, with a soft angle penalty. Native input and slew constraints are
+backed by hard projection and integer command quantization. Failed/nonfinite
+solves latch motor-off; projected moves return a suboptimal status.
+`nlmpcmoveCodeGeneration` supplies the optimizer and persistent warm starts in
+simulation and generated C. Simulink uses a cached native MEX solver kernel;
+parity verification retains an independent interpreted MATLAB reference. MPC
+commands must agree within one ESC microsecond quantum; inverse dynamics must
+match exactly. Prediction horizons remain pipeline candidates, with
+five Krylov iterations per update by default. Development tuning, independent
+robustness checks and deployment gates apply to MPC and inverse dynamics.
+The standard SQP formulation was replaced because its generated workspace
+exceeded the ESP32 memory budget. Code generation disables dynamic allocation,
+sets a 512-byte generated automatic-buffer budget per function, and keeps wrapper
+state copies in static storage. An ESP32 build establishes compile/link
+feasibility; numerical parity, full tracking/robustness and target timing/memory
+checks still determine deployment readiness. Changes to controller construction
+invalidate previous checkpoints and target benchmarks.
+The onboard fixed-step predictor, nonlinear scenarios and plant-specific
+deployment checks remain intentional differences from the linear DC motor.
+Verification firmware remains actuator-disabled until deployment checks pass.
+
+Equilibrium hold and target tables remain in saved acquisition results, but are
+not dumped to the console. Live progress and acquisition summaries remain.
+
+### Open-loop workflow ownership
+
+The active plant folder contains 14 classes. Entry scripts pass the literal 1130 us step
+to the shared planner; output sanity owns its staircase capture; noise acquisition owns
+adaptive holds and dynamic trials; noise analysis owns steady-window selection.
+The equilibrium map owns target refinement while its acquisition class owns live
+capture state. Model fitting owns initialization and candidate construction.
+Policy subclasses remain separate where they implement shared plant interfaces.
+Unused standalone deadzone and passive-decay workflows have been retired.
+
+The equilibrium ODE is seeded directly from powered-step dynamics and training
+holds. There is no intermediate command-polynomial model. Noise acquisition
+uses the adaptive stationary-hold workflow; the obsolete fixed-length path is
+removed. Custom MATLAB code remains for plant policies, experiment supervision,
+controller laws and target-compatible fixed-step prediction. Native MATLAB tools
+own model estimation, world simulation, covariance updates and code generation.
+
+All aeropendulum MATLAB implementation lives under `sys_id/plants/aeropendulum`.
+The `+aeropendulum_control` package owns this plant's controller equations,
+tuning, robustness, deployment checks and code generation. Shared controller
+infrastructure remains under the repository's `+controller_design` package.
+The design coordinator is an ordinary function. Tuning and robustness call
+MATLAB `sim` on `Simulink.SimulationInput` directly. `build_model` prepares
+the nonlinear plant/controller model and reads its logged response.
+The required Simulink/Coder entry functions live beside the plant EOM.
+The angle-reference client lives in `closed_loop/scripts`; offline design runs
+from `open_loop/scripts`.

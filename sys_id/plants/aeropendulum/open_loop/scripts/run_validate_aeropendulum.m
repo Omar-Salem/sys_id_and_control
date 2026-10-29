@@ -4,53 +4,33 @@ close all;
 
 plantRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
-[stepSelection, thrustMapFitNewton, thrustMapPath] = ...
-    AeropendulumStepSetup.prepare(cfg, plantRoot);
-horizontalHover = AeropendulumHoverAssessment.assess(cfg, thrustMapFitNewton);
-fprintf('Horizontal torque balance (static map): %.3f N required; %.3f N available.\n', ...
-    horizontalHover.NominalRequiredThrustNewton, horizontalHover.MaximumMappedThrustNewton);
-fprintf('With uncertainty: %.3f N required; %.3f N available.\n', ...
-    horizontalHover.ConservativeRequiredThrustNewton, horizontalHover.MaximumConservativeThrustNewton);
-if horizontalHover.ConservativeTorqueBalanceFeasible
-    fprintf('Static thrust supports conservative horizontal balance at %.0f us.\n', ...
-        horizontalHover.ConservativeHoverCommandUs);
-elseif horizontalHover.NominalTorqueBalanceFeasible
-    fprintf('Nominal horizontal balance is possible at %.0f us, with insufficient uncertainty margin.\n', ...
-        horizontalHover.NominalHoverCommandUs);
-else
-    fprintf('Static thrust is insufficient for horizontal balance within %.0f to %.0f us.\n', ...
-        horizontalHover.EvaluatedCommandLimitsUs);
-end
-fprintf('Reaching and sustained controlled hover remain unverified by the static map.\n');
-stepCommandUs = stepSelection.CommandUs;
+stepCommandUs = 1130;
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
 restGuard = AeropendulumRestGuard();
 readFromRest = @(runCfg, runProtocol, commands, runName) ...
     restGuard.acquire(runCfg, runProtocol, commands, runName);
 planner = SystemDynamicsPlanner( ...
-    AeropendulumSystemDynamicsInputPolicy(stepCommandUs), cfg, protocol);
+    stepCommandUs, cfg, protocol);
 plan = planner.run();
 rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)}, ...
     'NoiseProfile', {cell(0, 1)}, 'Repeatability', {cell(0, 1)});
 repeatabilityCaptures = containers.Map({'RawRuns'}, {cell(0, 1)});
 aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', stepCommandUs, ...
     'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], 'NoiseProfile', [], ...
-    'FilterDesign', [], 'Repeatability', [], 'HorizontalHover', horizontalHover, ...
+    'FilterDesign', [], 'Repeatability', [], ...
     'RawRuns', rawRuns, 'RequiresFirmwareValidation', false, 'Passed', false);
-aeropendulumValidation.StepSelection = stepSelection;
-aeropendulumValidation.ThrustMapPath = thrustMapPath;
 workflowTimer = tic;
 currentStage = "OutputSanity";
 try
     %% Stage 1: validate output with a staircase up to the fixed step.
     outputSanityAnalysis = AeropendulumOutputSanityAnalysis( ...
-        cfg, protocol, thrustMapFitNewton, readFromRest);
+        cfg, protocol, stepCommandUs, readFromRest);
     outputSanity = outputSanityAnalysis.run();
     aeropendulumValidation.OutputSanity = outputSanity;
     aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineAngleRadians;
     rawRuns.OutputSanity = outputSanity.RawRuns;
 
-    %% Stage 2: validate the physics-selected powered step response.
+    %% Stage 2: validate the fixed powered step response.
     currentStage = "SystemDynamics";
     acquirer = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
     dataset = acquirer.run_candidate(plan, 1);
@@ -87,7 +67,7 @@ try
             reporting.StatusText.pass_fail(noiseProfile.Checks.InBandNoiseClean));
     end
 
-    dynamicNoise = AeropendulumDynamicNoiseAcquisition.run( ...
+    dynamicNoise = AeropendulumNoiseAcquisition.dynamic( ...
         cfg, protocol, aeropendulumValidation.SystemDynamics, readFromRest);
     rawRuns.NoiseProfile = [rawRuns.NoiseProfile; dynamicNoise.RawRuns];
     noiseProfile.DynamicCapture = dynamicNoise;
@@ -203,5 +183,5 @@ end
 
 function capture = acquire_noise_hold_from_rest(restGuard, cfg, protocol, dynamics, profile)
 restGuard.wait(cfg, protocol);
-capture = AeropendulumNoiseHoldAcquisition.run(cfg, protocol, dynamics, profile);
+capture = AeropendulumNoiseAcquisition.run(cfg, protocol, dynamics, profile);
 end

@@ -4,20 +4,20 @@ end
 
 function testConfirmsOnlyMissingTargetAndResumesWithoutAcquisition(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
-refined=AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@capture);
+refined=AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@capture);
 verifyEqual(testCase,refined.Result.Targets.AscendingCommandUs(3),1156);
 verifyEqual(testCase,refined.Result.Targets.AscendingCommandUs(1:2),evidence.Result.Targets.AscendingCommandUs(1:2));
 verifyEqual(testCase,refined.Result.Targets.AscendingStatus(3),"Confirmed targeted hold");
 verifyEqual(testCase,refined.rawRun,evidence.rawRun);
 saved=load(path);verifyEqual(testCase,numel(saved.attempts),1);
 verifyEqual(testCase,saved.attempts{1}.RawRun.y(:,2),100*ones(numel(saved.attempts{1}.RawRun.t),1));
-resumed=AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@unexpected_capture);
+resumed=AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@unexpected_capture);
 verifyEqual(testCase,resumed.Result.Targets,refined.Result.Targets);
 end
 
 function testRetriesProbeWithoutRepeatingFullStaircase(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
-refined=AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@retry_capture);
+refined=AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@retry_capture);
 verifyEqual(testCase,refined.Result.Targets.AscendingCommandUs(3),1157);
 saved=load(path);verifyEqual(testCase,numel(saved.attempts),2);
 verifyEqual(testCase,[saved.attempts{1}.CommandUs saved.attempts{2}.CommandUs],[1156 1157]);
@@ -33,20 +33,20 @@ end
 function testCompleteCoverageDoesNotAcquire(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
 cfg.safeStep.maximumExcursionFromHangingDegrees=30;
-refined=AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@unexpected_capture);
+refined=AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@unexpected_capture);
 verifyEqual(testCase,refined.Result,evidence.Result);
 end
 
 function testInvalidOriginalReferenceDoesNotAcquire(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
 evidence.Result.ReferenceStable=false;
-verifyError(testCase,@() AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@unexpected_capture), ...
+verifyError(testCase,@() AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@unexpected_capture), ...
     'EquilibriumRefinement:InvalidMap');
 end
 
 function testReferenceShiftSavesEvidenceAndRejectsConfirmation(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
-verifyError(testCase,@() AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@shifted_capture), ...
+verifyError(testCase,@() AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@shifted_capture), ...
     'EquilibriumRefinement:ReferenceShift');
 saved=load(path);verifyEqual(testCase,numel(saved.attempts),1);
 verifyTrue(testCase,isnan(saved.evidence.Result.Targets.AscendingCommandUs(3)));
@@ -54,7 +54,7 @@ end
 
 function testExcursionRejectsProbeWithoutCertifyingTarget(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
-verifyError(testCase,@() AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@excessive_capture), ...
+verifyError(testCase,@() AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@excessive_capture), ...
     'EquilibriumRefinement:ExcursionReached');
 saved=load(path);verifyEqual(testCase,numel(saved.attempts),1);
 verifyTrue(testCase,isnan(saved.evidence.Result.Targets.AscendingCommandUs(3)));
@@ -63,15 +63,15 @@ end
 function testMissingBracketNeverExtrapolates(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
 evidence.Result.Holds(evidence.Result.Holds.CommandUs==1160,:)=[];
-verifyError(testCase,@() AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@unexpected_capture), ...
+verifyError(testCase,@() AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@unexpected_capture), ...
     'EquilibriumRefinement:NoBracket');
 end
 
 function testChangedMeasurementConfigurationRejectsCheckpoint(testCase)
 [cfg,protocol,dynamics,evidence,path]=fixture(testCase);
-AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@capture);
+AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@capture);
 cfg.mcu.sampleRateHz=100;
-verifyError(testCase,@() AeropendulumEquilibriumRefinement.run(cfg,protocol,dynamics,evidence,path,@unexpected_capture), ...
+verifyError(testCase,@() AeropendulumEquilibriumMap.refine(cfg,protocol,dynamics,evidence,path,@unexpected_capture), ...
     'EquilibriumRefinement:StaleCheckpoint');
 end
 

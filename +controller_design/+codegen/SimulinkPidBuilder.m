@@ -98,7 +98,7 @@ classdef SimulinkPidBuilder
 
         function add_controller_blocks(obj, modelName, controllerData)
         obj.add_inport(modelName, "reference", 1, [30 55 70 75]);
-        obj.add_inport(modelName, "velocity", 2, [30 115 70 135]);
+        obj.add_inport(modelName, "output", 2, [30 115 70 135]);
         obj.add_inport(modelName, "outMin", 3, [190 205 230 225]);
         obj.add_inport(modelName, "outMax", 4, [190 165 230 185]);
         errorPath = obj.block_path(modelName, "error");
@@ -124,7 +124,7 @@ classdef SimulinkPidBuilder
             "Position", [450 95 490 115]);
 
         add_line(char(modelName), "reference/1", "error/1", "autorouting", "on");
-        add_line(char(modelName), "velocity/1", "error/2", "autorouting", "on");
+        add_line(char(modelName), "output/1", "error/2", "autorouting", "on");
         add_line(char(modelName), "error/1", "pid/1", "autorouting", "on");
         add_line(char(modelName), "outMax/1", "pid/2", "autorouting", "on");
         add_line(char(modelName), "outMin/1", "pid/3", "autorouting", "on");

@@ -10,7 +10,7 @@
 #include <ConfiguredEncoderVelocityEstimator.h>
 #include <MeasurementFilter.h>
 
-#include "PidControllerWrapper.h"
+#include "GeneratedController.h"
 
 #ifndef DC_MOTOR_CONTROL_LOOP_RATE_HZ
 #error "DC_MOTOR_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
@@ -35,7 +35,7 @@ private:
   Encoder& encoder;
   ConfiguredEncoderVelocityEstimator velocityEstimator;
   MeasurementFilter measurementFilter;
-  PidControllerWrapper controller;
+  GeneratedController controller;
 
   hw_timer_t* timer = nullptr;
   SemaphoreHandle_t timerSemaphore = nullptr;

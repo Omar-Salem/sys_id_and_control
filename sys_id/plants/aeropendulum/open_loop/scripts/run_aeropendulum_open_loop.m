@@ -1,6 +1,7 @@
 clc;
 clear;
 close all;
+setup_sys_id_paths;
 
 scriptTimer = tic;
 
@@ -20,24 +21,18 @@ try
     % Validate search settings and available estimator interfaces before hardware use.
     preflightNormalization = struct('MotorOffCommandUs',0, ...
         'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
-    % Restore when re-enabling static thrust-map candidates.
-    % mapPath = fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
-    % preflightNormalization.ThrustMap = AeropendulumThrustMapModel.load(mapPath, ...
-    %     signals.ActuatorInput.lower_limit(cfg.actuators),{});
-    % preflightNormalization.ThrustMapInitialModel = [];
-    AeropendulumModelInitializer.candidates([], 1, settings, 0, preflightNormalization);
-    [selection, ~, thrustMapPath] = ...
-        AeropendulumStepSetup.prepare(cfg, plantRoot);
+    AeropendulumModelFitting.candidates(1, settings, 0, preflightNormalization);
+    stepCommandUs = 1130;
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
         mkdir(outputDirectory);
     end
     outputPath = fullfile(outputDirectory, "aeropendulum_open_loop.mat");
-    save(outputPath, "cfg", "settings", "selection", "thrustMapPath");
+    save(outputPath, "cfg", "settings", "stepCommandUs");
 
     %% Stage 1: fit powered plant dynamics from the fixed step.
     dynamicsPlanner = SystemDynamicsPlanner( ...
-        AeropendulumSystemDynamicsInputPolicy(selection.CommandUs), cfg, protocol);
+        stepCommandUs, cfg, protocol);
     dynamicsPlan = dynamicsPlanner.run();
     dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
     stepDataset = dynamicsAcquisition.run_candidate(dynamicsPlan, 1);
@@ -56,7 +51,7 @@ try
     equilibriumEvidence.Result = equilibriumMap;
     save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
     refinementPath=replace(equilibriumMapPath,'.mat','_refinement.mat');
-    equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...
+    equilibriumEvidence=AeropendulumEquilibriumMap.refine( ...
         cfg,protocol,systemDynamics,equilibriumEvidence,refinementPath);
     equilibriumMap=equilibriumEvidence.Result;
     deadzone = equilibriumMap.Deadzone;
@@ -107,6 +102,13 @@ try
     modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
     save(outputPath, "modelUncertainty", "worst_case_relative_model_error", "-append");
+
+    %% Stages 7-10: compare nonlinear controllers, check robustness/readiness, generate.
+    controllerDesign = aeropendulum_control.design( ...
+        cfg, modelFit, modelUncertainty, identification, fullfile(outputDirectory,'controller_design'));
+    controller_is_robust = controllerDesign.ControllerIsRobust;
+    controller_is_deployment_ready = controllerDesign.ControllerIsDeploymentReady;
+    save(outputPath,'controllerDesign','controller_is_robust','controller_is_deployment_ready','-append');
 
     fprintf("Saved nonlinear model and measured coverage to %s\n", outputPath);
     print_script_elapsed_time("Aeropendulum open-loop", scriptTimer, "completed");

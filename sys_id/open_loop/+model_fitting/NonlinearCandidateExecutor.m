@@ -39,32 +39,14 @@ classdef NonlinearCandidateExecutor
             error('NonlinearComparison:TimeoutRequiresProcessPool', ...
                 'A finite candidate runtime limit requires an available process pool and parallel execution.');
         end
-        if useWorkers
-            if isfinite(options.MaximumCandidateSeconds)
-                outcomes=model_fitting.NonlinearCandidateExecutor.bounded( ...
-                    specifications,training,validation,settings,seeds,progress,observer,outcomes, ...
-                    options.MaximumCandidateSeconds);
-            else
-                completed=parallel.pool.DataQueue;
-                afterEach(completed,@(event) observer(event.Index,event.Outcome));
-                fitted=cell(numel(pending),1);
-                parfor position = 1:numel(pending)
-                    index=pending(position);
-                    outcome=model_fitting.NonlinearCandidateExecutor.fit( ...
-                        specifications(index),training,validation,settings,seeds(index),progress);
-                    fitted{position}=outcome;
-                    send(completed,struct('Index',index,'Outcome',outcome));
-                end
-                outcomes(pending)=fitted;
-                while completed.QueueLength>0, drawnow; end
-            end
-        else
-            for index = pending(:).'
-                outcomes{index}=model_fitting.NonlinearCandidateExecutor.fit( ...
-                    specifications(index),training,validation,settings,seeds(index),progress);
-                observer(index,outcomes{index});
-            end
-        end
+        evaluate=@(index) model_fitting.NonlinearCandidateExecutor.fit( ...
+            specifications(index),training,validation,settings,seeds(index),progress);
+        limit=options.MaximumCandidateSeconds;
+        failed=@(index,message) struct('State',"Failed",'Row',[], ...
+            'Failure',struct('Name',specifications(index).Name,'Message',replace(string(message),'Exceeded','Candidate exceeded')), ...
+            'RandomSeed',seeds(index),'FitSeconds',limit);
+        outcomes=execution.run_candidates(evaluate,failed,outcomes,useWorkers, ...
+            limit,observer);
         end
 
         function outcome = fit(spec, training, validation, settings, seed, progress)
@@ -105,56 +87,6 @@ classdef NonlinearCandidateExecutor
         end
     end
     methods (Static, Access = private)
-        function outcomes = bounded(specs,training,validation,settings,seeds,progress,observer,outcomes,limit)
-        pool=gcp('nocreate');
-        pending=find(cellfun(@isempty,outcomes));
-        futures=cell(pool.NumWorkers,1);
-        indices=zeros(pool.NumWorkers,1);
-        started=cell(pool.NumWorkers,1);
-        cleanups=cell(pool.NumWorkers,1);
-        while ~isempty(pending) || any(~cellfun(@isempty,futures))
-            for slot=1:numel(futures)
-                if isempty(futures{slot}) && ~isempty(pending)
-                    index=pending(1);pending(1)=[];
-                    indices(slot)=index;
-                    started{slot}=[];
-                    futures{slot}=parfeval(pool,@model_fitting.NonlinearCandidateExecutor.fit,1, ...
-                        specs(index),training,validation,settings,seeds(index),progress);
-                    job=futures{slot};
-                    cleanups{slot}=onCleanup(@() cancel(job));
-                end
-                future=futures{slot};
-                if isempty(future), continue; end
-                index=indices(slot);
-                if strcmp(future.State,'running') && isempty(started{slot}), started{slot}=tic; end
-                timedOut=~isempty(started{slot}) && toc(started{slot})>=limit;
-                if ~strcmp(future.State,'finished') && ~timedOut, continue; end
-                if timedOut && ~strcmp(future.State,'finished')
-                    cancel(future);
-                    message=sprintf('Candidate exceeded %.1f s; cancellation requested.',limit);
-                    progress(specs(index).Name+": "+message);
-                    outcome=struct('State',"Failed",'Row',[], ...
-                        'Failure',struct('Name',specs(index).Name,'Message',string(message)), ...
-                        'RandomSeed',seeds(index),'FitSeconds',limit);
-                else
-                    try
-                        outcome=fetchOutputs(future);
-                    catch exception
-                        outcome=struct('State',"Failed",'Row',[], ...
-                            'Failure',struct('Name',specs(index).Name,'Message',string(exception.message)), ...
-                            'RandomSeed',seeds(index));
-                    end
-                end
-                outcomes{index}=outcome;
-                observer(index,outcome);
-                futures{slot}=[];
-                cleanups{slot}=[];
-            end
-            drawnow;
-            pause(.05);
-        end
-        end
-
         function available = parallel_available()
         available = ~isempty(ver('parallel')) && license('test','Distrib_Computing_Toolbox');
         if ~available

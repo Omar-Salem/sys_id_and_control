@@ -36,10 +36,14 @@ classdef AeropendulumPhysicsNlarx
         inputLags = delay+(0:inputOrder-1);
         off = normalization.MotorOffCommandUs;
         span = normalization.CommandSpanUs;
+        % Literal constants let the native Simulink block generate causal
+        % regressor blocks instead of an interpreted whole-history function.
+        normalized=str2func(sprintf('@(command) (command-(%.17g))/(%.17g)',off,span));
+        squared=str2func(sprintf('@(command) ((command-(%.17g))/(%.17g)).^2',off,span));
         regressors = [ ...
             linearRegressor(data.OutputName, {1:order}); ...
-            customRegressor(data.InputName, {inputLags}, @(command) (command-off)/span); ...
-            customRegressor(data.InputName, {inputLags}, @(command) ((command-off)/span).^2)];
+            customRegressor(data.InputName, {inputLags}, normalized); ...
+            customRegressor(data.InputName, {inputLags}, squared)];
         end
     end
 end

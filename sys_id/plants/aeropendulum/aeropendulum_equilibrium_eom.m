@@ -1,7 +1,7 @@
 function [dx, y] = aeropendulum_equilibrium_eom( ...
         ~, x, u, gravityGain, damping, onsetRatio, linearRatio, ...
         quadraticRatio, actuatorTimeConstant, varargin)
-% Angular-equilibrium actuator characteristic; no thrust-stand map.
+% Angular-equilibrium actuator characteristic learned from pendulum captures.
 % States: filtered-measurement angle model, angular rate, angular acceleration.
 modelData = varargin{1}{1};
 v = (u(1)-modelData.MotorOffCommandUs)/modelData.CommandSpanUs;
@@ -10,7 +10,11 @@ powered = double(v>modelData.NormalizedDeadband);
 target = gravityGain*modelData.Direction*powered* ...
     (onsetRatio+linearRatio*effective+quadraticRatio*effective^2);
 y = x(1);
+loadAcceleration = 0;
+if numel(u)>1
+    loadAcceleration = u(2);
+end
 dx = [x(2); ...
-    -gravityGain*sin(x(1))-damping*x(2)+x(3); ...
+    -gravityGain*sin(x(1))-damping*x(2)+x(3)+loadAcceleration; ...
     (target-x(3))/actuatorTimeConstant];
 end

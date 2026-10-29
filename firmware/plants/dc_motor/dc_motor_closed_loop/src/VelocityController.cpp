@@ -158,8 +158,8 @@ void VelocityController::tick() {
 
   const float motorOutput = constrain(
     compensatedMotorOutput,
-    PidControllerWrapper::minimumActuatorInput,
-    PidControllerWrapper::maximumActuatorInput);
+    GeneratedController::minimumActuatorInput,
+    GeneratedController::maximumActuatorInput);
 
   writeLatestVelocity(velocityRadPerSec);
   actuator.setInput(motorOutput);

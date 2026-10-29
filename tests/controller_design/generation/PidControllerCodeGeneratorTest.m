@@ -38,7 +38,7 @@ classdef PidControllerCodeGeneratorTest < matlab.unittest.TestCase
 
         sourceText = string(fileread(fullfile( ...
             outputFolder, ...
-            "pid_controller_generated_api.c")));
+            "controller_generated_api.c")));
         testCase.verifyTrue(contains( ...
             sourceText, "#include ""example_pid_model.h"""));
         testCase.verifyTrue(contains( ...
@@ -46,6 +46,8 @@ classdef PidControllerCodeGeneratorTest < matlab.unittest.TestCase
         testCase.verifyTrue(contains( ...
             sourceText, "example_pid_model_step();"));
         testCase.verifyFalse(contains(sourceText, "{{MODEL_NAME}}"));
+        testCase.verifyTrue(contains(sourceText, "example_pid_model_U.output = output;"));
+        testCase.verifyFalse(contains(sourceText, "velocity"));
         end
     end
 end

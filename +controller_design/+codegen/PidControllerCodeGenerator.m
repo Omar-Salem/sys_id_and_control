@@ -1,7 +1,7 @@
 classdef PidControllerCodeGenerator
     properties (Constant, Access = private)
         ModelName = "pid_controller_codegen_step"
-        GeneratedControllerFolderName = "generated_pid_controller"
+        GeneratedControllerFolderName = "generated_controller"
     end
 
     methods
