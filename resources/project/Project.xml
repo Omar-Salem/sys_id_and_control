@@ -645,6 +645,15 @@
         <File Location="plants">
             <Info/>
             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+            <File Location="aeropendulum">
+                <Info/>
+                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <File Location="scripts">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="run_aeropendulum_angle_reference.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                </File>
+            </File>
             <File Location="dc_motor">
                 <Info/>
                 <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
@@ -695,11 +704,13 @@
             <Info/>
             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
             <File Location="ControllerDeploymentReadinessChecker.m"><Info/></File>
+                <File Location="NonlinearControllerDeploymentReadinessChecker.m"><Info/></File>
             <File Location="LinearControllerTuner.m"><Info/></File>
             <File Location="+codegen">
                 <Info/>
                 <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
                 <File Location="PidControllerCodeGenerator.m"><Info/></File>
+                <File Location="MatlabControllerCodeGenerator.m"><Info/></File>
                 <File Location="PidControllerImplementation.m"><Info/></File>
                 <File Location="PidFirmwareAdapterWriter.m"><Info/></File>
                 <File Location="SimulinkPidBuilder.m"><Info/></File>
@@ -716,6 +727,9 @@
                 <File Location="LinearControllerRobustnessChecker.m"><Info/></File>
                 <File Location="LinearRobustnessAnalyzer.m"><Info/></File>
                 <File Location="LinearRobustnessReporter.m"><Info/></File>
+                <File Location="NonlinearRobustnessAnalyzer.m"><Info/></File>
+                <File Location="NonlinearControllerRobustnessChecker.m"><Info/></File>
+                <File Location="NonlinearRobustnessReporter.m"><Info/></File>
             </File>
         </File>
         <File Location="+measurement_filtering">
@@ -990,16 +1004,9 @@
                         <File Location="build_model.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         <File Location="design.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                     </File>
-                    <File Location="closed_loop">
-                        <Info/>
-                        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                        <File Location="scripts">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="run_aeropendulum_angle_reference.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                        </File>
-                    </File>
-                    <File Location="aeropendulum_nonlinear_eom.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                    <File Location="aeropendulum_equilibrium_eom.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                    <File Location="aeropendulum_controller_block.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                    <File Location="aeropendulum_controller_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                     <File Location="config.json"><Info/></File>
                     <File Location="open_loop">
                         <Info/>
@@ -1058,6 +1065,7 @@
                 <File Location="robustness">
                     <Info/>
                     <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <File Location="NonlinearControllerRobustnessCheckerTest.m"><Info><Category UUID="FileClassCategory"><Label UUID="test"/></Category></Info></File>
                     <File Location="LinearControllerRobustnessCheckerTest.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -1120,7 +1128,7 @@
             <Info Ref="sys_id/plants/aeropendulum" Type="Relative"/>
         </Reference>
         <Reference Location="e756fbdf-90e4-4b67-b816-2b79e37fccca">
-            <Info Ref="sys_id/plants/aeropendulum/closed_loop/scripts" Type="Relative"/>
+            <Info Ref="control/plants/aeropendulum/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="6922b4a7-d215-40ee-aac5-784c16e2a85a">
             <Info Ref="sys_id/plants/aeropendulum/open_loop" Type="Relative"/>

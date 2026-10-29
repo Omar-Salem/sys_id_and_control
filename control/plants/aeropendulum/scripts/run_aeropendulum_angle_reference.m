@@ -1,7 +1,7 @@
 % Command positive elevation from hanging: 0° = hanging, 90° = horizontal.
 % Requires deployed closed-loop firmware implementing the CLA1 schema below.
 scriptRoot = fileparts(mfilename("fullpath"));
-repoRoot = fileparts(fileparts(fileparts(fileparts(fileparts(scriptRoot)))));
+repoRoot = fileparts(fileparts(fileparts(fileparts(scriptRoot))));
 addpath(repoRoot);
 setup_sys_id_paths;
 cfg = config.ProjectConfig.build_cfg(fullfile( ...

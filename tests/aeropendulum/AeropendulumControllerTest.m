@@ -205,7 +205,7 @@ classdef AeropendulumControllerTest < matlab.unittest.TestCase
             cfg,implementation,robustness,identification);
         testCase.verifyFalse(result.ControllerIsDeploymentReady);
         testCase.verifyFalse(result.TargetTimingVerified);
-        testCase.verifyFalse(result.Checks.Passed(2));
+        testCase.verifyFalse(result.Checks.Passed(result.Checks.Check=="measured equilibrium coverage"));
         end
 
         function targetBenchmarkMustMatchImplementation(testCase)

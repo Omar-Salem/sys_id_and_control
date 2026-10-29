@@ -14,6 +14,7 @@ classdef ControllerCodeGenerator
         files=[dir(which('aeropendulum_control.Controller')); ...
             dir(which('aeropendulum_control.ControllerTuner')); ...
             dir(which('aeropendulum_controller_step')); ...
+            dir(which('controller_design.codegen.MatlabControllerCodeGenerator')); ...
             dir(mfilename('fullpath')+".m");dir(which('aeropendulum_equilibrium_eom'))];
         source=strings(numel(files),1);
         for index=1:numel(files)
@@ -107,27 +108,11 @@ classdef ControllerCodeGenerator
     end
     methods (Static, Access=private)
         function result = build(implementation,path,qualified)
-        assert(~isempty(which('coder.config')) && license('test','MATLAB_Coder'),'ControllerCodegen:MissingMatlabCoder', ...
-            'MATLAB Coder is required to generate nonlinear controller sources.');
-        working=tempname; mkdir(working); cleanup=onCleanup(@() rmdir(working,'s'));
-        build=coder.config('lib'); build.TargetLang='C';
-        build.EnableDynamicMemoryAllocation=false;
-        build.StackUsageMax=512;
-        build.GenCodeOnly=true;
-        build.HardwareImplementation.ProdHWDeviceType='Generic->32-bit Embedded Processor';
-        build.HardwareImplementation.TargetHWDeviceType='Generic->32-bit Embedded Processor';
         p=implementation.Plant;
         entry=aeropendulum_control.ControllerCodeGenerator.entry(implementation);
-        codegen('-config',build,entry, ...
-            '-args',{implementation.State,0,0,false,coder.Constant(p),coder.Constant(implementation.Specification), ...
-                coder.Constant(implementation.Family=="nmpc")},'-d',working);
-        if isfolder(path), rmdir(path,'s'); end
-        mkdir(path);
-        files=[dir(fullfile(working,'*.c'));dir(fullfile(working,'*.h'))];
-        for index=1:numel(files)
-            copyfile(fullfile(files(index).folder,files(index).name),path);
-        end
-        copyfile(fullfile(matlabroot,'extern','include','tmwtypes.h'),path);
+        entryArguments={implementation.State,0,0,false,coder.Constant(p), ...
+            coder.Constant(implementation.Specification),coder.Constant(implementation.Family=="nmpc")};
+        controller_design.codegen.MatlabControllerCodeGenerator.build(entry,entryArguments,path);
         header=['#pragma once' newline '#ifdef __cplusplus' newline 'extern "C" {' newline ...
             '#endif' newline 'void aeropendulum_controller_reset(double filtered_hanging_pitch_rad);' newline ...
             'double aeropendulum_controller_update(double reference_rad, double filtered_pitch_rad);' newline ...

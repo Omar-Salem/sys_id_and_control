@@ -433,13 +433,19 @@ removed. Custom MATLAB code remains for plant policies, experiment supervision,
 controller laws and target-compatible fixed-step prediction. Native MATLAB tools
 own model estimation, world simulation, covariance updates and code generation.
 
-All aeropendulum MATLAB implementation lives under `sys_id/plants/aeropendulum`.
+Aeropendulum identification and controller-design MATLAB code lives under
+`sys_id/plants/aeropendulum`.
 The `+aeropendulum_control` package owns this plant's controller equations,
-tuning, robustness, deployment checks and code generation. Shared controller
-infrastructure remains under the repository's `+controller_design` package.
+tuning, robustness scenarios and limits, deployment requirements and firmware adapter.
+Shared nonlinear scenario execution, checking and reporting live alongside their
+linear counterparts in `+controller_design/+robustness`. Target benchmark and
+numerical-parity gates are shared by `NonlinearControllerDeploymentReadinessChecker`;
+`+controller_design/+codegen/MatlabControllerCodeGenerator` owns embedded C export.
+Plant-specific equations, reference coverage and actuator authority stay here.
 The design coordinator is an ordinary function. Tuning and robustness call
 MATLAB `sim` on `Simulink.SimulationInput` directly. `build_model` prepares
 the nonlinear plant/controller model and reads its logged response.
 The required Simulink/Coder entry functions live beside the plant EOM.
-The angle-reference client lives in `closed_loop/scripts`; offline design runs
-from `open_loop/scripts`.
+The angle-reference client lives in `control/plants/aeropendulum/scripts`,
+following the DC motor reference-client layout. Offline design runs from the
+plant's `open_loop/scripts`.
