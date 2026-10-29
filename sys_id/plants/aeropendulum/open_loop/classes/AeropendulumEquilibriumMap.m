@@ -58,8 +58,8 @@ classdef AeropendulumEquilibriumMap
             plan.SettlingSampleCount/cfg.mcu.sampleRateHz,AeropendulumEquilibriumMap.settings().settledWindowCount, ...
             plan.WindowSampleCount/cfg.mcu.sampleRateHz);
         fprintf('Motor-off baseline and return: %.0f us.\n',plan.LevelsUs(1));
-        fprintf('Live filtered-angle supervision; reach %.1f deg from hanging, then staircase down.\n', ...
-            cfg.safeStep.maximumExcursionFromHangingDegrees);
+        fprintf('Live filtered-angle supervision; reach %.1f ° (%.4f rad) from hanging, then staircase down.\n', ...
+            cfg.safeStep.maximumExcursionFromHangingDegrees,deg2rad(cfg.safeStep.maximumExcursionFromHangingDegrees));
         fprintf('Host latency and momentum can still produce overshoot; firmware is unchanged.\n');
         [rawRun,plan,acquisitionStatus] = acquireRun(cfg,protocol,plan,dynamics);
         save(path,'rawRun','plan','acquisitionStatus','-append');
@@ -70,12 +70,12 @@ classdef AeropendulumEquilibriumMap
         result = AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
         deadzone = result.Deadzone;
         save(path,'result','deadzone','-append');
-        fprintf('Deadzone confirmed: %d; bracket %.0f..%.0f us; movement threshold %.3f deg.\n', ...
+        fprintf('Deadzone confirmed: %d; bracket %.0f..%.0f us; movement threshold %.3f ° (%.5f rad).\n', ...
             deadzone.Confirmed,deadzone.LowerBoundUs,deadzone.BreakawayCommandUs, ...
-            rad2deg(deadzone.MovementThresholdRadians));
+            rad2deg(deadzone.MovementThresholdRadians),deadzone.MovementThresholdRadians);
         disp(result.Holds); disp(result.Targets);
-        fprintf('Hanging-reference return shift: %+.3f deg; reference stable: %d.\n', ...
-            result.ReturnShiftDegrees,result.ReferenceStable);
+        fprintf('Hanging-reference return shift: %+.3f ° (%+.5f rad); reference stable: %d.\n', ...
+            result.ReturnShiftDegrees,deg2rad(result.ReturnShiftDegrees),result.ReferenceStable);
         fprintf('Saved equilibrium map: %s\n',path);
         end
 

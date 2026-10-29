@@ -114,7 +114,7 @@ classdef AeropendulumRingdownAnalysis
 
         if options.Report
         fprintf("\nLogarithmic-decrement drop-test estimate:\n");
-        fprintf("  equilibrium angle : %.4f rad\n", equilibriumAngleRadians);
+        fprintf("  equilibrium angle : %.2f ° (%.4f rad)\n", rad2deg(equilibriumAngleRadians),equilibriumAngleRadians);
         fprintf("  usable peaks      : %.0f (%s side)\n", ...
             numel(peakIndices), peakPolarity);
         fprintf("  log decrement     : %.5f per cycle\n", logarithmicDecrement);

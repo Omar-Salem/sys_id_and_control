@@ -97,7 +97,8 @@ classdef AeropendulumEquilibriumAcquisition
                         firstMovingCommand=double(run.u(end,1));
                     end
                     if branch=="Ascending" && any(excursion>=ceiling-sqrt(eps))
-                        fprintf('ASC %.0f->%.2f/%.1f\n',double(run.u(end,1)),max(excursion),ceiling);
+                        fprintf('ASC %.0f us -> %.2f ° (%.4f rad) / %.1f ° (%.4f rad)\n', ...
+                            double(run.u(end,1)),max(excursion),deg2rad(max(excursion)),ceiling,deg2rad(ceiling));
                         branch="Descending";
                         current=next_descending_command();
                         status.Reason="Reached configured maximum excursion; staircase descending";
@@ -114,7 +115,8 @@ classdef AeropendulumEquilibriumAcquisition
                     if branch=="Descending", direction="DESC"; end
                     width=min(n-lastChange+1,settings.settledWindowCount*plan.WindowSampleCount);
                     angle=rad2deg(abs(median(output(n-width+1:n))-baseline));
-                    fprintf('%s %.0f->%.2f/%.1f\n',direction,double(run.u(end,1)),angle,ceiling);
+                    fprintf('%s %.0f us -> %.2f ° (%.4f rad) / %.1f ° (%.4f rad)\n', ...
+                        direction,double(run.u(end,1)),angle,deg2rad(angle),ceiling,deg2rad(ceiling));
                 end
                 if branch=="Baseline"
                     baselineValues=output(n-plan.WindowSampleCount+1:n);

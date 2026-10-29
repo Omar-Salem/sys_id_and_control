@@ -41,7 +41,7 @@ classdef AeropendulumRestGuard < handle
                 if stable && atBaseline
                     if isnan(obj.BaselineAngleRadians)
                         obj.BaselineAngleRadians = current;
-                        fprintf('Hanging baseline pitch: %.5f rad.\n', current);
+                        fprintf('Hanging baseline pitch: %.2f ° (%.5f rad).\n', rad2deg(current),current);
                     end
                     baseline = obj.BaselineAngleRadians;
                     return

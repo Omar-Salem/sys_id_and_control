@@ -199,6 +199,16 @@ classdef Firmware
                     protocol, ...
                     runName);
 
+                receivedSampleCount = numel(rawRun.t);
+                if receivedSampleCount > sentCommandCount
+                    error("SYSID:CommandEchoLengthMismatch", ...
+                        "Run '%s' received %.0f command echoes after sending %.0f commands.", ...
+                        runName,receivedSampleCount,sentCommandCount);
+                end
+                receivedIndices = previousReceivedSampleCount+1:receivedSampleCount;
+                acquisition.RunValidator.validate_command_echo( ...
+                    rawRun.u(receivedIndices,:),requestedInput(receivedIndices,:),runName);
+
                 if ~recoveryStarted && stopCondition(rawRun)
                     if closeOnStop
                         stoppedByCondition = true;

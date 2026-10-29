@@ -76,7 +76,7 @@ classdef RunValidator
 
     end
 
-    methods (Static, Access = private)
+    methods (Static)
         function validate_command_echo(returnedCommand, appliedInput, runName)
         if numel(returnedCommand) ~= numel(appliedInput)
             error("SYSID:CommandEchoLengthMismatch", ...
@@ -86,15 +86,19 @@ classdef RunValidator
                 numel(appliedInput));
         end
 
-        if isequal(returnedCommand(:), appliedInput(:))
+        if all(returnedCommand(:) == appliedInput(:))
             return
         end
 
+        mismatch = find(returnedCommand(:) ~= appliedInput(:),1);
         error("SYSID:CommandEchoMismatch", ...
-            "Run '%s' command echo does not match the applied input vector.", ...
-            runName);
+            "Run '%s' command echo mismatch: requested %.9g, received %.9g. Check firmware actuator limits and configuration.", ...
+            runName,appliedInput(mismatch),returnedCommand(mismatch));
         end
 
+    end
+
+    methods (Static, Access = private)
         function sampleCount = validate_applied_input_shape( ...
                 appliedInput, commandColumnCount, runName)
         if commandColumnCount == 1

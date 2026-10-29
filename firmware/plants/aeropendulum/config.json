@@ -35,7 +35,7 @@
       "dataType": "uint16",
       "fullScaleLowerLimit": 1000,
       "fullScaleUpperLimit": 2000,
-      "operatingLimitPercent": 14
+      "operatingLimitPercent": 20
     }
   ],
   "outputs": [
