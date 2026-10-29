@@ -7,14 +7,18 @@ classdef InputDelaySearch
         validateattributes(lower, {'numeric'}, {'scalar','finite','nonnegative'});
         validateattributes(upper, {'numeric'}, {'scalar','finite','>=',lower});
         validateattributes(dynamics.InputDelay, {'numeric'}, {'scalar','finite','>=',lower,'<=',upper});
-        % Include every sample-delay bin intersecting the step-fit confidence interval.
+        % Bound the search by sample-delay bins intersecting the confidence interval.
         % Half a sample accounts for nearest-grid quantization, not extra fit uncertainty.
         lowerBin = lower/sampleTimeSeconds-.5;
         upperBin = upper/sampleTimeSeconds+.5;
         roundingTolerance = 16*eps(max([1,abs(lowerBin),abs(upperBin)]));
         first = max(0, ceil(lowerBin-roundingTolerance));
         last = max(first, floor(upperBin+roundingTolerance));
-        samples = first:last;
+        % Search the estimate and adjacent samples, plus uncertainty endpoints.
+        % This caps the expensive nonlinear search at five distinct delays.
+        center = round(dynamics.InputDelay/sampleTimeSeconds);
+        local = min(last,max(first,center+(-1:1)));
+        samples = unique([first,local,last]);
         end
 
         function samples = candidates(delaySeconds, sampleTimeSeconds)
