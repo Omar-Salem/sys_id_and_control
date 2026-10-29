@@ -20,6 +20,10 @@ try
     % Validate search settings and available estimator interfaces before hardware use.
     preflightNormalization = struct('MotorOffCommandUs',0, ...
         'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
+    mapPath = fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
+    preflightNormalization.ThrustMap = AeropendulumThrustMapModel.load(mapPath, ...
+        signals.ActuatorInput.lower_limit(cfg.actuators),{});
+    preflightNormalization.ThrustMapInitialModel = [];
     AeropendulumModelInitializer.candidates([], 1, settings, 0, preflightNormalization);
     [selection, ~, thrustMapPath] = ...
         AeropendulumStepSetup.prepare(cfg, plantRoot);

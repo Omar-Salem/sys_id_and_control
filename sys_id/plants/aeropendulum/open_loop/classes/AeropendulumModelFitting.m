@@ -8,8 +8,14 @@ classdef AeropendulumModelFitting
         test = identification.Test;
         modelData = struct("MotorOffCommandUs", 0, ...
             "CommandSpanUs", diff(identification.CommandLimits));
+        plantRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+        mapPath = fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
+        modelData.ThrustMap = AeropendulumThrustMapModel.load(mapPath, ...
+            identification.Coordinates.InputOffsetUs,{training,validation,test});
         modelInitializer = AeropendulumModelInitializer();
         initialModel = modelInitializer.run(cfg, systemDynamics, modelData, training);
+        modelData.ThrustMapInitialModel = AeropendulumThrustMapModel.initialize( ...
+            initialModel,modelData.ThrustMap,training);
         firstTrainingExperiment = getexp(training,1);
         delaySampleTimeSeconds = firstTrainingExperiment.Ts;
         delaySamples = model_fitting.InputDelaySearch.from_dynamics( ...
@@ -30,7 +36,7 @@ classdef AeropendulumModelFitting
         plantRoot=fileparts(fileparts(fileparts(mfilename('fullpath'))));
         checkpointPath=fullfile(plantRoot,'data','aeropendulum_candidate_checkpoint.mat');
         signature=struct('Training',training,'Validation',validation,'Config',cfg, ...
-            'Dynamics',systemDynamics,'Settings',settings,'Names',string({specifications.Name}), ...
+            'Dynamics',systemDynamics,'ModelData',modelData,'Settings',settings,'Names',string({specifications.Name}), ...
             'Sources',{AeropendulumFitCheckpoint.fitting_sources()});
         checkpoint=AeropendulumFitCheckpoint(checkpointPath,signature,numel(specifications));
         fprintf('Per-candidate runtime limit: %.0f s; checkpoint: %s\n',limit,checkpointPath);

@@ -28,17 +28,9 @@ for split = ["Training","Validation","Test"]
     fprintf('  %s: %d experiments\n',split,numel(data.ExperimentName));
 end
 fitTimer = tic;
-archivePath = fullfile(plantRoot,'data','aeropendulum_fitting_candidate_archive.mat');
 preprocessing = [];
-if isfile(archivePath)
-    fprintf('Using the saved research search and resumable parallel refinements.\n');
-    [modelFit,preprocessing] = AeropendulumOfflineSearch.run(snapshot,datasetPath,archivePath);
-    fittingSettings = modelFit.Settings;
-    modelData = struct('MotorOffCommandUs',0,'CommandSpanUs',diff(snapshot.identification.CommandLimits));
-else
-    [modelFit, modelData] = AeropendulumModelFitting.run( ...
-        snapshot.cfg,snapshot.systemDynamics,snapshot.identification,snapshot.richness,fittingSettings);
-end
+[modelFit, modelData] = AeropendulumModelFitting.run( ...
+    snapshot.cfg,snapshot.systemDynamics,snapshot.identification,snapshot.richness,fittingSettings);
 best_model = modelFit.BestModel;
 save(outputPath,'modelFit','modelData','best_model','fittingSettings','datasetPath','preprocessing');
 fprintf('Saved fitting results: %s (%.2f seconds).\n',outputPath,toc(fitTimer));

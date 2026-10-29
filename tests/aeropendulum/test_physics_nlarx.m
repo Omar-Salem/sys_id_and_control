@@ -5,7 +5,8 @@ end
 function testPhysicalRegressorsFitDelayedNonlinearResponseOnHeldOutData(testCase)
 training = dataset(0,0,200);
 validation = dataset(2,0,200);
-normalization = struct('MotorOffCommandUs',0,'CommandSpanUs',200);
+normalization = struct('MotorOffCommandUs',0,'CommandSpanUs',200, ...
+    'ThrustMap',[],'ThrustMapInitialModel',[]);
 options = nlarxOptions('Display','off','Focus','simulation');
 options.SearchOptions.MaxIterations = 15;
 model = AeropendulumPhysicsNlarx.fit(training,2,3,normalization,options);
@@ -30,7 +31,8 @@ function testSmallAngleFeaturesDoNotFitIndependentSineCoefficient(testCase)
 data = dataset(0,0,200);
 verifyLessThan(testCase,max(abs(data.OutputData)),.2);
 regressors = AeropendulumPhysicsNlarx.regressors(data,2,3, ...
-    struct('MotorOffCommandUs',0,'CommandSpanUs',200));
+    struct('MotorOffCommandUs',0,'CommandSpanUs',200, ...
+    'ThrustMap',[],'ThrustMapInitialModel',[]));
 verifyNumElements(testCase,regressors,3);
 verifyClass(testCase,regressors(1),'linearRegressor');
 end
@@ -39,7 +41,8 @@ function testFactoryAddsSeparatePhysicsFamilyOnEveryRequestedDelay(testCase)
 root = fileparts(which('setup_sys_id_paths'));
 cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 specs = AeropendulumModelInitializer.candidates([], [1 2],cfg.identification.modelSelection, ...
-    [0 3],struct('MotorOffCommandUs',0,'CommandSpanUs',200));
+    [0 3],struct('MotorOffCommandUs',0,'CommandSpanUs',200, ...
+    'ThrustMap',[],'ThrustMapInitialModel',[]));
 physics = specs(string({specs.Family})=="physics-nlarx");
 verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 1 delay 0", ...
     "Physics-informed NLARX order 1 delay 3", "Physics-informed NLARX order 2 delay 0", ...
