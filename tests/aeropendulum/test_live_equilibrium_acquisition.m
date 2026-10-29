@@ -33,8 +33,8 @@ read=@(varargin) simulate("normal",varargin{:});
 log=evalc('[raw,~,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);');
 verifyEqual(testCase,max(double(raw.u)),1135);
 verifyFalse(testCase,status.AngleLimitReached);
-verifyTrue(testCase,contains(log,'ASC 1135 us -> 35.00 ° (0.6109 rad) / 35.0 ° (0.6109 rad)'));
-verifyTrue(testCase,contains(log,'DESC 1105 us -> 5.00 ° (0.0873 rad) / 35.0 ° (0.6109 rad)'));
+verifyTrue(testCase,contains(log,'ASC 1135 us -> 35.00° (0.6109 rad) / 35.0° (0.6109 rad)'));
+verifyTrue(testCase,contains(log,'DESC 1105 us -> 5.00° (0.0873 rad) / 35.0° (0.6109 rad)'));
 end
 
 function testTargetProbeUsesOnlyApproachProbeAndReturn(testCase)

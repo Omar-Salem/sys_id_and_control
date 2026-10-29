@@ -190,7 +190,7 @@ classdef AeropendulumEquilibriumAcquisition
         end
 
         function report(direction,command,angle,ceiling)
-        fprintf('%s %.0f us -> %.2f ° (%.4f rad) / %.1f ° (%.4f rad)\n', ...
+        fprintf('%s %.0f us -> %.2f° (%.4f rad) / %.1f° (%.4f rad)\n', ...
             direction,command,angle,deg2rad(angle),ceiling,deg2rad(ceiling));
         end
     end

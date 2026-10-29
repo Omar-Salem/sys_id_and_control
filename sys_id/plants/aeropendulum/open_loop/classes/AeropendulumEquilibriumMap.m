@@ -33,13 +33,13 @@ classdef AeropendulumEquilibriumMap
         settings.targetToleranceDegrees=0;
         [command,~]=AeropendulumEquilibriumMap.target(map.Holds,"Ascending",target,settings);
         assert(isfinite(command),'EquilibriumMap:MissingStepCoverage', ...
-            'No stable ascending bracket for the step target %.2f ° (%.4f rad). Do not extrapolate.',target,deg2rad(target));
+            'No stable ascending bracket for the step target %.2f° (%.4f rad). Do not extrapolate.',target,deg2rad(target));
         command=round(command);
         bounds=signals.ActuatorInput.configured_input_limits(cfg.actuators);
         assert(command>bounds(1) && command<=bounds(2),'EquilibriumMap:StepCommandBounds', ...
             'Mapped step command is outside the powered ESC range.');
         command=double(signals.ActuatorInput.cast_actuator_input_values(cfg.actuators,command));
-        fprintf('Mapped step: %.0f us for %.2f ° (%.4f rad) from hanging.\n',command,target,deg2rad(target));
+        fprintf('Mapped step: %.0f us for %.2f° (%.4f rad) from hanging.\n',command,target,deg2rad(target));
         end
 
         function result = analyze(cfg,plan,rawRun)

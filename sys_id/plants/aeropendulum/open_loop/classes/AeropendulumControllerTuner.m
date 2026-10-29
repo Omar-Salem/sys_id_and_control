@@ -22,7 +22,7 @@ classdef AeropendulumControllerTuner
         result.Plant=p;
         result.Settings=cfg.controller;
         result.MeasuredDynamics=systemDynamics;
-        fprintf('Controller design range: 0..%.1f ° (0..%.4f rad); period %.4f s.\n', ...
+        fprintf('Controller design range: 0..%.1f° (0..%.4f rad); period %.4f s.\n', ...
             cfg.controller.maximumAngleDegrees,p.MaximumAngle,p.SampleTimeSeconds);
         candidates=AeropendulumControllerTuner.candidates(p,cfg.controller);
         folder=fileparts(mfilename('fullpath'));

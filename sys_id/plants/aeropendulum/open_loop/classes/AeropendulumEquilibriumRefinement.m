@@ -52,22 +52,22 @@ classdef AeropendulumEquilibriumRefinement
                 holds=evidence.Result.Holds;
                 branch=sortrows(holds(holds.Direction=="Ascending",:),'CommandUs');
                 lower=branch(branch.Stable & branch.AngleFromHangingDegrees<target,:);
-                assert(~isempty(lower),'EquilibriumRefinement:NoBracket','No stable ascending hold below %.1f ° (%.4f rad).',target,deg2rad(target));
+                assert(~isempty(lower),'EquilibriumRefinement:NoBracket','No stable ascending hold below %.1f° (%.4f rad).',target,deg2rad(target));
                 lower=lower(end,:);
                 upper=branch(branch.CommandUs>lower.CommandUs & branch.AngleFromHangingDegrees>target,:);
                 assert(~isempty(upper),'EquilibriumRefinement:NoBracket', ...
-                    'No measured upper command bracket for %.1f ° (%.4f rad); refinement will not extrapolate.',target,deg2rad(target));
+                    'No measured upper command bracket for %.1f° (%.4f rad); refinement will not extrapolate.',target,deg2rad(target));
                 upper=upper(1,:);
                 candidates=(floor(lower.CommandUs)+1:ceil(upper.CommandUs)-1)';
                 tested=cellfun(@(a) a.CommandUs,attempts(previous));
                 candidates=setdiff(candidates,tested);
                 assert(~isempty(candidates),'EquilibriumRefinement:ResolutionLimit', ...
-                    'No untested integer command remains for %.1f ° (%.4f rad). Review saved refinement captures.',target,deg2rad(target));
+                    'No untested integer command remains for %.1f° (%.4f rad). Review saved refinement captures.',target,deg2rad(target));
                 estimate=interp1([lower.AngleFromHangingDegrees upper.AngleFromHangingDegrees], ...
                     [lower.CommandUs upper.CommandUs],target);
                 [~,nearest]=min(abs(candidates-estimate));command=candidates(nearest);
                 plan=AeropendulumEquilibriumRefinement.probe_plan(cfg,dynamics,lower.CommandUs,command);
-                fprintf('Confirm %.1f ° (%.4f rad): ascending approach %.0f -> %.0f us (attempt %d/8).\n', ...
+                fprintf('Confirm %.1f° (%.4f rad): ascending approach %.0f -> %.0f us (attempt %d/8).\n', ...
                     target,deg2rad(target),lower.CommandUs,command,attempt);
                 [raw,actual,status]=acquireRun(cfg,protocol,plan,dynamics);
                 entry=struct('TargetDegrees',target,'CommandUs',command,'RawRun',raw, ...
@@ -99,7 +99,7 @@ classdef AeropendulumEquilibriumRefinement
                     evidence.Result.Targets.AscendingStatus(row)="Confirmed targeted hold";
                     evidence.Result.Targets.HysteresisCommandDifferenceUs(row)= ...
                         command-evidence.Result.Targets.DescendingCommandUs(row);
-                    fprintf('Confirmed %.1f ° (%.4f rad): %.0f us -> %.2f ° (%.4f rad).\n', ...
+                    fprintf('Confirmed %.1f° (%.4f rad): %.0f us -> %.2f° (%.4f rad).\n', ...
                         target,deg2rad(target),command,measured.AngleFromHangingDegrees,deg2rad(measured.AngleFromHangingDegrees));
                 end
                 evidence.RefinementAttempts=attempts;
@@ -108,7 +108,7 @@ classdef AeropendulumEquilibriumRefinement
                 previous=cellfun(@(a) a.TargetDegrees==target,attempts);
             end
             assert(isfinite(evidence.Result.Targets.AscendingCommandUs(row)), ...
-                'EquilibriumRefinement:UnconfirmedTarget','Target %.1f ° (%.4f rad) remains unconfirmed after eight probes.',target,deg2rad(target));
+                'EquilibriumRefinement:UnconfirmedTarget','Target %.1f° (%.4f rad) remains unconfirmed after eight probes.',target,deg2rad(target));
         end
         end
     end
