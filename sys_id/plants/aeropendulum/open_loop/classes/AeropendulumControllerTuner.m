@@ -1,39 +1,111 @@
-classdef ControllerTuner
+classdef AeropendulumControllerTuner
     methods (Static)
+        function result = tune(cfg,modelFit,modelUncertainty,systemDynamics,outputDirectory)
+        if ~isfolder(outputDirectory), mkdir(outputDirectory); end
+        cfg.controller=AeropendulumControllerTuner.measured_settings(cfg.controller,systemDynamics);
+        cfg.controller.targetBenchmarkPath=fullfile(outputDirectory,cfg.controller.targetBenchmarkFile);
+        result=struct('Status',"Blocked",'Candidates',[],'Ranking',table, ...
+            'SelectedController',[],'ControllerIsRobust',false,'DeploymentReadiness',[], ...
+            'ControllerIsDeploymentReady',false,'Implementation',[],'VerificationCodegen',[], ...
+            'FirmwareCodegen',[],'Failure',"",'ModelUncertainty',modelUncertainty);
+        outputPath=fullfile(outputDirectory,'controller_design.mat');
+        rows=modelFit.FamilyFinalists;
+        eligible=find(string({rows.Family})=="equilibrium-idnlgrey");
+        if isempty(eligible)
+            result.Failure="A fitted equilibrium-curve ODE is required for nonlinear controller prediction.";
+            save(outputPath,'result','-v7.3');
+            fprintf('Controller design blocked: %s\n',result.Failure);
+            return
+        end
+        p=AeropendulumControllerTuner.plant_data(rows(eligible(1)).Model,cfg);
+        result.PredictionModelName=rows(eligible(1)).Name;
+        result.Plant=p;
+        result.Settings=cfg.controller;
+        result.MeasuredDynamics=systemDynamics;
+        fprintf('Controller design range: 0..%.1f ° (0..%.4f rad); period %.4f s.\n', ...
+            cfg.controller.maximumAngleDegrees,p.MaximumAngle,p.SampleTimeSeconds);
+        candidates=AeropendulumControllerTuner.candidates(p,cfg.controller);
+        folder=fileparts(mfilename('fullpath'));
+        files=[dir(fullfile(folder,'*.m'));dir(which('aeropendulum_equilibrium_eom'));dir(which('aeropendulum_controller_step')); ...
+            dir(which('aeropendulum_controller_block')); ...
+            dir(which('controller_design.robustness.NonlinearRobustnessAnalyzer')); ...
+            dir(which('controller_design.robustness.NonlinearControllerRobustnessChecker')); ...
+            dir(which('controller_design.robustness.NonlinearRobustnessReporter')); ...
+            dir(which('controller_design.NonlinearControllerDeploymentReadinessChecker')); ...
+            dir(which('controller_design.codegen.MatlabControllerCodeGenerator')); ...
+            dir(which('controller_design.ReferenceGovernor')); ...
+            dir(which('controller_design.ControllerCandidateSelection')); ...
+            dir(which('controller_design.robustness.ControllerResponseMetrics')); ...
+            dir(which('execution.run_candidates'));dir(which('execution.CandidateCheckpoint'))];
+        sources=cell(numel(files),2);
+        for index=1:numel(files)
+            sourcePath=fullfile(files(index).folder,files(index).name);
+            sources(index,:)={sourcePath,fileread(sourcePath)};
+        end
+        signature=struct('Plant',p,'Settings',cfg.controller, ...
+            'Models',modelFit.FamilyFinalists,'Sources',{sources});
+        checkpoint=execution.CandidateCheckpoint(fullfile(outputDirectory,'controller_checkpoint.mat'), ...
+            signature,numel(candidates));
+        completed=AeropendulumControllerTuner.run( ...
+            candidates,p,cfg.controller,checkpoint);
+        outcomes=[completed{:}];
+        [result.TuningRanking,finalists]=AeropendulumControllerTuner.select(outcomes);
+        result.Candidates=outcomes;
+        result.FinalistIndices=finalists;
+        result.CheckpointSignature=signature;
+        disp(result.TuningRanking);
+        writetable(result.TuningRanking,fullfile(outputDirectory,'controller_tuning.csv'));
+        save(outputPath,'result','-v7.3');
+        end
+
+        function settings = measured_settings(settings,dynamics)
+        % Dimensional settings come from the filtered-output step fit.
+        ts=settings.sampleTimeSeconds;
+        bandwidth=2*pi*dynamics.BandwidthHz;
+        delay=dynamics.InputDelay;
+        settling=dynamics.SettlingTime;
+        noise=dynamics.FitQuality.BaselineNoiseSigma;
+        validateattributes(ts,{'numeric'},{'scalar','positive','finite'});
+        validateattributes(bandwidth,{'numeric'},{'scalar','positive','finite'});
+        validateattributes(settling,{'numeric'},{'scalar','positive','finite'});
+        validateattributes(delay,{'numeric'},{'scalar','nonnegative','finite'});
+        validateattributes(noise,{'numeric'},{'scalar','nonnegative','finite'});
+        validateattributes(settings.inverseBandwidthFactors,{'numeric'},{'vector','positive','finite'});
+        validateattributes(settings.predictionHorizonSettlingFractions,{'numeric'},{'vector','positive','finite'});
+        validateattributes(settings.referenceRateDegreesPerSecond,{'numeric'},{'scalar','positive','finite'});
+        validateattributes(settings.referenceAccelerationDegreesPerSecondSquared,{'numeric'},{'scalar','positive','finite'});
+        settings.measurementNoiseRadians=noise;
+        % Search below the measured bandwidth, delay and sampled-time scales.
+        ceiling=min(bandwidth,1/(delay+ts));
+        settings.inverseBandwidthsRadPerSecond=unique(min( ...
+            ceiling,bandwidth*reshape(settings.inverseBandwidthFactors,1,[])));
+        settings.predictionHorizons=unique(max(2,ceil((delay+ ...
+            settling*reshape(settings.predictionHorizonSettlingFractions,1,[]))/ts)));
+        trajectories={settings.developmentAnglesDegrees,settings.validationAnglesDegrees};
+        largestStep=0;
+        for index=1:numel(trajectories)
+            largestStep=max(largestStep,max(abs(diff([0;trajectories{index}(:)]))));
+        end
+        travel=largestStep/settings.referenceRateDegreesPerSecond + ...
+            settings.referenceRateDegreesPerSecond/settings.referenceAccelerationDegreesPerSecondSquared;
+        settings.holdSeconds=ceil((travel+settling+delay)/ts)*ts;
+        end
+
         function outcomes = run(candidates,p,settings,checkpoint)
-        evaluate=@(index) aeropendulum_control.ControllerTuner.evaluate(candidates(index),p,settings);
+        evaluate=@(index) AeropendulumControllerTuner.evaluate(candidates(index),p,settings);
         failed=@(index,message) struct('Candidate',candidates(index),'Tuning',[], ...
             'Robustness',[],'Failure',string(message),'ElapsedSeconds',settings.maximumCandidateSeconds);
         outcomes=execution.run_candidates(evaluate,failed,checkpoint.Outcomes, ...
-            settings.useParallel,settings.maximumCandidateSeconds,@(index,outcome) checkpoint.completed(index,outcome));
+            true,settings.maximumCandidateSeconds,@(index,outcome) checkpoint.completed(index,outcome));
         end
 
         function [ranking,finalists] = select(outcomes)
-        % Tune on development data only. Robustness/deployment results cannot
-        % promote a different parameter set within a controller family.
-        count=numel(outcomes);
-        names=strings(count,1); families=names; completed=false(count,1);
-        worst=inf(count,1); meanError=worst;
-        for index=1:count
-            names(index)=outcomes(index).Candidate.Name;
-            families(index)=outcomes(index).Candidate.Family;
-            tuning=outcomes(index).Tuning;
-            if isempty(tuning), continue; end
-            completed(index)=tuning.Completed && isfinite(tuning.WorstSettledErrorRadians);
-            if completed(index)
-                worst(index)=tuning.WorstSettledErrorRadians;
-                meanError(index)=tuning.MeanShapedTrackingErrorRadians;
-            end
-        end
-        ranking=table((1:count).',names,families,completed,worst,rad2deg(worst),meanError, ...
-            'VariableNames',{'CandidateIndex','Candidate','Family','Completed', ...
-            'WorstDevelopmentErrorRadians','WorstDevelopmentErrorDegrees','MeanShapedErrorRadians'});
-        ranking=sortrows(ranking,{'Completed','WorstDevelopmentErrorRadians','MeanShapedErrorRadians','CandidateIndex'}, ...
-            {'descend','ascend','ascend','ascend'});
-        eligible=ranking(ranking.Completed,:);
-        [~,first]=unique(eligible.Family,'stable');
-        finalists=eligible.CandidateIndex(first);
-        ranking.FamilyFinalist=ismember(ranking.CandidateIndex,finalists);
+        [ranking,finalists]=controller_design.ControllerCandidateSelection.select( ...
+            outcomes,'WorstSettledErrorRadians','MeanShapedTrackingErrorRadians');
+        ranking=renamevars(ranking,{'WorstDevelopmentError','MeanShapedError'}, ...
+            {'WorstDevelopmentErrorRadians','MeanShapedErrorRadians'});
+        ranking.WorstDevelopmentErrorDegrees=rad2deg(ranking.WorstDevelopmentErrorRadians);
+        ranking=movevars(ranking,'WorstDevelopmentErrorDegrees','After','WorstDevelopmentErrorRadians');
         end
 
         function outcome = evaluate(candidate,p,settings)
@@ -43,7 +115,7 @@ classdef ControllerTuner
             try
                 world=struct('Name',"Nominal development",'Plant',p,'Model',[], ...
                     'InputBias',0,'LoadAcceleration',0);
-                [simulation,readResponse,cleanup]=aeropendulum_control.build_model( ...
+                [simulation,readResponse,cleanup]=AeropendulumModelBuilder.build_model( ...
                     candidate,p,world,settings,deg2rad(settings.developmentAnglesDegrees),1);
                 outcome.Tuning=readResponse(sim(simulation));
                 if ~outcome.Tuning.Completed
@@ -100,10 +172,10 @@ classdef ControllerTuner
         model.UseMVRate=true;
         model.Model.IsContinuousTime=true;
         model.Model.ParameterLength=13;
-        model.Model.StateFcn=@aeropendulum_control.Controller.mpc_state_rate;
+        model.Model.StateFcn=@AeropendulumController.mpc_state_rate;
         for stage=1:spec.PredictionHorizon+1
-            model.Stages(stage).CostFcn=@aeropendulum_control.Controller.mpc_cost;
-            model.Stages(stage).CostJacFcn=@aeropendulum_control.Controller.mpc_cost_jacobian;
+            model.Stages(stage).CostFcn=@AeropendulumController.mpc_cost;
+            model.Stages(stage).CostJacFcn=@AeropendulumController.mpc_cost_jacobian;
             model.Stages(stage).ParameterLength=5;
         end
         model.MV.Min=0; model.MV.Max=1;
@@ -141,7 +213,7 @@ classdef ControllerTuner
             available=~isempty(which('nlmpcMultistage')) && license('test','MPC_Toolbox');
             failure="";
             if available
-                spec=aeropendulum_control.ControllerTuner.prepare_mpc(p,spec);
+                spec=AeropendulumControllerTuner.prepare_mpc(p,spec);
             else
                 failure="Model Predictive Control Toolbox is required for C/GMRES nonlinear MPC.";
             end

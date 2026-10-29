@@ -6,7 +6,6 @@
   },
   "validation": {
     "movementDiscovery": {
-      "minimumMovementDegrees": 0.5,
       "maximumRestSpanDegrees": 0.5,
       "maximumRestWaitSeconds": 60,
       "maximumRestWaitSecondsComment": "Elapsed-time budget, including acquisition overhead, for confirming stable return to the session's original hanging baseline. Checks use two-second captures; an in-flight capture must return or hit its transport timeout before this budget is checked.",
@@ -60,8 +59,6 @@
   "identification": {
     "modelSelection": {
       "maximumCandidateSeconds": 300,
-      "useParallel": true,
-      "useParallelComment": "Fit independent nonlinear candidates on a process pool when Parallel Computing Toolbox is available; otherwise run serially. Candidate seeds and selection are deterministic.",
       "minimumValidationFitPercent": 0,
       "residualMaximumLagSamples": 25,
       "nonlinearUnits": 6,
@@ -75,8 +72,6 @@
       "referenceAccelerationDegreesPerSecondSquared": 60,
       "maximumOvershootDegrees": 5,
       "maximumSettledErrorDegrees": 3,
-      "measurementNoiseRadians": 0.002,
-      "holdSeconds": 6,
       "developmentAnglesDegrees": [
           0,
           30,
@@ -94,19 +89,10 @@
           30,
           0
       ],
-      "inverseBandwidthsRadPerSecond": [
-          0.8,
-          1.2,
-          2.0,
-          3.0
-      ],
+      "inverseBandwidthFactors": [0.25, 0.5, 0.75, 1.0],
+      "predictionHorizonSettlingFractions": [0.25, 0.5],
       "inverseIntegralGainFactors": [0.15, 0.5, 1.0],
-      "predictionHorizons": [
-          30,
-          50
-      ],
       "maximumSolverIterations": 5,
-      "useParallel": true,
       "maximumCandidateSeconds": 600,
       "maximumCommandRatePerSecond": 2,
       "parameterVariationFraction": 0.15,

@@ -1,0 +1,19 @@
+classdef PlateauAnalysis
+    methods (Static)
+        function stats = summarize(samples)
+        % Each column is one window; drift is the fitted change over that window.
+        count=size(samples,1);
+        drift=nan(1,size(samples,2));
+        if count>=2
+            time=(0:count-1)';
+            for index=1:size(samples,2)
+                line=polyfit(time,samples(:,index),1);
+                drift(index)=abs(line(1))*(count-1);
+            end
+        end
+        stats=struct('Mean',mean(samples,1),'Median',median(samples,1), ...
+            'RobustSigma',1.4826*mad(samples,1,1), ...
+            'Span',diff(prctile(samples,[5 95],1),1,1),'DriftSpan',drift);
+        end
+    end
+end

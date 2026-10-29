@@ -1,4 +1,7 @@
 classdef NoiseProfileAnalysis
+    properties (Constant, Access=private)
+        FreeWindowCount = 3
+    end
     properties (Access = private)
         Policy
         Config
@@ -559,4 +562,459 @@ classdef NoiseProfileAnalysis
         end
 
     end
+    methods (Static)
+        function capture = acquire_adaptive(cfg, protocol, dynamics, profile, assess, readRun, options)
+        % assess(capture) returns SteadyState.Established, Reason and Diagnostics.
+        arguments
+            cfg struct
+            protocol struct
+            dynamics struct
+            profile struct
+            assess (1,1) function_handle
+            readRun (1, 1) function_handle = @acquisition.Firmware.read_interactive_hardware_run
+            options.UseBackgroundAssessment (1,1) logical = true
+        end
+        fs = cfg.mcu.sampleRateHz;
+        maximumWindows = cfg.validation.noiseProfile.steadyWindow.maximumObservationWindows;
+        validateattributes(maximumWindows, {'numeric'}, {'scalar', 'integer', 'finite', '>=', 3});
+        width = profile.WindowSampleCount;
+        % Firmware primes startup independently; keep the live queue below one window.
+        lead = max(1, min(ceil(.5*fs), width-1));
+        tailCount = max(2, ceil(fs));
+        maximumSamples = profile.HoldSampleCount+profile.SettlingSampleCount+ ...
+            maximumWindows*width+2*lead+tailCount+protocol.preResponseCommandSampleCount;
+        lastWindow = 0;
+        decisionEnd = [];
+        limitReached = false;
+        pending = [];
+        pendingEnd = [];
+        pendingWindows = 0;
+        assessmentCleanup = [];
+        if options.UseBackgroundAssessment
+            % Start workers before commands begin, not at the first live window.
+            warmup = parfeval(backgroundPool,@() true,1);
+            fetchOutputs(warmup);
+        end
+        fprintf('\nAdaptive free-step noise hold: %.0f us; check after 3 windows of %.2f s, maximum %d windows (%.2f s powered plus command lead).\n', ...
+            dynamics.StepCommand, width/fs, maximumWindows, ...
+            (profile.SettlingSampleCount+maximumWindows*width)/fs);
+        raw = readRun(cfg.mcu, protocol, dynamics.BaselineCommand, maximumSamples, ...
+            lead, @command, @should_stop, ...
+            @motor_off_remainder, ...
+            'adaptive free-step noise profile');
+        acquisition.RunValidator.validate_acquisition(raw, raw.requestedInput, protocol, fs, ...
+            'adaptive free-step noise profile');
+        if isempty(decisionEnd)
+            error('NoiseProfile:IncompleteHold', 'The observation ended without a stationarity decision.');
+        end
+        % Preserve queued powered samples as evidence as well as the decision interval.
+        poweredEnd = find(double(raw.u(:)) == double(dynamics.StepCommand), 1, 'last');
+        capture = make_capture(raw, poweredEnd);
+        capture.DecisionEndIndex = decisionEnd;
+        capture.ObservationLimitReached = limitReached;
+        capture.MaximumObservationWindows = maximumWindows;
+        if limitReached
+            finalAssessment = assess(make_capture(raw,decisionEnd));
+            capture.ObservationLimitReached = ~finalAssessment.SteadyState.Established;
+        end
+
+            function value = command(run)
+                value = dynamics.BaselineCommand;
+                if numel(run.t) >= profile.HoldSampleCount
+                    value = dynamics.StepCommand;
+                end
+            end
+
+            function commands = motor_off_remainder(~)
+                % The MCU request declares maximumSamples up front. A short
+                % tail would empty its queue before that count and invalidate
+                % the run, dropping the last result. Firmware clips this batch
+                % to the remaining request count, completing it at motor-off.
+                fprintf('  Finishing the declared request at motor-off; powered observation has ended.\n');
+                commands = repmat(dynamics.BaselineCommand,maximumSamples,1);
+            end
+
+            function stop = should_stop(run)
+                stop = false;
+                start = find(double(run.u(:)) == double(dynamics.StepCommand), 1);
+                if isempty(start)
+                    return
+                end
+                completed = floor((numel(run.t)-start+1-profile.SettlingSampleCount)/width);
+                completed = min(completed, maximumWindows);
+                if completed >= maximumWindows
+                    decisionEnd = start+profile.SettlingSampleCount+maximumWindows*width-1;
+                    limitReached = true;
+                    stop = true;
+                    return
+                end
+                if ~isempty(pending)
+                    if ~strcmp(pending.State,'finished'), return; end
+                    assessment = fetchOutputs(pending);
+                    pending = [];
+                    stop = accept_assessment(assessment,pendingEnd,pendingWindows);
+                    if stop, return; end
+                end
+                if completed < 3 || completed <= lastWindow
+                    return
+                end
+                lastWindow = completed;
+                ending = start+profile.SettlingSampleCount+completed*width-1;
+                observed = make_capture(run, ending);
+                if options.UseBackgroundAssessment
+                    pendingEnd = ending;
+                    pendingWindows = completed;
+                    pending = parfeval(backgroundPool, ...
+                        assess,1,observed);
+                    job = pending;
+                    assessmentCleanup = onCleanup(@() cancel(job));
+                else
+                    % Deterministic hardware-free simulation of window decisions.
+                    assessment = assess(observed);
+                    stop = accept_assessment(assessment,ending,completed);
+                end
+            end
+
+            function stop = accept_assessment(assessment,ending,completed)
+                stop = false;
+                fprintf('  Powered observation: %d/%d complete windows; %s\n', ...
+                    completed, maximumWindows, assessment.SteadyState.Reason);
+                if assessment.SteadyState.Established || completed >= maximumWindows
+                    decisionEnd = ending;
+                    limitReached = ~assessment.SteadyState.Established;
+                    stop = true;
+                else
+                    disp(assessment.SteadyState.Diagnostics(end, :));
+                    fprintf('  Continuing the same powered hold for one additional window.\n');
+                end
+            end
+
+            function result = make_capture(run, ending)
+                start = find(double(run.u(:)) == double(dynamics.StepCommand), 1);
+                if isempty(start) || isempty(ending)
+                    error('NoiseProfile:IncompleteHold', ...
+                        'The powered noise hold ended before a stationarity decision; no interval was accepted.');
+                end
+                result = struct('RawRun', run, 'WindowSampleCount', width, ...
+                    'BaselineIndices', (start-width:start-1).', ...
+                    'SettledIndices', (start+profile.SettlingSampleCount:ending).');
+                acquisition.RunValidator.validate_finite_vector( ...
+                    signals.RunData.operational_outputs(run, cfg), 'y', 'adaptive noise hold');
+            end
+        end
+        function result = acquire_dynamic(cfg, protocol, dynamics, acquireRun)
+        settings = cfg.validation.noiseProfile.dynamic;
+        validateattributes(settings.runCount, {'numeric'}, {'scalar', 'integer', '>=', 3});
+        validateattributes(settings.minimumCycles, {'numeric'}, {'scalar', 'finite', 'positive'});
+        fs = cfg.mcu.sampleRateHz;
+        frequencies = signals.TwoToneInput.frequencies(dynamics.BandwidthHz, fs);
+        lowFrequency = frequencies(1);
+        activeCount = ceil(settings.minimumCycles/lowFrequency*fs);
+        time = (0:activeCount-1).'/fs;
+        resetCommand = signals.ActuatorInput.lower_limit(cfg.actuators);
+        active = signals.TwoToneInput.bounded(cfg, time, dynamics, fs, resetCommand, dynamics.StepCommand);
+        resetCount = max(2, ceil(dynamics.SettlingTime*fs));
+        reset = repmat(resetCommand, resetCount, 1);
+        commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, [reset; active; reset]);
+        indices = resetCount+(1:activeCount);
+        runs = cell(settings.runCount, 1);
+        responses = zeros(activeCount, settings.runCount);
+        fprintf('\nDynamic noise profiling: %d independent bounded two-tone trials; %.2f s active, %.2f s reset before/after; %.0f to %.0f us.\n', ...
+            settings.runCount, activeCount/fs, resetCount/fs, min(active), max(active));
+        for index = 1:settings.runCount
+            fprintf('  Dynamic noise trial %d/%d\n', index, settings.runCount);
+            runs{index} = acquireRun(cfg, protocol, commands, ...
+                sprintf('dynamic noise trial %d/%d', index, settings.runCount));
+            acquisition.RunValidator.validate_finite_vector( ...
+                signals.RunData.operational_outputs(runs{index}, cfg), 'y', 'dynamic noise trial');
+            output = signals.RunData.primary_output(runs{index});
+            responses(:, index) = output(indices);
+        end
+        result = struct('RawRuns', {runs}, 'OutputMatrix', responses, ...
+            'ActiveIndices', indices, 'SampleRateHz', fs, 'AppliedInput', commands, ...
+            'TimeSeconds', time, 'Metrics', measurement_filtering.OperationalNoiseAnalysis.measure(responses));
+        fprintf('Dynamic noise: P95 response variation %.2f%% of span (limit %.2f%%).\n', ...
+            100*result.Metrics.NoiseRatio, 100*settings.maximumNoiseToResponseSpanRatio);
+        end
+    end
+
+    methods
+        function capture = prepare_adaptive_free_capture(obj, acquireHold)
+        arguments
+            obj
+            acquireHold (1, 1) function_handle = @NoiseProfileAnalysis.acquire_hold
+        end
+        dynamics = obj.SystemDynamics;
+        capture = NoiseProfileAnalysis.step_capture(dynamics);
+        fs = obj.Config.mcu.sampleRateHz;
+        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
+        profile = obj.Policy.build_free_profile(obj.Config,dynamics);
+        if numel(capture.SettledIndices) >= obj.FreeWindowCount*profile.WindowSampleCount
+            existing = NoiseProfileAnalysis.analyze_captures(obj.Config, dynamics, capture);
+            if existing.SteadyState.Established
+                return
+            end
+        end
+        capture = acquireHold(obj.Config, obj.Protocol, dynamics, profile);
+        end
+
+        function result = run_free_step(obj, freeCapture)
+        arguments
+            obj
+            freeCapture struct = NoiseProfileAnalysis.step_capture(obj.SystemDynamics)
+        end
+        cfg = obj.Config;
+        dynamics = obj.SystemDynamics;
+        fs = cfg.mcu.sampleRateHz;
+        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
+        validateattributes(bandHz, {'numeric'}, {'scalar', 'finite', 'positive'});
+        validateattributes(dynamics.SettlingTime, {'numeric'}, {'scalar', 'finite', 'nonnegative'});
+
+        assessment = NoiseProfileAnalysis.analyze_captures(cfg, dynamics, freeCapture);
+        off = assessment.Off;
+        free = assessment.Free;
+        if isempty(free)
+            fprintf('Free-step noise unavailable: the existing capture has no usable settled window.\n');
+        end
+
+        summary = NoiseProfileAnalysis.summary_row( ...
+            "Motor off", dynamics.BaselineCommand, off, fs);
+        if ~isempty(free)
+            summary = [summary; NoiseProfileAnalysis.summary_row( ...
+                "Free step", dynamics.StepCommand, free, fs)];
+        end
+        result = struct('Off', off, 'Free', free, ...
+            'FreeCapture', freeCapture, 'Summary', summary, ...
+            'FreeWindowSummary', assessment.FreeWindowSummary, ...
+            'SteadyState', assessment.SteadyState, 'SteadyIndices', assessment.SteadyIndices, ...
+            'Metrics', assessment.Metrics, 'Checks', assessment.Checks, ...
+            'SignalIsClean', assessment.SignalIsClean);
+        disp(summary);
+        fprintf('Successive settled windows (seconds after the powered step):\n');
+        disp(result.FreeWindowSummary);
+        fprintf('Steady state established: %s; %s\n', ...
+            reporting.StatusText.pass_fail(result.SteadyState.Established), result.SteadyState.Reason);
+        if ~result.SteadyState.Established
+            disp(result.SteadyState.Diagnostics);
+        end
+        fprintf('\nFree-step noise-profile checks:\n');
+        fprintf('  Finite filtered output  : %s\n', reporting.StatusText.pass_fail(result.Checks.OutputFinite));
+        fprintf('  Usable response span    : %s\n', reporting.StatusText.pass_fail(result.Checks.ResponseSpanUsable));
+        fprintf('  Resolved spectral band  : %s\n', reporting.StatusText.pass_fail(result.Checks.SpectralBandResolved));
+        fprintf('  RMS noise amplitude     : %s\n', reporting.StatusText.pass_fail(result.Checks.NoiseAmplitudeClean));
+        fprintf('  In-band noise amplitude : %s\n', reporting.StatusText.pass_fail(result.Checks.InBandNoiseClean));
+        fprintf('  Operating-point stability: %s\n', reporting.StatusText.pass_fail(result.SteadyState.Established));
+        fprintf('Overall profile accepted  : %s (requires every check above)\n', ...
+            reporting.StatusText.pass_fail(result.SignalIsClean));
+        if ~result.SteadyState.Established && result.Checks.NoiseAmplitudeClean && result.Checks.InBandNoiseClean
+            fprintf('Noise amplitudes meet their limits, but the operating point is not stationary.\n');
+            fprintf('Drift, changing window means or changing RMS prevent acceptance; this is separate from excessive noise amplitude.\n');
+        end
+        fprintf('P95 RMS noise ratio       : %.2f%% of response span (limit %.2f%%)\n', ...
+            100 * result.Metrics.RmsNoiseRatio, ...
+            100 * result.Metrics.MaximumRmsNoiseToResponseSpanRatio);
+        fprintf('In-band RMS noise ratio   : %.2f%% of response span (limit %.2f%%)\n', ...
+            100 * result.Metrics.InBandNoiseRatio, ...
+            100 * result.Metrics.MaximumInBandNoiseToResponseSpanRatio);
+        obj.plot_result(result);
+        end
+    end
+
+    methods (Static)
+        function capture = acquire_hold(cfg,protocol,dynamics,profile)
+        assess=@(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture);
+        capture=NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile,assess);
+        end
+
+        function result = analyze_captures(cfg, dynamics, freeCapture)
+        arguments
+            cfg struct
+            dynamics struct
+            freeCapture struct = NoiseProfileAnalysis.step_capture(dynamics)
+        end
+        % Shared analysis for live acquisition and causal filter replay.
+        fs = cfg.mcu.sampleRateHz;
+        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
+        time = signals.RunData.elapsed_time_seconds(freeCapture.RawRun.t);
+        output = signals.RunData.primary_output(freeCapture.RawRun);
+        baseline = freeCapture.BaselineIndices;
+        off = NoiseProfileAnalysis.analyze_window(time(baseline), output(baseline), fs, bandHz);
+        free = [];
+        settled = freeCapture.SettledIndices;
+        poweredStart = find(double(freeCapture.RawRun.u(:)) == double(dynamics.StepCommand), 1);
+        windowSampleCount = [];
+        if ismember('WindowSampleCount', fieldnames(freeCapture))
+            windowSampleCount = freeCapture.WindowSampleCount;
+        end
+        windows = NoiseProfileAnalysis.free_window_summary( ...
+            time, output, settled, fs, bandHz, time(poweredStart), windowSampleCount);
+        settings = cfg.validation.noiseProfile.steadyWindow;
+        validateattributes(settings.minimumConsecutiveWindows, {'numeric'}, {'scalar', 'integer', '>=', 2, '<=', 3});
+        validateattributes(settings.maximumDriftToResponseSpanRatio, {'numeric'}, {'scalar', 'finite', 'positive'});
+        validateattributes(settings.maximumRmsVariationFraction, {'numeric'}, {'scalar', 'finite', 'positive'});
+        responseSpan = abs(median(output(settled))-off.Mean);
+        selection = NoiseProfileAnalysis.select_steady_windows(windows, responseSpan, settings);
+        steady = zeros(0, 1);
+        if selection.Established
+            edges = NoiseProfileAnalysis.window_edges(numel(settled), fs, bandHz, windowSampleCount);
+            steady = settled(edges(selection.FirstWindow)+1:edges(end));
+        end
+        % Filter replay uses the interval established by the captured operational
+        % output, so candidates cannot discard windows to improve their score.
+        if ismember('SteadyIndices', fieldnames(freeCapture))
+            steady = freeCapture.SteadyIndices;
+            selection.Established = ~isempty(steady);
+            selection.FirstWindow = NaN;
+            selection.WindowCount = 0;
+            if selection.Established
+                selection.FirstWindow = find(windows.EndAfterStepSeconds >= time(steady(1))-time(poweredStart), 1);
+                selection.WindowCount = height(windows)-selection.FirstWindow+1;
+                fixed = NoiseProfileAnalysis.select_steady_windows( ...
+                    windows(selection.FirstWindow:end, :), responseSpan, settings);
+                selection.Established = fixed.Established && fixed.FirstWindow == 1;
+                if ~selection.Established
+                    selection.Reason = "The fixed replay interval fails the stationarity criteria; it cannot be shortened per candidate.";
+                end
+            end
+        end
+        windows.UsedForSteadyNoise = false(height(windows), 1);
+        if selection.Established
+            windows.UsedForSteadyNoise(selection.FirstWindow:end) = true;
+        end
+        analysisIndices = settled;
+        if selection.Established
+            analysisIndices = steady;
+        end
+        if numel(analysisIndices) >= 8
+            free = NoiseProfileAnalysis.analyze_window(time(analysisIndices), output(analysisIndices), fs, bandHz);
+        end
+        stats = off;
+        spectrum = off.Spectrum;
+        if ~isempty(free)
+            stats = [off; free];
+            % Preserve the powered window's native frequency resolution.
+            spectrum = free.Spectrum;
+        end
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+        result.Off = off;
+        result.Free = free;
+        result.FreeWindowSummary = windows;
+        result.SteadyIndices = steady;
+        result.SteadyState = selection;
+        result.Checks.SteadyStateEstablished = selection.Established;
+        result.SignalIsClean = result.SignalIsClean && selection.Established;
+
+        end
+    end
+
+    methods (Access = private)
+        function plot_result(obj, result)
+        windows = {result.Off};
+        labels = compose("Motor off %.0f us", obj.SystemDynamics.BaselineCommand);
+        if ~isempty(result.Free)
+            windows{end+1} = result.Free;
+            labels(end+1) = compose("Free step %.0f us", obj.SystemDynamics.StepCommand);
+        end
+        spectra = repmat(result.Off.Spectrum, numel(windows), 1);
+        residuals = cell(numel(windows), 1);
+        for index = 1:numel(windows)
+            spectra(index) = windows{index}.Spectrum;
+            residuals{index} = windows{index}.Residual;
+        end
+        NoiseProfileAnalysis.plot_dynamics_band(spectra, labels, vertcat(residuals{:}), ...
+            obj.SystemDynamics, result, config.SignalConfig.primary_output_units(obj.Config));
+
+        end
+    end
+
+    methods (Static, Access = private)
+        function capture = step_capture(dynamics)
+        time = dynamics.TimeSeconds;
+        powered = double(dynamics.RawRun.u(:)) == double(dynamics.StepCommand);
+        capture = struct('RawRun', dynamics.RawRun, ...
+            'BaselineIndices', find(time < dynamics.StepStartTime), ...
+            'SettledIndices', find(time >= dynamics.StepStartTime + dynamics.SettlingTime & powered));
+        end
+
+        function edges = window_edges(sampleCount, fs, bandHz, windowSampleCount)
+        if isempty(windowSampleCount)
+            % Preserve the existing partition for saved and fixed-duration captures.
+            minimum = max(8, ceil(3*fs/bandHz));
+            count = max(1, min(NoiseProfileAnalysis.FreeWindowCount, floor(sampleCount/minimum)));
+            edges = floor(linspace(0, sampleCount, count+1));
+        else
+            % Adaptive windows retain their original boundaries as the hold grows.
+            edges = 0:windowSampleCount:sampleCount;
+        end
+        end
+
+        function summary = free_window_summary(time, output, settled, fs, bandHz, stepStart, windowSampleCount)
+        summary = table();
+        if numel(settled) < 8
+            return
+        end
+        edges = NoiseProfileAnalysis.window_edges(numel(settled), fs, bandHz, windowSampleCount);
+        count = numel(edges)-1;
+        rows = cell(count, 1);
+        for index = 1:count
+            indices = settled(edges(index)+1:edges(index+1));
+            stats = NoiseProfileAnalysis.analyze_window(time(indices), output(indices), fs, bandHz);
+            rows{index} = table(index, time(indices(1))-stepStart, ...
+                time(indices(end))-stepStart, numel(indices)/fs, stats.Mean, ...
+                stats.RmsNoise, stats.Spectrum.SegmentInBandRms, stats.DriftSpan, ...
+                stats.Spectrum.FrequencyResolutionHz, stats.Spectrum.SpectralBandResolved, ...
+                'VariableNames', {'Window', 'StartAfterStepSeconds', 'EndAfterStepSeconds', ...
+                'WindowSeconds', 'MeanOutput', 'RmsNoise', 'InBandRms', ...
+                'DriftSpan', 'FrequencyResolutionHz', 'SpectralBandResolved'});
+        end
+        summary = vertcat(rows{:});
+        end
+
+        function row = summary_row(condition, command, window, fs)
+        row = table(condition, command, window.Mean, window.RmsNoise, ...
+            window.Spectrum.SegmentInBandRms, numel(window.Residual)/fs, ...
+            window.Spectrum.FrequencyResolutionHz, window.Spectrum.SpectralBandResolved, ...
+            'VariableNames', {'Condition', 'Command', 'MeanOutput', ...
+            'RmsNoise', 'InBandRms', ...
+            'WindowSeconds', 'FrequencyResolutionHz', 'SpectralBandResolved'});
+        end
+    end
+    methods (Static)
+        function selection = select_steady_windows(windows, responseSpan, settings)
+        selection = struct('Established', false, 'FirstWindow', NaN, ...
+            'WindowCount', 0, 'Reason', "No consecutive resolved steady windows were established.", ...
+            'Diagnostics', table());
+        tolerance = settings.maximumDriftToResponseSpanRatio*responseSpan;
+        for first = 1:height(windows)-settings.minimumConsecutiveWindows+1
+            tail = windows(first:end, :);
+            rmsLimit = settings.maximumRmsVariationFraction*max(mean(tail.RmsNoise), tolerance);
+            bandLimit = max(tolerance, settings.maximumRmsVariationFraction*mean(tail.InBandRms));
+            drift = max(tail.DriftSpan);
+            meanRange = range(tail.MeanOutput);
+            rmsRange = range(tail.RmsNoise);
+            bandRange = range(tail.InBandRms);
+            passed = [all(tail.SpectralBandResolved), drift <= tolerance, meanRange <= tolerance, ...
+                rmsRange <= rmsLimit, bandRange <= bandLimit];
+            labels = ["unresolved spectrum", "within-window drift", "between-window mean change", ...
+                "total RMS variation", "in-band RMS variation"];
+            failed = strjoin(labels(~passed), ", ");
+            row = table(first, height(tail), tolerance, drift, meanRange, rmsLimit, rmsRange, ...
+                bandLimit, bandRange, string(failed), ...
+                'VariableNames', {'FirstWindow', 'WindowCount', 'DriftAndMeanLimit', ...
+                'MaximumDrift', 'MeanRange', 'RmsVariationLimit', 'RmsRange', ...
+                'InBandVariationLimit', 'InBandRange', 'FailedConditions'});
+            selection.Diagnostics = [selection.Diagnostics; row];
+            if all(passed)
+                selection.Established = true;
+                selection.FirstWindow = first;
+                selection.WindowCount = height(tail);
+                selection.Reason = "Consecutive final windows have stable mean, drift and RMS; earlier windows are transient diagnostics.";
+                return
+            end
+            selection.Reason = "Final "+height(tail)+" windows fail: "+failed+".";
+        end
+        end
+    end
+
+
 end

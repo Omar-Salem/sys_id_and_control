@@ -1,57 +1,61 @@
-function [input,readResponse,cleanup] = build_model(candidate,p,world,settings,targets,seed)
-assert(candidate.Available,'ControllerDesign:UnavailableCandidate','%s',candidate.Failure);
-assert(license('test','Simulink'),'ControllerDesign:MissingSimulink','Closed-loop simulation requires Simulink.');
-if candidate.Family=="nmpc"
-    candidate.Specification.SimulationSolver= ...
-        aeropendulum_control.ControllerCodeGenerator.simulation_solver(candidate,p);
-end
-previous=rng;
-rng(seed,'twister');
-countPerHold=max(2,round(settings.holdSeconds/p.SampleTimeSeconds));
-reference=reshape(repelem(targets(:),countPerHold),[],1); count=numel(reference);
-time=(0:count-1)'*p.SampleTimeSeconds;
-[~,name]=fileparts(tempname); model=['aeropendulum_' name];
-cleanup=onCleanup(@() cleanup_model(model,previous));
-new_system(model);
-workspace=get_param(model,'ModelWorkspace');
-assignin(workspace,'p',p); assignin(workspace,'candidate',candidate);
-assignin(workspace,'referenceInput',[time reference]);
-assignin(workspace,'noiseInput',[time settings.measurementNoiseRadians*randn(count,1)]);
-set_param(model,'Solver','ode45','SolverType','Variable-step','MaxStep',num2str(p.SensorSampleTimeSeconds,17), ...
-    'RelTol','1e-7','AbsTol','1e-9','StopTime',num2str(time(end),17),'SignalLogging','off', ...
-    'SaveTime','off','SaveOutput','off','ReturnWorkspaceOutputs','on','AlgebraicLoopMsg','error');
-add(model,'simulink/Sources/From Workspace','Reference','VariableName','referenceInput','Interpolate','off','OutputAfterFinalValue','Holding final value');
-add(model,'simulink/Sources/From Workspace','Noise','VariableName','noiseInput','Interpolate','off','OutputAfterFinalValue','Holding final value');
-add(model,'simulink/Math Operations/Sum','Measurement','Inputs','++');
-add(model,'simulink/Discrete/Zero-Order Hold','Filtered sample','SampleTime','p.SensorSampleTimeSeconds');
-add(model,'simulink/Discrete/Zero-Order Hold','Controller sample','SampleTime','p.SampleTimeSeconds');
-add(model,'simulink/Sinks/To Workspace','Sensor trace','VariableName','sensorTrace','SaveFormat','Array');
-add(model,'simulink/Logic and Bit Operations/Compare To Constant','Below bound','const','-p.MaximumOvershoot','relop','<');
-add(model,'simulink/Logic and Bit Operations/Compare To Constant','Above bound','const','p.MaximumAngle+p.MaximumOvershoot','relop','>');
-add(model,'simulink/Logic and Bit Operations/Logical Operator','Protection','Operator','OR','Inputs','3');
-add(model,'simulink/User-Defined Functions/Level-2 MATLAB S-Function','Controller', ...
-    'FunctionName','aeropendulum_controller_block','Parameters','candidate,p');
-add(model,'simulink/Signal Routing/Demux','Signals','Outputs','9');
-add(model,'simulink/Sinks/To Workspace','Trace','VariableName','controllerTrace','SaveFormat','Array');
-add(model,'simulink/Logic and Bit Operations/Compare To Constant','Invalid','const','0','relop','==');
-add(model,'simulink/Sinks/Stop Simulation','Stop');
-add(model,'simulink/Math Operations/Bias','Input bias','Bias',num2str(world.InputBias,17));
-add(model,'simulink/Discontinuities/Saturation','ESC bounds','LowerLimit','0','UpperLimit','1');
-connect(model,'Reference/1','Controller/1'); connect(model,'Noise/1','Measurement/2');
-connect(model,'Measurement/1','Filtered sample/1'); connect(model,'Filtered sample/1','Controller sample/1');
-connect(model,'Controller sample/1','Controller/2'); connect(model,'Filtered sample/1','Sensor trace/1');
-connect(model,'Filtered sample/1','Below bound/1'); connect(model,'Filtered sample/1','Above bound/1');
-connect(model,'Below bound/1','Protection/2'); connect(model,'Above bound/1','Protection/3');
-connect(model,'Controller/1','Signals/1'); connect(model,'Controller/1','Trace/1');
-connect(model,'Signals/8','Invalid/1'); connect(model,'Invalid/1','Protection/1'); connect(model,'Protection/1','Stop/1');
-connect(model,'Signals/1','Input bias/1'); connect(model,'Input bias/1','ESC bounds/1');
-if isempty(world.Model)
-    add_ode(model,world.Plant,count*p.SampleTimeSeconds,world.LoadAcceleration);
-else
-    add_identified(model,world.Model,p);
-end
-input=Simulink.SimulationInput(model);
-readResponse=@(output) read_response(output,p,reference,time,countPerHold,world.Name);
+classdef AeropendulumModelBuilder
+    methods (Static)
+        function [input,readResponse,cleanup] = build_model(candidate,p,world,settings,targets,seed)
+        assert(candidate.Available,'ControllerDesign:UnavailableCandidate','%s',candidate.Failure);
+        assert(license('test','Simulink'),'ControllerDesign:MissingSimulink','Closed-loop simulation requires Simulink.');
+        if candidate.Family=="nmpc"
+            candidate.Specification.SimulationSolver= ...
+                AeropendulumControllerCodeGenerator.simulation_solver(candidate,p);
+        end
+        previous=rng;
+        rng(seed,'twister');
+        countPerHold=max(2,round(settings.holdSeconds/p.SampleTimeSeconds));
+        reference=reshape(repelem(targets(:),countPerHold),[],1); count=numel(reference);
+        time=(0:count-1)'*p.SampleTimeSeconds;
+        [~,name]=fileparts(tempname); model=['aeropendulum_' name];
+        cleanup=onCleanup(@() cleanup_model(model,previous));
+        new_system(model);
+        workspace=get_param(model,'ModelWorkspace');
+        assignin(workspace,'p',p); assignin(workspace,'candidate',candidate);
+        assignin(workspace,'referenceInput',[time reference]);
+        assignin(workspace,'noiseInput',[time settings.measurementNoiseRadians*randn(count,1)]);
+        set_param(model,'Solver','ode45','SolverType','Variable-step','MaxStep',num2str(p.SensorSampleTimeSeconds,17), ...
+            'RelTol','1e-7','AbsTol','1e-9','StopTime',num2str(time(end),17),'SignalLogging','off', ...
+            'SaveTime','off','SaveOutput','off','ReturnWorkspaceOutputs','on','AlgebraicLoopMsg','error');
+        add(model,'simulink/Sources/From Workspace','Reference','VariableName','referenceInput','Interpolate','off','OutputAfterFinalValue','Holding final value');
+        add(model,'simulink/Sources/From Workspace','Noise','VariableName','noiseInput','Interpolate','off','OutputAfterFinalValue','Holding final value');
+        add(model,'simulink/Math Operations/Sum','Measurement','Inputs','++');
+        add(model,'simulink/Discrete/Zero-Order Hold','Filtered sample','SampleTime','p.SensorSampleTimeSeconds');
+        add(model,'simulink/Discrete/Zero-Order Hold','Controller sample','SampleTime','p.SampleTimeSeconds');
+        add(model,'simulink/Sinks/To Workspace','Sensor trace','VariableName','sensorTrace','SaveFormat','Array');
+        add(model,'simulink/Logic and Bit Operations/Compare To Constant','Below bound','const','-p.MaximumOvershoot','relop','<');
+        add(model,'simulink/Logic and Bit Operations/Compare To Constant','Above bound','const','p.MaximumAngle+p.MaximumOvershoot','relop','>');
+        add(model,'simulink/Logic and Bit Operations/Logical Operator','Protection','Operator','OR','Inputs','3');
+        add(model,'simulink/User-Defined Functions/Level-2 MATLAB S-Function','Controller', ...
+            'FunctionName','aeropendulum_controller_block','Parameters','candidate,p');
+        add(model,'simulink/Signal Routing/Demux','Signals','Outputs','9');
+        add(model,'simulink/Sinks/To Workspace','Trace','VariableName','controllerTrace','SaveFormat','Array');
+        add(model,'simulink/Logic and Bit Operations/Compare To Constant','Invalid','const','0','relop','==');
+        add(model,'simulink/Sinks/Stop Simulation','Stop');
+        add(model,'simulink/Math Operations/Bias','Input bias','Bias',num2str(world.InputBias,17));
+        add(model,'simulink/Discontinuities/Saturation','ESC bounds','LowerLimit','0','UpperLimit','1');
+        connect(model,'Reference/1','Controller/1'); connect(model,'Noise/1','Measurement/2');
+        connect(model,'Measurement/1','Filtered sample/1'); connect(model,'Filtered sample/1','Controller sample/1');
+        connect(model,'Controller sample/1','Controller/2'); connect(model,'Filtered sample/1','Sensor trace/1');
+        connect(model,'Filtered sample/1','Below bound/1'); connect(model,'Filtered sample/1','Above bound/1');
+        connect(model,'Below bound/1','Protection/2'); connect(model,'Above bound/1','Protection/3');
+        connect(model,'Controller/1','Signals/1'); connect(model,'Controller/1','Trace/1');
+        connect(model,'Signals/8','Invalid/1'); connect(model,'Invalid/1','Protection/1'); connect(model,'Protection/1','Stop/1');
+        connect(model,'Signals/1','Input bias/1'); connect(model,'Input bias/1','ESC bounds/1');
+        if isempty(world.Model)
+            add_ode(model,world.Plant,count*p.SampleTimeSeconds,world.LoadAcceleration);
+        else
+            add_identified(model,world.Model,p);
+        end
+        input=Simulink.SimulationInput(model);
+        readResponse=@(output) read_response(output,p,reference,time,countPerHold,world.Name);
+        end
+    end
 end
 
 function result = read_response(output,p,reference,time,countPerHold,scenario)
@@ -71,16 +75,13 @@ if ~completed
     end
 end
 steady=mod((0:count-1)',countPerHold)>=floor(.75*countPerHold);
-worst=Inf; meanError=Inf;
-if completed
-    worst=max(abs(measured(steady)-reference(steady)));
-    meanError=mean(abs(measured-shaped));
-end
+metrics=controller_design.robustness.ControllerResponseMetrics.tracking( ...
+    measured,reference(1:used),shaped,steady(1:used),completed,command,p.ActuatorSpanUs,trace(:,6),trace(:,7));
 result=struct('Scenario',scenario,'Completed',completed,'Failure',failure, ...
-    'WorstSettledErrorRadians',worst,'MeanShapedTrackingErrorRadians',meanError, ...
+    'WorstSettledErrorRadians',metrics.WorstSettledError,'MeanShapedTrackingErrorRadians',metrics.MeanShapedTrackingError, ...
     'MaximumAngleRadians',max(sensor),'MinimumAngleRadians',min(sensor), ...
-    'CommandVariation',sum(abs(diff(command)))/p.ActuatorSpanUs, ...
-    'MaximumUpdateSeconds',max(trace(:,6)),'SolverFailures',sum(trace(:,7)), ...
+    'CommandVariation',metrics.CommandVariation, ...
+    'MaximumUpdateSeconds',metrics.MaximumUpdateSeconds,'SolverFailures',metrics.SolverFailures, ...
     'TimeSeconds',time(1:used),'FilteredAngleRadians',measured,'ReferenceRadians',reference(1:used), ...
     'ShapedReferenceRadians',shaped,'CommandUs',command,'SimulationEngine',"Simulink", ...
     'SensorTimeSeconds',(0:numel(sensor)-1)'*p.SensorSampleTimeSeconds,'FilteredSensorAngleRadians',sensor);

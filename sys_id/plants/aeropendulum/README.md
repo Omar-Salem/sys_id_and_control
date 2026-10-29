@@ -18,7 +18,7 @@ Firmware logs and protects using the same filtered sample from a single sensor
 read per tick; no-filter operation passes that measurement through unchanged.
 
 Free-rig experiments verify hanging rest before applying power. One session-wide
-`AeropendulumRestGuard` acquires ordinary two-second motor-off blocks and uses
+`acquisition.BaselineGuard` acquires ordinary two-second motor-off blocks and uses
 `filteredPitchAngle`. The first stable block fixes the hanging baseline; later
 blocks must have both a median within the rest tolerance of that baseline and
 a 5th-to-95th percentile span below the same tolerance. Failed checks repeat
@@ -64,7 +64,7 @@ reuse one baseline throughout their respective sessions; results retain it.
    resolution and the configured noise limits on the established steady sequence.
    Both plants use the shared dynamics-band spectrum and residual spectrogram.
    Noise profiling then acquires its own moving-operation trials through
-   `AeropendulumNoiseAcquisition.dynamic`: five bounded two-tone captures by default,
+   `NoiseProfileAnalysis.acquire_dynamic`: five bounded two-tone captures by default,
    each covering two cycles of the lower bandwidth-scaled tone. Motor-off resets
    use fitted settling time, and the rest guard runs before every trial. Trial
    count, cycle coverage and the dynamic noise limit belong to
@@ -92,7 +92,7 @@ Noise-profile evidence is saved separately to `data/aeropendulum_noise_profile.m
 `measurement_filtering.MeasurementFilterDesigner`, `measurement_filtering.MeasurementFilterCandidates` and
 `measurement_filtering.MeasurementFilterDesignReport` live in the root `+measurement_filtering` package. The designer
 accepts filter settings, explicit sample-rate/band/noise requirements and a
-`measurement_filtering.MeasurementFilterDesignPolicy`. `AeropendulumFilterDesignPolicy` selects the
+`measurement_filtering.MeasurementFilterDesignPolicy`. `measurement_filtering.RecordedStepFilterDesignPolicy` replays the
 pendulum's diagnostic channel and fixes the steady replay interval.
 `measurement_filtering.OperationalFilterDesignPolicy` combines it with repeated
 dynamic records and reports dynamic headroom per candidate. The shared
@@ -160,7 +160,7 @@ There are no intermediate motor-off resets or live command decisions.
 Output sanity checks for movement in the expected direction. Reaching or exceeding
 the configured excursion angle is accepted; the staircase ends at its selected
 command ceiling. Timing defaults live in
-`AeropendulumOutputSanityAnalysis`, as experiment defaults do in the DC motor
+`AeropendulumOutputSanityPolicy`, as experiment defaults do in the DC motor
 classes. `validation.movementDiscovery`
 contains the movement/noise and resting-stability thresholds.
 
@@ -239,7 +239,7 @@ The script follows the DC motor stage order:
    normalized command. The inner physical model is available as `.Plant`.
    Actuator lag and transport delay remain separate. EOM parameters stay free.
    Independent candidates run on a process pool when Parallel Computing Toolbox
-   is installed and licensed (`useParallel` defaults to true). Pool startup
+   is installed and licensed (parallel execution is always requested). Pool startup
    failure or an existing thread pool falls back to serial execution. No filter
    candidate search is parallelized by this setting. Each specification has a
    deterministic seed (`modelFit.CandidateRandomSeeds`); candidate order and
@@ -251,16 +251,6 @@ The script follows the DC motor stage order:
    over sufficiently excited spectral bins, with per-experiment input/angle ranges.
    Unsupported bins remain NaN. These are empirical discrepancies, not global
    nonlinear frequency responses or certified uncertainty bounds.
-
-For offline model-search iteration, run `run_fit_aeropendulum_models` after
-`setup_sys_id_paths`. This temporary fitting-only script loads the preserved
-`data/aeropendulum_fitting_datasets.mat` snapshot (training, validation, test,
-acquisition configuration, fitted dynamics and richness results). It never
-acquires data or connects to firmware. Model-selection settings are read from the
-current `config.json`; acquisition metadata remains from the snapshot. Results
-are written separately to `data/aeropendulum_model_fitting.mat`. The full pipeline
-and offline script share `AeropendulumModelFitting`; the current search strategy
-is unchanged. The offline script does not run the subsequent uncertainty stage.
 
 The main artifact in `data/` is `aeropendulum_open_loop.mat`. It includes settings,
 raw data and analysis. Model outputs follow the DC motor names: `modelFit`,
@@ -333,13 +323,6 @@ training data (one sample at the reduced rate). Those hypotheses are outside the
 motor-off step's delay interval; a good fit there does not establish the physical
 transport delay. Candidate-generation scripts are retained in the archive's
 `sources` field for provenance.
-
-`run_aeropendulum_movement_sanity` verifies initial hanging rest, then opens the
-existing ESC slider and angle plot using that fixed baseline.
-It uses the configured actuator range.
-MOTOR OFF resets the command; STOP AND SAVE or closing the window records a
-motor-off tail. The host checks the excursion limit and a 60-second session cap.
-Its queued commands and network delay make this a diagnostic, not an emergency stop.
 
 The plant uses `open_loop/scripts/` for entry points and `open_loop/classes/`
 for active acquisition/analysis. The EOM stays at the plant root for `idnlgrey`.
@@ -435,17 +418,139 @@ own model estimation, world simulation, covariance updates and code generation.
 
 Aeropendulum identification and controller-design MATLAB code lives under
 `sys_id/plants/aeropendulum`.
-The `+aeropendulum_control` package owns this plant's controller equations,
+Plant classes under `open_loop/classes` own this plant's controller equations,
 tuning, robustness scenarios and limits, deployment requirements and firmware adapter.
 Shared nonlinear scenario execution, checking and reporting live alongside their
 linear counterparts in `+controller_design/+robustness`. Target benchmark and
 numerical-parity gates are shared by `NonlinearControllerDeploymentReadinessChecker`;
 `+controller_design/+codegen/MatlabControllerCodeGenerator` owns embedded C export.
 Plant-specific equations, reference coverage and actuator authority stay here.
-The design coordinator is an ordinary function. Tuning and robustness call
-MATLAB `sim` on `Simulink.SimulationInput` directly. `build_model` prepares
+The main scripts coordinate class-based stages. Tuning and robustness call
+MATLAB `sim` on `Simulink.SimulationInput` directly. `AeropendulumModelBuilder.build_model` prepares
 the nonlinear plant/controller model and reads its logged response.
 The required Simulink/Coder entry functions live beside the plant EOM.
 The angle-reference client lives in `control/plants/aeropendulum/scripts`,
 following the DC motor reference-client layout. Offline design runs from the
 plant's `open_loop/scripts`.
+
+The open-loop workflow discovers equilibria before fitting dynamics. Its initial
+staircase allows 5 seconds for settling and three 1-second stability windows per
+level, including levels before movement is detected. The dynamics step command
+is interpolated between adjacent stable ascending holds at half the configured
+maximum excursion, rounded to whole microseconds. Missing coverage stops the
+workflow rather than extrapolating. The fitted timing is then used for equilibrium
+refinement and identification.
+
+Movement detection and equilibrium stability use the filtered motor-off baseline's
+robust noise scale multiplied by `minimumResponseToNoiseRatio`. This threshold is
+frozen per capture and reused for drift, window mean changes and settled span;
+refinement also checks reference shift against the original capture's threshold.
+`maximumRestSpanDegrees` remains an explicit baseline acceptance requirement.
+There is no fixed minimum movement angle. Without sensor-resolution metadata,
+noiseless captures use a numerical precision floor rather than an assumed sensor
+resolution. Target-angle accuracy remains a separate experiment requirement.
+
+Controller design resolves dimensional tuning settings from `systemDynamics`:
+filtered baseline noise sigma supplies observer measurement variance and simulated
+measurement noise; bandwidth factors scale the measured bandwidth, capped by
+`1/(delay + controller period)`; MPC horizons cover delay plus configured fractions
+of measured settling time. Reference holds cover the largest development or
+validation transition at the configured rate/acceleration, plus settling and delay.
+The dimensionless bandwidth factors and horizon fractions remain search policy in
+config. Resolved settings and measured dynamics are saved in controller results
+and included in checkpoint signatures; saved-data design requires `systemDynamics`.
+These values initialize the search; robustness and deployment gates still decide
+whether a resulting controller is acceptable.
+
+`run_validate_aeropendulum` uses the equilibrium map saved in
+`data/aeropendulum_open_loop.mat` to select the same half-excursion step as the
+identification workflow. It stops before acquisition if the map is missing or
+cannot provide stable ascending coverage; validation records the map used.
+
+Both workflow scripts expose controller stages 7–10 explicitly through
+`AeropendulumControllerTuner.tune`, `AeropendulumControllerRobustness.evaluate_candidates`,
+`AeropendulumDeploymentReadinessChecker.evaluate_candidates`, and
+`AeropendulumControllerCodeGenerator.generate_selected`. Each stage saves
+`controller_design.mat`, and the scripts append the stage result to the open-loop
+capture. Readiness includes verification builds when enabled; firmware staging
+and qualified generation occur in stage 10. There is no separate function-based
+design coordinator. `AeropendulumModelBuilder` owns Simulink model construction.
+
+`AeropendulumEquilibriumRefinement.run` owns targeted probe retries, evidence
+persistence and checkpoint resumption. `AeropendulumEquilibriumMap` retains filtered-output analysis and map lookup;
+staircase planning and live sequencing stay in
+`AeropendulumEquilibriumAcquisition`. Runnable scripts orchestrate these classes.
+
+Identification acquisition uses the shared `IdentificationDataAcquirer` directly,
+with `AeropendulumIdentificationPolicy` selecting mapped experiments.
+`AeropendulumIdentificationDataset` prepares acquired data: training-only
+calibration augmentation, hanging/motor-off coordinates, measured coverage and
+excitation-only richness views. An optional shared-acquirer capture observer
+persists each recording before validation, preserving evidence on failure.
+
+Model fitting is orchestrated in stage 5 of `run_aeropendulum_open_loop`: it
+prepares equilibrium calibration and measured delay candidates, creates the
+checkpoint and invokes the shared `model_fitting.NonlinearModelComparison`.
+`AeropendulumModelCandidates` defines only plant-specific candidate structures
+and source identity; it does not run a separate fitting pipeline.
+
+Noise acquisition mechanics are shared in `NoiseProfileAnalysis.acquire_adaptive`
+and `acquire_dynamic`. The original fixed-duration `run` path remains available.
+Adaptive acquisition accepts a stationarity assessment callback returning
+`SteadyState.Established`, `Reason` and `Diagnostics`; aeropendulum supplies that
+assessment through `NoiseProfileAnalysis.acquire_hold`. Hanging-rest
+checks remain in the plant validation workflow.
+
+`AeropendulumNoiseProfilePolicy` selects motor-off/free-step levels and the hold
+profile. Shared `NoiseProfileAnalysis` owns capture reuse, stationary-window
+selection, free-step analysis, summaries and plotting. Validation uses
+`run_free_step`; the DC motor fixed-duration `run` path is unchanged. Shared
+window summaries use output-neutral columns (`MeanOutput`, `RmsNoise`,
+`InBandRms`, `DriftSpan`) in the configured primary output units.
+
+Mapped output-sanity staircases use shared `OutputSanityAnalysis` with
+`AeropendulumOutputSanityPolicy` supplying the step ceiling, response direction,
+baseline calibration and timing. The default shared staircase is unchanged.
+Equilibrium discovery owns its independent discovery timing settings.
+
+Repeatability uses shared `TwoToneRepeatabilityPolicy` for both plants. Aeropendulum
+supplies the mapped step ceiling and motor-off reset command; DC motor uses the
+configured full input range and zero reset. Plant-specific repeatability policy
+classes are no longer needed.
+
+Rest verification uses shared `acquisition.BaselineGuard`. The plant supplies the
+allowed filtered-output span/baseline offset in native units and the wait budget.
+The guard freezes the first accepted session baseline and blocks later captures
+until output is stable near that same reference. Angle diagnostics print both
+° and rad; other outputs use their configured units.
+
+All plant-specific controller-design classes live under `open_loop/classes`,
+with `Aeropendulum` prefixes, following the DC motor plant layout. There is no
+plant controller package folder. Required MATLAB EOM, Simulink and Coder entry
+functions remain at the plant root; shared infrastructure stays in
+`+controller_design`. Reference-client scripts remain under `control/plants`.
+
+Stage 1 explicitly plans, captures, saves, validates and analyzes the equilibrium
+experiment in the main script. `AeropendulumEquilibriumAcquisition.plan` owns the
+staircase plan; `AeropendulumEquilibriumRefinement.probe_plan` owns follow-up probe
+plans. `AeropendulumEquilibriumMap` has no acquisition or persistence wrapper.
+Rejected-capture evidence is saved before the main script's acceptance checks.
+
+DC motor output validation, mapped sanity checks and aeropendulum equilibrium
+experiments share `signals.StaircaseInput` for command expansion and hold bounds.
+Its observed-hold helper recovers complete plateaus from echoed commands.
+`PlateauAnalysis` supplies common median, robust sigma, mean, span and fitted-drift
+statistics to DC motor validation and equilibrium analysis. Experiment timing,
+reference interpretation and live angle supervision remain plant choices.
+
+Reusable controller mechanics live in shared classes: `ControllerCandidateSelection`
+selects development finalists per family and ranks deployment evidence;
+`robustness.ControllerResponseMetrics` calculates unit-neutral scores;
+`ReferenceGovernor` shapes scalar references. MATLAB Coder build/replay comparison
+is shared by `codegen.MatlabControllerCodeGenerator.verify`; plant code supplies
+entry arguments, reset expectations, reference updates and command tolerance.
+Identification offsets, training-only augmentation, trimming and coverage use
+shared `IdentificationDataset`. Recorded free-step filter replay uses
+`measurement_filtering.RecordedStepFilterDesignPolicy` with an explicitly selected
+diagnostic source and a frozen operational interval. Plant laws, protection,
+measured coverage and authority checks remain local.

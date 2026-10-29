@@ -16,7 +16,7 @@ function testRepeatsDcMotorTwoToneWithinSelectedCeilingWithMotorOffResets(testCa
 [cfg, protocol, dynamics] = fixture();
 commandUs = 1133;
 calls = 0;
-analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(commandUs), ...
+analysis = RepeatabilityAnalysis(TwoToneRepeatabilityPolicy(commandUs,signals.ActuatorInput.lower_limit(cfg.actuators)), ...
     cfg, protocol, dynamics, @acquire);
 result = analysis.run();
 
@@ -24,9 +24,9 @@ verifyEqual(testCase, calls, 5);
 verifyEqual(testCase, numel(result.RawRuns), 5);
 boundedCfg = cfg;
 boundedCfg.actuators.upperLimit = commandUs;
-dcPolicy = DcMotorRepeatabilityPolicy();
+fullRangePolicy = TwoToneRepeatabilityPolicy([],signals.ActuatorInput.lower_limit(cfg.actuators));
 time = (0:5*cfg.mcu.sampleRateHz-1).' / cfg.mcu.sampleRateHz;
-expected = dcPolicy.active_input(boundedCfg, time, dynamics, cfg.mcu.sampleRateHz);
+expected = fullRangePolicy.active_input(boundedCfg, time, dynamics, cfg.mcu.sampleRateHz);
 verifyEqual(testCase, result.ActiveInput, expected);
 verifyGreaterThan(testCase, numel(unique(result.ActiveInput)), 10);
 verifyEqual(testCase, min(double(result.ActiveInput)), 1000);
@@ -52,7 +52,7 @@ function testExcessiveRunScatterFailsSharedRepeatabilityGate(testCase)
 [cfg, protocol, dynamics] = fixture();
 calls = 0;
 observed = false;
-analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
+analysis = RepeatabilityAnalysis(TwoToneRepeatabilityPolicy(1133,signals.ActuatorInput.lower_limit(cfg.actuators)), ...
     cfg, protocol, dynamics, @acquire);
 
 verifyError(testCase, @() analysis.run(ResultObserver=@observe), 'SYSID:RepeatabilityCriticalFailure');
@@ -81,7 +81,7 @@ end
 function testRepeatabilityUsesFilteredPrimaryInsteadOfRawDiagnostic(testCase)
 [cfg, protocol, dynamics] = fixture();
 calls = 0;
-analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
+analysis = RepeatabilityAnalysis(TwoToneRepeatabilityPolicy(1133,signals.ActuatorInput.lower_limit(cfg.actuators)), ...
     cfg, protocol, dynamics, @acquire);
 result = analysis.run();
 
@@ -104,15 +104,15 @@ function testEachPulseWaitsForOriginalHangingBaseline(testCase)
 restChecks = 0;
 pulses = 0;
 events = strings(0, 1);
-guard = AeropendulumRestGuard(@acquire);
-analysis = RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1133), ...
+guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+analysis = RepeatabilityAnalysis(TwoToneRepeatabilityPolicy(1133,signals.ActuatorInput.lower_limit(cfg.actuators)), ...
     cfg, protocol, dynamics, @(c, p, u, n) guard.acquire(c, p, u, n));
 result = analysis.run();
 
 verifyEqual(testCase, pulses, 5);
 verifyEqual(testCase, restChecks, 8);
 verifyEqual(testCase, numel(result.RawRuns), 5);
-verifyEqual(testCase, guard.BaselineAngleRadians, 1.6, 'AbsTol', eps);
+verifyEqual(testCase, guard.BaselineOutput, 1.6, 'AbsTol', eps);
 verifyEqual(testCase, events, ["rest"; "pulse"; "rest"; "rest"; ...
     "rest"; "pulse"; "rest"; "rest"; "pulse"; "rest"; "pulse"; ...
     "rest"; "pulse"]);
@@ -149,7 +149,7 @@ function testRejectsCommandOutsideConfiguredPoweredRange(testCase)
 [cfg, ~, dynamics] = fixture();
 limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
 for commandUs = [limits(1), limits(2)+1]
-    policy = AeropendulumRepeatabilityPolicy(commandUs);
+    policy = TwoToneRepeatabilityPolicy(commandUs,signals.ActuatorInput.lower_limit(cfg.actuators));
     verifyError(testCase, @() policy.active_input(cfg, (0:.02:1).', ...
         dynamics, cfg.mcu.sampleRateHz), 'Repeatability:InvalidCommandRange');
 end

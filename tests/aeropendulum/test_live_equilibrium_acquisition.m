@@ -39,7 +39,7 @@ end
 
 function testTargetProbeUsesOnlyApproachProbeAndReturn(testCase)
 [cfg,protocol,dynamics,~]=fixture();
-plan=AeropendulumEquilibriumMap.probe_plan(cfg,dynamics,1110,1115);
+plan=AeropendulumEquilibriumRefinement.probe_plan(cfg,dynamics,1110,1115);
 read=@(varargin) simulate("normal",varargin{:});
 [raw,actual,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
 verifyFalse(testCase,status.AngleLimitReached);
@@ -102,5 +102,5 @@ cfg.mcu.sampleRateHz=50;
 cfg.safeStep.maximumExcursionFromHangingDegrees=50;
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
 dynamics=struct('Tau',.1,'SettlingTime',.4,'InputDelay',.1);
-plan=AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 end

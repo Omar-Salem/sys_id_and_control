@@ -2,9 +2,56 @@ function tests = test_equilibrium_map
 tests = functiontests(localfunctions);
 end
 
+function testDetectionScalesWithFilteredBaselineNoise(testCase)
+[cfg,~]=fixture();
+noise=repmat([-1;0;1;0],30,1)*1e-5;
+first=AeropendulumEquilibriumMap.baseline_limits(cfg,1.6+noise);
+second=AeropendulumEquilibriumMap.baseline_limits(cfg,1.6+2*noise);
+verifyEqual(testCase,second.MovementThresholdRadians,2*first.MovementThresholdRadians,'RelTol',1e-8);
+verifyLessThan(testCase,first.MovementThresholdRadians,deg2rad(.5));
+verifyError(testCase,@() AeropendulumEquilibriumMap.baseline_limits(cfg,linspace(1,2,100)'), ...
+    'AeropendulumBaseline:NotAtRest');
+end
+
+function testDiscoveryPlanNeedsNoFittedDynamics(testCase)
+[cfg,~]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,[]);
+verifyEqual(testCase,plan.SettlingSampleCount,5*cfg.mcu.sampleRateHz);
+verifyEqual(testCase,plan.WindowSampleCount,cfg.mcu.sampleRateHz);
+verifyEqual(testCase,plan.SamplesPerLevel,8*cfg.mcu.sampleRateHz);
+end
+
+function testStepInterpolatesAscendingHalfExcursion(testCase)
+[cfg,~]=fixture();
+cfg.safeStep.maximumExcursionFromHangingDegrees=40;
+map=step_map();
+verifyEqual(testCase,AeropendulumEquilibriumMap.step_command(cfg,map),1113);
+map.Holds.Stable(2)=false;
+verifyError(testCase,@() AeropendulumEquilibriumMap.step_command(cfg,map), ...
+    'EquilibriumMap:MissingStepCoverage');
+end
+
+function testStepRejectsExtrapolationAndUnstableReference(testCase)
+[cfg,~]=fixture();
+cfg.safeStep.maximumExcursionFromHangingDegrees=80;
+map=step_map();
+verifyError(testCase,@() AeropendulumEquilibriumMap.step_command(cfg,map), ...
+    'EquilibriumMap:MissingStepCoverage');
+map.ReferenceStable=false;
+verifyError(testCase,@() AeropendulumEquilibriumMap.step_command(cfg,map), ...
+    'EquilibriumMap:UnusableStepMap');
+end
+
+function map = step_map()
+holds=table(["Ascending";"Ascending";"Descending";"Descending"], ...
+    [1100;1125;1090;1110],[10;30;10;30],true(4,1), ...
+    'VariableNames',{'Direction','CommandUs','AngleFromHangingDegrees','Stable'});
+map=struct('Holds',holds,'ReferenceStable',true,'Deadzone',struct('Confirmed',true));
+end
+
 function testContinuousSweepsRespectBoundsAndDynamicsTiming(testCase)
 [cfg,dynamics] = fixture();
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 verifyEqual(testCase,plan.CommandBoundsUs,[1005 1200]);
 verifyEqual(testCase,plan.LevelsUs(plan.Directions=="Ascending"),[1005:5:1200]');
 verifyEqual(testCase,plan.LevelsUs(plan.Directions=="Descending"),[1200:-5:1005]');
@@ -20,17 +67,17 @@ function testTimingScalesWithDynamicsWithoutSpectralHolds(testCase)
 cfg.mcu.sampleRateHz = 200;
 dynamics.Tau = .65;
 dynamics.SettlingTime = 2.86;
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 verifyEqual(testCase,plan.WindowSampleCount,44);
 verifyEqual(testCase,plan.SamplesPerLevel/cfg.mcu.sampleRateHz,3.52,'AbsTol',1e-12);
 verifyLessThan(testCase,plan.ExpectedSeconds,290);
 dynamics.BandwidthUpperConfidenceHz = .1;
-verifyEqual(testCase,AeropendulumEquilibriumMap.plan(cfg,dynamics),plan);
+verifyEqual(testCase,AeropendulumEquilibriumAcquisition.plan(cfg,dynamics),plan);
 end
 
 function testDeadzoneAndMappingShareFilteredCapture(testCase)
 [cfg,dynamics] = fixture();
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,response(cfg,plan));
 verifyTrue(testCase,result.Deadzone.Confirmed);
 verifyEqual(testCase,result.Deadzone.LowerBoundUs,1100);
@@ -40,7 +87,7 @@ end
 
 function testNoMovementDoesNotConfirmDeadzone(testCase)
 [cfg,dynamics] = fixture();
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 raw = response(cfg,plan);
 raw.y(:,1) = 1.6;
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
@@ -50,7 +97,7 @@ end
 
 function testStableMeasuredTargetsAndDirectionalInterpolation(testCase)
 [cfg,dynamics] = fixture();
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,response(cfg,plan));
 verifyTrue(testCase,result.ReferenceStable);
 verifyEqual(testCase,result.Targets.AscendingCommandUs(1:2),[1115;1130]);
@@ -65,7 +112,7 @@ end
 
 function testUnstableHoldsCannotBracketATarget(testCase)
 [cfg,dynamics] = fixture();
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 raw = response(cfg,plan);
 level = find(plan.Directions=="Ascending" & plan.LevelsUs==1115);
 indices = (level-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
@@ -77,7 +124,7 @@ end
 
 function testReferenceShiftRejectsCommandRecommendations(testCase)
 [cfg,dynamics] = fixture();
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 raw = response(cfg,plan);
 raw.y(end-plan.SamplesPerLevel+1:end,1) = 1.6+deg2rad(3);
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
@@ -89,48 +136,26 @@ end
 function testMissingAngleCoverageIsNotExtrapolated(testCase)
 [cfg,dynamics] = fixture();
 cfg.actuators.upperLimit = 1133;
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
+plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,response(cfg,plan));
 verifyTrue(testCase,all(isnan(result.Targets.AscendingCommandUs(3:4))));
 verifyEqual(testCase,result.Targets.AscendingStatus(4),"No stable bracket in measured range");
 end
 
-function testCaptureAndAnalysisAreSavedWithoutOperationalRawUse(testCase)
-[cfg,dynamics] = fixture();
-protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
-plan = AeropendulumEquilibriumMap.plan(cfg,dynamics);
-path = [tempname '.mat'];cleanup = onCleanup(@() delete(path)); %#ok<NASGU>
-read = @(actualCfg,~,actualPlan,~) simulated_capture(actualCfg,actualPlan);
-result = AeropendulumEquilibriumMap.run(cfg,protocol,dynamics,path,read);
-saved = load(path);
-verifyEqual(testCase,saved.result,result);
-verifyEqual(testCase,saved.deadzone,result.Deadzone);
-verifyEqual(testCase,saved.rawRun.y(:,2),100*ones(numel(plan.Commands),1));
-end
-
-function testAngleStopSavesCaptureAndBlocksAnalysis(testCase)
-[cfg,dynamics] = fixture();
-protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
-path = [tempname '.mat']; cleanup = onCleanup(@() delete(path)); %#ok<NASGU>
-read = @(actualCfg,~,plan,~) aborted_capture(actualCfg,plan);
-verifyError(testCase,@() AeropendulumEquilibriumMap.run(cfg,protocol,dynamics,path,read), ...
-    'EquilibriumMap:AngleLimit');
-saved = load(path);
-verifyTrue(testCase,saved.acquisitionStatus.AngleLimitReached);
-verifyTrue(testCase,any(strcmp(fieldnames(saved),'rawRun')));
-verifyFalse(testCase,any(strcmp(fieldnames(saved),'result')));
-end
-
-function [raw,plan,status] = aborted_capture(cfg,plan)
-[raw,plan,status] = simulated_capture(cfg,plan);
-status.AngleLimitReached = true;
-status.Reason = "Simulated angle cutoff";
+function testAnalysisExcludesRawDiagnosticChannel(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+[raw,plan,~]=simulated_capture(cfg,plan);
+result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+verifyTrue(testCase,result.ReferenceStable);
+verifyTrue(testCase,result.Deadzone.Confirmed);
+verifyEqual(testCase,raw.y(:,2),100*ones(numel(plan.Commands),1));
 end
 
 function testInsufficientCommandRangeFailsBeforeAcquisition(testCase)
 [cfg,dynamics] = fixture();
 cfg.actuators.upperLimit = 1005;
-verifyError(testCase,@() AeropendulumEquilibriumMap.plan(cfg,dynamics),'EquilibriumMap:NoCommandRange');
+verifyError(testCase,@() AeropendulumEquilibriumAcquisition.plan(cfg,dynamics),'EquilibriumMap:NoCommandRange');
 end
 
 function [raw,plan,status] = simulated_capture(cfg,plan)

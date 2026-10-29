@@ -5,23 +5,23 @@ end
 function testOneNormalCaptureHasFixedMonotonePlateausAndExactCeiling(testCase)
 [cfg, protocol, selection] = fixture();
 calls = 0;
-acquirer = AeropendulumOutputSanityAnalysis(cfg, protocol, selection, @acquire);
+acquirer = OutputSanityAnalysis(cfg,protocol,@acquire,AeropendulumOutputSanityPolicy(selection));
 result = acquirer.capture();
 verifyEqual(testCase, calls, 1);
 verifyEqual(testCase, protocol.outputColumnCount, 2);
 verifyEqual(testCase, string({cfg.outputs.name}), ["filteredPitchAngle", "rawPitchAngle"]);
 verifyEqual(testCase, string({cfg.outputs.signalType}), ["direct", "diagnostic"]);
 verifyEqual(testCase, size(result.RawRun.y, 2), protocol.outputColumnCount);
-verifyEqual(testCase, result.CommandsUs, (1010:10:1130).');
-verifyEqual(testCase, result.CommandsUs(end), result.StepCommandUs);
+verifyEqual(testCase, result.Commands, (1010:10:1130).');
+verifyEqual(testCase, result.Commands(end), result.StepCommand);
 verifyEqual(testCase, result.RawRun.u, double(result.InputVector));
 verifyEqual(testCase, result.PlateauEnds-result.PlateauStarts+1, ...
-    repmat(round(AeropendulumOutputSanityAnalysis.PlateauDurationSeconds*cfg.mcu.sampleRateHz), numel(result.CommandsUs), 1));
+    repmat(round(AeropendulumOutputSanityPolicy.PlateauDurationSeconds*cfg.mcu.sampleRateHz), numel(result.Commands), 1));
 first = result.PlateauStarts(1);
 last = result.PlateauEnds(end);
-verifyEqual(testCase, first-1, round(AeropendulumOutputSanityAnalysis.BaselineDurationSeconds*cfg.mcu.sampleRateHz));
+verifyEqual(testCase, first-1, round(AeropendulumOutputSanityPolicy.BaselineDurationSeconds*cfg.mcu.sampleRateHz));
 verifyEqual(testCase, numel(result.InputVector)-last, ...
-    round(AeropendulumOutputSanityAnalysis.MotorOffTailSeconds*cfg.mcu.sampleRateHz));
+    round(AeropendulumOutputSanityPolicy.MotorOffTailSeconds*cfg.mcu.sampleRateHz));
 verifyEqual(testCase, double(result.InputVector([1:first-1, last+1:end])), ...
     1000*ones(first-1+numel(result.InputVector)-last, 1));
 verifyGreaterThan(testCase, double(result.InputVector(first:last)), ...
@@ -40,58 +40,58 @@ end
 
 function testExcursionUsesHangingBaselineAndFinalMeasurementWindow(testCase)
 [cfg, protocol, selection] = fixture();
-acquirer = AeropendulumOutputSanityAnalysis(cfg, protocol, selection, @transient_response);
+acquirer = OutputSanityAnalysis(cfg,protocol,@transient_response,AeropendulumOutputSanityPolicy(selection));
 result = acquirer.capture();
-expected = .0002*(result.CommandsUs-1000);
-verifyEqual(testCase, result.BaselineAngleRadians, 1.6, 'AbsTol', 1e-12);
-verifyEqual(testCase, result.BaselineNoiseSigmaRadians, 0, 'AbsTol', 1e-12);
-verifyEqual(testCase, result.ExcursionsRadians, expected, 'AbsTol', 1e-12);
-verifyEqual(testCase, result.WindowExcursionsRadians, ...
+expected = .0002*(result.Commands-1000);
+verifyEqual(testCase, result.BaselineOutput, 1.6, 'AbsTol', 1e-12);
+verifyEqual(testCase, result.BaselineNoiseSigma, 0, 'AbsTol', 1e-12);
+verifyEqual(testCase, result.Excursions, expected, 'AbsTol', 1e-12);
+verifyEqual(testCase, result.WindowExcursions, ...
     [.05*ones(size(expected)), expected], 'AbsTol', 1e-12);
-verifyEqual(testCase, result.MovementThresholdRadians, ...
-    deg2rad(cfg.validation.movementDiscovery.minimumMovementDegrees), 'AbsTol', 1e-12);
+verifyEqual(testCase, result.MovementThreshold, ...
+    sqrt(eps)*1.6, 'AbsTol', 1e-12);
 end
 
 function testSavedStartStillIncludesMotorOffBaseline(testCase)
 [cfg, protocol, selection] = fixture();
-acquirer = AeropendulumOutputSanityAnalysis(cfg, protocol, selection, @response);
+acquirer = OutputSanityAnalysis(cfg,protocol,@response,AeropendulumOutputSanityPolicy(selection));
 result = acquirer.capture(1090);
-verifyEqual(testCase, result.CommandsUs, (1090:10:1130).');
+verifyEqual(testCase, result.Commands, (1090:10:1130).');
 verifyEqual(testCase, double(result.InputVector(1:result.PlateauStarts(1)-1)), ...
-    1000*ones(round(AeropendulumOutputSanityAnalysis.BaselineDurationSeconds*cfg.mcu.sampleRateHz), 1));
+    1000*ones(round(AeropendulumOutputSanityPolicy.BaselineDurationSeconds*cfg.mcu.sampleRateHz), 1));
 end
 
 function testCeilingBelowOnePercentIncrementIsNeverExceeded(testCase)
 [cfg, protocol, ~] = fixture();
 selection = 1004;
-acquirer = AeropendulumOutputSanityAnalysis(cfg, protocol, selection, @response);
+acquirer = OutputSanityAnalysis(cfg,protocol,@response,AeropendulumOutputSanityPolicy(selection));
 result = acquirer.capture();
-verifyEqual(testCase, result.StepCommandUs, 1004);
-verifyEqual(testCase, result.CommandsUs, 1004);
+verifyEqual(testCase, result.StepCommand, 1004);
+verifyEqual(testCase, result.Commands, 1004);
 verifyEqual(testCase, max(double(result.InputVector)), 1004);
 end
 
 function testSanityDoesNotRequireReachingFortyFiveDegrees(testCase)
 [cfg, protocol, selection] = fixture();
-analysis = AeropendulumOutputSanityAnalysis(cfg, protocol, selection, @response);
+analysis = OutputSanityAnalysis(cfg,protocol,@response,AeropendulumOutputSanityPolicy(selection));
 result = analysis.run();
 verifyTrue(testCase, result.Passed);
-verifyGreaterThan(testCase, max(result.ExcursionsRadians), result.MovementThresholdRadians);
-verifyLessThan(testCase, max(result.ExcursionsRadians), pi/4);
+verifyGreaterThan(testCase, max(result.Excursions), result.MovementThreshold);
+verifyLessThan(testCase, max(result.Excursions), pi/4);
 end
 
 function testSanityRejectsNoResponse(testCase)
 [cfg, protocol, selection] = fixture();
-analysis = AeropendulumOutputSanityAnalysis(cfg, protocol, selection, @flat_response);
-verifyError(testCase, @() analysis.run(), 'AeropendulumSanity:ChecksFailed');
+analysis = OutputSanityAnalysis(cfg,protocol,@flat_response,AeropendulumOutputSanityPolicy(selection));
+verifyError(testCase, @() analysis.run(), 'OutputSanity:ChecksFailed');
 end
 
 function testSanityAcceptsExcursionBeyondConfiguredLimit(testCase)
 [cfg, protocol, selection] = fixture();
-analysis = AeropendulumOutputSanityAnalysis(cfg, protocol, selection, @excessive_response);
+analysis = OutputSanityAnalysis(cfg,protocol,@excessive_response,AeropendulumOutputSanityPolicy(selection));
 result = analysis.run();
 verifyTrue(testCase, result.Passed);
-verifyGreaterThan(testCase, max(result.ExcursionsRadians), ...
+verifyGreaterThan(testCase, max(result.Excursions), ...
     deg2rad(cfg.safeStep.maximumExcursionFromHangingDegrees));
 end
 
@@ -110,8 +110,8 @@ end
 function testInvalidCeilingRejectedBeforeAcquisition(testCase)
 [cfg,protocol,selection]=fixture();
 selection=signals.ActuatorInput.upper_limit(cfg.actuators)+1;
-analysis=AeropendulumOutputSanityAnalysis(cfg,protocol,selection,@unexpected_acquisition);
-verifyError(testCase,@() analysis.run(),'AeropendulumStep:InvalidStepCommand');
+analysis=OutputSanityAnalysis(cfg,protocol,@unexpected_acquisition,AeropendulumOutputSanityPolicy(selection));
+verifyError(testCase,@() analysis.run(),'OutputSanity:InvalidStepCommand');
 end
 
 function rawRun = unexpected_acquisition(~,~,~,~)
@@ -131,7 +131,7 @@ starts = [1; find(diff(double(input)) ~= 0)+1];
 for index = 1:numel(starts)
     first = starts(index);
     if input(first) > 1000
-        finalWindowCount = round(AeropendulumOutputSanityAnalysis.MeasurementWindowSeconds*cfg.mcu.sampleRateHz);
+        finalWindowCount = round(AeropendulumOutputSanityPolicy.MeasurementWindowSeconds*cfg.mcu.sampleRateHz);
         rawRun.y(first:first+finalWindowCount-1, :) = 1.55;
     end
 end

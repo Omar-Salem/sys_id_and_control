@@ -4,9 +4,16 @@ close all;
 
 plantRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
-stepCommandUs = 1130;
+mapPath=fullfile(plantRoot,'data','aeropendulum_open_loop.mat');
+assert(isfile(mapPath),'AeropendulumValidation:MissingEquilibriumMap', ...
+    'Run equilibrium discovery in run_aeropendulum_open_loop before validation.');
+snapshot=load(mapPath,'equilibriumMap');
+assert(ismember('equilibriumMap',fieldnames(snapshot)), ...
+    'AeropendulumValidation:MissingEquilibriumMap', ...
+    'The saved open-loop capture has no equilibrium map. Run equilibrium discovery first.');
+stepCommandUs=AeropendulumEquilibriumMap.step_command(cfg,snapshot.equilibriumMap);
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
-restGuard = AeropendulumRestGuard();
+restGuard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds);
 readFromRest = @(runCfg, runProtocol, commands, runName) ...
     restGuard.acquire(runCfg, runProtocol, commands, runName);
 planner = SystemDynamicsPlanner( ...
@@ -16,21 +23,22 @@ rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)}, .
     'NoiseProfile', {cell(0, 1)}, 'Repeatability', {cell(0, 1)});
 repeatabilityCaptures = containers.Map({'RawRuns'}, {cell(0, 1)});
 aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', stepCommandUs, ...
+    'EquilibriumMapPath',mapPath,'EquilibriumMap',snapshot.equilibriumMap, ...
     'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], 'NoiseProfile', [], ...
     'FilterDesign', [], 'Repeatability', [], ...
     'RawRuns', rawRuns, 'RequiresFirmwareValidation', false, 'Passed', false);
 workflowTimer = tic;
 currentStage = "OutputSanity";
 try
-    %% Stage 1: validate output with a staircase up to the fixed step.
-    outputSanityAnalysis = AeropendulumOutputSanityAnalysis( ...
-        cfg, protocol, stepCommandUs, readFromRest);
+    %% Stage 1: validate output with a staircase up to the mapped half-excursion step.
+    outputSanityAnalysis = OutputSanityAnalysis( ...
+        cfg,protocol,readFromRest,AeropendulumOutputSanityPolicy(stepCommandUs));
     outputSanity = outputSanityAnalysis.run();
     aeropendulumValidation.OutputSanity = outputSanity;
-    aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineAngleRadians;
+    aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineOutput;
     rawRuns.OutputSanity = outputSanity.RawRuns;
 
-    %% Stage 2: validate the fixed powered step response.
+    %% Stage 2: validate the mapped powered step response.
     currentStage = "SystemDynamics";
     acquirer = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
     dataset = acquirer.run_candidate(plan, 1);
@@ -45,13 +53,14 @@ try
 
     %% Stage 4: resolve free-rig noise.
     currentStage = "NoiseProfile";
-    noiseAnalysis = AeropendulumNoiseProfileAnalysis( ...
-        cfg, protocol, aeropendulumValidation.SystemDynamics);
+    noiseAnalysis = NoiseProfileAnalysis( ...
+        AeropendulumNoiseProfilePolicy(aeropendulumValidation.SystemDynamics), ...
+        cfg,protocol,aeropendulumValidation.SystemDynamics);
     freeNoiseCapture = noiseAnalysis.prepare_adaptive_free_capture( ...
         @(runCfg, runProtocol, dynamics, profile) acquire_noise_hold_from_rest( ...
             restGuard, runCfg, runProtocol, dynamics, profile));
     rawRuns.NoiseProfile{end + 1, 1} = freeNoiseCapture.RawRun;
-    noiseProfile = noiseAnalysis.run(freeNoiseCapture);
+    noiseProfile = noiseAnalysis.run_free_step(freeNoiseCapture);
     aeropendulumValidation.NoiseProfile = noiseProfile;
     save_noise_profile_result(plantRoot, cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
 
@@ -67,12 +76,12 @@ try
             reporting.StatusText.pass_fail(noiseProfile.Checks.InBandNoiseClean));
     end
 
-    dynamicNoise = AeropendulumNoiseAcquisition.dynamic( ...
+    dynamicNoise = NoiseProfileAnalysis.acquire_dynamic( ...
         cfg, protocol, aeropendulumValidation.SystemDynamics, readFromRest);
     rawRuns.NoiseProfile = [rawRuns.NoiseProfile; dynamicNoise.RawRuns];
     noiseProfile.DynamicCapture = dynamicNoise;
     aeropendulumValidation.RawRuns = rawRuns;
-    steadyPolicy = AeropendulumFilterDesignPolicy(cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
+    steadyPolicy = measurement_filtering.RecordedStepFilterDesignPolicy(cfg,aeropendulumValidation.SystemDynamics,noiseProfile,find(string({cfg.outputs.name})=="rawPitchAngle",1));
     rawColumn = find(string({cfg.outputs.name}) == "rawPitchAngle", 1);
     operationalPolicy = measurement_filtering.OperationalFilterDesignPolicy( ...
         steadyPolicy, dynamicNoise, rawColumn, cfg.validation.noiseProfile.dynamic.maximumNoiseToResponseSpanRatio);
@@ -132,7 +141,7 @@ try
 
     %% Stage 6: independent repeatability acceptance with fresh captures.
     currentStage = "Repeatability";
-    repeatabilityPolicy = AeropendulumRepeatabilityPolicy(stepCommandUs);
+    repeatabilityPolicy = TwoToneRepeatabilityPolicy(stepCommandUs,signals.ActuatorInput.lower_limit(cfg.actuators));
     readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
         runCfg, runProtocol, commands, runName, repeatabilityCaptures, ...
         readFromRest);
@@ -183,5 +192,5 @@ end
 
 function capture = acquire_noise_hold_from_rest(restGuard, cfg, protocol, dynamics, profile)
 restGuard.wait(cfg, protocol);
-capture = AeropendulumNoiseAcquisition.run(cfg, protocol, dynamics, profile);
+capture = NoiseProfileAnalysis.acquire_hold(cfg, protocol, dynamics, profile);
 end

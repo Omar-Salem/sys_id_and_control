@@ -3,22 +3,29 @@ classdef OutputSanityAnalysis
         Config
         Protocol
         AcquireRun
+        Policy
     end
 
     methods
-        function obj = OutputSanityAnalysis(cfg, protocol, acquireRun)
+        function obj = OutputSanityAnalysis(cfg, protocol, acquireRun, policy)
         arguments
             cfg
             protocol
             acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
+            policy = []
         end
 
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.AcquireRun = acquireRun;
+        obj.Policy = policy;
         end
 
         function result = run(obj)
+        if ~isempty(obj.Policy)
+            result=obj.run_mapped();
+            return
+        end
         cfg = obj.Config;
 
         sampleRateHz = cfg.mcu.sampleRateHz;
@@ -37,7 +44,7 @@ classdef OutputSanityAnalysis
         inputLevels = signals.ActuatorInput.lower_limit(cfg.actuators) + ...
             inputFractions * signals.ActuatorInput.calculate_actuator_input_span(cfg.actuators);
         [appliedInput, inputLevels, plateauStarts, plateauEnds] = ...
-            OutputSanityAnalysis.build_staircase_input( ...
+            signals.StaircaseInput.build( ...
                 cfg.actuators, ...
                 inputLevels, ...
                 plateauSampleCount);
@@ -257,18 +264,6 @@ classdef OutputSanityAnalysis
     end
 
     methods (Static, Access = private)
-        function [inputVector, inputLevels, plateauStarts, plateauEnds] = ...
-                build_staircase_input(actuatorCfg, inputLevels, plateauSampleCount)
-        inputLevels = signals.ActuatorInput.cast_actuator_input_values( ...
-            actuatorCfg, ...
-            inputLevels(:));
-        levelCount = numel(inputLevels);
-        inputVector = repelem(inputLevels, plateauSampleCount);
-        inputVector = signals.ActuatorInput.cast_actuator_input_values(actuatorCfg, inputVector);
-        plateauStarts = ((0:(levelCount - 1)) * plateauSampleCount + 1).';
-        plateauEnds = ((1:levelCount) * plateauSampleCount).';
-        end
-
         function plateauDurationSeconds = ...
                 calculate_conservative_plateau_duration_seconds(sampleTimeSeconds)
         plateauDurationSeconds = max([ ...
@@ -294,8 +289,9 @@ classdef OutputSanityAnalysis
             steadyValues = OutputSanityAnalysis.select_finite_values( ...
                 yMeasured(steadyStarts(plateauIndex):steadyEnds(plateauIndex)));
 
-            steadyMedians(plateauIndex) = median(steadyValues);
-            steadyRobustSigmas(plateauIndex) = 1.4826 * mad(steadyValues, 1);
+            stats=PlateauAnalysis.summarize(steadyValues);
+            steadyMedians(plateauIndex)=stats.Median;
+            steadyRobustSigmas(plateauIndex)=stats.RobustSigma;
             steadyThreeSigmaCoverage(plateauIndex) = ...
                 OutputSanityAnalysis.calculate_three_sigma_coverage( ...
                     steadyValues, ...
@@ -471,4 +467,70 @@ classdef OutputSanityAnalysis
         numericalFloor = max(eps, 1e-9 * max([1; abs(values)]));
         end
     end
+    methods
+        function result = run_mapped(obj)
+            result = obj.capture();
+            result.Checks = struct( ...
+                'ResponseObserved', max(result.Excursions) >= result.MovementThreshold, ...
+                'CorrectDirection', min(result.Excursions) >= -result.MovementThreshold);
+            result.Passed = all(structfun(@(passed) passed, result.Checks));
+            result.RawRuns = {result.RawRun};
+            if ~result.Passed
+                disp(result.Checks);
+                error('OutputSanity:ChecksFailed', ...
+                    'Output sanity failed. Check the baseline-relative response and direction.');
+            end
+        end
+        function result = capture(obj, startCommandUs)
+            arguments
+                obj
+                startCommandUs (1, 1) double = signals.ActuatorInput.lower_limit(obj.Config.actuators)
+            end
+            cfg = obj.Config;
+            fs = cfg.mcu.sampleRateHz;
+            stepCommandUs = obj.Policy.StepCommand;
+            limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
+            assert(isequal(size(limits),[1 2]) && isscalar(stepCommandUs) && ...
+                isfinite(stepCommandUs) && stepCommandUs>limits(1) && stepCommandUs<=limits(2), ...
+                'OutputSanity:InvalidStepCommand','Staircase ceiling must be within configured actuator limits.');
+            baseline = double(signals.ActuatorInput.lower_limit(cfg.actuators));
+            increment = .01 * (cfg.actuators.fullScaleUpperLimit - cfg.actuators.fullScaleLowerLimit);
+            first = min(stepCommandUs, max(baseline + increment, startCommandUs));
+            commands = unique([first:increment:stepCommandUs, stepCommandUs]).';
+            commands = double(signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands));
+            baselineCount = max(2, round(obj.Policy.BaselineDurationSeconds * fs));
+            plateauCount = max(2, round(obj.Policy.PlateauDurationSeconds * fs));
+            windowCount = max(1, round(obj.Policy.MeasurementWindowSeconds * fs));
+            validateattributes(plateauCount, {'numeric'}, {'>=', 2 * windowCount});
+            tailCount = max(1, round(obj.Policy.MotorOffTailSeconds * fs));
+            [input,~,holdStarts,holdEnds]=signals.StaircaseInput.build( ...
+                cfg.actuators,[baseline;commands;baseline], ...
+                [baselineCount;repmat(plateauCount,numel(commands),1);tailCount]);
+            fprintf('Staircase: %.0f to %.0f us; %.2f s per level; %.2f s total.\n', ...
+                commands(1), commands(end), plateauCount/fs, numel(input)/fs);
+            rawRun = obj.AcquireRun(cfg, obj.Protocol, input, "mapped output sanity staircase");
+            acquisition.RunValidator.validate_output_sanity(rawRun, ...
+                "mapped output sanity staircase", cfg);
+
+            output = double(signals.RunData.primary_output(rawRun));
+            rest = output(1:baselineCount);
+            baselineOutput = median(rest);
+            limits=obj.Policy.baseline_limits(cfg,rest);
+            noiseSigma=limits.NoiseSigma;
+            threshold=limits.MovementThreshold;
+            starts=holdStarts(2:end-1); ends=holdEnds(2:end-1);
+            windows = zeros(numel(commands), 2);
+            for index = 1:numel(commands)
+                last = ends(index);
+                stats=PlateauAnalysis.summarize(reshape(output(last-2*windowCount+1:last),windowCount,2));
+                windows(index,:)=obj.Policy.OutputDirection*(stats.Median-baselineOutput);
+            end
+            result = struct('Commands', commands, 'Excursions', windows(:, 2), ...
+                'WindowExcursions', windows, 'BaselineOutput', baselineOutput, ...
+                'BaselineNoiseSigma', noiseSigma, 'MovementThreshold', threshold, ...
+                'PlateauStarts', starts, 'PlateauEnds', ends, 'StepCommand', stepCommandUs, ...
+                'InputVector', input, 'RawRun', rawRun);
+        end
+    end
+
 end

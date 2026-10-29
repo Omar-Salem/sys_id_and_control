@@ -14,44 +14,74 @@ try
     protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
         cfg.actuators, ...
         cfg.outputs);
-    restGuard = AeropendulumRestGuard();
+    restGuard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds);
     readFromRest = @(runCfg, runProtocol, input, runName) ...
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
     % Validate search settings and available estimator interfaces before hardware use.
     preflightNormalization = struct('MotorOffCommandUs',0, ...
         'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
-    AeropendulumModelFitting.candidates(1, settings, 0, preflightNormalization);
-    stepCommandUs = 1130;
+    AeropendulumModelCandidates.candidates(1, settings, 0, preflightNormalization);
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
         mkdir(outputDirectory);
     end
     outputPath = fullfile(outputDirectory, "aeropendulum_open_loop.mat");
-    save(outputPath, "cfg", "settings", "stepCommandUs");
+    save(outputPath, "cfg", "settings");
 
-    %% Stage 1: fit powered plant dynamics from the fixed step.
+    %% Stage 1: discover deadzone and map equilibria in one capture.
+    restGuard.wait(cfg,protocol);
+    equilibriumMapPath = fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
+        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
+    dynamics=[];
+    plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+    save(equilibriumMapPath,'cfg','dynamics','plan');
+    fprintf('Combined deadzone/equilibrium sweep: %.0f..%.0f us, ascending then descending; %.2f s per level, up to %.1f s planned signal.\n', ...
+        plan.CommandBoundsUs,plan.SamplesPerLevel/cfg.mcu.sampleRateHz,plan.ExpectedSeconds);
+    fprintf('Per level: %.2f s settling allowance + %d stability windows of %.2f s; unstable levels are rejected.\n', ...
+        plan.SettlingSampleCount/cfg.mcu.sampleRateHz,AeropendulumEquilibriumMap.settings().settledWindowCount, ...
+        plan.WindowSampleCount/cfg.mcu.sampleRateHz);
+    fprintf('Motor-off baseline and return: %.0f us.\n',plan.LevelsUs(1));
+    fprintf('Live filtered-angle supervision; reach %.1f ° (%.4f rad) from hanging, then staircase down.\n', ...
+        cfg.safeStep.maximumExcursionFromHangingDegrees,deg2rad(cfg.safeStep.maximumExcursionFromHangingDegrees));
+    fprintf('Host latency and momentum can still produce overshoot; firmware is unchanged.\n');
+    [rawRun,plan,acquisitionStatus] = AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics);
+    save(equilibriumMapPath,'rawRun','plan','acquisitionStatus','-append');
+    assert(~acquisitionStatus.AngleLimitReached,'EquilibriumMap:AngleLimit', ...
+        'Mapping stopped at motor-off: %s. Capture saved; do not use this map for identification.',acquisitionStatus.Reason);
+    acquisition.RunValidator.validate_acquisition(rawRun,plan.Commands,protocol, ...
+        cfg.mcu.sampleRateHz,'aeropendulum equilibrium map');
+    result = AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
+    deadzone = result.Deadzone;
+    save(equilibriumMapPath,'result','deadzone','-append');
+    fprintf('Deadzone confirmed: %d; bracket %.0f..%.0f us; movement threshold %.3f ° (%.5f rad).\n', ...
+        deadzone.Confirmed,deadzone.LowerBoundUs,deadzone.BreakawayCommandUs, ...
+        rad2deg(deadzone.MovementThresholdRadians),deadzone.MovementThresholdRadians);
+    fprintf('Hanging-reference return shift: %+.3f ° (%+.5f rad); reference stable: %d.\n', ...
+        result.ReturnShiftDegrees,deg2rad(result.ReturnShiftDegrees),result.ReferenceStable);
+    fprintf('Saved equilibrium map: %s\n',equilibriumMapPath);
+    equilibriumMap=result;
+    equilibriumEvidence = load(equilibriumMapPath,'rawRun','plan');
+    equilibriumEvidence.Result = equilibriumMap;
+    save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
+    deadzone=equilibriumMap.Deadzone;
+    stepCommandUs=AeropendulumEquilibriumMap.step_command(cfg,equilibriumMap);
+    save(outputPath,'deadzone','stepCommandUs','-append');
+
+    %% Stage 2: fit dynamics with the mapped half-excursion step.
     dynamicsPlanner = SystemDynamicsPlanner( ...
         stepCommandUs, cfg, protocol);
     dynamicsPlan = dynamicsPlanner.run();
     dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
     stepDataset = dynamicsAcquisition.run_candidate(dynamicsPlan, 1);
-    baselineAngleRadians = restGuard.BaselineAngleRadians;
+    baselineAngleRadians = restGuard.BaselineOutput;
     save(outputPath, "stepDataset", "baselineAngleRadians", "-append");
     dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
     systemDynamics = dynamicsAnalysis.run(stepDataset);
     save(outputPath, "systemDynamics", "-append");
 
-    %% Stage 2: discover deadzone and map equilibria in one capture.
-    restGuard.wait(cfg,protocol);
-    equilibriumMapPath = fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
-        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
-    equilibriumMap = AeropendulumEquilibriumMap.run(cfg,protocol,systemDynamics,equilibriumMapPath);
-    equilibriumEvidence = load(equilibriumMapPath,'rawRun','plan');
-    equilibriumEvidence.Result = equilibriumMap;
-    save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
     refinementPath=replace(equilibriumMapPath,'.mat','_refinement.mat');
-    equilibriumEvidence=AeropendulumEquilibriumMap.refine( ...
+    equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...
         cfg,protocol,systemDynamics,equilibriumEvidence,refinementPath);
     equilibriumMap=equilibriumEvidence.Result;
     deadzone = equilibriumMap.Deadzone;
@@ -60,9 +90,17 @@ try
         'The combined sweep did not establish a deadzone with a stable hanging reference. Review the saved capture.');
 
     %% Stage 3: acquire mapped identification experiments.
-    identificationAcquirer = AeropendulumIdentificationAcquirer( ...
-        cfg, protocol, equilibriumEvidence, systemDynamics, readFromRest);
-    identification = identificationAcquirer.run(outputPath);
+    identificationPolicy=AeropendulumIdentificationPolicy( ...
+        equilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);
+    captures=cell(0,1);
+    save(outputPath,'captures','-append');
+    identificationAcquirer=IdentificationDataAcquirer( ...
+        identificationPolicy,cfg,protocol,systemDynamics,readFromRest, ...
+        @(rawRun) AeropendulumIdentificationDataset.record_capture(outputPath,rawRun));
+    identification=identificationAcquirer.run();
+    savedCaptures=load(outputPath,'captures');
+    identification=AeropendulumIdentificationDataset.prepare( ...
+        cfg,equilibriumEvidence,identification,savedCaptures.captures);
     training = identification.Training;
     validation = identification.Validation;
     test = identification.Test;
@@ -71,7 +109,7 @@ try
 
     %% Stage 4: verify dataset richness and discover the model order candidate.
     richnessAnalysis = DataRichnessAnalysis();
-    richnessIdentification = AeropendulumIdentificationAcquirer.richness_data(identification);
+    richnessIdentification = AeropendulumIdentificationDataset.richness_data(identification);
     fprintf('Richness checks use excitation only; motor-off baseline, preparation and calibration ramp are excluded.\n');
     richness = richnessAnalysis.run(richnessIdentification, systemDynamics);
     richness_check_table = richness.CheckTable;
@@ -81,8 +119,42 @@ try
     estimated_order = richness.EstimatedOrder;
 
     %% Stage 5: fit and rank nonlinear model candidates.
-    [modelFit, modelData] = AeropendulumModelFitting.run( ...
-        cfg, systemDynamics, identification, richness, settings);
+    training = identification.Training;
+    validation = identification.Validation;
+    test = identification.Test;
+    modelData = struct("MotorOffCommandUs", 0, ...
+        "CommandSpanUs", diff(identification.CommandLimits));
+    trainingSnapshot = struct('identification',identification,'systemDynamics',systemDynamics);
+    [equilibriumModel,equilibriumCalibration] = AeropendulumEquilibriumOde.fixed_model( ...
+        trainingSnapshot,cfg.mcu.sampleRateHz,modelData);
+    modelData.EquilibriumCalibration = equilibriumCalibration;
+    firstTrainingExperiment = getexp(training,1);
+    delaySampleTimeSeconds = firstTrainingExperiment.Ts;
+    delaySamples = model_fitting.InputDelaySearch.from_dynamics( ...
+        systemDynamics, delaySampleTimeSeconds);
+    fprintf('Delay search: step %.4f s; %.0f%% CI %.4f to %.4f s; sample delays %s (%d candidates per structure).\n', ...
+        systemDynamics.InputDelay, 100*systemDynamics.ConfidenceLevel, ...
+        systemDynamics.InputDelayLowerConfidence, systemDynamics.InputDelayUpperConfidence, ...
+        mat2str(delaySamples), numel(delaySamples));
+    specifications = AeropendulumModelCandidates.candidates(richness.CandidateOrders, settings, delaySamples, modelData, equilibriumModel);
+
+    modelFitter = model_fitting.NonlinearModelComparison();
+    selectionSettings = struct('MinimumValidationFitPercent', settings.minimumValidationFitPercent, ...
+        'ResidualMaximumLagSamples', settings.residualMaximumLagSamples);
+    limit=settings.maximumCandidateSeconds;
+    checkpointPath=fullfile(plantRoot,'data','aeropendulum_candidate_checkpoint.mat');
+    signature=struct('Training',training,'Validation',validation,'Config',cfg, ...
+        'Dynamics',systemDynamics,'ModelData',modelData,'Settings',settings,'Names',string({specifications.Name}), ...
+        'Sources',{AeropendulumModelCandidates.fitting_sources()});
+    checkpoint=execution.CandidateCheckpoint(checkpointPath,signature,numel(specifications));
+    fprintf('Per-candidate runtime limit: %.0f s; checkpoint: %s\n',limit,checkpointPath);
+    modelFit = modelFitter.run(specifications, training, validation, test, selectionSettings, ...
+        UseParallel=true,MaximumCandidateSeconds=limit, ...
+        InitialOutcomes=checkpoint.Outcomes,Completed=@(index,outcome) checkpoint.completed(index,outcome));
+    modelFit.DelaySearch = struct('Samples',delaySamples, 'SampleTimeSeconds',delaySampleTimeSeconds, ...
+        'StepDelaySeconds',systemDynamics.InputDelay, 'ConfidenceLevel',systemDynamics.ConfidenceLevel, ...
+        'LowerConfidenceSeconds',systemDynamics.InputDelayLowerConfidence, ...
+        'UpperConfidenceSeconds',systemDynamics.InputDelayUpperConfidence);
     candidateRows = modelFit.Candidates;
     bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;
@@ -103,9 +175,22 @@ try
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
     save(outputPath, "modelUncertainty", "worst_case_relative_model_error", "-append");
 
-    %% Stages 7-10: compare nonlinear controllers, check robustness/readiness, generate.
-    controllerDesign = aeropendulum_control.design( ...
-        cfg, modelFit, modelUncertainty, identification, fullfile(outputDirectory,'controller_design'));
+    %% Stage 7: tune and compare controller candidates.
+    controllerOutputDirectory=fullfile(outputDirectory,'controller_design');
+    controllerDesign=AeropendulumControllerTuner.tune( ...
+        cfg,modelFit,modelUncertainty,systemDynamics,controllerOutputDirectory);
+    save(outputPath,'controllerDesign','-append');
+
+    %% Stage 8: evaluate controller robustness.
+    controllerDesign=AeropendulumControllerRobustness.evaluate_candidates(controllerDesign,modelFit,controllerOutputDirectory);
+    save(outputPath,'controllerDesign','-append');
+
+    %% Stage 9: verify deployment readiness.
+    controllerDesign=AeropendulumDeploymentReadinessChecker.evaluate_candidates(controllerDesign,cfg,identification,controllerOutputDirectory);
+    save(outputPath,'controllerDesign','-append');
+
+    %% Stage 10: generate controller firmware.
+    controllerDesign=AeropendulumControllerCodeGenerator.generate_selected(controllerDesign,cfg,controllerOutputDirectory);
     controller_is_robust = controllerDesign.ControllerIsRobust;
     controller_is_deployment_ready = controllerDesign.ControllerIsDeploymentReady;
     save(outputPath,'controllerDesign','controller_is_robust','controller_is_deployment_ready','-append');

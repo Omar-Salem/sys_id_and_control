@@ -1,5 +1,38 @@
-classdef ControllerRobustness
+classdef AeropendulumControllerRobustness
     methods (Static)
+        function result = evaluate_candidates(result,modelFit,outputDirectory)
+        if isempty(result.Candidates), return; end
+        outcomes=result.Candidates; finalists=result.FinalistIndices;
+        p=result.Plant; settings=result.Settings;
+        signature=result.CheckpointSignature;
+        robustnessSignature=struct('Search',signature,'Finalists',finalists);
+        robustnessCheckpoint=execution.CandidateCheckpoint( ...
+            fullfile(outputDirectory,'controller_robustness_checkpoint.mat'),robustnessSignature,numel(finalists));
+        models=struct('FamilyFinalists',modelFit.FamilyFinalists);
+        evaluate=@(position) AeropendulumControllerRobustness.run( ...
+            outcomes(finalists(position)).Candidate,p,models,settings);
+        failed=@(position,message) struct('Failure',string(message));
+        jobs=execution.run_candidates(evaluate,failed,robustnessCheckpoint.Outcomes,true, ...
+            settings.maximumCandidateSeconds,@(index,outcome) robustnessCheckpoint.completed(index,outcome));
+        for position=1:numel(finalists)
+            index=finalists(position);
+            if ismember('Failure',fieldnames(jobs{position}))
+                outcomes(index).Failure=jobs{position}.Failure;
+            else
+                outcomes(index).Robustness=jobs{position};
+            end
+        end
+        result.Candidates=outcomes;
+        result.Robustness={outcomes.Robustness}.';
+        result.ControllerIsRobust=any(cellfun(@(r) ~isempty(r) && r.ControllerIsRobust,result.Robustness));
+        result.FamilyFinalists=outcomes(finalists);
+        result.ScenarioSummary=AeropendulumControllerRobustness.report(outcomes);
+        disp(result.ScenarioSummary);
+        writetable(result.ScenarioSummary,fullfile(outputDirectory,'controller_scenarios.csv'));
+
+        save(fullfile(outputDirectory,'controller_design.mat'),'result','-v7.3');
+        end
+
         function result = run(candidate,p,modelFit,settings)
         worlds=struct('Name',"Nominal validation",'Plant',p,'Model',[], ...
             'InputBias',0,'LoadAcceleration',0);
@@ -40,7 +73,7 @@ classdef ControllerRobustness
 end
 
 function response = simulate_scenario(candidate,p,world,settings,index)
-[simulation,readResponse,cleanup]=aeropendulum_control.build_model( ...
+[simulation,readResponse,cleanup]=AeropendulumModelBuilder.build_model( ...
     candidate,p,world,settings,deg2rad(settings.validationAnglesDegrees),100+index); %#ok<ASGLU>
 response=readResponse(sim(simulation));
 end

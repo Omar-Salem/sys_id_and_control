@@ -33,7 +33,7 @@ end
 function testModelSearchUsesDiscoveredCandidateOrders(testCase)
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specifications = AeropendulumModelFitting.candidates([1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1));
+specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1));
 verifyEqual(testCase, string({specifications.Name}), ...
     ["Equilibrium-curve ODE delay 1", "Physics-informed NLARX order 1 delay 1", "Physics-informed NLARX na 1 nb 2 delay 1", "Hammerstein-Wiener order 1 delay 1", ...
     "Physics-informed NLARX order 3 delay 1", "Physics-informed NLARX na 3 nb 6 delay 1", "Hammerstein-Wiener order 3 delay 1"]);
@@ -81,7 +81,7 @@ delays = model_fitting.InputDelaySearch.from_dynamics(dynamics,1/300);
 verifyEqual(testCase, delays, 88:92);
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specs = AeropendulumModelFitting.candidates(1, cfg.identification.modelSelection, delays, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1));
+specs = AeropendulumModelCandidates.candidates(1, cfg.identification.modelSelection, delays, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1));
 verifyEqual(testCase, numel(specs), 4*numel(delays));
 verifyEqual(testCase, nnz(string({specs.Family})=="equilibrium-idnlgrey"),numel(delays));
 verifyFalse(testCase, any(endsWith(string({specs.Name}), 'delay 1')));

@@ -1,4 +1,4 @@
-classdef Controller
+classdef AeropendulumController
     methods (Static)
         function state = initial_state(p,angle,onlineData)
         arguments
@@ -37,7 +37,7 @@ classdef Controller
             state.LastInput=0;
             return
         end
-        predicted=aeropendulum_control.Controller.predict([state.Estimate;state.InputHistory],state.LastInput,p);
+        predicted=AeropendulumController.predict([state.Estimate;state.InputHistory],state.LastInput,p);
         observer=extendedKalmanFilter(@observer_transition,@observer_measurement,state.Estimate);
         observer.StateTransitionJacobianFcn=@observer_jacobian;
         observer.MeasurementJacobianFcn=@observer_measurement_jacobian;
@@ -48,25 +48,12 @@ classdef Controller
         [state.Estimate,state.Covariance]=correct(observer,measurement);
         state.InputHistory=predicted(5:end);
         [state.ReferenceAngle,state.ReferenceRate,state.ReferenceAcceleration]= ...
-            aeropendulum_control.Controller.reference_step(state.ReferenceAngle,state.ReferenceRate,target,p);
+            AeropendulumController.reference_step(state.ReferenceAngle,state.ReferenceRate,target,p);
         end
 
         function [angle,rate,acceleration] = reference_step(angle,rate,target,p)
-        % Brake early enough to keep rate and acceleration bounded at the target.
-        oldRate=rate;
-        distance=target-angle;
-        step=p.ReferenceAcceleration*p.SampleTimeSeconds;
-        direction=sign(distance);
-        brakingSpeed=max(0,sqrt(max(0,(step/2)^2+ ...
-            2*p.ReferenceAcceleration*abs(distance)-step*direction*oldRate))-step/2);
-        goal=direction*min(p.ReferenceRate,brakingSpeed);
-        rate=oldRate+max(-step,min(step,goal-oldRate));
-        next=angle+(oldRate+rate)*p.SampleTimeSeconds/2;
-        if distance*(target-next)<=0 && abs(oldRate)<=step
-            next=target; rate=0;
-        end
-        angle=next;
-        acceleration=(rate-oldRate)/p.SampleTimeSeconds;
+        [angle,rate,acceleration]=controller_design.ReferenceGovernor.step( ...
+            angle,rate,target,p.SampleTimeSeconds,p.ReferenceRate,p.ReferenceAcceleration);
         end
 
         function u = invert_actuator(acceleration,p)
@@ -102,7 +89,7 @@ classdef Controller
         end
 
         function [u,state] = inverse_step(state,target,measurement,p,spec)
-        state=aeropendulum_control.Controller.observe_reference(state,target,measurement,p);
+        state=AeropendulumController.observe_reference(state,target,measurement,p);
         if ~state.Valid, u=0; return; end
         % Hanging needs no holding thrust. Avoid exciting the finite thrust-onset
         % jump with observer noise once the governed reference has reached zero.
@@ -113,7 +100,7 @@ classdef Controller
         end
         predicted=[state.Estimate;state.InputHistory];
         for index=1:ceil(p.DelaySeconds/p.SampleTimeSeconds)
-            predicted=aeropendulum_control.Controller.predict(predicted,state.LastInput,p);
+            predicted=AeropendulumController.predict(predicted,state.LastInput,p);
         end
         x=predicted(1:4);
         r=max(0,min(p.MaximumAngle,state.ReferenceAngle+state.ReferenceRate*p.DelaySeconds));
@@ -122,7 +109,7 @@ classdef Controller
             spec.Bandwidth^2*e+spec.IntegralGain*state.Integral;
         required=p.Gravity*sin(x(1))+p.Damping*x(2)-x(4)+v;
         lead=required+spec.LagCompensation*p.ActuatorTimeConstant*(required-state.LastAcceleration)/p.SampleTimeSeconds;
-        requested=aeropendulum_control.Controller.invert_actuator(lead,p);
+        requested=AeropendulumController.invert_actuator(lead,p);
         u=max(0,min(1,max(state.LastInput-p.MaximumCommandChange, ...
             min(state.LastInput+p.MaximumCommandChange,requested))));
         if abs(requested-u)<1e-12 || (requested-u)*e<0
@@ -139,7 +126,7 @@ classdef Controller
             'SensorSampleTimeSeconds',v(11),'DelayWhole',v(12),'DelayFraction',v(13));
         % Native C/GMRES uses Euler integration and continuous-time costates.
         % This rate reconstructs the existing sampled predictor exactly at Ts.
-        rate=(aeropendulum_control.Controller.predict(x,u,p)-x)/p.SampleTimeSeconds;
+        rate=(AeropendulumController.predict(x,u,p)-x)/p.SampleTimeSeconds;
         end
 
         function cost = mpc_cost(~,x,u,du,reference)
@@ -158,7 +145,7 @@ classdef Controller
         end
 
         function [u,state,exitFlag] = nmpc_step(state,target,measurement,p,spec)
-        state=aeropendulum_control.Controller.observe_reference(state,target,measurement,p);
+        state=AeropendulumController.observe_reference(state,target,measurement,p);
         exitFlag=-1; u=0;
         if ~state.Valid, return; end
         if target==0 && state.ReferenceAngle==0 && state.ReferenceRate==0
@@ -169,11 +156,11 @@ classdef Controller
         end
         reference=state.ReferenceAngle; rate=state.ReferenceRate;
         equilibrium=max(0,min(1, ...
-            aeropendulum_control.Controller.invert_actuator(p.Gravity*sin(target),p)));
+            AeropendulumController.invert_actuator(p.Gravity*sin(target),p)));
         preview=zeros(5*(spec.PredictionHorizon+1),1);
         for index=1:spec.PredictionHorizon+1
             preview((index-1)*5+(1:5))=[reference;rate;equilibrium;p.MaximumAngle;100];
-            [reference,rate]=aeropendulum_control.Controller.reference_step(reference,rate,target,p);
+            [reference,rate]=AeropendulumController.reference_step(reference,rate,target,p);
         end
         preview(end)=200;
         state.MpcData.StageParameter=preview;
@@ -202,7 +189,7 @@ classdef Controller
 end
 
 function next = observer_transition(x,history,u,p)
-predicted=aeropendulum_control.Controller.predict([x;history],u,p);
+predicted=AeropendulumController.predict([x;history],u,p);
 next=predicted(1:4);
 end
 

@@ -305,6 +305,6 @@ function result = design_filter(cfg, dynamics, noise)
 requirements = struct('SampleRateHz', cfg.mcu.sampleRateHz, ...
     'ProtectedBandUpperHz', 3*max([dynamics.BandwidthHz dynamics.BandwidthUpperConfidenceHz]), ...
     'NoiseLimits', cfg.validation.noiseProfile);
-policy = AeropendulumFilterDesignPolicy(cfg, dynamics, noise);
+policy = measurement_filtering.RecordedStepFilterDesignPolicy(cfg,dynamics,noise,find(string({cfg.outputs.name})=="rawPitchAngle",1));
 result = measurement_filtering.MeasurementFilterDesigner(cfg.measurementFilter, requirements, policy).run();
 end

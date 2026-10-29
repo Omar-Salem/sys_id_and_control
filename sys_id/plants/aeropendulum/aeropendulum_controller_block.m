@@ -21,9 +21,9 @@ function start(block)
 p=block.DialogPrm(2).Data;
 candidate=block.DialogPrm(1).Data;
 if candidate.Family=="nmpc"
-    initial=aeropendulum_control.Controller.initial_state(p,0,candidate.Specification.InitialOnlineData);
+    initial=AeropendulumController.initial_state(p,0,candidate.Specification.InitialOnlineData);
 else
-    initial=aeropendulum_control.Controller.initial_state(p,0);
+    initial=AeropendulumController.initial_state(p,0);
 end
 data=struct('State',initial,'NextState',initial);
 set_param(block.BlockHandle,'UserData',data);
@@ -35,12 +35,12 @@ candidate=block.DialogPrm(1).Data; p=block.DialogPrm(2).Data;
 reference=block.InputPort(1).Data; measurement=block.InputPort(2).Data;
 previous=data.State.LastInput; flag=1; started=tic;
 if candidate.Family=="nmpc"
-    [u,next,flag]=aeropendulum_control.Controller.nmpc_step(data.State,reference,measurement,p,candidate.Specification);
+    [u,next,flag]=AeropendulumController.nmpc_step(data.State,reference,measurement,p,candidate.Specification);
 else
-    [u,next]=aeropendulum_control.Controller.inverse_step(data.State,reference,measurement,p,candidate.Specification);
+    [u,next]=AeropendulumController.inverse_step(data.State,reference,measurement,p,candidate.Specification);
 end
 seconds=toc(started);
-[command,next.LastInput]=aeropendulum_control.Controller.quantize_command(u,previous,p,next.Valid);
+[command,next.LastInput]=AeropendulumController.quantize_command(u,previous,p,next.Valid);
 reason=0;
 if ~next.Valid || ~isfinite(u)
     if ~isfinite(measurement), reason=1;

@@ -5,8 +5,9 @@ end
 function testExtendsOneContinuousStepUntilFinalWindowsStabilize(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, [1 1.03 .99 .99 .99 .99], .001, varargin{:});
-capture = AeropendulumNoiseAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
-result = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
+capture = NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile, ...
+    @(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture),read, UseBackgroundAssessment=false);
+result = NoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 verifyTrue(testCase, result.SteadyState.Established);
 verifyFalse(testCase, capture.ObservationLimitReached);
 verifyEqual(testCase, height(result.FreeWindowSummary), 4);
@@ -19,10 +20,11 @@ end
 function testFilterReplayLocksTheAdaptiveAcceptedInterval(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, [1 1.03 .99 .99 .99 .99], .001, varargin{:});
-capture = AeropendulumNoiseAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
-noise = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
+capture = NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile, ...
+    @(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture),read, UseBackgroundAssessment=false);
+noise = NoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 noise.FreeCapture = capture;
-policy = AeropendulumFilterDesignPolicy(cfg, dynamics, noise);
+policy = measurement_filtering.RecordedStepFilterDesignPolicy(cfg,dynamics,noise,find(string({cfg.outputs.name})=="rawPitchAngle",1));
 evidence = policy.prepare();
 verifyEqual(testCase, height(evidence.Assessment.FreeWindowSummary), 4);
 output = capture.RawRun.y(:,1);
@@ -36,8 +38,9 @@ end
 function testStopsAtCapAndKeepsAllFailedWindows(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, [1 1.03 1 1.03 1 1.03], .001, varargin{:});
-capture = AeropendulumNoiseAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
-result = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
+capture = NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile, ...
+    @(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture),read, UseBackgroundAssessment=false);
+result = NoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 verifyTrue(testCase, capture.ObservationLimitReached);
 verifyFalse(testCase, result.SteadyState.Established);
 verifyEqual(testCase, height(result.FreeWindowSummary), 6);
@@ -51,8 +54,9 @@ end
 function testDoesNotExtendToSearchForQuietWindows(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, ones(1,6), .06, varargin{:});
-capture = AeropendulumNoiseAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
-result = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
+capture = NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile, ...
+    @(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture),read, UseBackgroundAssessment=false);
+result = NoiseProfileAnalysis.analyze_captures(cfg, dynamics, capture);
 verifyTrue(testCase, result.SteadyState.Established);
 verifyFalse(testCase, result.SignalIsClean);
 verifyEqual(testCase, height(result.FreeWindowSummary), 3);
@@ -62,12 +66,13 @@ end
 function testAdaptivePreparationReusesOnlyAnEstablishedStep(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) simulate(cfg, dynamics, profile, ones(1,6), .001, varargin{:});
-capture = AeropendulumNoiseAcquisition.run(cfg, protocol, dynamics, profile, read, UseBackgroundAssessment=false);
+capture = NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile, ...
+    @(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture),read, UseBackgroundAssessment=false);
 dynamics.RawRun = capture.RawRun;
 dynamics.TimeSeconds = signals.RunData.elapsed_time_seconds(capture.RawRun.t);
 start = find(capture.RawRun.u==1133,1);
 dynamics.StepStartTime = dynamics.TimeSeconds(start);
-analysis = AeropendulumNoiseProfileAnalysis(cfg, protocol, dynamics);
+analysis = NoiseProfileAnalysis(AeropendulumNoiseProfilePolicy(dynamics),cfg,protocol,dynamics);
 reused = analysis.prepare_adaptive_free_capture(@(~,~,~,~) error('Test:UnexpectedAcquisition','Reuse expected.'));
 verifyEqual(testCase, reused.RawRun, capture.RawRun);
 end
@@ -109,8 +114,9 @@ end
 function testBackgroundAssessmentPreservesCapAndFinalEvidence(testCase)
 [cfg, protocol, dynamics, profile] = fixture();
 read = @(varargin) background_simulation(cfg,dynamics,profile,varargin{:});
-capture = AeropendulumNoiseAcquisition.run(cfg,protocol,dynamics,profile,read);
-assessment = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture);
+capture = NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile, ...
+    @(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture),read);
+assessment = NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture);
 verifyTrue(testCase,assessment.SteadyState.Established);
 verifyFalse(testCase,capture.ObservationLimitReached);
 verifyLessThanOrEqual(testCase,numel(capture.SettledIndices),6*profile.WindowSampleCount);

@@ -1,24 +1,29 @@
-classdef AeropendulumFilterDesignPolicy < measurement_filtering.MeasurementFilterDesignPolicy
-    % Pendulum channel selection and fixed free-step steady-window replay.
+classdef RecordedStepFilterDesignPolicy < measurement_filtering.MeasurementFilterDesignPolicy
+    % Replay a recorded step on its frozen operational steady interval.
     properties (Access = private)
         Config
         Dynamics
         Capture
+        RawColumn
         OperationalAssessment
     end
     methods
-        function obj = AeropendulumFilterDesignPolicy(cfg, dynamics, noise)
+        function obj = RecordedStepFilterDesignPolicy(cfg, dynamics, noise, rawColumn)
+        assert(isempty(rawColumn) || (isscalar(rawColumn) && rawColumn>=1 && ...
+            rawColumn<=numel(cfg.outputs) && string(cfg.outputs(rawColumn).signalType)=="diagnostic"), ...
+            'FilterReplay:DiagnosticSourceRequired','Filter replay requires a diagnostic source channel.');
         obj.Config = cfg;
+        obj.RawColumn=rawColumn;
         obj.Dynamics = dynamics;
         obj.Capture = noise.FreeCapture;
-        baseline = AeropendulumNoiseProfileAnalysis.analyze_captures(cfg, dynamics, obj.Capture);
+        baseline = NoiseProfileAnalysis.analyze_captures(cfg, dynamics, obj.Capture);
         obj.Capture.SteadyIndices = baseline.SteadyIndices;
         baseline.Checks.SteadyStateEstablished = baseline.SteadyState.Established;
         obj.OperationalAssessment = obj.normalize(baseline);
         end
 
         function evidence = prepare(obj)
-        column = find(string({obj.Config.outputs.name}) == "rawPitchAngle", 1);
+        column = obj.RawColumn;
         output = [];
         if ~isempty(column) && size(obj.Capture.RawRun.y, 2) >= column
             output = double(obj.Capture.RawRun.y(:, column));
@@ -30,7 +35,7 @@ classdef AeropendulumFilterDesignPolicy < measurement_filtering.MeasurementFilte
         function assessment = assess(obj, output)
         capture = obj.Capture;
         capture.RawRun.y(:, 1) = output;
-        assessment = obj.normalize(AeropendulumNoiseProfileAnalysis.analyze_captures( ...
+        assessment = obj.normalize(NoiseProfileAnalysis.analyze_captures( ...
             obj.Config, obj.Dynamics, capture));
         end
     end
@@ -46,8 +51,7 @@ classdef AeropendulumFilterDesignPolicy < measurement_filtering.MeasurementFilte
             result.WindowsResolved = assessment.SteadyState.Established && ...
                 height(result.WindowSummary) >= obj.Config.validation.noiseProfile.steadyWindow.minimumConsecutiveWindows && ...
                 all(result.WindowSummary.SpectralBandResolved);
-            result.WindowSummary.RmsNoise = result.WindowSummary.RmsNoiseRadians;
-            result.WindowSummary.InBandRmsNoise = result.WindowSummary.InBandRmsRadians;
+            result.WindowSummary.InBandRmsNoise = result.WindowSummary.InBandRms;
         end
         result.Spectrum = assessment.Off.Spectrum;
         if ~isempty(assessment.Free)

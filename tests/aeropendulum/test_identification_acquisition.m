@@ -12,7 +12,7 @@ end
 
 function testMappedExperimentsIncludeTrainingRampButKeepHeldOutSplitsSeparate(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();path=checkpoint(testCase);
-result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(path);
+result=prepare_identification(cfg,protocol,evidence,dynamics,path);
 verifyEqual(testCase,numel(result.RawRuns),15);
 verifyEqual(testCase,numel(result.Training.ExperimentName),6);
 verifyEqual(testCase,numel(result.ExcitationTraining.ExperimentName),5);
@@ -40,10 +40,10 @@ original=evidence.rawRun;
 evidence.rawRun.t=[original.t;original.t(end)+(1:500)'*1e4];
 evidence.rawRun.u=[original.u;1000*ones(500,1)];
 evidence.rawRun.y=[original.y;repmat(original.y(end,:),500,1)];
-result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(checkpoint(testCase));
+result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
 verifyEqual(testCase,numel(result.Training.InputData{end}),numel(original.t));
 verifyEqual(testCase,result.CalibrationRawRun,evidence.rawRun);
-rich=AeropendulumIdentificationAcquirer.richness_data(result);
+rich=AeropendulumIdentificationDataset.richness_data(result);
 first=result.Profile.MotorOffBaselineSampleCount+result.Profile.PoweredPreparationSampleCount+1;
 verifyEqual(testCase,rich.Training.InputData{1},result.ExcitationTraining.InputData{1}(first:end,:));
 verifyEqual(testCase,rich.Validation.InputData{1},result.Validation.InputData{1}(first:end,:));
@@ -51,7 +51,7 @@ end
 
 function testPoweredPreparationAndAngleLocalTrainingAreRetained(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
-result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(checkpoint(testCase));
+result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
 prefix=result.Profile.MotorOffBaselineSampleCount;
 preparation=result.Profile.PoweredPreparationSampleCount;
 verifyEqual(testCase,prefix,200);verifyEqual(testCase,preparation,20);
@@ -83,7 +83,7 @@ function testUnavailableTargetsAboveRequestedExcursionAreNotInvented(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 cfg.safeStep.maximumExcursionFromHangingDegrees=30;
 evidence.Result.Targets.AscendingCommandUs(3:4)=NaN;
-result=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response).run(checkpoint(testCase));
+result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
 verifyEqual(testCase,result.Profile.MappedAnglesDegrees,[15;30]);
 for index=1:15
  verifyLessThanOrEqual(testCase,max(double(result.RawRuns{index}.u)),1130);
@@ -102,14 +102,14 @@ function testMissingRequestedCoverageStopsBeforeAcquisition(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 cfg.safeStep.maximumExcursionFromHangingDegrees=50;
 evidence.Result.Targets.AscendingCommandUs(3:4)=NaN;
-acquirer=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response);
-verifyError(testCase,@() acquirer.run(checkpoint(testCase)),'Identification:MissingRequestedCoverage');
+
+verifyError(testCase,@() prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase)),'Identification:MissingRequestedCoverage');
 end
 
 function testMapOutsideConfiguredRangeFailsBeforeAcquisition(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();cfg.actuators.upperLimit=1140;
-acquirer=AeropendulumIdentificationAcquirer(cfg,protocol,evidence,dynamics,@response);
-verifyError(testCase,@() acquirer.run(checkpoint(testCase)),'Identification:MapCommandRange');
+
+verifyError(testCase,@() prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase)),'Identification:MapCommandRange');
 end
 
 function testDefaultSharedPolicyPreservesDcMotorProfiles(testCase)
@@ -145,4 +145,17 @@ targets=table([15;30;45;60],[1115;1130;1145;1160], ...
 map=struct('ReferenceStable',true,'Targets',targets,'BaselinePitchRadians',1.6);
 raw=response(cfg,protocol,repelem([1000;1115;1160;1000],200),'fixture');
 evidence=struct('Result',map,'rawRun',raw,'plan',struct('LevelsUs',[1000;1115;1160;1000],'SamplesPerLevel',200));
+end
+
+function result = prepare_identification(cfg,protocol,evidence,dynamics,path)
+policy=AeropendulumIdentificationPolicy(evidence.Result,cfg.safeStep.maximumExcursionFromHangingDegrees);
+captures=cell(0,1);
+save(path,'captures','-append');
+acquirer=IdentificationDataAcquirer(policy,cfg,protocol,dynamics,@response, ...
+    @(raw) AeropendulumIdentificationDataset.record_capture(path,raw));
+acquired=acquirer.run();
+saved=load(path,'captures');
+result=AeropendulumIdentificationDataset.prepare(cfg,evidence,acquired,saved.captures);
+identification=result;
+save(path,'identification','-append');
 end

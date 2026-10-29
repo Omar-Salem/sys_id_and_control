@@ -24,9 +24,6 @@ ACTUATOR_DEFINE_FIELDS = (
     ("FULL_SCALE_LOWER_LIMIT", "fullScaleLowerLimit", "full_scale_lower_limit"),
     ("FULL_SCALE_UPPER_LIMIT", "fullScaleUpperLimit", "full_scale_upper_limit"),
 )
-GRAVITY_METERS_PER_SECOND_SQUARED = 9.80665
-CENTER_OF_MASS_ARM_MARGIN_FRACTION = 0.10
-MILLIMETERS_PER_METER = 1000.0
 
 
 def get_required_project_option(name):
@@ -414,49 +411,11 @@ def append_pin_defines(prefix, config_path, mcu_config):
             str(read_integer(config_path, pins_config, pin_name)))
 
 
-def derived_horizon_threshold_rad(config_path, project_config):
-    mcu_config = read_object(config_path, project_config, "mcu")
-    rig_config = read_object(config_path, project_config, "rig")
-    sample_rate_hz = read_positive_scalar(config_path, mcu_config, "sampleRateHz")
-    center_of_mass_arm_estimate_mm = read_positive_scalar(
-        config_path,
-        rig_config,
-        "centerOfMassArmEstimateMillimeters")
-    center_of_mass_arm_estimate_m = (
-        center_of_mass_arm_estimate_mm / MILLIMETERS_PER_METER)
-    minimum_center_of_mass_arm_m = (
-        center_of_mass_arm_estimate_m
-        * (1.0 - CENTER_OF_MASS_ARM_MARGIN_FRACTION))
-    detection_to_stop_seconds = 2.0 / sample_rate_hz
-    return (
-        0.5 * GRAVITY_METERS_PER_SECOND_SQUARED
-        / minimum_center_of_mass_arm_m
-        * (detection_to_stop_seconds ** 2))
-
-
 def read_actuator_limit_source():
     return read_project_option_choice(
         "custom_actuator_limit_source",
         {"configured", "full_scale"},
         "configured")
-
-
-def read_horizon_threshold_source(define_prefix):
-    default_value = "none"
-    if define_prefix != "AEROPENDULUM":
-        return read_project_option_choice(
-            "custom_horizon_threshold_source",
-            {"none"},
-            default_value)
-
-    return read_project_option_choice(
-        "custom_horizon_threshold_source",
-        {"derived", "none"},
-        "derived")
-
-
-def should_emit_horizon_threshold(horizon_threshold_source):
-    return horizon_threshold_source == "derived"
 
 
 def use_full_scale_input_limits(actuator_limit_source):
@@ -470,7 +429,6 @@ project_config = read_project_config(config_file)
 mcu_config = read_object(config_file, project_config, "mcu")
 actuator_configs = read_actuator_configs(config_file, project_config)
 actuator_limit_source = read_actuator_limit_source()
-horizon_threshold_source = read_horizon_threshold_source(define_prefix)
 
 control_loop_rate_hz = read_positive_integer(
     config_file,
@@ -498,13 +456,5 @@ append_actuator_defines(
     actuator_firmware_configs,
     actuator_data_type,
     config_file)
-
-if should_emit_horizon_threshold(horizon_threshold_source):
-    horizon_threshold_rad = derived_horizon_threshold_rad(
-        config_file,
-        project_config)
-    append_define(
-        f"{define_prefix}_HORIZON_THRESHOLD_RAD",
-        format_float_literal(horizon_threshold_rad, "single"))
 
 print(f"Loaded plant firmware config from {config_file}")

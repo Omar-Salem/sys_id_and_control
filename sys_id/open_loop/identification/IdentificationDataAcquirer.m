@@ -5,16 +5,18 @@ classdef IdentificationDataAcquirer
         Protocol
         SystemDynamics
         AcquireRun
+        CaptureObserver
     end
 
     methods
-        function obj = IdentificationDataAcquirer(policy, cfg, protocol, systemDynamics, acquireRun)
+        function obj = IdentificationDataAcquirer(policy, cfg, protocol, systemDynamics, acquireRun, captureObserver)
         arguments
             policy
             cfg
             protocol
             systemDynamics
             acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
+            captureObserver (1, 1) function_handle = @(rawRun) []
         end
 
         obj.Policy = policy;
@@ -22,6 +24,7 @@ classdef IdentificationDataAcquirer
         obj.Protocol = protocol;
         obj.SystemDynamics = systemDynamics;
         obj.AcquireRun = acquireRun;
+        obj.CaptureObserver = captureObserver;
         end
 
         function result = run(obj)
@@ -234,6 +237,7 @@ classdef IdentificationDataAcquirer
             protocol, ...
             inputCommand, ...
             runName);
+        obj.CaptureObserver(rawRun);
         acquisition.RunValidator.validate_acquisition( ...
             rawRun, inputCommand, protocol, cfg.mcu.sampleRateHz, runName);
         acquisition.RunValidator.validate_output_sanity(rawRun, runName, cfg);

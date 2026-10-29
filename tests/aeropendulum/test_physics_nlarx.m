@@ -38,7 +38,7 @@ end
 function testFactoryAddsSeparatePhysicsFamilyOnEveryRequestedDelay(testCase)
 root = fileparts(which('setup_sys_id_paths'));
 cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
-specs = AeropendulumModelFitting.candidates([1 2],cfg.identification.modelSelection, ...
+specs = AeropendulumModelCandidates.candidates([1 2],cfg.identification.modelSelection, ...
     [0 3],struct('MotorOffCommandUs',0,'CommandSpanUs',200));
 physics = specs(string({specs.Family})=="physics-nlarx");
 verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 1 delay 0", ...
@@ -50,7 +50,7 @@ end
 function testPipelineLongInputHistoryCandidateFitsExtraActuatorMemory(testCase)
 root = fileparts(which('setup_sys_id_paths'));
 cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
-specs = AeropendulumModelFitting.candidates(2,cfg.identification.modelSelection,3, ...
+specs = AeropendulumModelCandidates.candidates(2,cfg.identification.modelSelection,3, ...
     struct('MotorOffCommandUs',0,'CommandSpanUs',200));
 spec = specs(string({specs.Family})=="physics-nlarx-memory");
 verifyEqual(testCase,string(spec.Name),"Physics-informed NLARX na 2 nb 4 delay 3");
