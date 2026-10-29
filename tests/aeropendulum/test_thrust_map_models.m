@@ -41,7 +41,7 @@ verifyError(testCase,@() AeropendulumThrustMapModel.load(path,1200,{dataset(0)})
     'AeropendulumThrustMap:OutsideCalibration');
 end
 
-function testCandidateFactoryAndInitialization(testCase)
+function testCandidateFactoryExcludesStaticMapModels(testCase)
 root = fileparts(which('setup_sys_id_paths'));
 cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 training = dataset(0);
@@ -51,8 +51,8 @@ initial = AeropendulumModelInitializer().run(cfg,dynamics,data,training);
 data.ThrustMapInitialModel = AeropendulumThrustMapModel.initialize(initial,data.ThrustMap,training);
 verifyNumElements(testCase,data.ThrustMapInitialModel.Parameters,4);
 specs = AeropendulumModelInitializer.candidates(initial,[1 2],cfg.identification.modelSelection,[0 3],data);
-verifyEqual(testCase,nnz(string({specs.Family})=="thrust-map-idnlgrey"),2);
-verifyEqual(testCase,nnz(string({specs.Family})=="thrust-map-nlarx"),4);
+verifyEqual(testCase,nnz(string({specs.Family})=="thrust-map-idnlgrey"),0);
+verifyEqual(testCase,nnz(string({specs.Family})=="thrust-map-nlarx"),0);
 end
 
 function map = calibration()

@@ -42,7 +42,7 @@ aeropendulumValidation.ThrustMapPath = thrustMapPath;
 workflowTimer = tic;
 currentStage = "OutputSanity";
 try
-    %% Stage 1: validate output with a staircase up to the energy-bounded step.
+    %% Stage 1: validate output with a staircase up to the fixed step.
     outputSanityAnalysis = AeropendulumOutputSanityAnalysis( ...
         cfg, protocol, thrustMapFitNewton, readFromRest);
     outputSanity = outputSanityAnalysis.run();

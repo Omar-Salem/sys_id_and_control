@@ -20,10 +20,11 @@ try
     % Validate search settings and available estimator interfaces before hardware use.
     preflightNormalization = struct('MotorOffCommandUs',0, ...
         'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
-    mapPath = fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
-    preflightNormalization.ThrustMap = AeropendulumThrustMapModel.load(mapPath, ...
-        signals.ActuatorInput.lower_limit(cfg.actuators),{});
-    preflightNormalization.ThrustMapInitialModel = [];
+    % Restore when re-enabling static thrust-map candidates.
+    % mapPath = fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
+    % preflightNormalization.ThrustMap = AeropendulumThrustMapModel.load(mapPath, ...
+    %     signals.ActuatorInput.lower_limit(cfg.actuators),{});
+    % preflightNormalization.ThrustMapInitialModel = [];
     AeropendulumModelInitializer.candidates([], 1, settings, 0, preflightNormalization);
     [selection, ~, thrustMapPath] = ...
         AeropendulumStepSetup.prepare(cfg, plantRoot);
@@ -34,7 +35,7 @@ try
     outputPath = fullfile(outputDirectory, "aeropendulum_open_loop.mat");
     save(outputPath, "cfg", "settings", "selection", "thrustMapPath");
 
-    %% Stage 1: fit powered plant dynamics from the bounded step.
+    %% Stage 1: fit powered plant dynamics from the fixed step.
     dynamicsPlanner = SystemDynamicsPlanner( ...
         AeropendulumSystemDynamicsInputPolicy(selection.CommandUs), cfg, protocol);
     dynamicsPlan = dynamicsPlanner.run();

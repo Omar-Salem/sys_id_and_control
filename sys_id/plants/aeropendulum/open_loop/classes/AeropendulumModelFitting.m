@@ -8,14 +8,15 @@ classdef AeropendulumModelFitting
         test = identification.Test;
         modelData = struct("MotorOffCommandUs", 0, ...
             "CommandSpanUs", diff(identification.CommandLimits));
-        plantRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
-        mapPath = fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
-        modelData.ThrustMap = AeropendulumThrustMapModel.load(mapPath, ...
-            identification.Coordinates.InputOffsetUs,{training,validation,test});
+        % Static thrust-map candidates: uncomment together with their factory blocks.
+        % plantRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+        % mapPath = fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
+        % modelData.ThrustMap = AeropendulumThrustMapModel.load(mapPath, ...
+        %     identification.Coordinates.InputOffsetUs,{training,validation,test});
         modelInitializer = AeropendulumModelInitializer();
         initialModel = modelInitializer.run(cfg, systemDynamics, modelData, training);
-        modelData.ThrustMapInitialModel = AeropendulumThrustMapModel.initialize( ...
-            initialModel,modelData.ThrustMap,training);
+        % modelData.ThrustMapInitialModel = AeropendulumThrustMapModel.initialize( ...
+        %     initialModel,modelData.ThrustMap,training);
         firstTrainingExperiment = getexp(training,1);
         delaySampleTimeSeconds = firstTrainingExperiment.Ts;
         delaySamples = model_fitting.InputDelaySearch.from_dynamics( ...
