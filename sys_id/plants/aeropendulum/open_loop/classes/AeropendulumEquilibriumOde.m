@@ -1,0 +1,69 @@
+classdef AeropendulumEquilibriumOde
+    % Angular-equilibrium ODE initialization and continuous-plant fitting.
+    methods (Static)
+        function model = fit(data, initial, delaySamples, options, factor)
+        experiment = getexp(data,1);
+        delayed = model_fitting.DelayedNonlinearModel(initial,delaySamples,experiment.Ts);
+        fittingData = delayed.delayed_input(data);
+        if factor>1
+            fittingData = resample(fittingData,1,factor);
+        end
+        plant = nlgreyest(fittingData,initial,options);
+        % Retain the original sample clock and exact delay for validation/deployment.
+        model = model_fitting.DelayedNonlinearModel(plant,delaySamples,experiment.Ts);
+        end
+
+        function [model,calibration] = fixed_model(snapshot,baseline,normalization)
+        identification = snapshot.identification;
+        assert(identification.TrainingIncludesEquilibriumMap, ...
+            'AeropendulumOde:CalibrationNotTraining','Equilibrium calibration must belong to training.');
+        map = identification.EquilibriumMap;
+        assert(map.ReferenceStable,'AeropendulumOde:UnstableReference','Equilibrium reference must be stable.');
+        holds = map.Holds(map.Holds.Stable & map.Holds.Direction=="Ascending",:);
+        assert(height(holds)>=3,'AeropendulumOde:InsufficientEquilibria', ...
+            'At least three stable ascending equilibria are required.');
+        deadband = (map.Deadzone.LowerBoundUs-identification.Coordinates.InputOffsetUs)/normalization.CommandSpanUs;
+        command = (holds.CommandUs-identification.Coordinates.InputOffsetUs)/normalization.CommandSpanUs;
+        effective = max(0,command-deadband);
+        validateattributes(deadband,{'numeric'},{'scalar','finite','nonnegative'});
+        assert(all(effective>0),'AeropendulumOde:InvalidPoweredHolds','Powered equilibria must exceed deadband.');
+        outputs = identification.Training.OutputData;
+        if ~iscell(outputs), outputs={outputs}; end
+        angles = vertcat(outputs{:});
+        [~,peak] = max(abs(angles));
+        direction = sign(angles(peak));
+        coefficients = lsqnonneg([ones(size(effective)),effective,effective.^2], ...
+            sin(deg2rad(holds.AngleFromHangingDegrees)));
+        modelData = normalization;
+        modelData.NormalizedDeadband = deadband;
+        modelData.Direction = direction;
+        parameters = baseline.Parameters;
+        % Correct the local natural-frequency seed for gravity curvature at the step equilibrium.
+        equilibriumAngle = snapshot.systemDynamics.YDelta;
+        curvature = cos(equilibriumAngle);
+        validateattributes(curvature,{'numeric'},{'scalar','finite','positive'});
+        gravity = parameters(1).Value/curvature;
+        model = idnlgrey('aeropendulum_equilibrium_eom',[1 1 3], ...
+            [gravity;parameters(2).Value;coefficients;parameters(5).Value], ...
+            zeros(3,numel(identification.Training.ExperimentName)),0);
+        model.FileArgument = {modelData};
+        names = {'gravityGain','damping','onsetRatio','linearRatio','quadraticRatio', ...
+            'actuatorTimeConstantSeconds'};
+        for index = 1:numel(names)
+            model.Parameters(index).Name = names{index};
+            model.Parameters(index).Minimum = 0;
+            model.Parameters(index).Fixed = index>=3 && index<=5;
+        end
+        model.Parameters(1).Minimum = eps;
+        model.Parameters(6).Minimum = parameters(5).Minimum;
+        model.Parameters(6).Maximum = parameters(5).Maximum;
+        model.InputName = baseline.InputName;model.InputUnit = baseline.InputUnit;
+        model.OutputName = baseline.OutputName;model.OutputUnit = baseline.OutputUnit;
+        model.TimeUnit = 's';
+        model.Notes = {'Measured angular-equilibrium onset; nonnegative actuator ratios and dissipative damping.'; ...
+            'Calibration belongs to training. Filtered measurements only; no static thrust map.'};
+        calibration = struct('Holds',holds,'NormalizedDeadband',deadband, ...
+            'Direction',direction,'Coefficients',coefficients,'GravitySeed',gravity);
+        end
+    end
+end

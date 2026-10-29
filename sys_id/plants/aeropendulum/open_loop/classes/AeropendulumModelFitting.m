@@ -17,6 +17,10 @@ classdef AeropendulumModelFitting
         initialModel = modelInitializer.run(cfg, systemDynamics, modelData, training);
         % modelData.ThrustMapInitialModel = AeropendulumThrustMapModel.initialize( ...
         %     initialModel,modelData.ThrustMap,training);
+        trainingSnapshot = struct('identification',identification,'systemDynamics',systemDynamics);
+        [equilibriumModel,equilibriumCalibration] = AeropendulumEquilibriumOde.fixed_model( ...
+            trainingSnapshot,initialModel,modelData);
+        modelData.EquilibriumCalibration = equilibriumCalibration;
         firstTrainingExperiment = getexp(training,1);
         delaySampleTimeSeconds = firstTrainingExperiment.Ts;
         delaySamples = model_fitting.InputDelaySearch.from_dynamics( ...
@@ -25,7 +29,7 @@ classdef AeropendulumModelFitting
             systemDynamics.InputDelay, 100*systemDynamics.ConfidenceLevel, ...
             systemDynamics.InputDelayLowerConfidence, systemDynamics.InputDelayUpperConfidence, ...
             mat2str(delaySamples), numel(delaySamples));
-        specifications = AeropendulumModelInitializer.candidates(initialModel, richness.CandidateOrders, settings, delaySamples, modelData);
+        specifications = AeropendulumModelInitializer.candidates(initialModel, richness.CandidateOrders, settings, delaySamples, modelData, equilibriumModel);
 
         modelFitter = model_fitting.NonlinearModelComparison();
         selectionSettings = struct('MinimumValidationFitPercent', settings.minimumValidationFitPercent, ...

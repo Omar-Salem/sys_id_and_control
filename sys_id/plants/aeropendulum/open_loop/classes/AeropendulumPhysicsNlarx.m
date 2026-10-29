@@ -1,15 +1,30 @@
 classdef AeropendulumPhysicsNlarx
     % Local small-angle dynamics with nonlinear actuator features.
     methods (Static)
-        function model = fit(data, order, delay, normalization, options)
-        regressors = AeropendulumPhysicsNlarx.regressors(data, order, delay, normalization);
+        function model = fit(data, order, delay, normalization, options, inputOrder)
+        arguments
+            data
+            order
+            delay
+            normalization struct
+            options
+            inputOrder (1,1) double {mustBeInteger,mustBePositive} = order
+        end
+        regressors = AeropendulumPhysicsNlarx.regressors(data, order, delay, normalization, inputOrder);
         model = nlarx(data, regressors, idLinear, options);
         model.Notes = {'Small-angle physics-informed regressors: angle history, normalized command and its square.'; ...
             'Output history represents local inertia, damping and linearized gravity; no independent near-redundant sine coefficient.'; ...
             'Actuator coefficients are estimated from training data; no fixed deadband is imposed. Nonlinear gravity is retained in the separate EOM candidate.'};
         end
 
-        function regressors = regressors(data, order, delay, normalization)
+        function regressors = regressors(data, order, delay, normalization, inputOrder)
+        arguments
+            data
+            order
+            delay
+            normalization struct
+            inputOrder (1,1) double {mustBeInteger,mustBePositive} = order
+        end
         validateattributes(order, {'numeric'}, {'scalar','finite','integer','positive'});
         validateattributes(delay, {'numeric'}, {'scalar','finite','integer','nonnegative'});
         validateattributes(normalization.CommandSpanUs, {'numeric'}, {'scalar','finite','positive'});
@@ -18,7 +33,7 @@ classdef AeropendulumPhysicsNlarx
             error('AeropendulumPhysicsNlarx:SingleChannelRequired', ...
                 'Physics-informed pendulum regressors require one input and one filtered angle output.');
         end
-        inputLags = delay+(0:order-1);
+        inputLags = delay+(0:inputOrder-1);
         off = normalization.MotorOffCommandUs;
         span = normalization.CommandSpanUs;
         regressors = [ ...
