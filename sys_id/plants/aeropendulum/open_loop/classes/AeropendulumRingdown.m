@@ -42,7 +42,7 @@ classdef AeropendulumRingdown
             rawRuns{index,1}=struct('t',raw.t(first:end),'u',raw.u(first:end,:),'y',raw.y(first:end,:));
             save(path,'baseline','rawRuns','-append');
         end
-        result=AeropendulumRingdown.analyze(cfg,rawRuns,baseline,noiseSigma);
+        result=AeropendulumRingdown.analyze(cfg,rawRuns,baseline,noiseSigma,dynamics);
         save(path,'result','-append');
         fprintf('Ring-down: %s\n',result.Reason);
         if ~isempty(result.Candidates)
@@ -56,18 +56,21 @@ classdef AeropendulumRingdown
         end
         end
 
-        function result = analyze(cfg,rawRuns,baseline,noiseSigma)
+        function result = analyze(cfg,rawRuns,baseline,noiseSigma,dynamics)
         arguments
             cfg struct
             rawRuns cell
             baseline (1,1) double {mustBeFinite}
-            noiseSigma (1,1) double {mustBeFinite,mustBeNonnegative} = 0
+            noiseSigma (1,1) double {mustBeFinite,mustBeNonnegative}
+            dynamics struct
         end
-        result=struct('Usable',false,'Reason',"Insufficient oscillatory releases", ...
+        result=struct('Usable',false,'Reason',"Insufficient releases", ...
             'Training',[],'Validation',[],'Candidates',table,'GravityGain',NaN, ...
             'Damping',NaN,'Coulomb',0,'QuadraticDrag',0,'FrictionSpeedScale',1,'NaturalFrequencyRadPerSecond',NaN,'DampingRatio',NaN, ...
             'MomentOfInertiaKgM2',NaN,'BaselineNoiseSigma',noiseSigma,'RawRuns',{rawRuns});
-        data=cell(numel(rawRuns),1); frequencies=nan(numel(rawRuns),1);
+        data=cell(numel(rawRuns),1);
+        frequency=dynamics.NaturalFrequencyRadPerSecond;
+        validateattributes(frequency,{'numeric'},{'scalar','positive','finite'});
         fs=cfg.mcu.sampleRateHz;
         off=signals.ActuatorInput.lower_limit(cfg.actuators);
         for index=1:numel(rawRuns)
@@ -77,23 +80,16 @@ classdef AeropendulumRingdown
             acquisition.RunValidator.validate_finite_vector(y,'y','ring-down');
             threshold=max(sqrt(eps)*max([1;abs(y)]), ...
                 cfg.validation.movementDiscovery.minimumResponseToNoiseRatio*noiseSigma);
-            [positive,up]=findpeaks(y,'MinPeakProminence',threshold);
-            [negative,down]=findpeaks(-y,'MinPeakProminence',threshold);
-            up=up(positive>threshold); down=down(negative>threshold);
-            if numel(up)<3 || numel(down)<2
-                result.Reason="Release "+index+" lacks three resolved positive peaks and two negative peaks; no mechanical seed accepted.";
+            if range(y)<=threshold
+                result.Reason="Release "+index+" has no resolved motion above baseline noise; no mechanical seed accepted.";
                 return
             end
-            frequencies(index)=2*pi*fs/median(diff(up));
-            % Begin at a measured turning point: zero rate, no hand-held plateau.
-            first=min(up(1),down(1));
-            data{index}=iddata(y(first:end),zeros(numel(y)-first+1,1),1/fs);
+            data{index}=iddata(y,zeros(numel(y),1),1/fs);
             data{index}.ExperimentName={sprintf('ringdown_%d',index)};
         end
         if numel(data)<3, return; end
         result.Training=merge(data{1:end-1});
         result.Validation=data{end};
-        frequency=median(frequencies(1:end-1));
         families=["Viscous";"Viscous + smooth Coulomb";"Viscous + quadratic drag"];
         fits=cell(3,1); validationError=inf(3,1); failures=strings(3,1);
         options=nlgreyestOptions('Display','off');
@@ -103,7 +99,9 @@ classdef AeropendulumRingdown
             try
                 initial=zeros(3,numel(data)-1);
                 for experiment=1:numel(data)-1
-                    initial(1,experiment)=data{experiment}.OutputData(1);
+                    samples=data{experiment}.OutputData;
+                    initial(1,experiment)=samples(1);
+                    initial(2,experiment)=(samples(2)-samples(1))*fs;
                 end
                 model=idnlgrey('aeropendulum_equilibrium_eom',[1 1 3], ...
                     [frequency^2;.1*frequency;0;0;0;.1;0;0],initial,0);
@@ -122,7 +120,7 @@ classdef AeropendulumRingdown
                 values=[fitted.Parameters.Value];
                 held=result.Validation.OutputData;
                 time=(0:numel(held)-1)'/fs;
-                [~,states]=ode45(@(t,x) ringdown_rate(t,x,values,speedScale),time,[held(1);0;0]);
+                [~,states]=ode45(@(t,x) ringdown_rate(t,x,values,speedScale),time,[held(1);(held(2)-held(1))*fs;0]);
                 validationError(index)=sqrt(mean((held-states(:,1)).^2));
                 fits{index}=fitted;
             catch exception

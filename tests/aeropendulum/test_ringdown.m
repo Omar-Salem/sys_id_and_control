@@ -50,19 +50,19 @@ end
 
 function testStationaryTailCannotSeedMechanics(testCase)
 [cfg,runs]=fixture(false);
-result=AeropendulumRingdown.analyze(cfg,runs,1.6);
+result=AeropendulumRingdown.analyze(cfg,runs,1.6,0,struct('NaturalFrequencyRadPerSecond',3));
 verifyFalse(testCase,result.Usable);
 verifyTrue(testCase,isnan(result.GravityGain));
 end
 
 function testPoweredDataIsRejected(testCase)
 [cfg,runs]=fixture(false);runs{1}.u(:)=1100;
-verifyError(testCase,@() AeropendulumRingdown.analyze(cfg,runs,1.6),'Ringdown:PoweredCapture');
+verifyError(testCase,@() AeropendulumRingdown.analyze(cfg,runs,1.6,0,struct('NaturalFrequencyRadPerSecond',3)),'Ringdown:PoweredCapture');
 end
 
 function testSyntheticDecayIdentifiesMechanicsAndHoldsOutRelease(testCase)
 [cfg,runs]=fixture(true);
-result=AeropendulumRingdown.analyze(cfg,runs,1.6);
+result=AeropendulumRingdown.analyze(cfg,runs,1.6,0,struct('NaturalFrequencyRadPerSecond',3));
 assertTrue(testCase,result.Usable,result.Reason);
 verifyEqual(testCase,result.GravityGain,9,'RelTol',.05);
 verifyEqual(testCase,result.Damping,.3,'RelTol',.15);
@@ -71,10 +71,23 @@ verifyEqual(testCase,numel(result.Validation.ExperimentName),1);
 verifyTrue(testCase,isnan(result.MomentOfInertiaKgM2));
 end
 
+function testShortDecayDoesNotRequireMultiplePeaks(testCase)
+[cfg,runs]=fixture(true);
+for index=1:numel(runs)
+    runs{index}.t=runs{index}.t(1:80);
+    runs{index}.u=runs{index}.u(1:80,:);
+    runs{index}.y=runs{index}.y(1:80,:);
+end
+result=AeropendulumRingdown.analyze(cfg,runs,1.6,0,struct('NaturalFrequencyRadPerSecond',3));
+assertTrue(testCase,result.Usable,result.Reason);
+verifyEqual(testCase,result.GravityGain,9,'RelTol',.1);
+end
+
 function [cfg,runs] = fixture(moving)
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id/plants/aeropendulum/config.json'));
 cfg.mcu.sampleRateHz=50;
+cfg.safeStep.maximumExcursionFromHangingDegrees=50;
 cfg.identification.modelSelection.maximumFitIterations=20;
 time=(0:1/50:18)';runs=cell(3,1);
 for index=1:3
