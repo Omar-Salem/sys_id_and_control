@@ -34,27 +34,6 @@ verifyEqual(testCase, result.WorstCaseRelativeError, .25, 'AbsTol', 1e-10);
 verifyEqual(testCase, max(result.FamilyRelativeErrorEnvelope, [], 'omitnan'), 0, 'AbsTol', 1e-12);
 end
 
-function testDefaultSimulationSupportsNonlinearGreyBox(testCase)
-normalization = struct('MotorOffCommandUs', 0, 'CommandSpanUs', 200,'FrictionSpeedScale',.02,'NormalizedDeadband',.1,'Direction',1);
-model = idnlgrey('aeropendulum_equilibrium_eom', [1 1 3], ...
-    [20; 1; 0; .1; .15; .2;0;0], zeros(3, 2), 0);
-model.FileArgument = {normalization};
-t = (0:.02:4).';
-u = 80 + 40 * sin(2*t);
-[~, x] = ode45(@(time, state) aeropendulum_equilibrium_eom( ...
-    time, state, interp1(t, u, time, 'previous', 'extrap'), ...
-    20, 1, 0, .1, .15, .2, 0, 0, {normalization}), t, zeros(3, 1));
-data = iddata(x(:, 1), u, .02);
-candidates = struct('Name', {"A", "B"}, 'Family', {"A", "B"}, 'Model', {model, model});
-fit = struct('Candidates', candidates, 'FamilyFinalists', candidates, 'BestModel', model);
-identification = struct('Training', merge(data, data), 'Validation', merge(data, data));
-[~, ~, settings] = fixture();
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
-result = estimator.run(fit, identification, settings);
-verifyEqual(testCase, max(result.FamilyRelativeErrorEnvelope, [], 'omitnan'), 0, 'AbsTol', 1e-10);
-verifyTrue(testCase, isfinite(result.WorstCaseRelativeError));
-end
-
 function testAlgorithmDefaultsSupportNormalCall(testCase)
 [fit, data, ~] = fixture();
 estimator = model_fitting.NonlinearModelUncertaintyEstimator();

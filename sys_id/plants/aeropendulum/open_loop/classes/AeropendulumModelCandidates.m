@@ -1,35 +1,22 @@
 classdef AeropendulumModelCandidates
     % Plant-specific model structures and fitting-source identity.
     methods (Static)
-        function specifications = candidates(candidateOrders, settings, delaySamples, modelData, equilibriumModel)
+        function specifications = candidates(candidateOrders, settings, delaySamples, modelData)
         arguments
             candidateOrders
             settings
             delaySamples (1, :) double {mustBeFinite, mustBeInteger, mustBeNonnegative}
             modelData struct
-            equilibriumModel = []
         end
         validateattributes(modelData.CommandSpanUs, {'numeric'}, {'scalar','finite','positive'});
         validateattributes(modelData.MotorOffCommandUs, {'numeric'}, {'scalar','finite'});
         validateattributes(candidateOrders, {'numeric'}, ...
             {'vector', 'integer', 'positive', 'finite'});
-        validateattributes(settings.nonlinearUnits, {'numeric'}, ...
-            {'scalar', 'integer', 'positive', 'finite'});
         validateattributes(settings.maximumFitIterations, {'numeric'}, ...
             {'scalar', 'integer', 'positive', 'finite'});
-        greyOptions = nlgreyestOptions('Display', 'off');
-        greyOptions.SearchOptions.MaxIterations = settings.maximumFitIterations;
         arxOptions = nlarxOptions('Display', 'off', 'Focus', 'simulation');
         arxOptions.SearchOptions.MaxIterations = settings.maximumFitIterations;
-        hwOptions = nlhwOptions('Display', 'off');
-        hwOptions.SearchOptions.MaxIterations = settings.maximumFitIterations;
         specifications = struct('Name', {}, 'Family', {}, 'Fit', {});
-        for delay = unique(delaySamples)
-            specifications(end+1) = struct('Name', "Equilibrium-curve ODE delay " + delay, ...
-                'Family', "equilibrium-idnlgrey", ...
-                'Fit', @(data) AeropendulumEquilibriumOde.fit( ...
-                    data,equilibriumModel,delay,greyOptions,5)); %#ok<AGROW>
-        end
         for order = candidateOrders(:).'
           for delay = unique(delaySamples)
             specifications(end + 1) = struct( ...
@@ -47,11 +34,6 @@ classdef AeropendulumModelCandidates
                     'Fit', @(data) AeropendulumPhysicsNlarx.fit( ...
                         data,order+1,delay,modelData,arxOptions,2*order)); %#ok<AGROW>
             end
-            specifications(end + 1) = struct( ...
-                'Name', "Hammerstein-Wiener order " + order + " delay " + delay, 'Family', "nlhw", ...
-                'Fit', @(data) nlhw(data, [order order delay], ...
-                    idSigmoidNetwork(settings.nonlinearUnits), ...
-                    idSigmoidNetwork(settings.nonlinearUnits), hwOptions)); %#ok<AGROW>
           end
         end
         end
@@ -66,8 +48,6 @@ classdef AeropendulumModelCandidates
             dir(which('execution.run_candidates')); ...
             dir(fullfile(plantRoot,'open_loop','classes','*Model*.m')); ...
             dir(fullfile(plantRoot,'open_loop','classes','*Nlarx*.m')); ...
-            dir(fullfile(plantRoot,'open_loop','classes','*Ode*.m')); ...
-            dir(fullfile(plantRoot,'aeropendulum*eom.m')); ...
             dir(which('execution.CandidateCheckpoint'))];
         sources=cell(numel(files),2);
         for k=1:numel(files)

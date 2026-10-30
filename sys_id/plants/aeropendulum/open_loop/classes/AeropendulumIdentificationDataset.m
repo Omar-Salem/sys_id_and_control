@@ -10,15 +10,6 @@ classdef AeropendulumIdentificationDataset
         validateattributes(maximumCommand, {'numeric'}, {'scalar', 'finite', '>', baselineCommand});
         baselineAngle = double(map.BaselinePitchRadians);
         validateattributes(baselineAngle, {'numeric'}, {'scalar', 'finite'});
-        dynamicExperimentCount = numel(identification.Training.ExperimentName);
-        ramp = AeropendulumIdentificationDataset.calibration_training_run(evidence.rawRun,evidence.plan);
-        fprintf('Calibration training excludes %d trailing motor-off samples.\n',numel(evidence.rawRun.t)-numel(ramp.t));
-        acquisition.RunValidator.validate_finite_vector( ...
-            signals.RunData.primary_output(ramp),'y','equilibrium-map training');
-        rampData = iddata(double(signals.RunData.primary_output(ramp)),double(ramp.u),1/cfg.mcu.sampleRateHz);
-        identification=IdentificationDataset.append_training(identification,rampData, ...
-            signals.RunData.elapsed_time_seconds(ramp.t),ramp.u,'equilibrium_map_training');
-        fprintf('Added equilibrium ramp as one training experiment (%.1f s); validation and test exclude it.\n',numel(ramp.t)/cfg.mcu.sampleRateHz);
         for index = 1:numel(identification.DataSets)
             data = identification.DataSets(index).IdData;
             data=IdentificationDataset.normalize(data,baselineCommand,baselineAngle,@(y) unwrap(double(y)));
@@ -29,15 +20,13 @@ classdef AeropendulumIdentificationDataset
             identification.DataSets(index).OutputSamples = data.OutputData;
         end
         identification.Training = identification.DataSets(1).IdData;
-        identification.ExcitationTraining = getexp(identification.Training,1:dynamicExperimentCount);
+        identification.ExcitationTraining = identification.Training;
         identification.Validation = identification.DataSets(2).IdData;
         identification.Extrapolation = identification.DataSets(3).IdData;
         identification.Test = identification.Extrapolation;
         identification.CommandLimits = [baselineCommand maximumCommand];
         identification.RawRuns = captures;
         identification.EquilibriumMap = map;
-        identification.CalibrationRawRun = evidence.rawRun;
-        identification.TrainingIncludesEquilibriumMap = true;
         identification.Coordinates = struct('InputOffsetUs', baselineCommand, ...
             'OutputOffsetRadians', baselineAngle, ...
             'Description', "Model data is command above motor-off and filtered angle from hanging; RawRuns retains original coordinates.");
@@ -53,13 +42,6 @@ classdef AeropendulumIdentificationDataset
         captures=saved.captures;
         captures{end+1,1}=rawRun;
         save(path,'captures','-append');
-        end
-
-        function ramp = calibration_training_run(raw,plan)
-        lastPowered=find(double(raw.u(:,1))~=double(plan.LevelsUs(1)),1,'last');
-        assert(~isempty(lastPowered),'Identification:EmptyCalibration','Calibration contains no powered samples.');
-        last=min(numel(raw.t),lastPowered+plan.SamplesPerLevel);
-        ramp=struct('t',raw.t(1:last),'u',raw.u(1:last,:), 'y',raw.y(1:last,:));
         end
 
         function result = richness_data(identification)

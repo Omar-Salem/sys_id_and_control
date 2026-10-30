@@ -10,9 +10,6 @@ classdef AeropendulumPhysicsNlarx
             options
             inputOrder (1,1) double {mustBeInteger,mustBePositive} = order
         end
-        % The long staircase calibrates the ODE; do not let its steady holds
-        % dominate the dynamic NLARX objective. Retain excitation and ringdown.
-        data = getexp(data,find(~strcmp(data.ExperimentName,'equilibrium_map_training')));
         regressors = AeropendulumPhysicsNlarx.regressors(data, order, delay, normalization, inputOrder);
         if order<=2
             model = nlarx(data, regressors, idLinear, options);
@@ -38,7 +35,7 @@ classdef AeropendulumPhysicsNlarx
         end
         model.Notes = {'Small-angle physics-informed regressors: angle history, normalized command and its square.'; ...
             'Output history represents local inertia, damping and linearized gravity; no independent near-redundant sine coefficient.'; ...
-            'Actuator coefficients are estimated from excitation and accepted ringdown training; equilibrium-map holds calibrate the separate EOM candidate.'};
+            'Actuator coefficients are estimated from excitation training.'};
         end
 
         function regressors = regressors(data, order, delay, normalization, inputOrder)

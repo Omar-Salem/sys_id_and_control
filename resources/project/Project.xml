@@ -975,12 +975,6 @@
                         <File Location="classes">
                             <Info/>
                             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="AeropendulumController.m"><Info/></File>
-                            <File Location="AeropendulumDeploymentReadinessChecker.m"><Info/></File>
-                            <File Location="AeropendulumControllerTuner.m"><Info/></File>
-                            <File Location="AeropendulumControllerCodeGenerator.m"><Info/></File>
-                            <File Location="AeropendulumControllerRobustness.m"><Info/></File>
-                            <File Location="AeropendulumModelBuilder.m"><Info/></File>
                             <File Location="DcMotorDeadzonePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="DcMotorIdentificationPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="DcMotorNoiseProfilePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
@@ -990,7 +984,6 @@
                             <File Location="TorqueCharacterizationAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="TorqueExperiment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumIdentificationDataset.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="AeropendulumRingdown.m"><Info/></File>
                             <File Location="AeropendulumEquilibriumRefinement.m"><Info/></File>
                             <File Location="AeropendulumOutputSanityPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
@@ -1010,10 +1003,6 @@
                     <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
 
 
-                    <File Location="aeropendulum_ringdown_eom.m"><Info/></File>
-                    <File Location="aeropendulum_equilibrium_eom.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                    <File Location="aeropendulum_controller_block.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                    <File Location="aeropendulum_controller_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                     <File Location="config.json"><Info/></File>
                     <File Location="open_loop">
                         <Info/>
@@ -1051,7 +1040,7 @@
         <File Location="tests">
             <Info/>
             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="aeropendulum"><Info/><DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER><File Location="test_ringdown.m"><Info/></File></File>
+            <File Location="aeropendulum"><Info/><DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER></File>
             <File Location="controller_design">
                 <Info/>
                 <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>

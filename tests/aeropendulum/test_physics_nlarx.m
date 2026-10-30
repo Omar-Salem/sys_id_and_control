@@ -75,18 +75,6 @@ verifyEqual(testCase,model.Regressors(1).Lags,{1:3});
 verifyEqual(testCase,nparams(model,'free'),12);
 end
 
-function testEquilibriumRampDoesNotDominateDynamicFit(testCase)
-training=dataset(0,0,200);
-ramp=iddata(ones(600,1),zeros(600,1),training.Ts);
-ramp.ExperimentName={'equilibrium_map_training'};
-options=nlarxOptions('Display','off','Focus','simulation');
-options.SearchOptions.MaxIterations=15;
-model=AeropendulumPhysicsNlarx.fit(merge(training,ramp),2,3, ...
-    struct('MotorOffCommandUs',0,'CommandSpanUs',200),options,2);
-metrics=model_fitting.ModelFitMetrics.evaluate_dataset(dataset(2,0,200),model,compareOptions('InitialCondition','z'));
-verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
-end
-
 function data = output_memory_dataset(phase)
 k=(1:600)';
 v=.5+.25*sin(.31*k+phase)+.2*sin(.097*k+.4*phase);

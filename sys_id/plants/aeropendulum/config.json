@@ -61,48 +61,11 @@
       "maximumCandidateSeconds": 300,
       "minimumValidationFitPercent": 0,
       "residualMaximumLagSamples": 25,
-      "nonlinearUnits": 6,
       "maximumFitIterations": 50
     }
   },
   "controller": {
-      "maximumAngleDegrees": 90,
-      "sampleTimeSeconds": 0.02,
-      "referenceRateDegreesPerSecond": 25,
-      "referenceAccelerationDegreesPerSecondSquared": 60,
-      "maximumOvershootDegrees": 5,
-      "maximumSettledErrorDegrees": 3,
-      "developmentAnglesDegrees": [
-          0,
-          30,
-          60,
-          90,
-          45,
-          0
-      ],
-      "validationAnglesDegrees": [
-          0,
-          45,
-          15,
-          75,
-          90,
-          30,
-          0
-      ],
-      "inverseBandwidthFactors": [0.25, 0.5, 0.75, 1.0],
-      "predictionHorizonSettlingFractions": [0.25, 0.5],
-      "inverseIntegralGainFactors": [0.15, 0.5, 1.0],
-      "maximumSolverIterations": 5,
-      "maximumCandidateSeconds": 600,
-      "maximumCommandRatePerSecond": 2,
-      "parameterVariationFraction": 0.15,
-      "loadAccelerationRadPerSecondSquared": 0.2,
-      "holdingTorqueReserveFraction": 0.1,
-      "target": "esp32dev",
-      "maximumExecutionBudgetFraction": 0.8,
-      "maximumControllerMemoryBytes": 98304,
-      "targetBenchmarkFile": "controller_target_benchmark.mat",
-      "generateVerificationCode": true
+      "maximumAngleDegrees": 90
   },
   "closedLoopMCUProject": {
     "path": "../../../firmware/plants/aeropendulum/aeropendulum_closed_loop"

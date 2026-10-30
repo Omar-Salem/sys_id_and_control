@@ -10,11 +10,11 @@ testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
 testCase.addTeardown(@() close('all'));
 end
 
-function testMappedExperimentsIncludeTrainingRampButKeepHeldOutSplitsSeparate(testCase)
+function testMappedExperimentsKeepHeldOutSplitsSeparate(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();path=checkpoint(testCase);
 result=prepare_identification(cfg,protocol,evidence,dynamics,path);
 verifyEqual(testCase,numel(result.RawRuns),15);
-verifyEqual(testCase,numel(result.Training.ExperimentName),6);
+verifyEqual(testCase,numel(result.Training.ExperimentName),5);
 verifyEqual(testCase,numel(result.ExcitationTraining.ExperimentName),5);
 verifyEqual(testCase,numel(result.Validation.ExperimentName),5);
 verifyEqual(testCase,numel(result.Test.ExperimentName),5);
@@ -22,9 +22,6 @@ verifyEqual(testCase,result.Test,result.Extrapolation);
 verifyEqual(testCase,result.Profile.OperatingInputBounds,[1115 1160]);
 verifyEqual(testCase,result.Profile.ExtrapolationInputBounds,[1115 1160]);
 verifyEqual(testCase,result.CommandLimits,[1000 1200]);
-verifyEqual(testCase,result.Training.InputData{end},double(evidence.rawRun.u)-1000);
-verifyEqual(testCase,result.Training.OutputData{end},evidence.rawRun.y(:,1)-1.6,'AbsTol',1e-12);
-verifyTrue(testCase,result.TrainingIncludesEquilibriumMap);
 for index=1:5
  raw=result.RawRuns{index};
  verifyEqual(testCase,result.Training.InputData{index},double(raw.u)-1000);
@@ -34,15 +31,14 @@ verifyEqual(testCase,result.DataSets(1).InputSamples,result.Training.InputData);
 saved=load(path);verifyEqual(testCase,saved.identification.Training,result.Training);
 end
 
-function testCalibrationDrainIsExcludedAndRichnessUsesExcitationOnly(testCase)
+function testCalibrationCaptureIsExcludedAndRichnessUsesExcitationOnly(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 original=evidence.rawRun;
 evidence.rawRun.t=[original.t;original.t(end)+(1:500)'*1e4];
 evidence.rawRun.u=[original.u;1000*ones(500,1)];
 evidence.rawRun.y=[original.y;repmat(original.y(end,:),500,1)];
 result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
-verifyEqual(testCase,numel(result.Training.InputData{end}),numel(original.t));
-verifyEqual(testCase,result.CalibrationRawRun,evidence.rawRun);
+verifyEqual(testCase,result.Training,result.ExcitationTraining);
 rich=AeropendulumIdentificationDataset.richness_data(result);
 first=result.Profile.MotorOffBaselineSampleCount+result.Profile.PoweredPreparationSampleCount+1;
 verifyEqual(testCase,rich.Training.InputData{1},result.ExcitationTraining.InputData{1}(first:end,:));
