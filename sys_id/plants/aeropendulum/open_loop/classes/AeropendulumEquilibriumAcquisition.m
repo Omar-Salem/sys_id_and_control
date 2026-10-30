@@ -55,14 +55,13 @@ classdef AeropendulumEquilibriumAcquisition
         lead = max(1,ceil(.5*fs));
         prime = max([lead,protocol.initialCommandPrimeCount,protocol.preResponseCommandSampleCount]);
         holdBudget=max(plan.SamplesPerLevel,ceil(cfg.validation.movementDiscovery.maximumRestWaitSeconds*fs));
-        maximum = ceil(settings.commandStepUs/settings.fineCommandStepUs)*numel(plan.LevelsUs)*(holdBudget+lead+1)+prime;
+        maximum = numel(plan.LevelsUs)*(holdBudget+lead+1)+prime;
         current = off;
         ascending = plan.LevelsUs(plan.Directions=="Ascending");
         branch = "Baseline";
         baseline = NaN;
         discoveryCount=AeropendulumEquilibriumAcquisition.discovery_count(cfg,plan,dynamics);
         movementSeen=false;
-        fineAscent=false;
         movementThreshold=Inf;
         lastChange = 1;
         previousCount = 0;
@@ -162,12 +161,7 @@ classdef AeropendulumEquilibriumAcquisition
                             descend();
                             status.Reason="Reached configured target after complete hold; staircase descending";
                         else
-                            fineAscent=fineAscent || angle>=settings.fineApproachFraction*ceiling;
-                            if fineAscent
-                                current=min(current+settings.fineCommandStepUs,ascending(next));
-                            else
-                                current=ascending(next);
-                            end
+                            current=ascending(next);
                         end
                     case "Descending"
                         % A complete quiet hold near hanging ends the powered sweep.

@@ -1,7 +1,7 @@
 {
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
-    "maximumExcursionFromHangingDegrees": 45.0,
+    "maximumExcursionFromHangingDegrees": 37.0,
     "maximumExcursionFromHangingDegreesComment": "Desired settled excursion from hanging for the equilibrium staircase and mapped step. Transient protection uses controller.maximumAngleDegrees."
   },
   "validation": {
