@@ -36,7 +36,7 @@ cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropen
 specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'FrictionSpeedScale',.02,'NormalizedDeadband',.1,'Direction',1));
 verifyEqual(testCase, string({specifications.Name}), ...
     ["Equilibrium-curve ODE delay 1", "Physics-informed NLARX order 1 delay 1", "Physics-informed NLARX na 1 nb 2 delay 1", "Hammerstein-Wiener order 1 delay 1", ...
-    "Physics-informed NLARX order 3 delay 1", "Physics-informed NLARX na 3 nb 6 delay 1", "Hammerstein-Wiener order 3 delay 1"]);
+    "Physics-informed NLARX order 3 delay 1", "Physics-informed NLARX na 3 nb 6 delay 1", "Physics-informed NLARX na 4 nb 6 delay 1", "Hammerstein-Wiener order 3 delay 1"]);
 end
 
 function testAllBelowBaselineCandidatesAreRejected(testCase)

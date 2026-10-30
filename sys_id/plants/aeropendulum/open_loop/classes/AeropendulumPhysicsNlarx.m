@@ -10,11 +10,35 @@ classdef AeropendulumPhysicsNlarx
             options
             inputOrder (1,1) double {mustBeInteger,mustBePositive} = order
         end
+        % The long staircase calibrates the ODE; do not let its steady holds
+        % dominate the dynamic NLARX objective. Retain excitation and ringdown.
+        data = getexp(data,find(~strcmp(data.ExperimentName,'equilibrium_map_training')));
         regressors = AeropendulumPhysicsNlarx.regressors(data, order, delay, normalization, inputOrder);
-        model = nlarx(data, regressors, idLinear, options);
+        if order<=2
+            model = nlarx(data, regressors, idLinear, options);
+        else
+            % Grow the stable lower-order model without changing its initial
+            % response. Cold higher-order initialization finds poor local minima.
+            baseline=AeropendulumPhysicsNlarx.fit(data,order-1,delay,normalization,options,inputOrder);
+            initial=baseline;
+            initial.Regressors=regressors;
+            coefficients=initial.OutputFcn.LinearFcn.InputProjection*baseline.OutputFcn.LinearFcn.Value(:);
+            initial.OutputFcn=idLinear;
+            mapping=initial.OutputFcn;
+            mapping.LinearFcn.InputProjection=eye(numel(coefficients));
+            mapping.LinearFcn.Value=coefficients';
+            mapping.Offset.Value=baseline.OutputFcn.Offset.Value;
+            initial.OutputFcn=mapping;
+            scaling=baseline.Normalization;
+            scaling.RegressorCenter=[scaling.RegressorCenter(1:order-1),0,scaling.RegressorCenter(order:end)];
+            scaling.RegressorScale=[scaling.RegressorScale(1:order-1),1,scaling.RegressorScale(order:end)];
+            initial.Normalization=scaling;
+            options.SearchMethod='lm';
+            model=nlarx(data,initial,options);
+        end
         model.Notes = {'Small-angle physics-informed regressors: angle history, normalized command and its square.'; ...
             'Output history represents local inertia, damping and linearized gravity; no independent near-redundant sine coefficient.'; ...
-            'Actuator coefficients are estimated from training data; no fixed deadband is imposed. Nonlinear gravity is retained in the separate EOM candidate.'};
+            'Actuator coefficients are estimated from excitation and accepted ringdown training; equilibrium-map holds calibrate the separate EOM candidate.'};
         end
 
         function regressors = regressors(data, order, delay, normalization, inputOrder)

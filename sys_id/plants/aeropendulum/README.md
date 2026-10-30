@@ -208,7 +208,7 @@ The script follows the DC motor stage order:
    nonlinear candidate complexity over the captured range. Experiment coverage must be established from measured responses
    for both APRBS and chirp excitation.
 5. Models: fit the equilibrium-curve ODE, physics-informed NLARX (same or
-   doubled input history), and Hammerstein-Wiener candidates. Training fits parameters; every accepted model
+   doubled input history, with an additional output-history candidate), and Hammerstein-Wiener candidates. Training fits parameters; every accepted model
    must meet `minimumValidationFitPercent` on every validation run. Within each
    family and then across family finalists, paired per-run NRMSE equivalence uses
    the measured repeated-validation spread. Within that band, prefer available
@@ -219,13 +219,15 @@ The script follows the DC motor stage order:
    winner without refitting or reselection. Candidate orders come
    from richness analysis; nonlinear network size and iteration limits are under
    `identification.modelSelection`, matching the DC motor configuration structure.
-   A separate physics-informed NLARX family estimates linear coefficients on
-   filtered-angle lags, `sin(y(k-1))`, and delayed normalized command and its square.
-   It uses `idLinear` on these nonlinear regressors, retaining sigmoid NLARX as a
-   separate baseline. Command normalization uses the same motor-off reference and
-   command span as the EOM. No fixed deadband is assumed. Its candidates use the
-   same discovered orders, delay grid, simulation-focused fitting and validation
-   selection as the other families.
+   Physics-informed NLARX uses `idLinear` on filtered-angle history and delayed
+   normalized command and its square. For orders above one, an extra output lag
+   also tests filtered-output dynamics without adding nonlinear features. Higher
+   output orders grow from a fitted lower-order model with zero initial weight
+   on the added lag, preserving its simulated response before refinement.
+   The equilibrium staircase remains ODE calibration data; NLARX fits excitation
+   and accepted ringdown experiments so long steady calibration holds do not
+   dominate its dynamic objective. Validation and test experiments are unchanged.
+   Command normalization uses the EOM's motor-off reference and command span.
    Every family searches the sample-delay bins intersecting the step fit's nominal
    95% delay confidence interval, using the training data's sample time. Half a
    sample accounts for nearest-grid quantization; there is no added 1–6-sample
