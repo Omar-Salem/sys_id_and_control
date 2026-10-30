@@ -1,5 +1,29 @@
 classdef AeropendulumControllerTest < matlab.unittest.TestCase
     methods (Test)
+        function acceptedFrictionChangesControllerPrediction(testCase)
+        [p,~,~]=fixture();
+        x=zeros(4+p.DelayLength,1); x(2)=.5;
+        baseline=AeropendulumController.predict(x,0,p);
+        p.Coulomb=.4; p.QuadraticDrag=.2;
+        enriched=AeropendulumController.predict(x,0,p);
+        testCase.verifyLessThan(enriched(2),baseline(2));
+        end
+
+        function unifiedStepResetsAndReportsFaults(testCase)
+        [p,spec,~]=fixture();
+        [off,state,flag,reason]=AeropendulumController.step([],0,0,true,p,spec,false);
+        testCase.verifyEqual(off,p.ActuatorLowerUs);
+        testCase.verifyEqual([flag reason],[1 0]);
+        [command,next,~,reason]=AeropendulumController.step(state,.2,NaN,false,p,spec,false);
+        testCase.verifyEqual(command,p.ActuatorLowerUs);
+        testCase.verifyFalse(next.Valid);
+        testCase.verifyEqual(reason,1);
+        [command,latched,~,reason]=AeropendulumController.step(next,.2,0,false,p,spec,false);
+        testCase.verifyEqual(command,p.ActuatorLowerUs);
+        testCase.verifyFalse(latched.Valid);
+        testCase.verifyEqual(reason,5);
+        end
+
         function controllerSettingsFollowMeasuredDynamics(testCase)
         [~,~,settings]=fixture();
         dynamics=struct('BandwidthHz',1,'InputDelay',.04,'SettlingTime',2, ...
@@ -264,9 +288,9 @@ classdef AeropendulumControllerTest < matlab.unittest.TestCase
         cfg.controller=settings;
         folder=tempname; mkdir(folder); cleanup=onCleanup(@() rmdir(folder,'s')); %#ok<NASGU>
         cfg.closedLoopMCUProject.path=folder;
-        model=idnlgrey('aeropendulum_equilibrium_eom',[1 1 3],[8;1;.1;2;.2;.1],zeros(3,1),0);
+        model=idnlgrey('aeropendulum_equilibrium_eom',[1 1 3],[8;1;.1;2;.2;.1;0;0],zeros(3,1),0);
         model.FileArgument={struct('CommandSpanUs',200,'MotorOffCommandUs',0, ...
-            'NormalizedDeadband',.1,'Direction',-1)};
+            'FrictionSpeedScale',.02,'NormalizedDeadband',.1,'Direction',-1)};
         delayed=model_fitting.DelayedNonlinearModel(model,8,.005);
         modelFit=struct('FamilyFinalists',struct('Name',"ODE",'Family',"equilibrium-idnlgrey",'Model',delayed));
         identification=struct('EquilibriumMap',struct('Holds',table([0;30],[true;true], ...
@@ -324,6 +348,7 @@ classdef AeropendulumControllerTest < matlab.unittest.TestCase
         [p,spec,~]=fixture();
         p.ActuatorTimeConstant=.0054; p.DelaySeconds=.245;
         p.DelayWhole=12; p.DelayFraction=.25; p.DelayLength=13;
+        p.Coulomb=.2; p.QuadraticDrag=.1;
         candidate=struct('Name',"Native inverse parity",'Family',"inverse-dynamics",'Specification',spec);
         generator=AeropendulumControllerCodeGenerator;
         implementation=generator.prepare_controller_data(candidate,p);
@@ -429,7 +454,7 @@ cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum
 s=cfg.controller;
 s.holdSeconds=.2; s.measurementNoiseRadians=0; s.predictionHorizons=[];
 s.inverseBandwidthsRadPerSecond=.8; s.inverseIntegralGainFactors=.15;
-p=struct('Gravity',8,'Damping',1,'OnsetRatio',.1,'LinearRatio',2,'QuadraticRatio',.2, ...
+p=struct('Coulomb',0,'QuadraticDrag',0,'FrictionSpeedScale',.02,'Gravity',8,'Damping',1,'OnsetRatio',.1,'LinearRatio',2,'QuadraticRatio',.2, ...
     'ActuatorTimeConstant',.1,'NormalizedDeadband',.1,'CommandSpanUs',200, ...
     'Direction',-1,'ActuatorLowerUs',1000,'ActuatorSpanUs',200, ...
     'SampleTimeSeconds',.02,'SensorSampleTimeSeconds',.005, ...

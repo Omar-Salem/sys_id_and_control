@@ -82,12 +82,12 @@ classdef AeropendulumEquilibriumRefinement
                 attempts{end}.Result=trial;
                 save(path,'attempts','-append');
                 referenceShift=rad2deg(trial.BaselinePitchRadians-evidence.Result.BaselinePitchRadians);
-                assert(trial.ReferenceStable && abs(referenceShift)<=rad2deg(evidence.Result.Deadzone.MovementThresholdRadians), ...
+                assert(trial.ReferenceStable && abs(referenceShift)<=cfg.validation.movementDiscovery.maximumRestSpanDegrees, ...
                     'EquilibriumRefinement:ReferenceShift','Hanging reference changed; do not combine the maps. Evidence saved.');
                 output=double(signals.RunData.primary_output(raw));
                 peak=max(rad2deg(abs(output-trial.BaselinePitchRadians)));
-                assert(peak<cfg.safeStep.maximumExcursionFromHangingDegrees, ...
-                    'EquilibriumRefinement:ExcursionReached','Probe reached the excursion limit. Evidence saved; target remains unconfirmed.');
+                assert(peak<cfg.controller.maximumAngleDegrees, ...
+                    'EquilibriumRefinement:ExcursionReached','Probe reached the physical angle limit. Evidence saved; target remains unconfirmed.');
                 measured=trial.Holds(trial.Holds.Direction=="Ascending" & trial.Holds.CommandUs==command,:);
                 assert(height(measured)==1,'EquilibriumRefinement:IncompleteProbe','No complete target probe was captured.');
                 % Combine angles relative to each verified hanging baseline.

@@ -50,16 +50,30 @@ classdef AeropendulumEquilibriumOde
         curvature = cos(equilibriumAngle);
         validateattributes(curvature,{'numeric'},{'scalar','finite','positive'});
         gravity = frequency^2/curvature;
+        dampingSeed=2*dampingRatio*frequency;
+        ringdownSeed=false;
+        friction=[0;0]; modelData.FrictionSpeedScale=1;
+        if ismember('ringdown',fieldnames(snapshot)) && snapshot.ringdown.Usable
+            gravity=snapshot.ringdown.GravityGain;
+            dampingSeed=snapshot.ringdown.Damping;
+            friction=[snapshot.ringdown.Coulomb;snapshot.ringdown.QuadraticDrag];
+            modelData.FrictionSpeedScale=snapshot.ringdown.FrictionSpeedScale;
+            ringdownSeed=true;
+        end
+        initial=zeros(3,numel(outputs));
+        for experiment=1:numel(outputs)
+            initial(1,experiment)=outputs{experiment}(1);
+        end
         model = idnlgrey('aeropendulum_equilibrium_eom',[1 1 3], ...
-            [gravity;2*dampingRatio*frequency;coefficients;0.1], ...
-            zeros(3,numel(identification.Training.ExperimentName)),0);
+            [gravity;dampingSeed;coefficients;0.1;friction], ...
+            initial,0);
         model.FileArgument = {modelData};
         names = {'gravityGain','damping','onsetRatio','linearRatio','quadraticRatio', ...
-            'actuatorTimeConstantSeconds'};
+            'actuatorTimeConstantSeconds','coulombPerInertia','quadraticDragPerInertia'};
         for index = 1:numel(names)
             model.Parameters(index).Name = names{index};
             model.Parameters(index).Minimum = 0;
-            model.Parameters(index).Fixed = index>=3 && index<=5;
+            model.Parameters(index).Fixed = (index>=3 && index<=5) || (index>=7 && friction(index-6)==0);
         end
         model.Parameters(1).Minimum = eps;
         model.Parameters(6).Minimum = 1/sampleRateHz;
@@ -67,10 +81,11 @@ classdef AeropendulumEquilibriumOde
         model.InputName = identification.Training.InputName;model.InputUnit = identification.Training.InputUnit;
         model.OutputName = identification.Training.OutputName;model.OutputUnit = identification.Training.OutputUnit;
         model.TimeUnit = 's';
-        model.Notes = {'Measured angular-equilibrium onset; nonnegative actuator ratios and dissipative damping.'; ...
+        model.Notes = {'Measured angular-equilibrium onset; nonnegative actuator ratios and dissipative friction.'; ...
             'Calibration belongs to training. Filtered measurements only.'};
         calibration = struct('Holds',holds,'NormalizedDeadband',deadband, ...
-            'Direction',direction,'Coefficients',coefficients,'GravitySeed',gravity);
+            'Direction',direction,'Coefficients',coefficients,'GravitySeed',gravity, ...
+            'DampingSeed',dampingSeed,'RingdownSeedUsed',ringdownSeed);
         end
     end
 end

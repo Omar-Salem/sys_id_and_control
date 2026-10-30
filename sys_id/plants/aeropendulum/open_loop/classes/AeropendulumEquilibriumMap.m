@@ -6,7 +6,8 @@ classdef AeropendulumEquilibriumMap
         settings = struct('targetAnglesFromHangingDegrees',[15 30 45 60], ...
             'discoveryWindowSeconds',.2,'discoveryHoldSeconds',.4, ...
             'initialSettlingSeconds',5,'initialWindowSeconds',1, ...
-            'commandStepUs',5,'settledWindowCount',3,'observationTimeConstants',1, ...
+            'commandStepUs',5,'fineCommandStepUs',1,'fineApproachFraction',.9, ...
+            'settledWindowCount',3,'observationTimeConstants',1, ...
             'targetToleranceDegrees',1);
         end
 
@@ -25,9 +26,12 @@ classdef AeropendulumEquilibriumMap
         end
 
         function command = step_command(cfg,map)
+        command=AeropendulumEquilibriumMap.command_for_angle(cfg,map,cfg.safeStep.maximumExcursionFromHangingDegrees);
+        end
+
+        function command = command_for_angle(cfg,map,target)
         assert(map.ReferenceStable && map.Deadzone.Confirmed, ...
             'EquilibriumMap:UnusableStepMap','Step selection requires a stable hanging reference and confirmed deadzone.');
-        target=cfg.safeStep.maximumExcursionFromHangingDegrees/2;
         validateattributes(target,{'numeric'},{'scalar','positive','finite'});
         settings=AeropendulumEquilibriumMap.settings();
         settings.targetToleranceDegrees=0;
@@ -62,7 +66,8 @@ classdef AeropendulumEquilibriumMap
         baselineSamples = pitch(baselineIndices);
         limits=AeropendulumEquilibriumMap.baseline_limits(cfg,baselineSamples);
         movementThreshold=limits.MovementThresholdRadians;
-        stabilityDegrees=rad2deg(movementThreshold);
+        baselineStabilityDegrees=rad2deg(movementThreshold);
+        referenceToleranceDegrees=cfg.validation.movementDiscovery.maximumRestSpanDegrees;
         movementConfirmed = false(numel(plan.LevelsUs),1);
         quiet = false(numel(plan.LevelsUs),1);
         holds = table;
@@ -74,6 +79,14 @@ classdef AeropendulumEquilibriumMap
             values = rad2deg(pitch(indices)-baseline);
             windows = reshape(values,width,settings.settledWindowCount);
             statistics=PlateauAnalysis.summarize(windows);
+            stabilityDegrees=baselineStabilityDegrees;
+            if plan.LevelsUs(index)~=plan.LevelsUs(1)
+                % Remove linear drift before estimating powered vibration. The
+                % drift itself must still pass; it cannot inflate its own limit.
+                poweredNoise=median(statistics.DetrendedSigma);
+                stabilityDegrees=max(stabilityDegrees, ...
+                    cfg.validation.movementDiscovery.minimumResponseToNoiseRatio*poweredNoise);
+            end
             means=statistics.Mean;
             % Confirm sustained movement toward horizontal in every settled window.
             excursions = -deg2rad(means);
@@ -88,16 +101,16 @@ classdef AeropendulumEquilibriumMap
             quiet(index)=quiet(index) && stable;
             % Short discovery holds bracket deadzone but do not certify equilibria.
             stable=stable && holdCount>=plan.SamplesPerLevel;
-            row = table(plan.Directions(index),plan.LevelsUs(index),abs(median(values)), ...
-                median(pitch(indices)),drift,meanChange,span,stable, ...
+            row = table(plan.Directions(index),plan.LevelsUs(index),abs(mean(values)), ...
+                median(pitch(indices)),drift,meanChange,span,stabilityDegrees,stable, ...
                 'VariableNames',{'Direction','CommandUs','AngleFromHangingDegrees', ...
                 'MedianPitchRadians','MaximumWindowDriftDegrees','WindowMeanRangeDegrees', ...
-                'SettledSpanDegrees','Stable'});
+                'SettledSpanDegrees','StabilityLimitDegrees','Stable'});
             holds = [holds;row]; %#ok<AGROW>
         end
         shift = rad2deg(holds.MedianPitchRadians(end)-baseline);
         referenceStable = holds.Stable(1) && holds.Stable(end) && ...
-            abs(shift)<=stabilityDegrees;
+            abs(shift)<=referenceToleranceDegrees;
         ascending = find(plan.Directions=="Ascending");
         firstMoving = find(movementConfirmed(ascending) & holds.Stable(ascending),1);
         lower = plan.LevelsUs(1);

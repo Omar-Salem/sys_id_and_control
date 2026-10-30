@@ -54,14 +54,15 @@ classdef AeropendulumEquilibriumAcquisition
         validateattributes(ceiling,{'numeric'},{'scalar','positive','finite'});
         lead = max(1,ceil(.5*fs));
         prime = max([lead,protocol.initialCommandPrimeCount,protocol.preResponseCommandSampleCount]);
-        maximum = numel(plan.Commands)+numel(plan.LevelsUs)*(lead+1)+prime;
+        holdBudget=max(plan.SamplesPerLevel,ceil(cfg.validation.movementDiscovery.maximumRestWaitSeconds*fs));
+        maximum = ceil(settings.commandStepUs/settings.fineCommandStepUs)*numel(plan.LevelsUs)*(holdBudget+lead+1)+prime;
         current = off;
         ascending = plan.LevelsUs(plan.Directions=="Ascending");
         branch = "Baseline";
         baseline = NaN;
         discoveryCount=AeropendulumEquilibriumAcquisition.discovery_count(cfg,plan,dynamics);
         movementSeen=false;
-        firstMovingCommand=NaN;
+        fineAscent=false;
         movementThreshold=Inf;
         lastChange = 1;
         previousCount = 0;
@@ -81,7 +82,7 @@ classdef AeropendulumEquilibriumAcquisition
             function descend()
                 current=current-settings.commandStepUs;
                 branch="Descending";
-                if ~isfinite(firstMovingCommand) || current<firstMovingCommand
+                if current<ascending(1)
                     current=off;
                     branch="Return";
                 end
@@ -109,12 +110,13 @@ classdef AeropendulumEquilibriumAcquisition
                     excursion = rad2deg(abs(output(previousCount+1:n)-baseline));
                     if ~movementSeen && any(excursion>=rad2deg(movementThreshold))
                         movementSeen=true;
-                        firstMovingCommand=double(run.u(end,1));
                     end
-                    if branch=="Ascending" && any(excursion>=ceiling-sqrt(eps))
-                        AeropendulumEquilibriumAcquisition.report("ASC",double(run.u(end,1)),max(excursion),ceiling);
-                        descend();
-                        status.Reason="Reached configured maximum excursion; staircase descending";
+                    if any(excursion>=cfg.controller.maximumAngleDegrees)
+                        current=off;
+                        status.AngleLimitReached=true;
+                        status.Reason="Physical angle limit reached; motor-off";
+                        previousCount=n;
+                        return
                     end
                 end
                 previousCount=n;
@@ -127,7 +129,22 @@ classdef AeropendulumEquilibriumAcquisition
                     direction="ASC";
                     if branch=="Descending" || branch=="Return", direction="DESC"; end
                     width=min(n-lastChange+1,settings.settledWindowCount*plan.WindowSampleCount);
-                    angle=rad2deg(abs(median(output(n-width+1:n))-baseline));
+                    values=rad2deg(output(n-width+1:n)-baseline);
+                    angle=abs(mean(values));
+                    if required==plan.SamplesPerLevel && branch~="Return"
+                        statistics=PlateauAnalysis.summarize(reshape(values,plan.WindowSampleCount,settings.settledWindowCount));
+                        tolerance=max(rad2deg(movementThreshold), ...
+                            cfg.validation.movementDiscovery.minimumResponseToNoiseRatio*median(statistics.DetrendedSigma));
+                        stable=max(statistics.DriftSpan)<=tolerance && range(statistics.Mean)<=tolerance && ...
+                            diff(prctile(values,[5 95]))<=tolerance;
+                        if ~stable
+                            if n-lastChange+1<holdBudget, return; end
+                            fprintf('%s %.0f us: unsettled; motor-off.\n',direction,current);
+                            current=off; status.AngleLimitReached=true;
+                            status.Reason="Hold did not settle within the rest-wait budget";
+                            return
+                        end
+                    end
                     AeropendulumEquilibriumAcquisition.report(direction,double(run.u(end,1)),angle,ceiling);
                 end
                 switch branch
@@ -141,13 +158,32 @@ classdef AeropendulumEquilibriumAcquisition
                         branch="Ascending";
                     case "Ascending"
                         next=find(ascending>current,1);
-                        if isempty(next)
+                        if angle>=ceiling || isempty(next)
                             descend();
+                            status.Reason="Reached configured target after complete hold; staircase descending";
                         else
-                            current=ascending(next);
+                            fineAscent=fineAscent || angle>=settings.fineApproachFraction*ceiling;
+                            if fineAscent
+                                current=min(current+settings.fineCommandStepUs,ascending(next));
+                            else
+                                current=ascending(next);
+                            end
                         end
                     case "Descending"
-                        descend();
+                        % A complete quiet hold near hanging ends the powered sweep.
+                        width=plan.WindowSampleCount;
+                        values=output(n-settings.settledWindowCount*width+1:n)-baseline;
+                        windows=reshape(values,width,settings.settledWindowCount);
+                        stats=PlateauAnalysis.summarize(windows);
+                        tolerance=deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees);
+                        if all(abs(stats.Median)<=tolerance) && ...
+                                all(stats.Span<=tolerance) && all(stats.DriftSpan<=tolerance)
+                            current=off;
+                            branch="Return";
+                            status.Reason="Descending sweep reached hanging rest; motor-off";
+                        else
+                            descend();
+                        end
                     case "Return"
                         stop=true;
                 end
@@ -157,11 +193,12 @@ classdef AeropendulumEquilibriumAcquisition
     methods (Static,Access=private)
         function count = discovery_count(cfg,plan,dynamics)
         count=plan.SamplesPerLevel;
-        if isempty(dynamics), return; end
         fs=cfg.mcu.sampleRateHz;
         window=max(8,ceil(AeropendulumEquilibriumMap.settings().discoveryWindowSeconds*fs));
-        count=min(count,max(ceil(AeropendulumEquilibriumMap.settings().discoveryHoldSeconds*fs), ...
-            ceil(dynamics.InputDelay*fs)+2*window));
+        count=min(count,max(ceil(AeropendulumEquilibriumMap.settings().discoveryHoldSeconds*fs),2*window));
+        if ~isempty(dynamics)
+            count=min(plan.SamplesPerLevel,max(count,ceil(dynamics.InputDelay*fs)+2*window));
+        end
         end
 
         function actual = record_holds(raw,plan,discoveryCount,off)

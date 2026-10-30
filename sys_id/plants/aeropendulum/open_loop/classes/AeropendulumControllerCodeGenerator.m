@@ -170,11 +170,5 @@ fprintf(file,'%s',value);
 end
 
 function [command,state] = reference_command(state,target,output,p,spec,isMpc)
-previous=state.LastInput;
-if isMpc
-    [u,state]=AeropendulumController.nmpc_step(state,target,output,p,spec);
-else
-    [u,state]=AeropendulumController.inverse_step(state,target,output,p,spec);
-end
-[command,state.LastInput]=AeropendulumController.quantize_command(u,previous,p,state.Valid);
+[command,state]=AeropendulumController.step(state,target,output,false,p,spec,isMpc);
 end

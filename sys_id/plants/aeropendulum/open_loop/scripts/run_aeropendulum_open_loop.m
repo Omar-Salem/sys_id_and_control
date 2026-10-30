@@ -89,7 +89,13 @@ try
     assert(deadzone.Confirmed,'AeropendulumDeadzone:NotFound', ...
         'The combined sweep did not establish a deadzone with a stable hanging reference. Review the saved capture.');
 
-    %% Stage 3: acquire mapped identification experiments.
+    %% Stage 3: identify free mechanics from independent motor-off releases.
+    ringdownPath=fullfile(outputDirectory,"aeropendulum_ringdown_"+ ...
+        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
+    ringdown=AeropendulumRingdown.run(cfg,protocol,systemDynamics,restGuard,ringdownPath,equilibriumMap);
+    save(outputPath,'ringdown','ringdownPath','-append');
+
+    %% Stage 4: acquire mapped identification experiments.
     identificationPolicy=AeropendulumIdentificationPolicy( ...
         equilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);
     captures=cell(0,1);
@@ -101,13 +107,27 @@ try
     savedCaptures=load(outputPath,'captures');
     identification=AeropendulumIdentificationDataset.prepare( ...
         cfg,equilibriumEvidence,identification,savedCaptures.captures);
+    if ringdown.Usable
+        for experiment=1:numel(ringdown.Training.ExperimentName)
+            decay=getexp(ringdown.Training,experiment);
+            time=(0:size(decay.OutputData,1)-1)'*decay.Ts;
+            identification=IdentificationDataset.append_training(identification,decay,time, ...
+                repmat(identification.Coordinates.InputOffsetUs,numel(time),1), ...
+                sprintf('ringdown_training_%d',experiment));
+        end
+        identification.Training=identification.DataSets(1).IdData;
+        identification.DataSets(1).InputSamples=identification.Training.InputData;
+        identification.DataSets(1).OutputSamples=identification.Training.OutputData;
+        identification.Coverage.TrainingAngleRangeRadians=IdentificationDataset.output_range(identification.Training);
+    end
+    identification.Ringdown=ringdown;
     training = identification.Training;
     validation = identification.Validation;
     test = identification.Test;
     coverage = identification.Coverage;
     save(outputPath, "identification", "-append");
 
-    %% Stage 4: verify dataset richness and discover the model order candidate.
+    %% Stage 5: verify dataset richness and discover the model order candidate.
     richnessAnalysis = DataRichnessAnalysis();
     richnessIdentification = AeropendulumIdentificationDataset.richness_data(identification);
     fprintf('Richness checks use excitation only; motor-off baseline, preparation and calibration ramp are excluded.\n');
@@ -118,13 +138,13 @@ try
     DataRichnessAnalysis.require_usable(richness);
     estimated_order = richness.EstimatedOrder;
 
-    %% Stage 5: fit and rank nonlinear model candidates.
+    %% Stage 6: fit and rank nonlinear model candidates.
     training = identification.Training;
     validation = identification.Validation;
     test = identification.Test;
     modelData = struct("MotorOffCommandUs", 0, ...
         "CommandSpanUs", diff(identification.CommandLimits));
-    trainingSnapshot = struct('identification',identification,'systemDynamics',systemDynamics);
+    trainingSnapshot = struct('identification',identification,'systemDynamics',systemDynamics,'ringdown',ringdown);
     [equilibriumModel,equilibriumCalibration] = AeropendulumEquilibriumOde.fixed_model( ...
         trainingSnapshot,cfg.mcu.sampleRateHz,modelData);
     modelData.EquilibriumCalibration = equilibriumCalibration;
@@ -169,27 +189,27 @@ try
     figure("Name", "Aeropendulum nonlinear test residuals");
     resid(test, best_model);
 
-    %% Stage 6: estimate plant uncertainty across the identified frequency band.
+    %% Stage 7: estimate plant uncertainty across the identified frequency band.
     uncertaintyEstimator = model_fitting.NonlinearModelUncertaintyEstimator();
     modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
     save(outputPath, "modelUncertainty", "worst_case_relative_model_error", "-append");
 
-    %% Stage 7: tune and compare controller candidates.
+    %% Stage 8: tune and compare controller candidates.
     controllerOutputDirectory=fullfile(outputDirectory,'controller_design');
     controllerDesign=AeropendulumControllerTuner.tune( ...
         cfg,modelFit,modelUncertainty,systemDynamics,controllerOutputDirectory);
     save(outputPath,'controllerDesign','-append');
 
-    %% Stage 8: evaluate controller robustness.
+    %% Stage 9: evaluate controller robustness.
     controllerDesign=AeropendulumControllerRobustness.evaluate_candidates(controllerDesign,modelFit,controllerOutputDirectory);
     save(outputPath,'controllerDesign','-append');
 
-    %% Stage 9: verify deployment readiness.
+    %% Stage 10: verify deployment readiness.
     controllerDesign=AeropendulumDeploymentReadinessChecker.evaluate_candidates(controllerDesign,cfg,identification,controllerOutputDirectory);
     save(outputPath,'controllerDesign','-append');
 
-    %% Stage 10: generate controller firmware.
+    %% Stage 11: generate controller firmware.
     controllerDesign=AeropendulumControllerCodeGenerator.generate_selected(controllerDesign,cfg,controllerOutputDirectory);
     controller_is_robust = controllerDesign.ControllerIsRobust;
     controller_is_deployment_ready = controllerDesign.ControllerIsDeploymentReady;

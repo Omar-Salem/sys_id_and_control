@@ -443,8 +443,10 @@ refinement and identification.
 
 Movement detection and equilibrium stability use the filtered motor-off baseline's
 robust noise scale multiplied by `minimumResponseToNoiseRatio`. This threshold is
-frozen per capture and reused for drift, window mean changes and settled span;
-refinement also checks reference shift against the original capture's threshold.
+frozen per capture for movement detection. Powered equilibrium stability also
+uses local vibration estimated after removing each window's fitted linear drift;
+drift, mean changes and span must pass that noise envelope. Reference return and
+refinement reference shifts use the configured hanging-rest tolerance.
 `maximumRestSpanDegrees` remains an explicit baseline acceptance requirement.
 There is no fixed minimum movement angle. Without sensor-resolution metadata,
 noiseless captures use a numerical precision floor rather than an assumed sensor
@@ -463,17 +465,17 @@ These values initialize the search; robustness and deployment gates still decide
 whether a resulting controller is acceptable.
 
 `run_validate_aeropendulum` uses the equilibrium map saved in
-`data/aeropendulum_open_loop.mat` to select the same half-excursion step as the
+`data/aeropendulum_open_loop.mat` to select the same full-excursion step as the
 identification workflow. It stops before acquisition if the map is missing or
 cannot provide stable ascending coverage; validation records the map used.
 
-Both workflow scripts expose controller stages 7–10 explicitly through
+The open-loop script exposes controller stages 8–11 explicitly through
 `AeropendulumControllerTuner.tune`, `AeropendulumControllerRobustness.evaluate_candidates`,
 `AeropendulumDeploymentReadinessChecker.evaluate_candidates`, and
 `AeropendulumControllerCodeGenerator.generate_selected`. Each stage saves
 `controller_design.mat`, and the scripts append the stage result to the open-loop
 capture. Readiness includes verification builds when enabled; firmware staging
-and qualified generation occur in stage 10. There is no separate function-based
+and qualified generation occur in stage 11. There is no separate function-based
 design coordinator. `AeropendulumModelBuilder` owns Simulink model construction.
 
 `AeropendulumEquilibriumRefinement.run` owns targeted probe retries, evidence
@@ -488,7 +490,7 @@ calibration augmentation, hanging/motor-off coordinates, measured coverage and
 excitation-only richness views. An optional shared-acquirer capture observer
 persists each recording before validation, preserving evidence on failure.
 
-Model fitting is orchestrated in stage 5 of `run_aeropendulum_open_loop`: it
+Model fitting is orchestrated in stage 6 of `run_aeropendulum_open_loop`: it
 prepares equilibrium calibration and measured delay candidates, creates the
 checkpoint and invokes the shared `model_fitting.NonlinearModelComparison`.
 `AeropendulumModelCandidates` defines only plant-specific candidate structures
@@ -554,3 +556,46 @@ shared `IdentificationDataset`. Recorded free-step filter replay uses
 `measurement_filtering.RecordedStepFilterDesignPolicy` with an explicitly selected
 diagnostic source and a frozen operational interval. Plant laws, protection,
 measured coverage and authority checks remain local.
+
+Equilibrium analysis separates three checks: motor-off noise determines movement
+detection; detrended within-window powered vibration determines each powered
+hold's stability envelope (with the frozen baseline floor); the configured rest
+tolerance determines acceptable hanging-reference return. Linear drift is removed
+only for noise estimation and is still tested independently. `StabilityLimitDegrees`
+in the hold table records the applied envelope. Powered noise acceptance remains
+part of the separate validation workflow.
+
+The open-loop workflow has a dedicated stage 3 for automatic ring-down releases.
+Each trial drives to a stable ascending-map command, verifies settling near the
+release angle using filtered output, then switches to motor-off. Nominal targets
+are one quarter, one half and three quarters of the excursion ceiling; the lowest
+target is raised to the minimum stable powered equilibrium if necessary. Missing
+coverage, failed settling and excursion violations reject the trial; no manual
+positioning or confirmation is requested. Full powered/shutdown captures are saved
+before validation. Mechanical fitting uses only the subsequent motor-off interval,
+excluding measured input delay and the first oscillation after shutdown to reduce
+spin-down contamination. This exclusion is not independent proof that residual
+thrust is absent; held-out trajectory checks remain required.
+
+The first two releases train mechanical `idnlgrey` candidates; the third is held
+out. Each capture must contain three significant positive and two negative extrema
+above frozen stationary baseline noise. Fits start at measured turning points to
+exclude the powered release transition. Viscous, viscous plus smooth Coulomb, and viscous
+plus quadratic-drag laws are compared on the held-out release. The existing
+noise-to-response RMS requirement gates the best mechanical candidate. Ringdown
+fits the same equilibrium ODE with zero actuator forcing. Accepted gravity, damping
+and supported friction coefficients initialize the powered ODE, and the two training releases
+are added only to model training (including NLARX). The held-out release is not
+appended to training, and richness still uses the original excitation experiments.
+Accepted friction terms remain available for refinement during powered fitting
+and are used by controller prediction and generation. These characterize filtered-output mechanics. Physical inertia requires
+measured mass and pivot-to-COM distance and remains unavailable without them.
+Insufficient releases are saved and leave powered-step initialization in place.
+
+Simulation and code generation share `AeropendulumController.step` for reset,
+controller-family dispatch, quantization and fault classification. The Simulink
+S-function adapter only schedules that update, stores its state and logs the
+returned diagnostics. The Coder entry function only exposes the same update and
+sets generated C type names. Host parity replay calls the same class method.
+Simulation update timings include quantization and fault handling. DC motor uses
+the native Simulink PID block and generates that block's implementation.

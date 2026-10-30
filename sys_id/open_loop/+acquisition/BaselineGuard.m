@@ -1,6 +1,7 @@
 classdef BaselineGuard < handle
     properties (SetAccess = private)
         BaselineOutput = NaN
+        BaselineNoiseSigma = NaN
     end
 
     properties (Access = private)
@@ -55,6 +56,7 @@ classdef BaselineGuard < handle
                 if toc(waitTimer) <= obj.MaximumWaitSeconds && stable && atBaseline
                     if isnan(obj.BaselineOutput)
                         obj.BaselineOutput = current;
+                        obj.BaselineNoiseSigma=1.4826*mad(output,1);
                         fprintf('Baseline output: %s.\n',format_output(current,units));
                     end
                     baseline = obj.BaselineOutput;

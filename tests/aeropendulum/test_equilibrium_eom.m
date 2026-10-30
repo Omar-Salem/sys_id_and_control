@@ -28,12 +28,36 @@ function testSeedUsesTrainingEquilibriaAndNonnegativeRatios(testCase)
 verifyEqual(testCase,calibration.NormalizedDeadband,.45,'AbsTol',1e-12);
 verifyEqual(testCase,calibration.Direction,-1);
 verifyGreaterThanOrEqual(testCase,calibration.Coefficients,zeros(3,1));
-verifyNumElements(testCase,model.Parameters,6);
+verifyNumElements(testCase,model.Parameters,8);
 verifyEqual(testCase,calibration.GravitySeed,25/cos(.5),'AbsTol',1e-12);
 verifyEqual(testCase,model.Parameters(2).Value,2);
 verifyEqual(testCase,model.Parameters(6).Value,.1);
 verifyEqual(testCase,model.Parameters(6).Minimum,1/sampleRateHz);
 verifyEqual(testCase,model.OutputName,snapshot.identification.Training.OutputName);
+end
+
+function testOnlyAcceptedRingdownSeedsMechanics(testCase)
+[snapshot,fs,normalization]=seed_fixture();
+snapshot.ringdown=struct('Usable',true,'GravityGain',9,'Damping',.3,'Coulomb',0,'QuadraticDrag',0,'FrictionSpeedScale',.02);
+[model,calibration]=AeropendulumEquilibriumOde.fixed_model(snapshot,fs,normalization);
+verifyEqual(testCase,[model.Parameters(1:2).Value],[9 .3]);
+verifyTrue(testCase,calibration.RingdownSeedUsed);
+snapshot.ringdown.Usable=false;
+[model,calibration]=AeropendulumEquilibriumOde.fixed_model(snapshot,fs,normalization);
+verifyEqual(testCase,model.Parameters(1).Value,25/cos(.5),'AbsTol',1e-12);
+verifyFalse(testCase,calibration.RingdownSeedUsed);
+end
+
+function testAcceptedFrictionEnrichesPoweredModel(testCase)
+[snapshot,fs,normalization]=seed_fixture();
+snapshot.ringdown=struct('Usable',true,'GravityGain',9,'Damping',.3, ...
+    'Coulomb',.2,'QuadraticDrag',.1,'FrictionSpeedScale',.02);
+model=AeropendulumEquilibriumOde.fixed_model(snapshot,fs,normalization);
+verifyEqual(testCase,[model.Parameters(7:8).Value],[.2 .1]);
+verifyFalse(testCase,any([model.Parameters(7:8).Fixed]));
+data=model.FileArgument{1};
+[dx,~]=aeropendulum_equilibrium_eom(0,[0;1;0],0,9,.3,0,0,0,.1,.2,.1,{data});
+verifyEqual(testCase,dx(2),-.6,'AbsTol',1e-12);
 end
 
 function testProductionFixedCurveKeepsOnlyDynamicsFree(testCase)
@@ -67,7 +91,7 @@ end
 
 function [dx,y] = evaluate(state,command)
 data = struct('MotorOffCommandUs',0,'CommandSpanUs',200, ...
-    'NormalizedDeadband',.45,'Direction',-1);
+    'FrictionSpeedScale',.02,'NormalizedDeadband',.45,'Direction',-1);
 [dx,y] = aeropendulum_equilibrium_eom(0,state,command, ...
-    20,1,.2,2,3,.2,{data});
+    20,1,.2,2,3,.2,0,0,{data});
 end

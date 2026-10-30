@@ -2,6 +2,41 @@ function tests = test_equilibrium_map
 tests = functiontests(localfunctions);
 end
 
+function testPoweredVibrationDoesNotUseMotorOffNoiseFloor(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+raw=response(cfg,plan);
+powered=raw.u>1100;
+time=(0:numel(raw.u)-1)'/cfg.mcu.sampleRateHz;
+raw.y(powered,1)=raw.y(powered,1)+deg2rad(.1)*sin(2*pi*10*time(powered));
+result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+verifyTrue(testCase,result.ReferenceStable);
+verifyTrue(testCase,result.Deadzone.Confirmed);
+verifyTrue(testCase,all(result.Holds.Stable(result.Holds.CommandUs>1100)));
+end
+
+function testLinearDriftCannotIncreasePoweredStabilityLimit(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+raw=response(cfg,plan);
+row=find(plan.Directions=="Ascending" & plan.LevelsUs==1120,1);
+indices=(row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
+raw.y(indices,1)=raw.y(indices,1)+deg2rad(linspace(0,2,numel(indices)))';
+result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+verifyFalse(testCase,result.Holds.Stable(row));
+end
+
+function testReferenceReturnUsesConfiguredRestTolerance(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+raw=response(cfg,plan);
+indices=numel(raw.u)-plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
+raw.y(indices,1)=raw.y(indices,1)+deg2rad(.36);
+result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+verifyTrue(testCase,result.ReferenceStable);
+verifyTrue(testCase,result.Deadzone.Confirmed);
+end
+
 function testDetectionScalesWithFilteredBaselineNoise(testCase)
 [cfg,~]=fixture();
 noise=repmat([-1;0;1;0],30,1)*1e-5;
@@ -21,11 +56,12 @@ verifyEqual(testCase,plan.WindowSampleCount,cfg.mcu.sampleRateHz);
 verifyEqual(testCase,plan.SamplesPerLevel,8*cfg.mcu.sampleRateHz);
 end
 
-function testStepInterpolatesAscendingHalfExcursion(testCase)
+function testStepInterpolatesAscendingFullExcursion(testCase)
 [cfg,~]=fixture();
 cfg.safeStep.maximumExcursionFromHangingDegrees=40;
 map=step_map();
-verifyEqual(testCase,AeropendulumEquilibriumMap.step_command(cfg,map),1113);
+map.Holds.AngleFromHangingDegrees(2)=50;
+verifyEqual(testCase,AeropendulumEquilibriumMap.step_command(cfg,map),1119);
 map.Holds.Stable(2)=false;
 verifyError(testCase,@() AeropendulumEquilibriumMap.step_command(cfg,map), ...
     'EquilibriumMap:MissingStepCoverage');

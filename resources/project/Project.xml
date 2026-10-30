@@ -990,6 +990,7 @@
                             <File Location="TorqueCharacterizationAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="TorqueExperiment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                             <File Location="AeropendulumIdentificationDataset.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <File Location="AeropendulumRingdown.m"><Info/></File>
                             <File Location="AeropendulumEquilibriumRefinement.m"><Info/></File>
                             <File Location="AeropendulumOutputSanityPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                         </File>
@@ -1009,6 +1010,7 @@
                     <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
 
 
+                    <File Location="aeropendulum_ringdown_eom.m"><Info/></File>
                     <File Location="aeropendulum_equilibrium_eom.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                     <File Location="aeropendulum_controller_block.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
                     <File Location="aeropendulum_controller_step.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
@@ -1049,6 +1051,7 @@
         <File Location="tests">
             <Info/>
             <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+            <File Location="aeropendulum"><Info/><DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER><File Location="test_ringdown.m"><Info/></File></File>
             <File Location="controller_design">
                 <Info/>
                 <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>

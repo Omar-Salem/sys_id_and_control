@@ -1,5 +1,33 @@
 classdef AeropendulumController
     methods (Static)
+        function [command,next,flag,reason] = step(state,target,output,reset,p,spec,isMpc)
+        flag=1; reason=0;
+        if reset
+            if isMpc
+                next=AeropendulumController.initial_state(p,0,spec.InitialOnlineData);
+            else
+                next=AeropendulumController.initial_state(p,0);
+            end
+            command=p.ActuatorLowerUs;
+            return
+        end
+        if isMpc
+            [u,next,flag]=AeropendulumController.nmpc_step(state,target,output,p,spec);
+        else
+            [u,next]=AeropendulumController.inverse_step(state,target,output,p,spec);
+        end
+        if ~next.Valid || ~isfinite(u)
+            next.Valid=false;
+            if ~isfinite(output), reason=1;
+            elseif output < -p.MaximumOvershoot || output>p.MaximumAngle+p.MaximumOvershoot, reason=2;
+            elseif ~isfinite(target) || target<0 || target>p.MaximumAngle, reason=3;
+            elseif flag<0, reason=4;
+            else, reason=5;
+            end
+        end
+        [command,next.LastInput]=AeropendulumController.quantize_command(u,state.LastInput,p,next.Valid);
+        end
+
         function state = initial_state(p,angle,onlineData)
         arguments
             p struct
@@ -108,6 +136,7 @@ classdef AeropendulumController
         v=state.ReferenceAcceleration+2*spec.DampingRatio*spec.Bandwidth*(state.ReferenceRate-x(2))+ ...
             spec.Bandwidth^2*e+spec.IntegralGain*state.Integral;
         required=p.Gravity*sin(x(1))+p.Damping*x(2)-x(4)+v;
+        required=required+p.Coulomb*tanh(x(2)/p.FrictionSpeedScale)+p.QuadraticDrag*x(2)*abs(x(2));
         lead=required+spec.LagCompensation*p.ActuatorTimeConstant*(required-state.LastAcceleration)/p.SampleTimeSeconds;
         requested=AeropendulumController.invert_actuator(lead,p);
         u=max(0,min(1,max(state.LastInput-p.MaximumCommandChange, ...
@@ -124,6 +153,7 @@ classdef AeropendulumController
             'QuadraticRatio',v(5),'ActuatorTimeConstant',v(6),'NormalizedDeadband',v(7), ...
             'CommandSpanUs',v(8),'ActuatorSpanUs',v(9),'SampleTimeSeconds',v(10), ...
             'SensorSampleTimeSeconds',v(11),'DelayWhole',v(12),'DelayFraction',v(13));
+        p.Coulomb=v(14); p.QuadraticDrag=v(15); p.FrictionSpeedScale=v(16);
         % Native C/GMRES uses Euler integration and continuous-time costates.
         % This rate reconstructs the existing sampled predictor exactly at Ts.
         rate=(AeropendulumController.predict(x,u,p)-x)/p.SampleTimeSeconds;
@@ -196,7 +226,9 @@ end
 function jacobian = observer_jacobian(x,history,u,p)
 % Preserve the existing discretized observer linearization during migration.
 next=observer_transition(x,history,u,p);
-a=[0 1 0 0;-p.Gravity*cos(next(1)) -p.Damping 1 1; ...
+damping=p.Damping;
+damping=damping+p.Coulomb/p.FrictionSpeedScale*(1-tanh(next(2)/p.FrictionSpeedScale)^2)+2*p.QuadraticDrag*abs(next(2));
+a=[0 1 0 0;-p.Gravity*cos(next(1)) -damping 1 1; ...
     0 0 -1/p.ActuatorTimeConstant 0;0 0 0 0];
 jacobian=expm(a*p.SampleTimeSeconds);
 end
@@ -222,7 +254,8 @@ end
 function dx = rhs(x,u,p)
 data=struct('MotorOffCommandUs',0,'CommandSpanUs',p.CommandSpanUs, ...
     'NormalizedDeadband',p.NormalizedDeadband,'Direction',1);
+data.FrictionSpeedScale=p.FrictionSpeedScale;
 [rate,~]=aeropendulum_equilibrium_eom(0,x(1:3),u*p.ActuatorSpanUs, ...
-    p.Gravity,p.Damping,p.OnsetRatio,p.LinearRatio,p.QuadraticRatio,p.ActuatorTimeConstant,{data});
+    p.Gravity,p.Damping,p.OnsetRatio,p.LinearRatio,p.QuadraticRatio,p.ActuatorTimeConstant,p.Coulomb,p.QuadraticDrag,{data});
 dx=[rate+[0;x(4);0];0];
 end

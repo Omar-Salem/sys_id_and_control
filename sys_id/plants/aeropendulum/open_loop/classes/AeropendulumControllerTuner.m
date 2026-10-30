@@ -136,6 +136,7 @@ classdef AeropendulumControllerTuner
         assert(isa(model,'idnlgrey') && strcmp(model.FileName,'aeropendulum_equilibrium_eom'), ...
             'ControllerDesign:PredictionModel','Expected the equilibrium-curve ODE.');
         values=[model.Parameters.Value]; data=model.FileArgument{1};
+        friction=values(7:8); speedScale=data.FrictionSpeedScale;
         limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
         s=cfg.controller;
         ts=s.sampleTimeSeconds;
@@ -144,7 +145,8 @@ classdef AeropendulumControllerTuner
             'ControllerDesign:AcquisitionSampleTime','Saved model and configured sensor sample clocks must match.');
         ratio=delay/ts; whole=floor(ratio); fraction=ratio-whole;
         if fraction<1e-10, fraction=0; end
-        p=struct('Gravity',values(1),'Damping',values(2),'OnsetRatio',values(3), ...
+        p=struct('Coulomb',friction(1),'QuadraticDrag',friction(2),'FrictionSpeedScale',speedScale, ...
+            'Gravity',values(1),'Damping',values(2),'OnsetRatio',values(3), ...
             'LinearRatio',values(4),'QuadraticRatio',values(5),'ActuatorTimeConstant',values(6), ...
             'NormalizedDeadband',data.NormalizedDeadband,'CommandSpanUs',data.CommandSpanUs, ...
             'Direction',data.Direction,'ActuatorLowerUs',limits(1),'ActuatorSpanUs',diff(limits), ...
@@ -171,7 +173,7 @@ classdef AeropendulumControllerTuner
         model.Ts=p.SampleTimeSeconds;
         model.UseMVRate=true;
         model.Model.IsContinuousTime=true;
-        model.Model.ParameterLength=13;
+        model.Model.ParameterLength=16;
         model.Model.StateFcn=@AeropendulumController.mpc_state_rate;
         for stage=1:spec.PredictionHorizon+1
             model.Stages(stage).CostFcn=@AeropendulumController.mpc_cost;
@@ -186,9 +188,10 @@ classdef AeropendulumControllerTuner
         model.Optimization.SolverOptions.MaxIterations=spec.MaximumIterations;
         model.Optimization.SolverOptions.Restart=0;
         model.Optimization.SolverOptions.FiniteDifferenceStepSize=1e-5;
+        friction=[p.Coulomb;p.QuadraticDrag;p.FrictionSpeedScale];
         parameters=[p.Gravity;p.Damping;p.OnsetRatio;p.LinearRatio;p.QuadraticRatio; ...
             p.ActuatorTimeConstant;p.NormalizedDeadband;p.CommandSpanUs;p.ActuatorSpanUs; ...
-            p.SampleTimeSeconds;p.SensorSampleTimeSeconds;p.DelayWhole;p.DelayFraction];
+            p.SampleTimeSeconds;p.SensorSampleTimeSeconds;p.DelayWhole;p.DelayFraction;friction];
         stageParameters=repmat([0;0;0;p.MaximumAngle;100],spec.PredictionHorizon+1,1);
         stageParameters(end)=200;
         [spec.CoreData,spec.InitialOnlineData]=getCodeGenerationData(model, ...

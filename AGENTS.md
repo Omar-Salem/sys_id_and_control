@@ -7,3 +7,13 @@
 - Always expose and consume the filtered output channel. With no active filter, that channel passes the measurement through unchanged.
 - Keep the primary filtered measurement first in the output contract. Mark raw auxiliary channels with `signalType: diagnostic`; exclude them from identification datasets and operational response checks for every plant.
 - Feed the same filtered sample to logging and protection; do not take a separate raw sensor reading for a decision.
+
+Prefer deletion and reuse over abstraction.
+- Implement only current requirements.
+- No backward compatibility, fallbacks, optional arguments, or schema detection unless explicitly requested.
+- Use one explicit contract; update every caller when it changes.
+- Reuse existing shared code and the DC motor pattern before adding code.
+- No new file, class, wrapper, configuration, or helper unless its necessity is demonstrated.
+- Remove superseded code in the same change.
+- Before finishing, review the diff and delete anything unnecessary.
+-No "magic numbers", all should be driven from plant whenever possible

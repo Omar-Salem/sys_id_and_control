@@ -62,8 +62,8 @@ end
 
 function [plant,data] = fixture()
 plant = idnlgrey('aeropendulum_equilibrium_eom',[1 1 3], ...
-    [20;1;0;.1;.15;.2],zeros(3,1),0);
-plant.FileArgument = {struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1)};
+    [20;1;0;.1;.15;.2;0;0],zeros(3,1),0);
+plant.FileArgument = {struct('MotorOffCommandUs',0,'CommandSpanUs',200,'FrictionSpeedScale',.02,'NormalizedDeadband',.1,'Direction',1)};
 t = (0:.02:4).';
 u = 80+40*sin(2*t);
 data = iddata(zeros(size(t)),u,.02);

@@ -33,7 +33,7 @@ end
 function testModelSearchUsesDiscoveredCandidateOrders(testCase)
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1));
+specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'FrictionSpeedScale',.02,'NormalizedDeadband',.1,'Direction',1));
 verifyEqual(testCase, string({specifications.Name}), ...
     ["Equilibrium-curve ODE delay 1", "Physics-informed NLARX order 1 delay 1", "Physics-informed NLARX na 1 nb 2 delay 1", "Hammerstein-Wiener order 1 delay 1", ...
     "Physics-informed NLARX order 3 delay 1", "Physics-informed NLARX na 3 nb 6 delay 1", "Hammerstein-Wiener order 3 delay 1"]);
@@ -81,7 +81,7 @@ delays = model_fitting.InputDelaySearch.from_dynamics(dynamics,1/300);
 verifyEqual(testCase, delays, 88:92);
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specs = AeropendulumModelCandidates.candidates(1, cfg.identification.modelSelection, delays, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'NormalizedDeadband',.1,'Direction',1));
+specs = AeropendulumModelCandidates.candidates(1, cfg.identification.modelSelection, delays, struct('MotorOffCommandUs',0,'CommandSpanUs',200,'FrictionSpeedScale',.02,'NormalizedDeadband',.1,'Direction',1));
 verifyEqual(testCase, numel(specs), 4*numel(delays));
 verifyEqual(testCase, nnz(string({specs.Family})=="equilibrium-idnlgrey"),numel(delays));
 verifyFalse(testCase, any(endsWith(string({specs.Name}), 'delay 1')));
@@ -155,9 +155,9 @@ model = []; %#ok<UNRCH>
 end
 
 function [good, other, validation, test] = fixture()
-normalization = struct('MotorOffCommandUs', 0, 'CommandSpanUs', 200,'NormalizedDeadband',.1,'Direction',1);
+normalization = struct('MotorOffCommandUs', 0, 'CommandSpanUs', 200,'FrictionSpeedScale',.02,'NormalizedDeadband',.1,'Direction',1);
 good = idnlgrey('aeropendulum_equilibrium_eom', [1 1 3], ...
-    [20; 1; 0; .1; .15; .2], zeros(3, 1), 0);
+    [20; 1; 0; .1; .15; .2;0;0], zeros(3, 1), 0);
 good.FileArgument = {normalization};
 other = good;
 other.Parameters(4).Value = .5;
@@ -165,11 +165,11 @@ t = (0:.02:4).';
 u = 80 + 40 * sin(2*t);
 [~, x] = ode45(@(time, state) aeropendulum_equilibrium_eom( ...
     time, state, interp1(t, u, time, 'previous', 'extrap'), ...
-    20, 1, 0, .1, .15, .2, {normalization}), t, zeros(3, 1));
+    20, 1, 0, .1, .15, .2, 0, 0, {normalization}), t, zeros(3, 1));
 validation = iddata(x(:, 1), u, .02);
 % Test favors the other model; this must never change the validation winner.
 [~, x] = ode45(@(time, state) aeropendulum_equilibrium_eom( ...
     time, state, interp1(t, u, time, 'previous', 'extrap'), ...
-    20, 1, 0, .5, .15, .2, {normalization}), t, zeros(3, 1));
+    20, 1, 0, .5, .15, .2, 0, 0, {normalization}), t, zeros(3, 1));
 test = iddata(x(:, 1), u, .02);
 end

@@ -19,7 +19,7 @@ classdef RunData
         function output = primary_output(rawRun)
         % The primary channel is the filtered measurement, including pass-through.
         outputMatrix = rawRun.y;
-        if isvector(outputMatrix)
+        if isvector(outputMatrix) && numel(rawRun.t)>1
             output = outputMatrix(:);
             return
         end
