@@ -9,35 +9,40 @@ classdef AeropendulumPhysicsNlarx
         % Preserve the fixed kinematic coefficient and motor-off equilibrium.
         initial.Normalization=struct('RegressorCenter',zeros(1,count), ...
             'RegressorScale',ones(1,count),'OutputCenter',0,'OutputScale',1);
+        mechanics=modelData.Mechanics;
+        validateattributes(mechanics.DampingPerSecond,{'numeric'},{'scalar','finite','nonnegative'});
+        validateattributes(mechanics.GravityPerSecondSquared,{'numeric'},{'scalar','finite','positive'});
+        assert(mechanics.Accepted && mechanics.SampleTimeSeconds==first.Ts, ...
+            'AeropendulumPhysicsNlarx:MechanicalEvidence','Accepted ringdowns must match the powered sample time.');
+        fixed=[1,2,order+1];
+        weights=zeros(count,1);
+        weights(fixed)=[1;mechanics.DampingPerSecond;mechanics.GravityPerSecondSquared];
+        free=true(count,1);
+        free(fixed)=false;
         experimentCount=numel(data.ExperimentName);
         design=cell(experimentCount,1);
-        angleIncrement=cell(experimentCount,1);
+        response=cell(experimentCount,1);
         for experiment=1:experimentCount
             record=getexp(data,experiment);
             values=getreg(initial,record,'z');
             values=values{:,:};
-            design{experiment}=values(:,2:end);
-            angleIncrement{experiment}=record.OutputData-values(:,1);
+            design{experiment}=values(:,free);
+            response{experiment}=record.OutputData-values(:,fixed)*weights(fixed);
         end
-        coefficients=lsqminnorm(vertcat(design{:}),vertcat(angleIncrement{:}));
+        weights(free)=lsqminnorm(vertcat(design{:}),vertcat(response{:}));
         mapping=initial.OutputFcn;
         mapping.LinearFcn.InputProjection=eye(count);
-        mapping.LinearFcn.Value=[1;coefficients].';
-        mapping.LinearFcn.Free=[false,true(1,count-1)];
+        mapping.LinearFcn.Value=weights.';
+        mapping.LinearFcn.Free=free.';
         mapping.Offset.Value=0;
         mapping.Offset.Free=false;
         initial.OutputFcn=mapping;
         options.Normalize=false;
         model=nlarx(data,initial,options);
-        weights=model.OutputFcn.LinearFcn.Value;
-        damping=sum(weights(2:order));
-        gravity=sum(weights(order+1:2*order-1));
-        assert(damping>=0 && gravity>0,'AeropendulumPhysicsNlarx:NonphysicalMechanics', ...
-            'Fitted net damping %.6g must be nonnegative and restoring gravity %.6g positive.',damping,gravity);
-        model.UserData=struct('DeadzoneCommandUs',modelData.DeadzoneCommandUs);
-        model.Notes = {'Torque-balance regressors: fixed inertia, angular-rate damping, nonlinear sine gravity and deadzone-gated thrust.'; ...
-            'Second-order mechanics; additional lags approximate actuator/filter memory without a free linear-angle stiffness or output bias.'; ...
-            'Net damping and gravity signs are checked; lag coefficients are not a uniquely identified continuous actuator EOM.'; ...
+        model.UserData=struct('DeadzoneCommandUs',modelData.DeadzoneCommandUs,'Mechanics',mechanics);
+        model.Notes = {'Torque-balance regressors: fixed inertia and ringdown-constrained motor-off damping and sine gravity.'; ...
+            'Additional angle/rate history terms are gated by powered command; motor-off dynamics retain the ringdown coefficients.'; ...
+            'Motor-off coefficients are sampled filtered ratios, not separate continuous inertia, mgl or friction estimates.'; ...
             'The deadzone is a fixed candidate assumption, not a threshold estimated or validated by the powered fit.'};
         end
 
@@ -62,10 +67,20 @@ classdef AeropendulumPhysicsNlarx
         gravity=str2func(sprintf('@(angle) -(%.17g)*sin(angle)',sampleTime^2));
         % Separate lag pairs avoid a Cartesian product of unrelated histories.
         regressors=repmat(regressors,order,1);
-        for lag=1:order-1
-            regressors(lag+1,1)=customRegressor({output,output},{lag,lag+1},damping);
+        regressors(2,1)=customRegressor({output,output},{1,2},damping);
+        poweredDamping=str2func(sprintf('@(recent,previous,command) -(%.17g)*(recent-previous).*(command>(%.17g))', ...
+            sampleTime,modelData.DeadzoneCommandUs));
+        for lag=2:order-1
+            regressors(lag+1,1)=customRegressor({output,output,data.InputName{1}}, ...
+                {lag,lag+1,delay},poweredDamping);
         end
-        regressors=[regressors;customRegressor(data.OutputName,{1:order-1},gravity)];
+        regressors=[regressors;customRegressor(data.OutputName,{1},gravity)];
+        poweredGravity=str2func(sprintf('@(angle,command) -(%.17g)*sin(angle).*(command>(%.17g))', ...
+            sampleTime^2,modelData.DeadzoneCommandUs));
+        for lag=2:order-1
+            regressors=[regressors;customRegressor({output,data.InputName{1}}, ...
+                {lag,delay},poweredGravity)]; %#ok<AGROW>
+        end
         inputLags=delay+(0:inputOrder-1);
         threshold=modelData.DeadzoneCommandUs;
         span=modelData.CommandSpanUs;

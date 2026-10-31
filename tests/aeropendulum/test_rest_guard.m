@@ -5,7 +5,7 @@ end
 function testBaselineIsCapturedOnlyFromFirstStableWindow(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 baseline = guard.wait(cfg, protocol);
 
 verifyEqual(testCase, calls, 2);
@@ -30,7 +30,7 @@ end
 function testStableDisplacementRetriesWithoutChangingInitialBaseline(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 guard.wait(cfg, protocol);
 baseline = guard.wait(cfg, protocol);
 
@@ -50,7 +50,7 @@ end
 function testOscillationThroughBaselineDoesNotPassRestCheck(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 guard.wait(cfg, protocol);
 guard.wait(cfg, protocol);
 verifyEqual(testCase, calls, 3);
@@ -69,7 +69,7 @@ end
 function testUsesFilteredPrimaryRatherThanRawDiagnostic(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 guard.wait(cfg, protocol);
 verifyEqual(testCase, calls, 2);
 verifyEqual(testCase, guard.BaselineOutput, 1.6, 'AbsTol', 1e-12);
@@ -90,11 +90,11 @@ function testTimeoutKeepsMotorOffAndDoesNotApplyRequestedInput(testCase)
 [cfg, protocol] = fixture();
 cfg.validation.movementDiscovery.maximumRestWaitSeconds = 5;
 calls = 0;
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 poweredInput = 1133 * ones(10, 1);
 
 verifyError(testCase, @() guard.acquire(cfg, protocol, poweredInput, "step"), ...
-    'BaselineGuard:Timeout');
+    'AeropendulumBaselineGuard:Timeout');
 verifyEqual(testCase, calls, 2);
 verifyTrue(testCase, isnan(guard.BaselineOutput));
 
@@ -110,8 +110,8 @@ function testRestBudgetIncludesAcquisitionOverhead(testCase)
 [cfg, protocol] = fixture();
 cfg.validation.movementDiscovery.maximumRestWaitSeconds = 4;
 calls = 0;
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
-verifyError(testCase, @() guard.wait(cfg, protocol), 'BaselineGuard:Timeout');
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+verifyError(testCase, @() guard.wait(cfg, protocol), 'AeropendulumBaselineGuard:Timeout');
 verifyEqual(testCase, calls, 1);
 verifyTrue(testCase, isnan(guard.BaselineOutput));
 
@@ -127,7 +127,7 @@ end
 function testRetryReportsFilteredFailureReason(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 guard.wait(cfg, protocol);
 text = evalc('guard.wait(cfg, protocol);');
 verifyTrue(testCase, contains(text, 'baseline offset'));
@@ -146,7 +146,7 @@ function testPoweredAcquisitionStartsOnlyAfterRestPasses(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
 poweredInput = 1133 * ones(10, 1);
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 result = guard.acquire(cfg, protocol, poweredInput, "bounded step");
 verifyEqual(testCase, calls, 3);
 verifyEqual(testCase, result.u, poweredInput);
@@ -172,7 +172,7 @@ end
 
 function testNonfinitePrimaryCannotEstablishBaseline(testCase)
 [cfg, protocol] = fixture();
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@(~, ~, input, ~) ...
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@(~, ~, input, ~) ...
     response(cfg, input, NaN(size(input)), zeros(size(input))));
 verifyError(testCase, @() guard.wait(cfg, protocol), 'MATLAB:expectedFinite');
 verifyTrue(testCase, isnan(guard.BaselineOutput));

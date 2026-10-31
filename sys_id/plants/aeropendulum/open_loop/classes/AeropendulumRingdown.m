@@ -1,7 +1,6 @@
 classdef AeropendulumRingdown < handle
     % Guided manual releases; every command is motor-off, every decision filtered.
     properties (Constant)
-        BaselineSeconds = 2
         MinimumPositivePeaks = 3
         MinimumNegativePeaks = 2
     end
@@ -11,45 +10,65 @@ classdef AeropendulumRingdown < handle
         Reason = "Leave hanging, hands off, until the baseline is ready."
         BaselineRadians = NaN
         NoiseSigmaRadians = NaN
-        CueIndex = NaN
         ReleaseIndex = NaN
-        AngleRadians = NaN
-        RateRadiansPerSecond = NaN
+        InwardIndex = NaN
     end
     properties (Access=private)
         ProcessedCount = 0
         PhaseStartSeconds = 0
-        HeldAngleRadians = NaN
+        PeakAngleRadians = 0
+        PeakIndex = NaN
+        InwardExcursionFraction
+        ReleaseExclusionCycleFraction
         MovementNoiseRatio
     end
     methods
-        function obj = AeropendulumRingdown(cfg,dynamics,targetDegrees)
-        validateattributes(targetDegrees,{'numeric'},{'scalar','positive','finite'});
-        frequency=dynamics.NaturalFrequencyRadPerSecond;
-        damping=dynamics.DampingRatio;
-        validateattributes(frequency,{'numeric'},{'scalar','positive','finite'});
-        validateattributes(damping,{'numeric'},{'scalar','>',0,'<',1,'finite'});
+        function obj = AeropendulumRingdown(cfg,timing)
+        validateattributes(timing.CycleSeconds,{'numeric'},{'scalar','positive','finite'});
+        validateattributes(timing.DecaySeconds,{'numeric'},{'scalar','positive','finite'});
         validateattributes(cfg.mcu.sampleRateHz,{'numeric'},{'scalar','positive','finite'});
-        validateattributes(dynamics.SettlingTime,{'numeric'},{'scalar','nonnegative','finite'});
         band=deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees);
         validateattributes(band,{'numeric'},{'scalar','positive','finite'});
-        cycle=2*pi/(frequency*sqrt(1-damping^2));
-        % Wait until the predicted envelope fits inside the rest span, then
-        % retain a full cycle to check actual hanging return independently.
-        decay=max([dynamics.SettlingTime,obj.MinimumPositivePeaks*cycle, ...
-            log(2*deg2rad(targetDegrees)/band)/(damping*frequency)+cycle]);
         setup=cfg.validation.movementDiscovery.maximumRestWaitSeconds;
-        validateattributes(setup,{'numeric'},{'scalar','finite','>=',obj.BaselineSeconds});
-        obj.Plan=struct('TargetDegrees',targetDegrees,'BandRadians',band, ...
-            'CycleSeconds',cycle,'DecaySeconds',decay,'MaximumSetupSeconds',setup, ...
-            'SampleRateHz',cfg.mcu.sampleRateHz,'GravitySeed',frequency^2, ...
+        validateattributes(setup,{'numeric'},{'scalar','finite','>=',AeropendulumBaselineGuard.ObservationSeconds});
+        obj.Plan=struct('BandRadians',band, ...
+            'CycleSeconds',timing.CycleSeconds,'DecaySeconds',timing.DecaySeconds,'MaximumSetupSeconds',setup, ...
+            'SampleRateHz',cfg.mcu.sampleRateHz, ...
             'MotorOff',double(signals.ActuatorInput.lower_limit(cfg.actuators)), ...
-            'MaximumSampleCount',ceil((3*setup+decay+obj.BaselineSeconds)*cfg.mcu.sampleRateHz));
+            'MaximumSampleCount',ceil((3*setup+timing.DecaySeconds+AeropendulumBaselineGuard.ObservationSeconds)*cfg.mcu.sampleRateHz));
         obj.MovementNoiseRatio=cfg.validation.movementDiscovery.minimumResponseToNoiseRatio;
+        obj.InwardExcursionFraction=cfg.validation.ringdown.inwardExcursionFraction;
+        obj.ReleaseExclusionCycleFraction=cfg.validation.ringdown.releaseExclusionCycleFraction;
+        validateattributes(obj.InwardExcursionFraction,{'numeric'},{'scalar','>',0,'<',1,'finite'});
+        validateattributes(obj.ReleaseExclusionCycleFraction,{'numeric'},{'scalar','>',0,'<',1,'finite'});
+        end
+
+        function dynamics=discover_dynamics(obj,run)
+        assert(obj.Phase=="Complete",'Ringdown:DiscoveryIncomplete','Finish the motor-off discovery release first.');
+        time=signals.RunData.elapsed_time_seconds(run.t);
+        output=obj.BaselineRadians-unwrap(double(signals.RunData.primary_output(run)));
+        first=obj.ReleaseIndex;
+        elapsed=time(first:end)-time(first);
+        decay=output(first:end);
+        prominence=max(obj.MovementNoiseRatio*obj.NoiseSigmaRadians,sqrt(eps));
+        [peaks,locations]=findpeaks(decay,elapsed,'MinPeakProminence',prominence);
+        positive=peaks>prominence;
+        peaks=peaks(positive);locations=locations(positive);
+        assert(numel(peaks)>=obj.MinimumPositivePeaks,'Ringdown:UnresolvedDiscovery', ...
+            'Discovery release needs at least three resolved positive peaks. Evidence saved.');
+        cycle=median(diff(locations));
+        rate=median(log(peaks(1:end-1)./peaks(2:end))./diff(locations));
+        assert(isfinite(cycle) && cycle>0 && isfinite(rate) && rate>0, ...
+            'Ringdown:UnresolvedDiscovery','Discovery must resolve a decaying oscillation. Evidence saved.');
+        frequency=hypot(2*pi/cycle,rate);
+        dynamics=struct('NaturalFrequencyRadPerSecond',frequency, ...
+            'DampingRatio',rate/frequency,'SettlingTime',4/rate);
+        % Replace discovery guidance values with observations before quality screening.
+        obj.Plan.CycleSeconds=cycle;
         end
 
         function stop = observe(obj,run)
-        stop=ismember(obj.Phase,["Complete","Rejected","Cancelled"]);
+        stop=ismember(obj.Phase,["Complete","Rejected"]);
         n=numel(run.t);
         if stop || n<=obj.ProcessedCount, return; end
         time=signals.RunData.elapsed_time_seconds(run.t);
@@ -64,72 +83,59 @@ classdef AeropendulumRingdown < handle
         end
         if isfinite(obj.BaselineRadians)
             angle=obj.BaselineRadians-filtered;
-            obj.AngleRadians=angle(end);
-            window=find(time>=time(end)-obj.Plan.CycleSeconds);
-            if numel(window)>=3
-                line=polyfit(time(window)-time(end),angle(window),1);
-                obj.RateRadiansPerSecond=line(1);
-            end
         end
         switch obj.Phase
             case "Baseline"
-                if time(end)>=obj.BaselineSeconds
-                    values=filtered(time>=time(end)-obj.BaselineSeconds);
-                    if diff(prctile(values,[5 95]))<=obj.Plan.BandRadians
-                        obj.BaselineRadians=median(values);
+                if time(end)>=AeropendulumBaselineGuard.ObservationSeconds
+                    values=filtered(time>=time(end)-AeropendulumBaselineGuard.ObservationSeconds);
+                    [current,~,stable,~]=AeropendulumBaselineGuard.rest_status(values,NaN,obj.Plan.BandRadians);
+                    if stable
+                        obj.BaselineRadians=current;
                         obj.NoiseSigmaRadians=1.4826*mad(values,1);
-                        obj.AngleRadians=0;
-                        obj.RateRadiansPerSecond=0;
                         obj.Phase="Position";
                         obj.PhaseStartSeconds=time(end);
-                        obj.Reason="Raise or lower gently into the target band, then hold still.";
+                        obj.Reason="Pull near horizontal and let go gently. No hold or cue is needed; then leave untouched.";
                     end
                 end
             case "Position"
-                if time(end)-obj.PhaseStartSeconds>=obj.Plan.CycleSeconds && ...
-                        all(abs(angle(window)-deg2rad(obj.Plan.TargetDegrees))<=obj.Plan.BandRadians) && ...
-                        range(angle(window))<=obj.Plan.BandRadians && ...
-                        abs(obj.RateRadiansPerSecond)*obj.Plan.CycleSeconds<=obj.Plan.BandRadians
-                    obj.HeldAngleRadians=median(angle(window));
-                    obj.CueIndex=n;
-                    obj.Phase="Release";
-                    obj.PhaseStartSeconds=time(end);
-                    obj.Reason="RELEASE NOW — let go gently; do not push.";
-                end
-            case "Release"
-                if any(angle(fresh)>obj.HeldAngleRadians+obj.Plan.BandRadians)
-                    obj.reject("Outward movement after the cue; repeat without pushing.");
-                elseif angle(end)<obj.HeldAngleRadians-obj.Plan.BandRadians
-                    indices=obj.CueIndex:n;
-                    resolution=max(obj.MovementNoiseRatio*obj.NoiseSigmaRadians,sqrt(eps));
-                    lastHeld=find(angle(indices)>=max(angle(indices))-resolution,1,'last');
-                    obj.ReleaseIndex=indices(lastHeld);
-                    obj.Phase="Decay";
-                    obj.Reason="Release detected. Leave the pendulum untouched.";
+                resolution=max(obj.Plan.BandRadians,obj.MovementNoiseRatio*obj.NoiseSigmaRadians);
+                for index=fresh
+                    if abs(angle(index))>=abs(obj.PeakAngleRadians)
+                        obj.PeakAngleRadians=angle(index);
+                        obj.PeakIndex=index;
+                    end
+                    inward=max(resolution,obj.InwardExcursionFraction*abs(obj.PeakAngleRadians));
+                    if abs(obj.PeakAngleRadians)>resolution && ...
+                            sign(obj.PeakAngleRadians)*angle(index)<=abs(obj.PeakAngleRadians)-inward
+                        obj.ReleaseIndex=obj.PeakIndex;
+                        obj.InwardIndex=index;
+                        obj.Phase="Decay";
+                        obj.Reason="Turning point and inward swing detected. Leave the pendulum untouched.";
+                        break
+                    end
                 end
             case "Decay"
-                if time(end)-time(obj.ReleaseIndex)>=obj.Plan.DecaySeconds
+                first=obj.ReleaseIndex;
+                summary=obj.decay_summary(time(first:end)-time(first),angle(first:end));
+                if summary.Ready
+                    obj.Plan.CycleSeconds=summary.CycleSeconds;
                     obj.Phase="Complete";
                     obj.Reason="Capture complete; checking release quality.";
+                elseif time(end)-time(first)>=obj.Plan.DecaySeconds
+                    obj.reject("Decay timeout: insufficient resolved peaks or no stable hanging reference.");
                 end
         end
-        if ismember(obj.Phase,["Baseline","Position","Release"]) && ...
+        if ismember(obj.Phase,["Baseline","Position"]) && ...
                 time(end)-obj.PhaseStartSeconds>=obj.Plan.MaximumSetupSeconds
-            obj.reject("Timed out waiting for a stable baseline, hold or release.");
+            obj.reject("Timed out waiting for a stable baseline or a pull-and-release.");
         end
-        stop=ismember(obj.Phase,["Complete","Rejected","Cancelled"]);
-        end
-
-        function cancel(obj)
-        obj.Phase="Cancelled";
-        obj.Reason="Stopped by the user; partial capture retained.";
+        stop=ismember(obj.Phase,["Complete","Rejected"]);
         end
 
         function result = analyze(obj,run)
         result=struct('Usable',false,'Reason',obj.Reason,'Phase',obj.Phase, ...
-            'BaselineRadians',obj.BaselineRadians,'CueIndex',obj.CueIndex, ...
-            'ReleaseIndex',obj.ReleaseIndex,'ReleaseAngleRadians',NaN, ...
-            'InitialRateRadiansPerSecond',NaN,'MaximumInitialRateRadiansPerSecond',NaN, ...
+            'BaselineRadians',obj.BaselineRadians, ...
+            'ReleaseIndex',obj.ReleaseIndex,'InwardIndex',obj.InwardIndex,'FitStartIndex',NaN,'ReleaseAngleRadians',NaN, ...
             'PositivePeakCount',0,'NegativePeakCount',0,'ReturnShiftRadians',NaN);
         if obj.Phase~="Complete", return; end
         time=signals.RunData.elapsed_time_seconds(run.t);
@@ -137,46 +143,340 @@ classdef AeropendulumRingdown < handle
         first=obj.ReleaseIndex;
         elapsed=time(first:end)-time(first);
         decay=angle(first:end);
-        % A local quadratic estimates starting velocity independently of the
-        % cue. One eighth of a measured-dynamics cycle limits curvature bias.
-        fitIndices=elapsed<=obj.Plan.CycleSeconds/8;
-        coefficients=polyfit(elapsed(fitIndices),decay(fitIndices),2);
-        speed=coefficients(2);
         releaseAngle=decay(1);
-        % Allow the potential drop already observed since holding, plus one
-        % target-band tolerance of initial kinetic energy. This is a gross-motion
-        % screen, not proof of an unforced release or an identified gravity gain.
-        speedLimit=sqrt(2*obj.Plan.GravitySeed*max(0, ...
-            cos(max(0,releaseAngle-obj.Plan.BandRadians))-cos(obj.HeldAngleRadians)));
-        prominence=max(obj.MovementNoiseRatio*obj.NoiseSigmaRadians,sqrt(eps));
-        separation=max(1,floor(obj.Plan.CycleSeconds*obj.Plan.SampleRateHz/2));
-        positive=findpeaks(decay,'MinPeakProminence',prominence,'MinPeakDistance',separation);
-        negative=findpeaks(-decay,'MinPeakProminence',prominence,'MinPeakDistance',separation);
-        positive=positive(positive>=prominence);
-        negative=negative(negative>=prominence);
-        tail=decay(elapsed>=elapsed(end)-obj.Plan.CycleSeconds);
-        checks=[numel(positive)>=obj.MinimumPositivePeaks; ...
-            numel(negative)>=obj.MinimumNegativePeaks;abs(speed)<=speedLimit; ...
-            max(abs(decay))<=abs(releaseAngle)+obj.Plan.BandRadians; ...
-            abs(median(tail))<=obj.Plan.BandRadians && diff(prctile(tail,[5 95]))<=obj.Plan.BandRadians];
-        reasons=["Insufficient resolved positive peaks";"Insufficient resolved negative peaks"; ...
-            "Excessive starting velocity";"Decay amplitude grew beyond release tolerance"; ...
-            "Did not return to stable hanging reference"];
-        result.Usable=all(checks);
-        result.Reason="Accepted guided motor-off capture; no mechanical model fitted.";
-        if ~result.Usable, result.Reason=strjoin(reasons(~checks),"; "); end
+        summary=obj.decay_summary(elapsed,decay);
+        result.Usable=summary.Ready;
+        result.Reason="Capture checks passed: resolved oscillations and stable hanging return. Mechanical validation pending.";
+        if ~result.Usable
+            result.Reason="Insufficient resolved peaks or no stable hanging reference.";
+        end
+        fitStart=find(time>=time(first)+obj.ReleaseExclusionCycleFraction*obj.Plan.CycleSeconds,1);
+        assert(~isempty(fitStart) && fitStart<numel(time)-2,'Ringdown:ShortFitWindow', ...
+            'The decay must extend beyond the excluded release region.');
+        result.FitStartIndex=max(fitStart,obj.InwardIndex);
         result.ReleaseAngleRadians=releaseAngle;
-        result.InitialRateRadiansPerSecond=speed;
-        result.MaximumInitialRateRadiansPerSecond=speedLimit;
-        result.PositivePeakCount=numel(positive);
-        result.NegativePeakCount=numel(negative);
-        result.ReturnShiftRadians=median(tail);
+        result.PositivePeakCount=summary.PositivePeakCount;
+        result.NegativePeakCount=summary.NegativePeakCount;
+        result.ReturnShiftRadians=summary.ReturnShiftRadians;
         end
     end
     methods (Access=private)
+        function summary=decay_summary(obj,time,decay)
+        prominence=max(obj.MovementNoiseRatio*obj.NoiseSigmaRadians,sqrt(eps));
+        separation=max(1,floor(obj.Plan.CycleSeconds*obj.Plan.SampleRateHz/2));
+        summary=struct('PositivePeakCount',0,'NegativePeakCount',0, ...
+            'CycleSeconds',NaN,'ReturnShiftRadians',NaN,'Ready',false);
+        if numel(decay)<=separation+1, return; end
+        [positive,locations]=findpeaks(decay,'MinPeakProminence',prominence,'MinPeakDistance',separation);
+        negative=findpeaks(-decay,'MinPeakProminence',prominence,'MinPeakDistance',separation);
+        locations=locations(positive>=prominence);
+        positive=positive(positive>=prominence);
+        negative=negative(negative>=prominence);
+        summary.PositivePeakCount=numel(positive);
+        summary.NegativePeakCount=numel(negative);
+        if numel(positive)<obj.MinimumPositivePeaks || numel(negative)<obj.MinimumNegativePeaks
+            return
+        end
+        cycle=median(diff(time(locations)));
+        restSeconds=AeropendulumBaselineGuard.ObservationSeconds;
+        if time(end)<restSeconds, return; end
+        tail=decay(time>=time(end)-restSeconds);
+        summary.CycleSeconds=cycle;
+        [summary.ReturnShiftRadians,~,stable,atBaseline]=AeropendulumBaselineGuard.rest_status( ...
+            tail,0,obj.Plan.BandRadians);
+        summary.Ready=stable && atBaseline;
+        end
+
         function reject(obj,reason)
         obj.Phase="Rejected";
         obj.Reason=reason;
+        end
+    end
+    methods (Static)
+        function timing=timing(cfg,dynamics)
+        frequency=dynamics.NaturalFrequencyRadPerSecond;
+        damping=dynamics.DampingRatio;
+        validateattributes(frequency,{'numeric'},{'scalar','positive','finite'});
+        validateattributes(damping,{'numeric'},{'scalar','>',0,'<',1,'finite'});
+        band=deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees);
+        cycle=2*pi/(frequency*sqrt(1-damping^2));
+        decay=max([dynamics.SettlingTime,AeropendulumRingdown.MinimumPositivePeaks*cycle, ...
+            log(2*pi/band)/(damping*frequency)+cycle]);
+        timing=struct('CycleSeconds',cycle,'DecaySeconds',decay);
+        end
+
+        function mechanics=fit_mechanics(cfg,trials)
+        % Fit the same sampled torque balance used by NLARX. Held-out releases
+        % provide only their first two measured states, never fitted parameters.
+        roles=string({trials.Role});
+        training=find(roles=="training");
+        heldOut=find(roles=="held-out");
+        assert(~isempty(training),'Ringdown:MissingTraining', ...
+            'Mechanical identification needs at least one training release.');
+        records=cell(numel(trials),1);
+        designs=cell(numel(training),1);
+        responses=cell(numel(training),1);
+        dt=1/cfg.mcu.sampleRateHz;
+        off=double(signals.ActuatorInput.lower_limit(cfg.actuators));
+        protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+        for index=1:numel(trials)
+            saved=load(trials(index).Path,'rawRun','result','cfg');
+            assert(saved.result.Usable && isequaln(saved.cfg.outputs,cfg.outputs) && ...
+                isequaln(saved.cfg.measurementFilter,cfg.measurementFilter) && ...
+                saved.cfg.mcu.sampleRateHz==cfg.mcu.sampleRateHz, ...
+                'Ringdown:MechanicalContract','Use accepted releases with the current measurement contract.');
+            raw=saved.rawRun;
+            acquisition.RunValidator.validate_acquisition(raw,raw.u,protocol,cfg.mcu.sampleRateHz,'ringdown mechanics');
+            assert(all(double(raw.u(:,1))==off),'Ringdown:PoweredCapture', ...
+                'Mechanical identification requires motor-off echoes throughout.');
+            first=saved.result.FitStartIndex;
+            output=unwrap(double(signals.RunData.primary_output(raw)));
+            angle=output(first:end)-saved.result.BaselineRadians;
+            validateattributes(angle,{'numeric'},{'vector','finite','nonempty'});
+            assert(numel(angle)>=4,'Ringdown:ShortDecay','A complete decay is required.');
+            records{index}=angle(:);
+        end
+        for index=1:numel(training)
+            y=records{training(index)};
+            designs{index}=[-dt*diff(y(1:end-1)), -dt^2*sin(y(2:end-1))];
+            responses{index}=y(3:end)-2*y(2:end-1)+y(1:end-2);
+        end
+        design=vertcat(designs{:});
+        assert(rank(design)==2,'Ringdown:UnidentifiableMechanics', ...
+            'The training releases do not distinguish damping from gravity.');
+        seed=lsqnonneg(design,vertcat(responses{:}));
+        % These bounds keep the linearized sampled passive recurrence stable.
+        upper=[1/dt;1/dt^2];
+        assert(all(seed>0 & seed<upper),'Ringdown:UnresolvedMechanics', ...
+            'Training releases must resolve positive sampled gravity and damping.');
+        options=optimoptions('lsqnonlin','Display','off', ...
+            'MaxIterations',cfg.identification.modelSelection.maximumFitIterations);
+        [scale,~,~,exitflag]=lsqnonlin(@residual,ones(2,1),zeros(2,1),upper./seed,options);
+        parameters=seed.*scale;
+        assert(exitflag>0 && parameters(1)>=0 && parameters(2)>0, ...
+            'Ringdown:MechanicalFitFailed','Mechanical fit did not converge to physical parameters.');
+        predictions=cell(numel(records),1);
+        errors=zeros(numel(records),1);
+        for index=1:numel(records)
+            y=records{index};
+            [predictions{index},errors(index)]=AeropendulumRingdown.predict_decay(y,dt,parameters);
+        end
+        limit=cfg.validation.ringdown.maximumNormalizedRmse;
+        validateattributes(limit,{'numeric'},{'scalar','positive','finite','<',1});
+        mechanics=struct('DampingPerSecond',parameters(1), ...
+            'GravityPerSecondSquared',parameters(2),'SampleTimeSeconds',dt, ...
+            'NormalizedRmseByTrial',errors,'PredictedAnglesRadians',{predictions}, ...
+            'TrainingTrials',training,'HeldOutTrials',heldOut,'Trials',trials, ...
+            'MaximumNormalizedRmse',limit,'Accepted',all(errors<=limit), ...
+            'Interpretation',"Filtered sampled motor-off gravity/inertia and viscous-damping/inertia ratios; " + ...
+                "not separate inertia, mgl, friction or powered aerodynamic damping estimates.");
+
+            function values=residual(scale)
+                residuals=cell(numel(training),1);
+                for trialIndex=1:numel(training)
+                    y=records{training(trialIndex)};
+                    prediction=AeropendulumRingdown.predict_decay(y,dt,seed.*scale);
+                    residuals{trialIndex}=(prediction(3:end)-y(3:end))/ ...
+                        norm(y(3:end)-mean(y(3:end)));
+                end
+                values=vertcat(residuals{:});
+            end
+        end
+
+        function plot_capture(raw,baseline,result,path)
+        time=signals.RunData.elapsed_time_seconds(raw.t);
+        angle=rad2deg(baseline-unwrap(double(signals.RunData.primary_output(raw))));
+        window=figure('Name','Motor-off ringdown','NumberTitle','off');
+        axesHandle=axes(window);
+        plot(axesHandle,time,angle,'DisplayName','Filtered angle');hold(axesHandle,'on');
+        grid(axesHandle,'on');
+        xlabel(axesHandle,'Seconds');ylabel(axesHandle,'Angle from hanging (degrees)');
+        title(axesHandle,result.Reason,'Interpreter','none');
+        if isfinite(result.ReleaseIndex)
+            plot(axesHandle,time(result.ReleaseIndex),angle(result.ReleaseIndex),'o', ...
+                'DisplayName','Detected turning point');
+        end
+        if isfinite(result.FitStartIndex)
+            xline(axesHandle,time(result.FitStartIndex),'--','Fitting begins','HandleVisibility','off');
+        end
+        legend(axesHandle,'show','Location','best');
+        exportgraphics(axesHandle,path);
+        end
+
+        function [trials,mechanics]=run(cfg,protocol,outputDirectory,readRun,requestRepeat)
+        cachePath=fullfile(outputDirectory,'aeropendulum_ringdown_results.mat');
+        if isfile(cachePath)
+            saved=load(cachePath,'ringdownTrials','mechanics','contract');
+            if isequaln(saved.contract,AeropendulumRingdown.results_contract(cfg)) && saved.mechanics.Accepted
+                trials=saved.ringdownTrials;
+                mechanics=saved.mechanics;
+                fprintf('Reusing validated motor-off ringdowns: %s\n',cachePath);
+                return
+            end
+            fprintf('Saved ringdown contract changed; acquiring new motor-off releases.\n');
+        end
+        count=cfg.validation.ringdown.trialCount;
+        validateattributes(count,{'numeric'},{'scalar','integer','>=',2,'finite'});
+        trials=repmat(struct('Path',"",'Role',""),count,1);
+        session=string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'));
+        fprintf('Motor-off ringdowns: after baseline, pull near horizontal and let go gently, then leave untouched.\n');
+        trial=1;
+        attempt=0;
+        while trial<=count
+            attempt=attempt+1;
+            if trial==1
+                timing=struct('CycleSeconds',cfg.validation.ringdown.discoveryWindowSeconds, ...
+                    'DecaySeconds',cfg.validation.movementDiscovery.maximumRestWaitSeconds);
+                dynamics=struct();
+            else
+                timing=AeropendulumRingdown.timing(cfg,dynamics);
+            end
+            capture=AeropendulumRingdown(cfg,timing);
+            plan=capture.Plan;
+            role="training";
+            if trial==count, role="held-out"; end
+            path=fullfile(outputDirectory,"aeropendulum_guided_ringdown_"+session+"_"+trial+"_attempt_"+attempt+".mat");
+            save(path,'cfg','dynamics','plan','trial','role','attempt');
+            fprintf('Trial %d/%d (%s), attempt %d: release gently from near horizontal.\n',trial,count,role,attempt);
+            result=[];
+            try
+                rawRun=AeropendulumRingdown.guided_capture(cfg,protocol,capture,readRun);
+                save(path,'rawRun','-append');
+                if trial==1 && capture.Phase=="Complete"
+                    dynamics=capture.discover_dynamics(rawRun);
+                    plan=capture.Plan;
+                    save(path,'dynamics','plan','-append');
+                end
+                if capture.Phase=="Complete"
+                    acquisition.RunValidator.validate_acquisition(rawRun,rawRun.requestedInput,protocol, ...
+                        cfg.mcu.sampleRateHz,'guided motor-off ringdown');
+                end
+                result=capture.analyze(rawRun);
+                save(path,'result','-append');
+                assert(result.Usable,'Ringdown:UnusableTrial','Capture checks failed: %s',result.Reason);
+                candidateTrials=[trials(1:trial-1);struct('Path',string(path),'Role',role)];
+                if role=="training"
+                    candidateMechanics=AeropendulumRingdown.fit_mechanics(cfg,candidateTrials);
+                else
+                    % Freeze the accepted training parameters for held-out validation.
+                    candidateMechanics=mechanics;
+                    y=unwrap(double(signals.RunData.primary_output(rawRun)))-result.BaselineRadians;
+                    y=y(result.FitStartIndex:end);
+                    parameters=[mechanics.DampingPerSecond;mechanics.GravityPerSecondSquared];
+                    [prediction,error]=AeropendulumRingdown.predict_decay(y,mechanics.SampleTimeSeconds,parameters);
+                    candidateMechanics.PredictedAnglesRadians{trial,1}=prediction;
+                    candidateMechanics.NormalizedRmseByTrial(trial,1)=error;
+                    candidateMechanics.HeldOutTrials=trial;
+                    candidateMechanics.Trials=candidateTrials;
+                    candidateMechanics.Accepted=all(candidateMechanics.NormalizedRmseByTrial<=mechanics.MaximumNormalizedRmse);
+                end
+                save(path,'candidateMechanics','-append');
+                fprintf('Trial %d decay NRMSE %.3f; limit %.3f.\n',trial, ...
+                    candidateMechanics.NormalizedRmseByTrial(trial),candidateMechanics.MaximumNormalizedRmse);
+                failed=find(~isfinite(candidateMechanics.NormalizedRmseByTrial) | ...
+                    candidateMechanics.NormalizedRmseByTrial>candidateMechanics.MaximumNormalizedRmse);
+                assert(candidateMechanics.Accepted,'Ringdown:MechanicalValidationFailed', ...
+                    'Mechanical validation failed for trial(s) %s: NRMSE %s; limit %.3f.', ...
+                    strjoin(string(failed),', '),strjoin(compose('%.3f',candidateMechanics.NormalizedRmseByTrial(failed)),', '), ...
+                    candidateMechanics.MaximumNormalizedRmse);
+                result.Reason="Capture and mechanical validation PASSED.";
+                save(path,'result','-append');
+                AeropendulumRingdown.plot_capture(rawRun,capture.BaselineRadians,result,replace(path,'.mat','.png'));
+            catch trialError
+                failure=struct('Identifier',trialError.identifier,'Message',trialError.message);
+                save(path,'failure','-append');
+                if ~isempty(result)
+                    result.Reason="Trial FAILED: "+string(trialError.message);
+                    save(path,'result','-append');
+                    AeropendulumRingdown.plot_capture(rawRun,capture.BaselineRadians,result,replace(path,'.mat','.png'));
+                end
+                fprintf('Trial %d FAILED: %s\nEvidence saved: %s\n',trial,trialError.message,path);
+                answer="";
+                while ~ismember(answer,["r","q"])
+                    answer=lower(strtrim(string(requestRepeat(sprintf('Repeat trial %d? [r] repeat / [q] quit: ',trial)))));
+                end
+                assert(answer=="r",'Ringdown:Cancelled','Ringdown stopped by user; all attempt files retained.');
+                continue
+            end
+            mechanics=candidateMechanics;
+            trials(trial)=candidateTrials(end);
+            fprintf('Trial %d PASSED capture and mechanical validation. Saved %s\n',trial,path);
+            trial=trial+1;
+            attempt=0;
+        end
+        AeropendulumRingdown.save_results(cfg,trials,mechanics,outputDirectory);
+        end
+
+        function save_results(cfg,ringdownTrials,mechanics,outputDirectory)
+        assert(mechanics.Accepted && ...
+            all(mechanics.NormalizedRmseByTrial<=cfg.validation.ringdown.maximumNormalizedRmse) && ...
+            numel(ringdownTrials)==cfg.validation.ringdown.trialCount && ...
+            ~isempty(mechanics.HeldOutTrials), ...
+            'Ringdown:UnvalidatedResults','Only fully validated training and held-out results can be reused.');
+        contract=AeropendulumRingdown.results_contract(cfg);
+        path=fullfile(outputDirectory,'aeropendulum_ringdown_results.mat');
+        save(path,'ringdownTrials','mechanics','contract');
+        fprintf('Saved validated motor-off ringdowns: %s\n',path);
+        end
+
+    end
+    methods (Static, Access=private)
+        function contract=results_contract(cfg)
+        root=fileparts(fileparts(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath')))))));
+        contract=struct('Outputs',cfg.outputs,'MeasurementFilter',cfg.measurementFilter, ...
+            'SampleRateHz',cfg.mcu.sampleRateHz,'MotorOffCommand',signals.ActuatorInput.lower_limit(cfg.actuators), ...
+            'Ringdown',cfg.validation.ringdown,'MovementDiscovery',cfg.validation.movementDiscovery, ...
+            'AnalysisSource',fileread(mfilename('fullpath')+".m"), ...
+            'SensorSource',fileread(fullfile(root,'firmware','sensors','bmi160_angle_sensor','src','Bmi160AngleSensor.cpp')));
+        end
+        function [prediction,error]=predict_decay(angle,dt,parameters)
+        prediction=zeros(size(angle));
+        prediction(1:2)=angle(1:2);
+        for index=3:numel(angle)
+            prediction(index)=2*prediction(index-1)-prediction(index-2) ...
+                -parameters(1)*dt*(prediction(index-1)-prediction(index-2)) ...
+                -parameters(2)*dt^2*sin(prediction(index-1));
+        end
+        error=norm(angle(3:end)-prediction(3:end))/norm(angle(3:end)-mean(angle(3:end)));
+        end
+
+        function raw=guided_capture(cfg,protocol,capture,readRun)
+        previousPhase="";
+        lastRefresh=tic;
+        window=figure('Name','Live motor-off ringdown','NumberTitle','off');
+        cleanup=onCleanup(@() delete(window(isgraphics(window))));
+        axesHandle=axes(window);
+        trace=plot(axesHandle,NaN,NaN);hold(axesHandle,'on');
+        turningPoint=plot(axesHandle,NaN,NaN,'o');grid(axesHandle,'on');
+        xlabel(axesHandle,'Seconds');ylabel(axesHandle,'Filtered angle from hanging (degrees)');
+        title(axesHandle,capture.Reason,'Interpreter','none');
+        drawnow;
+        raw=readRun( ...
+            cfg.mcu,protocol,capture.Plan.MotorOff,capture.Plan.MaximumSampleCount, ...
+            max(protocol.initialCommandPrimeCount,ceil(capture.Plan.SampleRateHz/2)), ...
+            @(~) capture.Plan.MotorOff,@observe,@(~) capture.Plan.MotorOff, ...
+            'guided motor-off ringdown',@(~,~) [],CloseOnStop=true);
+
+            function stop=observe(run)
+                stop=capture.observe(run);
+                if capture.Phase~=previousPhase
+                    fprintf('%s: %s\n',capture.Phase,capture.Reason);
+                    previousPhase=capture.Phase;
+                end
+                if isgraphics(axesHandle) && isfinite(capture.BaselineRadians) && ...
+                        ~isempty(run.t) && (stop || toc(lastRefresh)>=.1)
+                    time=signals.RunData.elapsed_time_seconds(run.t);
+                    angle=rad2deg(capture.BaselineRadians-unwrap(double(signals.RunData.primary_output(run))));
+                    set(trace,'XData',time,'YData',angle);
+                    if isfinite(capture.ReleaseIndex)
+                        set(turningPoint,'XData',time(capture.ReleaseIndex),'YData',angle(capture.ReleaseIndex));
+                    end
+                    title(axesHandle,capture.Reason,'Interpreter','none');
+                    drawnow limitrate;
+                    lastRefresh=tic;
+                end
+            end
+
         end
     end
 end

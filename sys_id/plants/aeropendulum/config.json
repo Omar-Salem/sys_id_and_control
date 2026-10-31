@@ -2,7 +2,7 @@
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 37.0,
-    "maximumExcursionFromHangingDegreesComment": "Desired settled excursion from hanging for the equilibrium staircase and mapped step. Transient protection uses controller.maximumAngleDegrees."
+    "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase and live excursion ceiling for supervised finite sequences, including the dynamics step and repeated deadzone trials. Dynamics excitation uses the lowest equilibrium-map target. The controller angle limit also caps supervised sequences."
   },
   "validation": {
     "movementDiscovery": {
@@ -36,6 +36,18 @@
       "maximumRmsNoiseToResponseSpanRatioComment": "Maximum P95 steady-window residual RMS as a fraction of the measured free-step response span, matching the DC motor noise gate.",
       "maximumInBandNoiseToResponseSpanRatio": 0.01,
       "maximumInBandNoiseToResponseSpanRatioComment": "Maximum settled free-step RMS integrated through the fitted plant bandwidth's upper confidence boundary, as a fraction of response span."
+    },
+    "ringdown": {
+      "trialCount": 3,
+      "trialCountComment": "Repeated manual motor-off releases from near horizontal; starting angles are measured. The last release is held-out. No prescribed angle targets or live plot.",
+      "discoveryWindowSeconds": 1.0,
+      "discoveryWindowSecondsComment": "Initial measurement window before an oscillation period has been measured; no stationary lifted hold is required.",
+      "inwardExcursionFraction": 0.1,
+      "inwardExcursionFractionComment": "Detect inward departure after retreating this fraction of the observed peak, with a floor set by filtered baseline noise and rest tolerance.",
+      "releaseExclusionCycleFraction": 0.125,
+      "releaseExclusionCycleFractionComment": "Exclude this fraction of an observed cycle after the measured turning point from mechanical fitting. Initialize the retained free decay from its first two measured samples.",
+      "maximumNormalizedRmse": 0.2,
+      "maximumNormalizedRmseComment": "Maximum free-decay simulation error divided by centered measured decay norm, required separately for every training and held-out release. Only the first two retained measured samples after release-region exclusion initialize each simulation."
     }
   },
   "measurementFilter": {

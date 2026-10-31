@@ -2,19 +2,38 @@ function tests=test_guided_ringdown
 tests=functiontests(localfunctions);
 end
 
-function testGuidedReleaseUsesMeasuredOnsetRatherThanCue(testCase)
+function testPullAndReleaseUsesMeasuredTurningPointWithoutHold(testCase)
 [capture,raw,releaseTime]=fixture("normal",18.5);
 [raw,phases]=replay(capture,raw);
 result=capture.analyze(raw);
 verifyTrue(testCase,result.Usable,result.Reason);
-verifyEqual(testCase,unique(phases,'stable'),["Baseline","Position","Release","Decay","Complete"]);
+verifyEqual(testCase,unique(phases,'stable'),["Baseline","Position","Decay","Complete"]);
 time=signals.RunData.elapsed_time_seconds(raw.t);
-verifyLessThan(testCase,time(result.CueIndex),releaseTime-capture.Plan.CycleSeconds/2);
+verifyGreaterThan(testCase,result.FitStartIndex,result.ReleaseIndex);
+verifyGreaterThanOrEqual(testCase,result.FitStartIndex,result.InwardIndex);
+verifyGreaterThanOrEqual(testCase,time(result.FitStartIndex)-time(result.ReleaseIndex), ...
+    capture.Plan.CycleSeconds/8-1/capture.Plan.SampleRateHz);
 verifyEqual(testCase,time(result.ReleaseIndex),releaseTime,'AbsTol',2/capture.Plan.SampleRateHz);
 verifyGreaterThanOrEqual(testCase,result.PositivePeakCount,3);
 verifyGreaterThanOrEqual(testCase,result.NegativePeakCount,2);
-verifyLessThan(testCase,abs(result.InitialRateRadiansPerSecond),result.MaximumInitialRateRadiansPerSecond);
 verifyEqual(testCase,unique(raw.u),capture.Plan.MotorOff);
+end
+
+function testSlowRetreatAfterMaximumIsExcludedFromFit(testCase)
+[capture,raw,releaseTime]=fixture("normal",85);
+time=signals.RunData.elapsed_time_seconds(raw.t);
+first=find(time>=releaseTime,1);
+% Pause near the measured maximum before the actual inward swing.
+count=round(capture.Plan.CycleSeconds*capture.Plan.SampleRateHz);
+held=linspace(raw.y(first,1),raw.y(first,1)+capture.Plan.BandRadians,count)';
+raw.y=[raw.y(1:first-1,:);[held,zeros(count,1)];raw.y(first:end,:)];
+raw.u=repmat(capture.Plan.MotorOff,size(raw.y,1),1);
+raw.t=(0:size(raw.y,1)-1)'/capture.Plan.SampleRateHz*1e6;
+raw=replay(capture,raw);
+result=capture.analyze(raw);
+verifyTrue(testCase,result.Usable,result.Reason);
+verifyGreaterThanOrEqual(testCase,result.FitStartIndex,first+count);
+verifyGreaterThanOrEqual(testCase,result.FitStartIndex,result.InwardIndex);
 end
 
 function testBaselineNoiseAndDetectionDelayDoNotLookLikeAShove(testCase)
@@ -35,28 +54,13 @@ result=capture.analyze(raw);
 verifyTrue(testCase,result.Usable,result.Reason);
 end
 
-function testMovingInsideBandDoesNotIssueCue(testCase)
-[capture,raw,releaseTime]=fixture("normal",18.5);
+function testOutwardPullDoesNotStartDecay(testCase)
+[capture,raw,releaseTime]=fixture("normal",85);
 time=signals.RunData.elapsed_time_seconds(raw.t);
-positionStart=releaseTime-2*capture.Plan.CycleSeconds;
-indices=time>=positionStart;
-angle=deg2rad(capture.Plan.TargetDegrees)+.8*capture.Plan.BandRadians* ...
-    sin(2*pi*4*(time(indices)-positionStart)/capture.Plan.CycleSeconds);
-raw.y(indices,1)=1.6-angle;
+raw=prefix(raw,find(time<releaseTime,1,'last'));
 replay(capture,raw);
-verifyTrue(testCase,isnan(capture.CueIndex));
-verifyFalse(testCase,capture.analyze(raw).Usable);
-end
-
-function testReleaseBeforeCueCannotBeAccepted(testCase)
-[capture,raw,releaseTime]=fixture("normal",18.5);
-time=signals.RunData.elapsed_time_seconds(raw.t);
-start=releaseTime-2*capture.Plan.CycleSeconds;
-indices=time>=start;
-raw.y(indices,1)=1.6;
-replay(capture,raw);
-verifyTrue(testCase,isnan(capture.CueIndex));
-verifyFalse(testCase,capture.analyze(raw).Usable);
+verifyEqual(testCase,capture.Phase,"Position");
+verifyTrue(testCase,isnan(capture.ReleaseIndex));
 end
 
 function testUnexpectedMotorCommandStopsCapture(testCase)
@@ -82,31 +86,23 @@ verifyTrue(testCase,capture.observe(raw));
 verifyEqual(testCase,capture.Phase,"Rejected");
 end
 
-function testOutwardMotionAfterCueStopsCapture(testCase)
-[capture,raw,releaseTime]=fixture("normal",18.5);
-time=signals.RunData.elapsed_time_seconds(raw.t);
-indices=time>releaseTime;
-raw.y(indices,1)=1.6-deg2rad(capture.Plan.TargetDegrees)-2*capture.Plan.BandRadians;
-replay(capture,raw);
-verifyEqual(testCase,capture.Phase,"Rejected");
-verifyTrue(testCase,contains(capture.Reason,"Outward movement"));
-end
-
 function testManualReleaseCanExceedPoweredExperimentCeiling(testCase)
 [capture,raw,~]=fixture("normal",90);
 raw=replay(capture,raw);
-verifyEqual(testCase,capture.Plan.TargetDegrees,90);
+verifyGreaterThan(testCase,max(rad2deg(1.6-raw.y(:,1))),89);
+result=capture.analyze(raw);
+verifyTrue(testCase,result.Usable,result.Reason);
 verifyEqual(testCase,capture.Phase,"Complete");
 verifyTrue(testCase,isfinite(capture.ReleaseIndex));
 verifyEqual(testCase,unique(raw.u),capture.Plan.MotorOff);
 end
 
-function testInwardShoveIsRejected(testCase)
-[capture,raw,~]=fixture("shove",18.5);
+function testReleaseFromOppositeSideNeedsNoTarget(testCase)
+[capture,raw,~]=fixture("normal",-85);
 raw=replay(capture,raw);
-result=capture.analyze(raw);
-verifyFalse(testCase,result.Usable);
-verifyTrue(testCase,contains(result.Reason,"starting velocity"),result.Reason);
+verifyEqual(testCase,capture.Phase,"Complete");
+verifyTrue(testCase,isfinite(capture.ReleaseIndex));
+verifyEqual(testCase,unique(raw.u),capture.Plan.MotorOff);
 end
 
 function testUnresolvedDecayIsRejected(testCase)
@@ -129,15 +125,6 @@ verifyFalse(testCase,result.Usable);
 verifyTrue(testCase,contains(result.Reason,"hanging reference"),result.Reason);
 end
 
-function testCancellationRetainsAnUnusablePartialRecord(testCase)
-[capture,raw,~]=fixture("normal",18.5);
-raw=prefix(raw,20);capture.observe(raw);capture.cancel();
-verifyTrue(testCase,capture.observe(raw));
-result=capture.analyze(raw);
-verifyFalse(testCase,result.Usable);
-verifyEqual(testCase,result.Phase,"Cancelled");
-end
-
 function testUnstableBaselineTimesOut(testCase)
 [capture,raw,~]=fixture("normal",18.5);
 time=signals.RunData.elapsed_time_seconds(raw.t);
@@ -149,28 +136,75 @@ verifyEqual(testCase,capture.Phase,"Rejected");
 verifyTrue(testCase,contains(capture.Reason,"Timed out"));
 end
 
-function [capture,raw,releaseTime]=fixture(mode,targetDegrees)
+function testFirstReleaseDiscoversTimingWithoutPoweredDynamics(testCase)
+[~,raw,~]=fixture("normal",18.5);
+root=fileparts(which('setup_sys_id_paths'));
+cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
+cfg.mcu.sampleRateHz=100;
+timing=struct('CycleSeconds',cfg.validation.ringdown.discoveryWindowSeconds, ...
+    'DecaySeconds',cfg.validation.movementDiscovery.maximumRestWaitSeconds);
+capture=AeropendulumRingdown(cfg,timing);
+replay(capture,raw);
+verifyEqual(testCase,capture.Phase,"Complete");
+dynamics=capture.discover_dynamics(raw);
+verifyEqual(testCase,dynamics.NaturalFrequencyRadPerSecond,5,'RelTol',.03);
+verifyEqual(testCase,dynamics.DampingRatio,.14,'RelTol',.1);
+later=AeropendulumRingdown.timing(cfg,dynamics);
+verifyGreaterThan(testCase,later.DecaySeconds,later.CycleSeconds);
+end
+
+function testMeasuredRestFinishesBeforeDiscoveryTimeout(testCase)
+[~,raw,~]=fixture("normal",18.5);
+root=fileparts(which('setup_sys_id_paths'));
+cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
+cfg.mcu.sampleRateHz=100;
+capture=AeropendulumRingdown(cfg,struct('CycleSeconds',cfg.validation.ringdown.discoveryWindowSeconds, ...
+    'DecaySeconds',cfg.validation.movementDiscovery.maximumRestWaitSeconds));
+raw=replay(capture,raw);
+verifyEqual(testCase,capture.Phase,"Complete");
+t=signals.RunData.elapsed_time_seconds(raw.t);
+verifyLessThan(testCase,t(end)-t(capture.ReleaseIndex),capture.Plan.DecaySeconds/2);
+result=capture.analyze(raw);
+verifyTrue(testCase,result.Usable,result.Reason);
+tail=raw.y(t>=t(end)-AeropendulumBaselineGuard.ObservationSeconds,1);
+verifyLessThanOrEqual(testCase,diff(prctile(tail,[5 95])),capture.Plan.BandRadians);
+end
+
+function testFirstHangingCrossingDoesNotFinishCapture(testCase)
+[capture,raw,releaseTime]=fixture("normal",85);
+t=signals.RunData.elapsed_time_seconds(raw.t);
+last=find(t>=releaseTime+capture.Plan.CycleSeconds/4,1);
+replay(capture,prefix(raw,last));
+verifyEqual(testCase,capture.Phase,"Decay");
+end
+
+function testDiscoveryRequiresObservedOscillations(testCase)
+[capture,raw,~]=fixture("normal",18.5);
+replay(capture,raw);
+raw.y(:,1)=1.6;
+verifyError(testCase,@() capture.discover_dynamics(raw),'Ringdown:UnresolvedDiscovery');
+end
+
+function [capture,raw,releaseTime]=fixture(mode,releaseDegrees)
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 cfg.mcu.sampleRateHz=100;
 cfg.validation.movementDiscovery.maximumRestWaitSeconds=10;
 dynamics=struct('NaturalFrequencyRadPerSecond',5,'DampingRatio',.14,'SettlingTime',6);
-capture=AeropendulumRingdown(cfg,dynamics,targetDegrees);
+capture=AeropendulumRingdown(cfg,AeropendulumRingdown.timing(cfg,dynamics));
 cycle=capture.Plan.CycleSeconds;
-baselineEnd=capture.BaselineSeconds+cycle/4;
+baselineEnd=AeropendulumBaselineGuard.ObservationSeconds+cycle/4;
 rampEnd=baselineEnd+cycle;
-% Round the actual release to a recorded sample; the user reacts after cueing.
-releaseTime=round((rampEnd+2*cycle)*cfg.mcu.sampleRateHz)/cfg.mcu.sampleRateHz;
+% Release immediately after lifting: no stationary hold or cue.
+releaseTime=round(rampEnd*cfg.mcu.sampleRateHz)/cfg.mcu.sampleRateHz;
 time=(0:1/cfg.mcu.sampleRateHz:releaseTime+capture.Plan.DecaySeconds+cycle)';
-angle=deg2rad(capture.Plan.TargetDegrees)*min(1,max(0,(time-baselineEnd)/cycle));
+angle=deg2rad(releaseDegrees)*min(1,max(0,(time-baselineEnd)/cycle));
 free=find(time>=releaseTime);
-speed=0;
-if mode=="shove", speed=-1; end
 [~,trajectory]=ode45(@(~,x) [x(2);-25*sin(x(1))-1.4*x(2)], ...
-    time(free)-releaseTime,[deg2rad(capture.Plan.TargetDegrees);speed]);
+    time(free)-releaseTime,[deg2rad(releaseDegrees);0]);
 angle(free)=trajectory(:,1);
 if mode=="no oscillations"
-    angle(free)=deg2rad(capture.Plan.TargetDegrees)*exp(-(time(free)-releaseTime)/cycle);
+    angle(free)=deg2rad(releaseDegrees)*exp(-(time(free)-releaseTime)/cycle);
 end
 raw=struct('t',time*1e6,'u',repmat(capture.Plan.MotorOff,numel(time),1), ...
     'y',[1.6-angle,100*sin(20*time)]);

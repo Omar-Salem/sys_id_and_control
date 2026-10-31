@@ -1,4 +1,7 @@
-classdef BaselineGuard < handle
+classdef AeropendulumBaselineGuard < handle
+    properties (Constant)
+        ObservationSeconds = 2
+    end
     properties (SetAccess = private)
         BaselineOutput = NaN
         BaselineNoiseSigma = NaN
@@ -10,8 +13,18 @@ classdef BaselineGuard < handle
         MaximumWaitSeconds
     end
 
+    methods (Static)
+        function [current,span,stable,atBaseline]=rest_status(output,baseline,tolerance)
+        validateattributes(output,{'numeric'},{'vector','nonempty','finite'});
+        current=median(output);
+        span=diff(prctile(output,[5 95]));
+        stable=span<=tolerance;
+        atBaseline=isnan(baseline) || abs(current-baseline)<=tolerance;
+        end
+    end
+
     methods
-        function obj = BaselineGuard(tolerance,maximumWaitSeconds,acquireRun)
+        function obj = AeropendulumBaselineGuard(tolerance,maximumWaitSeconds,acquireRun)
             arguments
                 tolerance (1,1) double
                 maximumWaitSeconds (1,1) double
@@ -23,20 +36,20 @@ classdef BaselineGuard < handle
         end
 
         function baseline = wait(obj, cfg, protocol)
-            validateattributes(obj.MaximumWaitSeconds,{'numeric'},{'scalar','finite','>=',2});
+            validateattributes(obj.MaximumWaitSeconds,{'numeric'},{'scalar','finite','>=',obj.ObservationSeconds});
             validateattributes(obj.Tolerance,{'numeric'},{'scalar','finite','positive'});
             validateattributes(cfg.mcu.sampleRateHz,{'numeric'},{'scalar','finite','positive'});
             tolerance=obj.Tolerance;
             units=config.SignalConfig.primary_output_units(cfg);
-            count = max(2, round(2 * cfg.mcu.sampleRateHz));
+            count = max(2, round(obj.ObservationSeconds * cfg.mcu.sampleRateHz));
             motorOff = signals.ActuatorInput.lower_limit(cfg.actuators);
             input = signals.ActuatorInput.cast_actuator_input_values( ...
                 cfg.actuators, repmat(motorOff, count, 1));
 
-            maximumAttempts = floor(obj.MaximumWaitSeconds / 2);
+            maximumAttempts = floor(obj.MaximumWaitSeconds / obj.ObservationSeconds);
             waitTimer = tic;
-            fprintf('Checking baseline rest: 2 s motor-off captures; %.0f s elapsed-time limit.\n', ...
-                obj.MaximumWaitSeconds);
+            fprintf('Checking baseline rest: %.0f s motor-off captures; %.0f s elapsed-time limit.\n', ...
+                obj.ObservationSeconds,obj.MaximumWaitSeconds);
             for attempt = 1:maximumAttempts
                 if toc(waitTimer) >= obj.MaximumWaitSeconds
                     break
@@ -47,12 +60,8 @@ classdef BaselineGuard < handle
                 rawRun = obj.AcquireRun(cfg, protocol, input, ...
                     "baseline rest check");
                 output = double(signals.RunData.primary_output(rawRun));
-                validateattributes(output, {'numeric'}, {'vector', 'nonempty', 'finite'});
-                current = median(output);
-                span = diff(prctile(output, [5 95]));
-                stable = span <= tolerance;
-                atBaseline = isnan(obj.BaselineOutput) || ...
-                    abs(current - obj.BaselineOutput) <= tolerance;
+                [current,span,stable,atBaseline]=AeropendulumBaselineGuard.rest_status( ...
+                    output,obj.BaselineOutput,tolerance);
                 if toc(waitTimer) <= obj.MaximumWaitSeconds && stable && atBaseline
                     if isnan(obj.BaselineOutput)
                         obj.BaselineOutput = current;
@@ -73,7 +82,7 @@ classdef BaselineGuard < handle
                     format_output(current,units),format_output(span,units),offsetText, ...
                     format_output(tolerance,units),stable,atBaseline);
             end
-            error('BaselineGuard:Timeout', ...
+            error('AeropendulumBaselineGuard:Timeout', ...
                 'Baseline rest was not confirmed after %.1f seconds elapsed (limit %.0f seconds); motor remains off. Inspect the reported filtered span and baseline offset.', ...
                 toc(waitTimer),obj.MaximumWaitSeconds);
         end

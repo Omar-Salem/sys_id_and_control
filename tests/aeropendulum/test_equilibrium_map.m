@@ -56,12 +56,12 @@ verifyEqual(testCase,plan.WindowSampleCount,cfg.mcu.sampleRateHz);
 verifyEqual(testCase,plan.SamplesPerLevel,8*cfg.mcu.sampleRateHz);
 end
 
-function testStepInterpolatesAscendingFullExcursion(testCase)
+function testStepUsesLowestMappedTargetBelowExcursionCeiling(testCase)
 [cfg,~]=fixture();
 cfg.safeStep.maximumExcursionFromHangingDegrees=40;
 map=step_map();
 map.Holds.AngleFromHangingDegrees(2)=50;
-verifyEqual(testCase,AeropendulumEquilibriumMap.step_command(cfg,map),1119);
+verifyEqual(testCase,AeropendulumEquilibriumMap.step_command(cfg,map),1103);
 map.Holds.Stable(2)=false;
 verifyError(testCase,@() AeropendulumEquilibriumMap.step_command(cfg,map), ...
     'EquilibriumMap:MissingStepCoverage');
@@ -71,6 +71,7 @@ function testStepRejectsExtrapolationAndUnstableReference(testCase)
 [cfg,~]=fixture();
 cfg.safeStep.maximumExcursionFromHangingDegrees=80;
 map=step_map();
+map.Holds.AngleFromHangingDegrees=[20;30;20;30];
 verifyError(testCase,@() AeropendulumEquilibriumMap.step_command(cfg,map), ...
     'EquilibriumMap:MissingStepCoverage');
 map.ReferenceStable=false;

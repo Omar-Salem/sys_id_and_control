@@ -1,6 +1,85 @@
 classdef AeropendulumEquilibriumAcquisition
     % Host-side sequencing with a short live queue; filtered measurements only.
     methods (Static)
+        function [stepDataset,systemDynamics]=fit_step(cfg,protocol,map,guard,path,readRun,analyze)
+        initial=AeropendulumEquilibriumMap.step_command(cfg,map);
+        holds=map.Holds;
+        limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        usable=holds.Direction=="Ascending" & holds.Stable & holds.CommandUs>initial & ...
+            holds.CommandUs<=limits(2) & holds.AngleFromHangingDegrees>0 & ...
+            holds.AngleFromHangingDegrees<=cfg.safeStep.maximumExcursionFromHangingDegrees;
+        commands=unique([initial;sort(holds.CommandUs(usable))]);
+        stepAttempts=cell(0,1);
+        acquirer=SystemDynamicsAcquisition(cfg,protocol,@acquire);
+        for attempt=1:numel(commands)
+            plan=SystemDynamicsPlanner(commands(attempt),cfg,protocol).run();
+            stepAttempts{attempt,1}=struct('StepCommandUs',commands(attempt),'Plan',plan, ...
+                'RawRun',[],'BaselineRadians',NaN,'Status',struct(),'Dataset',[],'Failure',struct());
+            save(path,'stepAttempts','-append');
+            fprintf('Protected dynamics step %d/%d: %.0f us from motor-off.\n',attempt,numel(commands),commands(attempt));
+            try
+                stepDataset=acquirer.run_candidate(plan,1);
+                stepAttempts{attempt}.Dataset=stepDataset;
+                save(path,'stepAttempts','stepDataset','-append');
+                systemDynamics=analyze(stepDataset);
+                return
+            catch fitError
+                stepAttempts{attempt}.Failure=struct('Identifier',fitError.identifier,'Message',fitError.message);
+                save(path,'stepAttempts','-append');
+                if ~strcmp(fitError.identifier,'SystemDynamics:StepResponseTooSmall') || attempt==numel(commands)
+                    rethrow(fitError);
+                end
+                fprintf('No resolvable step response at %.0f us; retrying next higher stable measured command from rest.\n',commands(attempt));
+            end
+        end
+
+            function raw=acquire(runCfg,runProtocol,input,name)
+                baseline=guard.wait(runCfg,runProtocol);
+                [raw,status]=AeropendulumEquilibriumAcquisition.capture_sequence( ...
+                    runCfg,runProtocol,input,name,baseline,readRun);
+                stepAttempts{attempt}.RawRun=raw;
+                stepAttempts{attempt}.BaselineRadians=baseline;
+                stepAttempts{attempt}.Status=status;
+                save(path,'stepAttempts','-append');
+                assert(~status.Rejected,'AeropendulumDynamics:CaptureRejected','%s Evidence saved.',status.Reason);
+                acquisition.RunValidator.validate_acquisition(raw,input,runProtocol,runCfg.mcu.sampleRateHz,name);
+            end
+        end
+
+        function [raw,status] = capture_sequence(cfg,protocol,input,name,baseline,readRun)
+        % Close immediately on a filtered-angle violation; do not drain powered commands.
+        off=double(signals.ActuatorInput.lower_limit(cfg.actuators));
+        lead=max(1,ceil(cfg.mcu.sampleRateHz/2));
+        prime=min(numel(input),max([lead,protocol.initialCommandPrimeCount,protocol.preResponseCommandSampleCount]));
+        next=prime+1;
+        processed=0;
+        ceiling=min(cfg.safeStep.maximumExcursionFromHangingDegrees,cfg.controller.maximumAngleDegrees);
+        status=struct('Rejected',false,'Reason',"",'MaximumExcursionDegrees',ceiling);
+        raw=readRun(cfg.mcu,protocol,input(1:prime),numel(input),lead, ...
+            @command,@observe,@(~) off,name,@(~,~) [],CloseOnStop=true);
+
+            function value=command(~)
+                value=input(next);
+                next=next+1;
+            end
+            function stop=observe(run)
+                n=numel(run.t);
+                if n>processed
+                    output=double(signals.RunData.primary_output(run));
+                    fresh=output(processed+1:n);
+                    if any(~isfinite(fresh))
+                        status.Rejected=true;
+                        status.Reason="Nonfinite filtered angle; close acquisition for motor-off";
+                    elseif any(abs(fresh-baseline)>=deg2rad(ceiling))
+                        status.Rejected=true;
+                        status.Reason="Filtered excursion ceiling reached; close acquisition for motor-off";
+                    end
+                    processed=n;
+                end
+                stop=status.Rejected;
+            end
+        end
+
         function plan = plan(cfg,dynamics)
         settings = AeropendulumEquilibriumMap.settings();
         validateattributes(settings.commandStepUs,{'numeric'},{'scalar','integer','positive'});

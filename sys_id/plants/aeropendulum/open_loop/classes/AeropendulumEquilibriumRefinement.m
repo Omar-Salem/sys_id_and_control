@@ -114,7 +114,7 @@ classdef AeropendulumEquilibriumRefinement
     end
     methods (Static,Access=private)
         function [raw,plan,status] = acquire_probe(cfg,protocol,plan,dynamics)
-        guard=acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds);
+        guard=AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds);
         guard.wait(cfg,protocol);
         [raw,plan,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics);
         end

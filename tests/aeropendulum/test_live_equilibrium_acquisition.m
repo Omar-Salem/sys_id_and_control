@@ -2,12 +2,13 @@ function tests = test_live_equilibrium_acquisition
 tests=functiontests(localfunctions);
 end
 
-function testAscentUsesFineCommandsWithinTenPercentOfTarget(testCase)
+function testAscentUsesConfiguredCommandIncrement(testCase)
 [cfg,protocol,dynamics,plan]=fixture();
 read=@(varargin) simulate("normal",varargin{:});
 [~,actual,~]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
 up=actual.LevelsUs(actual.Directions=="Ascending");
-verifyEqual(testCase,up(up>=1145),(1145:1150)');
+step=AeropendulumEquilibriumMap.settings().commandStepUs;
+verifyEqual(testCase,up(up>=1145),(1145:step:1150)');
 verifyEqual(testCase,diff(up(up<=1145)),repmat(5,nnz(up<=1145)-1,1));
 end
 
@@ -153,4 +154,134 @@ cfg.safeStep.maximumExcursionFromHangingDegrees=50;
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
 dynamics=struct('Tau',.1,'SettlingTime',.4,'InputDelay',.1);
 plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+end
+
+function testFiniteSequenceStopsImmediatelyAtFilteredCeiling(testCase)
+[raw,status,input,trip]=sequence_replay("ceiling");
+verifyTrue(testCase,status.Rejected);
+verifyEqual(testCase,numel(raw.t),trip);
+verifyLessThan(testCase,numel(raw.t),numel(input));
+end
+
+function testFiniteSequenceRejectsNonfiniteFilteredSample(testCase)
+[raw,status,~,trip]=sequence_replay("nonfinite");
+verifyTrue(testCase,status.Rejected);
+verifyEqual(testCase,numel(raw.t),trip);
+verifyTrue(testCase,contains(status.Reason,'Nonfinite'));
+end
+
+function testFiniteSequencePreservesCommandsAndIgnoresDiagnosticNaNs(testCase)
+[raw,status,input,~]=sequence_replay("normal");
+verifyFalse(testCase,status.Rejected);
+verifyEqual(testCase,raw.u,input);
+verifyTrue(testCase,all(isnan(raw.y(:,2))));
+end
+
+function [raw,status,input,trip]=sequence_replay(mode)
+[cfg,protocol,~,~]=fixture();
+input=[repmat(1000,150,1);repmat(1100,150,1)];
+trip=170;
+[raw,status]=AeropendulumEquilibriumAcquisition.capture_sequence( ...
+    cfg,protocol,input,'protected sequence',1.6,@read);
+
+    function run=read(~,~,initial,count,~,command,observe,~,~,~,optionName,closeOnStop)
+        assert(optionName=="CloseOnStop" && closeOnStop);
+        run=struct('t',zeros(0,1),'u',zeros(0,1),'y',zeros(0,2));
+        for index=1:count
+            if index<=numel(initial), value=initial(index); else, value=command(run); end
+            output=1.6;
+            if index==trip && mode=="ceiling"
+                output=output-deg2rad(cfg.safeStep.maximumExcursionFromHangingDegrees+1);
+            elseif index==trip && mode=="nonfinite"
+                output=NaN;
+            end
+            run.t(end+1,1)=index;
+            run.u(end+1,1)=value;
+            run.y(end+1,:)=[output NaN];
+            if observe(run), return; end
+        end
+    end
+end
+
+function testTooSmallStepRetriesOnlyHigherStableMeasuredCommands(testCase)
+[result,evidence,commands,rests,~]=retry_fixture("small");
+verifyEqual(testCase,commands,[1085;1090]);
+verifyEqual(testCase,rests,2);
+verifyEqual(testCase,result.StepCommand,1090);
+verifyEqual(testCase,numel(evidence.stepAttempts),2);
+verifyEqual(testCase,evidence.stepAttempts{1}.Failure.Identifier,'SystemDynamics:StepResponseTooSmall');
+verifyTrue(testCase,all(isnan(evidence.stepAttempts{2}.RawRun.y(:,2))));
+end
+
+function testStepProtectionStopsWithoutIncreasingCommand(testCase)
+[~,evidence,commands,rests,failure]=retry_fixture("protection");
+verifyEqual(testCase,failure,'AeropendulumDynamics:CaptureRejected');
+verifyEqual(testCase,commands,1085);
+verifyEqual(testCase,rests,1);
+verifyTrue(testCase,evidence.stepAttempts{1}.Status.Rejected);
+verifyNotEmpty(testCase,evidence.stepAttempts{1}.RawRun);
+end
+
+function testPoorFitDoesNotTriggerHigherStep(testCase)
+[~,~,commands,~,failure]=retry_fixture("poor fit");
+verifyEqual(testCase,failure,'SystemDynamics:PoorSopdtFit');
+verifyEqual(testCase,commands,1085);
+end
+
+function testStepRetryExhaustsMeasuredCoverageWithoutExtrapolating(testCase)
+[~,evidence,commands,rests,failure]=retry_fixture("all small");
+verifyEqual(testCase,failure,'SystemDynamics:StepResponseTooSmall');
+verifyEqual(testCase,commands,[1085;1090;1110]);
+verifyEqual(testCase,rests,3);
+verifyEqual(testCase,numel(evidence.stepAttempts),3);
+end
+
+function [result,evidence,commands,rests,failure]=retry_fixture(mode)
+[cfg,protocol,~,~]=fixture();
+map=struct('ReferenceStable',true,'Deadzone',struct('Confirmed',true), ...
+    'Holds',table(repmat("Ascending",5,1),[1080;1090;1100;1110;1120], ...
+    [10;20;30;45;55],[true;true;false;true;true], ...
+    'VariableNames',{'Direction','CommandUs','AngleFromHangingDegrees','Stable'}));
+path=string(tempname)+".mat";
+save(path,'cfg');
+cleanup=onCleanup(@() delete(path));
+commands=zeros(0,1);rests=0;analyses=0;result=[];failure='';
+guard=AeropendulumBaselineGuard(deg2rad(.5),60,@rest);
+try
+    [result,~]=AeropendulumEquilibriumAcquisition.fit_step(cfg,protocol,map,guard,path,@read,@analyze);
+catch trialError
+    failure=trialError.identifier;
+end
+evidence=load(path,'stepAttempts');
+
+    function raw=rest(~,~,input,~)
+        rests=rests+1;
+        raw=struct('t',(0:numel(input)-1)'/cfg.mcu.sampleRateHz*1e6, ...
+            'u',input,'y',[repmat(1.6,numel(input),1),nan(numel(input),1)]);
+    end
+    function raw=read(~,~,initial,count,~,command,observe,~,~,~,optionName,closeOnStop)
+        assert(optionName=="CloseOnStop" && closeOnStop);
+        commands(end+1,1)=max(double(initial));
+        raw=struct('t',zeros(0,1),'u',zeros(0,1),'y',zeros(0,2));
+        for index=1:count
+            if index<=numel(initial), value=initial(index); else, value=command(raw); end
+            output=1.6;
+            if mode=="protection" && value>1000
+                output=1.6-deg2rad(cfg.safeStep.maximumExcursionFromHangingDegrees+1);
+            end
+            raw.t(end+1,1)=(index-1)/cfg.mcu.sampleRateHz*1e6;
+            raw.u(end+1,1)=value;
+            raw.y(end+1,:)=[output NaN];
+            if observe(raw), return; end
+        end
+    end
+    function dynamics=analyze(dataset)
+        analyses=analyses+1;
+        if mode=="all small" || (mode=="small" && analyses==1)
+            error('SystemDynamics:StepResponseTooSmall','Synthetic unresolvable response.');
+        elseif mode=="poor fit"
+            error('SystemDynamics:PoorSopdtFit','Synthetic poor fit.');
+        end
+        dynamics=struct('StepCommand',dataset.StepCommand);
+    end
 end

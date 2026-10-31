@@ -14,12 +14,12 @@ try
     protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
         cfg.actuators, ...
         cfg.outputs);
-    restGuard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds);
+    restGuard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds);
     readFromRest = @(runCfg, runProtocol, input, runName) ...
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
     % Validate search settings and available estimator interfaces before hardware use.
-    preflightNormalization = struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0], ...
+    preflightNormalization = struct('Mechanics',struct(),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0], ...
         'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
     AeropendulumModelCandidates.candidates(1, settings, 0, preflightNormalization);
     outputDirectory = fullfile(plantRoot, "data");
@@ -29,7 +29,15 @@ try
     outputPath = fullfile(outputDirectory, "aeropendulum_open_loop.mat");
     save(outputPath, "cfg", "settings");
 
+    %% Stage 0: motor-off discovery, guided releases and validated passive mechanics.
+    [ringdownTrials,mechanics]=AeropendulumRingdown.run(cfg,protocol,outputDirectory, ...
+        @acquisition.Firmware.read_interactive_hardware_run,@(prompt) input(prompt,'s'));
+    save(outputPath,'ringdownTrials','mechanics','-append');
+    fprintf('Ringdown mechanics: damping/inertia %.5g 1/s, gravity/inertia %.5g 1/s^2.\n', ...
+        mechanics.DampingPerSecond,mechanics.GravityPerSecondSquared);
+    fprintf('Ringdown mechanical validation PASSED for all training and held-out releases.\n');
     %% Stage 1: discover deadzone and map equilibria in one capture.
+    % Confirm hanging rest after manual handling before any powered command.
     restGuard.wait(cfg,protocol);
     equilibriumMapPath = fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
         string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
@@ -65,20 +73,16 @@ try
     equilibriumEvidence.Result = equilibriumMap;
     save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
     preliminaryDeadzone=equilibriumMap.Deadzone;
-    stepCommandUs=AeropendulumEquilibriumMap.step_command(cfg,equilibriumMap);
-    save(outputPath,'preliminaryDeadzone','stepCommandUs','-append');
+    save(outputPath,'preliminaryDeadzone','-append');
 
-    %% Stage 2: fit dynamics with the mapped target-excursion step.
-    dynamicsPlanner = SystemDynamicsPlanner( ...
-        stepCommandUs, cfg, protocol);
-    dynamicsPlan = dynamicsPlanner.run();
-    dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
-    stepDataset = dynamicsAcquisition.run_candidate(dynamicsPlan, 1);
-    baselineAngleRadians = restGuard.BaselineOutput;
-    save(outputPath, "stepDataset", "baselineAngleRadians", "-append");
+    %% Stage 2: protected dynamics steps; retry too-small responses within measured coverage.
     dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
-    systemDynamics = dynamicsAnalysis.run(stepDataset);
-    save(outputPath, "systemDynamics", "-append");
+    [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
+        cfg,protocol,equilibriumMap,restGuard,outputPath, ...
+        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset));
+    stepCommandUs=stepDataset.StepCommand;
+    baselineAngleRadians=restGuard.BaselineOutput;
+    save(outputPath,'stepDataset','systemDynamics','stepCommandUs','baselineAngleRadians','-append');
 
     refinementPath=replace(equilibriumMapPath,'.mat','_refinement.mat');
     equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...
@@ -94,7 +98,9 @@ try
         string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
     captures=cell(0,1);
     save(deadzonePath,'cfg','systemDynamics','preliminaryDeadzone','captures');
-    deadzonePolicy=AeropendulumDeadzonePolicy(preliminaryDeadzone,stepCommandUs, ...
+    deadzoneMaximumCommandUs=AeropendulumEquilibriumMap.command_for_angle( ...
+        cfg,equilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);
+    deadzonePolicy=AeropendulumDeadzonePolicy(preliminaryDeadzone,deadzoneMaximumCommandUs, ...
         deadzonePath,restGuard,@acquisition.Firmware.read_interactive_hardware_run);
     deadzoneDiscovery=DeadzoneDiscovery(deadzonePolicy,cfg,protocol,systemDynamics, ...
         @(runCfg,runProtocol,input,name) deadzonePolicy.acquire(runCfg,runProtocol,input,name));
@@ -143,7 +149,7 @@ try
     training = identification.Training;
     validation = identification.Validation;
     test = identification.Test;
-    modelData = struct("MotorOffCommandUs", 0, ...
+    modelData = struct("Mechanics",mechanics,"MotorOffCommandUs", 0, ...
         "DeadzoneBoundsUs", deadzone.OnsetBoundsUs-identification.Coordinates.InputOffsetUs, ...
         "CommandSpanUs", diff(identification.CommandLimits));
     fprintf('Deadzone sensitivity: %.0f..%.0f us above motor-off; observed repeated-sweep envelope, not a confidence interval.\n', ...

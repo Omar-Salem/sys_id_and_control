@@ -26,7 +26,11 @@ classdef AeropendulumEquilibriumMap
         end
 
         function command = step_command(cfg,map)
-        command=AeropendulumEquilibriumMap.command_for_angle(cfg,map,cfg.safeStep.maximumExcursionFromHangingDegrees);
+        settings=AeropendulumEquilibriumMap.settings();
+        target=min(settings.targetAnglesFromHangingDegrees);
+        assert(target<cfg.safeStep.maximumExcursionFromHangingDegrees, ...
+            'EquilibriumMap:StepTargetMargin','The dynamics target must be below the live excursion ceiling.');
+        command=AeropendulumEquilibriumMap.command_for_angle(cfg,map,target);
         end
 
         function command = command_for_angle(cfg,map,target)

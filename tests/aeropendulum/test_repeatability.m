@@ -104,7 +104,7 @@ function testEachPulseWaitsForOriginalHangingBaseline(testCase)
 restChecks = 0;
 pulses = 0;
 events = strings(0, 1);
-guard = acquisition.BaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
+guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 analysis = RepeatabilityAnalysis(TwoToneRepeatabilityPolicy(1133,signals.ActuatorInput.lower_limit(cfg.actuators)), ...
     cfg, protocol, dynamics, @(c, p, u, n) guard.acquire(c, p, u, n));
 result = analysis.run();

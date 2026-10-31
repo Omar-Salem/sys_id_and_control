@@ -2,7 +2,7 @@ function tests=test_wifi_firmware_log
 tests=functiontests(localfunctions);
 end
 
-function testNetworkMessagesAreDisplayedAndPersisted(testCase)
+function testNetworkMessagesArePersistedWithoutConsoleEcho(testCase)
 server=java.net.ServerSocket(0);
 serverCleanup=onCleanup(@() server.close());
 mcu=struct('host','127.0.0.1','port',double(server.getLocalPort())-1,'timeoutSeconds',2);
@@ -12,15 +12,21 @@ peerCleanup=onCleanup(@() peer.close());
 stream=peer.getOutputStream();
 path=log.Path;
 cleanup=onCleanup(@() delete(path));
-message=uint8(sprintf('[SYSID] INVALID motor-off reason=command queue underrun\n'));
-stream.write(typecast(message(1:17),'int8'));
-stream.flush();
-pause(.05);
-stream.write(typecast(message(18:end),'int8'));
-stream.flush();
-pause(.05);
-log.close();
+message=uint8(sprintf('[SYSID] START expected=48400\n[SYSID] ABORT motor-off\n[SYSID] transport abort: TCP client disconnected\n'));
+console=evalc('send_messages();');
+verifyFalse(testCase,contains(console,'[SYSID]'));
 verifyEqual(testCase,fileread(path),char(message));
+
+    function send_messages()
+        stream.write(typecast(message(1:17),'int8'));
+        stream.flush();
+        pause(.05);
+        stream.write(typecast(message(18:end),'int8'));
+        stream.flush();
+        pause(.05);
+        log.close();
+    end
+
 end
 
 function testFailedLogConnectionDoesNotOpenTimedAcquisitionSocket(testCase)

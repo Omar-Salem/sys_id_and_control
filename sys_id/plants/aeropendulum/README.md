@@ -18,7 +18,7 @@ Firmware logs and protects using the same filtered sample from a single sensor
 read per tick; no-filter operation passes that measurement through unchanged.
 
 Free-rig experiments verify hanging rest before applying power. One session-wide
-`acquisition.BaselineGuard` acquires ordinary two-second motor-off blocks and uses
+`AeropendulumBaselineGuard` acquires ordinary two-second motor-off blocks and uses
 `filteredPitchAngle`. The first stable block fixes the hanging baseline; later
 blocks must have both a median within the rest tolerance of that baseline and
 a 5th-to-95th percentile span below the same tolerance. Failed checks repeat
@@ -32,7 +32,7 @@ reuse one baseline throughout their respective sessions; results retain it.
 
 `validate_aeropendulum` collects steady and dynamic noise evidence before conditional filter design:
 
-1. Output sanity: a fixed ascending staircase up to the selected 1130 us
+1. Output sanity: a fixed ascending staircase up to the mapped
    step command. The measured baseline is around 1.6 rad and pitch decreases
    as the arm rises; excursions are relative to that baseline.
 2. Step dynamics: the shared planner, acquisition and analysis on a bounded
@@ -174,13 +174,14 @@ Validation checks output direction, powered dynamics, noise, filtering and repea
 
 ## Open-loop identification
 
-The script follows the DC motor stage order:
+The first stage is guided motor-off ringdown discovery, mechanical fitting and
+held-out validation. The subsequent powered stages follow the shared plant pattern.
 
 1. Plant dynamics: acquire the bounded powered step and fit a delayed,
    underdamped SOPDT model to the filtered output. Its bandwidth drives richness
    checks and its decay-envelope time constant supplies experiment timing. The
-   fitted natural frequency and damping ratio seed the nonlinear model's free
-   parameters; they are initial guesses, not passive-physics calibration.
+   fitted frequency and damping ratio set ringdown guidance and timing; the
+   subsequent manual releases identify and validate passive NLARX coefficients.
 2. Equilibria and breakaway: one supervised ascending/descending capture confirms
    movement onset and measures command-to-angle holds relative to hanging rest.
    Missing requested targets are refined with bounded integer-command probes
@@ -226,7 +227,9 @@ The script follows the DC motor stage order:
    The inertial coefficient is fixed at one; there is no free linear-angle
    stiffness or output bias. Regressor/output centering is disabled so these
    constraints retain their physical meaning. Native `getreg` and least-squares
-   acceleration fitting initialize the coefficients before free-run refinement.
+   acceleration fitting initialize the powered coefficients before free-run refinement.
+   Passive damping and sine-gravity coefficients are fixed from accepted training
+   ringdowns and cannot be changed by the powered optimizer.
    Measured deadzone bounds define `effective=max(0,(command-deadzone)/commandSpan)`.
    Thrust features are the active-motor indicator, effective command and its
    square, all zero at/below the assumed deadzone. The pipeline passes both
@@ -239,16 +242,14 @@ The script follows the DC motor stage order:
    endpoints, endpoint completeness and training/validation samples strictly inside
    the bracket. With no samples inside it, the powered records do not directly
    excite onset; good fits cannot independently validate the threshold. These are
-   single-sweep bracket sensitivity cases, not measured repeatability, hysteresis,
-   confidence intervals, or guaranteed bounds between endpoints. Independent
-   repeated ascending/descending sweeps are still needed to assess variation.
-   Additional angular-rate differences, sine histories and delayed thrust taps
-   approximate actuator/filter memory. They preserve zero static linear-angle
-   stiffness, but do not enforce all coefficient couplings of a continuous
-   first-order actuator EOM. Net damping must be nonnegative and net restoring
-   gravity positive; candidates violating those signs are rejected. Other physical
-   parameter bounds and global extrapolation accuracy are not established by this
-   structure. Model coefficients apply to the filtered measurement dynamics.
+   observed repeated-sweep envelopes, not confidence intervals or guaranteed bounds
+   between endpoints. Extra angular-rate and sine-history terms are gated by the
+   delayed powered command; all vanish at motor-off. Delayed thrust taps also
+   vanish below their assumed threshold. The passive recurrence therefore retains
+   the fixed ringdown damping and gravity at every candidate order. Powered history
+   terms approximate actuator/aerodynamic effects and do not impose all coefficient
+   couplings of a continuous actuator EOM. Global extrapolation accuracy is not
+   established by this structure. Coefficients apply to filtered measurements.
    Safe experiment and protection limits are unchanged.
    Every family searches the sample-delay bins intersecting the step fit's nominal
    95% delay confidence interval, using the training data's sample time. Half a
@@ -286,8 +287,9 @@ saved model evidence without acquiring new hardware data.
 
 ## Physics and model assumptions
 
-The powered step is fixed at 1130 us and checked against configured actuator
-limits by the shared `SystemDynamicsPlanner`. This is an
+The powered dynamics step targets the lowest configured equilibrium-map angle
+(currently 15°), interpolated from stable ascending holds and checked against
+configured actuator limits by `SystemDynamicsPlanner`. This is an
 experiment command, not a predicted angle bound. Live equilibrium supervision
 and controller protection use the filtered angle and configured excursion limits.
 
@@ -433,7 +435,7 @@ capture state. Model fitting owns initialization and candidate construction.
 Policy subclasses remain separate where they implement shared plant interfaces.
 Repeated deadzone discovery reuses the shared DC motor planner, acquisition and
 analysis. The aeropendulum policy supplies ESC bounds, baseline normalization and
-filtered-angle supervision; manual passive decay has its own guided entry script.
+filtered-angle supervision; manual passive decay is a guided stage in the main open-loop workflow.
 
 The equilibrium ODE is seeded directly from powered-step dynamics and training
 holds. There is no intermediate command-polynomial model. Noise acquisition
@@ -462,8 +464,8 @@ plant's `open_loop/scripts`.
 The open-loop workflow discovers equilibria before fitting dynamics. Its initial
 staircase allows 5 seconds for settling and three 1-second stability windows per
 level, including levels before movement is detected. The dynamics step command
-is interpolated between adjacent stable ascending holds at half the configured
-maximum excursion, rounded to whole microseconds. Missing coverage stops the
+is interpolated between adjacent stable ascending holds at the lowest configured
+map target (15°), rounded to whole microseconds. Missing coverage stops the
 workflow rather than extrapolating. The fitted timing is then used for equilibrium
 refinement and identification.
 
@@ -491,7 +493,7 @@ These values initialize the search; robustness and deployment gates still decide
 whether a resulting controller is acceptable.
 
 `run_validate_aeropendulum` uses the equilibrium map saved in
-`data/aeropendulum_open_loop.mat` to select the same full-excursion step as the
+`data/aeropendulum_open_loop.mat` to select the same lower-angle step as the
 identification workflow. It stops before acquisition if the map is missing or
 cannot provide stable ascending coverage; validation records the map used.
 
@@ -546,7 +548,7 @@ supplies the mapped step ceiling and motor-off reset command; DC motor uses the
 configured full input range and zero reset. Plant-specific repeatability policy
 classes are no longer needed.
 
-Rest verification uses shared `acquisition.BaselineGuard`. The plant supplies the
+Rest verification uses plant-local `AeropendulumBaselineGuard`. The plant supplies the
 allowed filtered-output span/baseline offset in native units and the wait budget.
 The guard freezes the first accepted session baseline and blocks later captures
 until output is stable near that same reference. Angle diagnostics print both
@@ -591,65 +593,76 @@ only for noise estimation and is still tested independently. `StabilityLimitDegr
 in the hold table records the applied envelope. Powered noise acceptance remains
 part of the separate validation workflow.
 
-### Guided manual motor-off releases
+### Manual motor-off releases
 
-Run `run_aeropendulum_ringdown` after saving a powered-step dynamics result in
-`data/aeropendulum_open_loop.mat`. The script requires matching configured outputs,
-measurement-filter settings and sample rate. The normal open-loop pipeline does
-not launch this manual procedure automatically.
+Ringdown is the first stage of `run_aeropendulum_open_loop`, before any powered
+experiment. All commands remain motor-off. There are no angle targets, angle-entry
+dialogs or Stop and Save window. A live filtered-angle trace marks the detected
+turning point; closing the plot does not stop acquisition. Instructions and phase
+changes print to the MATLAB console. Each completed trial gets a final plot with
+the turning point and fitting start, saved as a PNG beside its MAT file. Follow this sequence for each release:
 
-`AeropendulumRingdown` prompts for the desired positive release angles in degrees.
-Manual motor-off releases are independent of the powered experiment excursion
-ceiling; that ceiling does not restrict their targets or stop their capture.
-No powered lift is used: initial,
-live and recovery commands are all the configured motor-off value. The filtered
-primary sample feeds guidance, excursion checks, release detection and logging;
-raw auxiliary channels are diagnostic only.
+1. Leave the pendulum hanging, hands off, for its stationary baseline.
+2. Pull near horizontal and let go gently, without pushing. No stationary hold
+   or release cue is required; the exact angle is measured.
+3. Leave it untouched until capture completes.
 
-For each trial:
+The filtered primary measurement drives turning-point detection, guidance, logging
+and quality checks; raw auxiliary channels are diagnostic only. The observed peak
+is tracked sample-by-sample. An inward retreat of `inwardExcursionFraction` of that
+peak (currently 0.10), with a filtered-noise/rest-tolerance floor, confirms departure.
+The preceding measured maximum is saved as `ReleaseIndex`. Either side of hanging
+is supported. No powered excursion ceiling is applied to these motor-off
+captures. Resolved oscillations and return to hanging are checked before a trial
+is accepted. Release technique is left to the operator; there are no shove or
+contact-detection rejection rules.
 
-1. Leave the pendulum hanging, hands off, for the two-second stationary baseline.
-   Stationarity alone cannot prove that it is physically hanging; follow this cue.
-2. Lift by hand into the displayed target band. Live positive elevation, target,
-   angular-rate estimate and raise/lower guidance remove the need to eyeball it.
-   The band uses the configured rest-span tolerance. Keep it steady for one cycle
-   derived from the saved underdamped step dynamics.
-3. Wait for the green **RELEASE NOW** message and sound. Let go gently without
-   pushing, then leave the pendulum untouched. Acquisition has already been
-   recording continuously throughout the baseline, positioning and hold.
-4. The capture detects inward departure after the cue and estimates the release
-   index from the last near-maximum held angle, using baseline noise resolution.
-   The cue index and measured release index are separate; neither is an exact
-   measurement of hand contact. Motion before the cue cannot start an accepted
-   decay. Outward movement after the cue rejects the trial.
-5. Retain the decay long enough to check resolved oscillations and hanging return.
-   Setup/release waiting uses the existing rest-wait budget. Decay duration derives
-   from step frequency, damping, settling time, target and rest tolerance. Invalid
-   filtered samples or a non-off echo stop the state machine. **STOP AND SAVE** or closing the window retains the
-   returned partial capture and cancels the session.
+`validation.ringdown.trialCount` defaults to three: two training releases and one
+held-out release. `discoveryWindowSeconds` supplies an initial analysis-window
+seed, with no hold requirement. The first decay has the configured
+rest-wait budget as its timeout; its resolved peaks supply period and decay-rate
+estimates for later timeout planning. Capture completes as soon as at least three
+positive and two negative peaks are resolved and the filtered angle has returned
+to stable hanging over the plant’s two-second `AeropendulumBaselineGuard`
+observation window. Baseline acquisition and ringdown reuse its `rest_status`
+criterion: filtered P95–P5 span and median distance from hanging must both fit
+the configured rest tolerance. The same test is used for completion and quality acceptance;
+a brief hanging crossing cannot complete the capture. An expired timeout rejects
+the capture instead of treating it as complete.
+Later timeout planning conservatively allows a release up to half a rotation;
+it does not require a particular starting angle. Powered dynamics are not needed.
 
-Each trial has its own `aeropendulum_guided_ringdown_<session>_<trial>.mat`, containing
-configuration, dynamics, plan, full `rawRun` and quality `result`. The raw capture is
-saved before response validation. The last requested trial is labelled held-out;
-the preceding trials are labelled training. These labels do not automatically
-append or fit anything.
+Each trial saves configuration, plan, guidance seeds, full `rawRun` and quality
+`result` in `aeropendulum_guided_ringdown_<session>_<trial>.mat`. Raw captures are
+saved before quality checks. Each attempt must pass capture checks and mechanical
+validation before the next trial begins. The first training release fits initial
+mechanics; each subsequent training release refits jointly and must preserve the
+acceptance of all earlier releases. The last held-out release is evaluated with
+frozen training coefficients. A failed attempt is saved separately and the console
+asks `r` to repeat the same trial or `q` to quit. Attempt numbers prevent overwriting
+failed evidence; only accepted attempts enter `ringdownTrials` and the final model.
+The main MAT file saves accepted paths, roles and mechanics without refitting them
+at the end. Plot titles report the attempt's final validation outcome.
 
-Acceptance requires at least three resolved positive and two negative peaks,
-no excessive estimated starting velocity or amplitude growth, and stable return
-near the original hanging reference. A local quadratic estimates starting velocity
-from the measured release, over one eighth of a dynamics-derived cycle. Its limit
-uses the gravity seed, observed fall since holding and potential-energy change
-across the angle tolerance.
-These are gross-motion quality screens: they cannot prove absence of a subtle
-push, later hand contact, sensor bias or model error. The saved step dynamics are
-duration/quality seeds, not independently validated passive mechanical parameters.
-No gravity/damping/friction model is fitted or imported by this capture workflow.
+Training releases fit the sampled motor-off sine-gravity recurrence. Nonnegative
+least squares seeds a joint free-decay simulation fit of damping/inertia and
+gravity/inertia. `releaseExclusionCycleFraction` (currently 0.125) excludes the
+immediate turning-point region. The fit also cannot start before confirmed inward
+departure (`InwardIndex`), so a slow retreat or pause near the observed maximum
+is excluded. `FitStartIndex` marks the first retained sample.
+Only the first two retained measured samples initialize each simulation;
+held-out releases never enter parameter optimization. Every training and held-out
+release must meet `validation.ringdown.maximumNormalizedRmse` (currently 0.20):
+simulation residual norm divided by the centered measured decay norm, excluding
+the two retained initial samples. This configured requirement is not a confidence bound.
 
-Archived automatic-release files remain separate research evidence. The latest
-old release set (`aeropendulum_ringdown_20261030_144018_476.mat`) has
-`result.Usable=false` because release 1 lacked enough resolved peaks. It is not
-used as a mechanical seed. Passive model fitting and independent-release validation
-remain separate work before these new captures can initialize powered models.
+The main MAT file saves `mechanics`, including coefficients, per-trial errors,
+predictions, split and acceptance, before rejecting failed validation. Accepted
+values pass through `modelData.Mechanics` and are fixed in each powered NLARX
+model, retained in `UserData.Mechanics` and included in checkpoint identity. These
+are sampled filtered ratios, not separate inertia, mgl, friction or powered
+aerodynamic damping estimates. Ringdowns are not merged into powered validation
+or test records. Hanging rest is confirmed again before any powered command.
 
 Simulation and code generation share `AeropendulumController.step` for reset,
 controller-family dispatch, quantization and fault classification. The Simulink
@@ -683,7 +696,9 @@ Fault logs include run counters and the last applied command where available.
 The actuator is stopped before fault logging; logs are outside critical sections
 and are not emitted per sample. Upload the rebuilt firmware to enable the matching Wi-Fi log contract. MATLAB
 connects automatically to `mcu.port + 1` (4211 with the current plant endpoint),
-displays incoming messages and saves them to the printed `_firmware.log` path.
+saves incoming messages to the printed `_firmware.log` path without echoing
+firmware chatter to the console. Experiment instructions and phase changes remain
+visible.
 Returned captures expose `FirmwareLogPath`; the file survives acquisition errors.
 Both fixed and interactive acquisitions use this connection. The binary sample
 stream remains on `mcu.port`. A separate low-priority firmware task drains a bounded
@@ -701,3 +716,50 @@ the phase, received/expected bytes, connection state and idle duration; successf
 headers log their protocol fields and requested sample count. An abort counter
 line can still describe the preceding completed run when the new request failed
 before the runner started; use the header and START lines to identify the run.
+
+The main open-loop dynamics step and repeated deadzone trials share
+`AeropendulumEquilibriumAcquisition.capture_sequence`. It checks every newly received
+filtered sample against the session hanging reference and closes the acquisition
+socket immediately on nonfinite output or the smaller of the configured experiment
+excursion ceiling and controller angle limit (currently 37° and 90°). Closing makes
+firmware abort and stop the ESC; it does not wait for queued powered commands to
+drain. Communication latency and momentum still permit overshoot, so this is not
+a guaranteed mechanical angle bound. Rejected captures are saved before raising
+an error; the dynamics evidence is `stepAttempts` in the main MAT file. Fit
+acceptance limits are unchanged. The smaller equilibrium target is a cautious
+excitation choice, not proof of safe transient behavior. Deadzone search retains
+its separate mapped command ceiling rather than inheriting the smaller step.
+
+Interactive captures intentionally close their acquisition socket once their
+completion condition is met. Firmware records motor-off ABORT and TCP-client
+disconnect messages for that closure; these alone do not indicate a failed
+experiment. Their expected sample count is the maximum interactive budget, not a
+required capture length. Full diagnostic messages remain in the saved firmware
+log; host acquisition failures still raise their normal errors.
+
+The BMI160 gyro uses a ±1000°/s range for near-horizontal motor-off releases.
+The counts-to-rate conversion is derived from the same range constant, including
+the stationary bias-calibration threshold. Firmware built with the previous
+±250°/s range may clip during large swings; existing fused-angle captures cannot
+establish whether clipping occurred because raw gyro counts were not logged.
+Upload the rebuilt firmware before acquiring fresh ringdowns. Changing the range
+does not retroactively repair recorded angles or validate the mechanical model.
+
+The protected dynamics step starts at the lowest mapped-angle command. If the
+unchanged SOPDT fitter raises `SystemDynamics:StepResponseTooSmall`, it retries the
+next higher command actually measured in a stable ascending equilibrium hold.
+Only positive-excursion holds within the configured experiment ceiling and ESC
+limits qualify; unstable or out-of-range holds are skipped. Each attempt starts
+from confirmed hanging rest and uses live filtered-angle protection. Protection,
+transport and other fit failures stop the workflow without increasing the command.
+The retry ends when a fit succeeds or measured command coverage is exhausted.
+`stepAttempts` retains each plan, raw capture, baseline, protection status, dataset
+and failure; `stepCommandUs` and `stepDataset` identify the accepted attempt.
+
+Validated ringdown results are saved separately in `data/aeropendulum_ringdown_results.mat`
+before powered acquisition starts. The main workflow automatically reuses this file
+when the filtered measurement contract, sample rate, motor-off command, ringdown
+settings, analysis source and BMI160 source match. Changes to powered step targets
+or the powered excursion ceiling do not require new ringdowns. Delete this file
+when the physical pendulum or flashed sensor firmware changes to force fresh releases;
+the source comparison cannot identify what firmware is actually flashed.

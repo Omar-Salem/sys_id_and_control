@@ -6,7 +6,9 @@
 
 namespace {
 constexpr float radiansPerDegree = 3.14159265f / 180.0f;
-constexpr float gyroCountsPerDegreePerSecond = 131.072f; // +/-250 deg/s
+constexpr int gyroRangeDegreesPerSecond = 1000;
+// Signed 16-bit gyro output: derive conversion from the configured full scale.
+constexpr float gyroCountsPerDegreePerSecond = 32768.0f / gyroRangeDegreesPerSecond;
 constexpr float accelerometerCountsPerG = 16384.0f; // +/-2 g
 constexpr float fusionTimeConstantSeconds = 0.5f;
 constexpr float maximumIntegrationGapSeconds = 1.0f;
@@ -24,7 +26,7 @@ bool Bmi160AngleSensor::begin() {
     return false;
   }
   BMI160.setAccelerometerRange(2);
-  BMI160.setGyroRange(250);
+  BMI160.setGyroRange(gyroRangeDegreesPerSecond);
   BMI160.setAccelRate(BMI160_ACCEL_RATE_200HZ);
   BMI160.setGyroRate(BMI160_GYRO_RATE_200HZ);
 

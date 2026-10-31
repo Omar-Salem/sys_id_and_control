@@ -29,7 +29,6 @@ classdef FirmwareLog < handle
         if count==0, return; end
         bytes=read(obj.Client,count,'uint8');
         fwrite(obj.File,bytes,'uint8');
-        fprintf('%s',char(bytes));
         end
     end
 end

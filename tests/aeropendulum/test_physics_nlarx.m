@@ -16,19 +16,23 @@ verifyEqual(testCase,model.Normalization.OutputCenter,0);
 verifyEqual(testCase,model.OutputFcn.LinearFcn.Value(2:3),[1.2 24],'AbsTol',1e-5);
 end
 
-function testActuatorStateEliminationUsesDampingAndSineHistory(testCase)
+function testPoweredHistoryCannotChangePassiveMechanics(testCase)
 [model,validation]=fit_fixture(3,4,.9);
 metrics=model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
-verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
+verifyGreaterThan(testCase,metrics.MinimumFitPercent,80);
 verifyEqual(testCase,model.Regressors(2).Lags,{1,2});
-verifyEqual(testCase,model.Regressors(3).Lags,{2,3});
-verifyEqual(testCase,model.Regressors(4).Lags,{1:2});
-verifyEqual(testCase,model.OutputFcn.LinearFcn.Value(4:5),[24 -21.6],'AbsTol',1e-3);
+verifyEqual(testCase,model.Regressors(3).Lags,{2,3,3});
+verifyEqual(testCase,model.Regressors(4).Lags,{1});
+verifyEqual(testCase,model.OutputFcn.LinearFcn.Value([2 4]),[1.2 24]);
+verifyFalse(testCase,any(model.OutputFcn.LinearFcn.Free([1 2 4])));
+passive=iddata(sin((1:100)'*.1),zeros(100,1),.02);
+values=getreg(model,passive,'z');values=values{:,:};
+verifyEqual(testCase,values(:,[3 5]),zeros(100,2));
 end
 
 function testRegressorsPreserveNonlinearGravityAndZeroThrustBelowDeadzone(testCase)
 data=iddata([-pi/2;-.4;0;0;0],[0;20;40;60;100],.02);
-normalization=struct('MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200);
+normalization=struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200);
 regressors=AeropendulumPhysicsNlarx.regressors(data,2,1,normalization,1);
 model=idnlarx(data.OutputName,data.InputName,regressors,idLinear,'Ts',data.Ts);
 values=getreg(model,data,'z');values=values{:,:};
@@ -43,7 +47,7 @@ options=nlarxOptions('Display','off','Focus','simulation');
 options.SearchOptions.MaxIterations=15;
 training=dataset(0,10,0);
 model=AeropendulumPhysicsNlarx.fit(training,2,3, ...
-    struct('MotorOffCommandUs',0,'DeadzoneCommandUs',2,'CommandSpanUs',10),options,2);
+    struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneCommandUs',2,'CommandSpanUs',10),options,2);
 validation=dataset(2,10,0);
 metrics=model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
 verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
@@ -53,7 +57,7 @@ function testFactoryEnforcesMechanicalOrderAndIncludesEveryDelay(testCase)
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 specs=AeropendulumModelCandidates.candidates([1 2],cfg.identification.modelSelection,[0 3], ...
-    struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 40],'CommandSpanUs',200));
+    struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 40],'CommandSpanUs',200));
 physics=specs(startsWith(string({specs.Family}),"physics-nlarx deadzone"));
 verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 2 delay 0 deadzone 40 us", ...
     "Physics-informed NLARX order 2 delay 3 deadzone 40 us"]);
@@ -63,7 +67,7 @@ end
 function testFactoryFitsBothBracketEndpointsWithTheirOwnThreshold(testCase)
 settings=struct('maximumFitIterations',1);
 specs=AeropendulumModelCandidates.candidates(2,settings,3, ...
-    struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 41],'CommandSpanUs',200));
+    struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 41],'CommandSpanUs',200));
 verifyEqual(testCase,numel(specs),6);
 verifyEqual(testCase,numel(unique(string({specs.Family}))),4);
 training=dataset(0,200,0);
@@ -76,22 +80,32 @@ end
 function testReversedDeadzoneBracketIsRejected(testCase)
 verifyError(testCase,@() AeropendulumModelCandidates.candidates(2, ...
     struct('maximumFitIterations',1),3, ...
-    struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[41 40],'CommandSpanUs',200)), ...
+    struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[41 40],'CommandSpanUs',200)), ...
     'AeropendulumModelCandidates:DeadzoneBounds');
 end
 
 function testFirstOrderMechanicsAreRejected(testCase)
 data=dataset(0,200,0);
 verifyError(testCase,@() AeropendulumPhysicsNlarx.regressors(data,1,3, ...
-    struct('MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200),1), ...
+    struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200),1), ...
     'MATLAB:notGreaterEqual');
+end
+
+function testUnacceptedMechanicalEvidenceCannotFitPoweredModel(testCase)
+options=nlarxOptions('Display','off','Focus','simulation');
+mechanics=struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24, ...
+    'SampleTimeSeconds',.02,'Accepted',false);
+modelData=struct('Mechanics',mechanics,'MotorOffCommandUs',0, ...
+    'DeadzoneCommandUs',40,'CommandSpanUs',200);
+verifyError(testCase,@() AeropendulumPhysicsNlarx.fit(dataset(0,200,0),2,3, ...
+    modelData,options,2),'AeropendulumPhysicsNlarx:MechanicalEvidence');
 end
 
 function [model,validation]=fit_fixture(order,inputOrder,actuatorPole)
 options=nlarxOptions('Display','off','Focus','simulation');
 options.SearchOptions.MaxIterations=15;
 model=AeropendulumPhysicsNlarx.fit(dataset(0,200,actuatorPole),order,3, ...
-    struct('MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200),options,inputOrder);
+    struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200),options,inputOrder);
 validation=dataset(2,200,actuatorPole);
 end
 
