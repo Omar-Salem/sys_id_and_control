@@ -2,7 +2,7 @@
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 37.0,
-    "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase and live excursion ceiling for supervised finite sequences, including the dynamics step and repeated deadzone trials. Dynamics excitation uses the lowest equilibrium-map target. The controller angle limit also caps supervised sequences."
+    "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase and live excursion ceiling for supervised finite sequences, including the dynamics step and repeated deadzone trials. Dynamics excitation increases in command increments from motor-off, with hanging rest before each step. The controller angle limit also caps supervised sequences."
   },
   "validation": {
     "movementDiscovery": {

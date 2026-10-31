@@ -61,6 +61,7 @@ classdef Firmware
     methods (Static, Access = private)
         function rawRun = read_hardware_run_impl( ...
                 mcu, protocol, appliedCommand, runName, reportProgress)
+        firmwareLog=[];
         try
             appliedCommand = acquisition.FirmwareProtocol.validate_commands( ...
                 appliedCommand, ...
@@ -119,6 +120,9 @@ classdef Firmware
             rawRun.FirmwareLogPath = firmwareLog.Path;
         catch runError
             clear tcpClient
+            if ~isempty(firmwareLog)
+                fprintf(2,'Acquisition failed (%s). Firmware Wi-Fi log: %s\n',runName,firmwareLog.Path);
+            end
             rethrow(runError);
         end
 
@@ -129,6 +133,7 @@ classdef Firmware
                 mcu, protocol, initialCommand, maximumSampleCount, ...
                 commandLeadSampleCount, commandProvider, stopCondition, ...
                 recoveryCommandProvider, runName, reportProgress, closeOnStop)
+        firmwareLog=[];
         try
             maximumSampleCount = acquisition.Firmware.validate_positive_integer( ...
                 maximumSampleCount, ...
@@ -291,6 +296,9 @@ classdef Firmware
             rawRun.FirmwareLogPath = firmwareLog.Path;
         catch runError
             clear tcpClient
+            if ~isempty(firmwareLog)
+                fprintf(2,'Acquisition failed (%s). Firmware Wi-Fi log: %s\n',runName,firmwareLog.Path);
+            end
             rethrow(runError);
         end
 

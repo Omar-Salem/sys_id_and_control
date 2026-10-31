@@ -36,71 +36,22 @@ try
     fprintf('Ringdown mechanics: damping/inertia %.5g 1/s, gravity/inertia %.5g 1/s^2.\n', ...
         mechanics.DampingPerSecond,mechanics.GravityPerSecondSquared);
     fprintf('Ringdown mechanical validation PASSED for all training and held-out releases.\n');
-    %% Stage 1: discover deadzone and map equilibria in one capture.
-    % Confirm hanging rest after manual handling before any powered command.
-    restGuard.wait(cfg,protocol);
-    equilibriumMapPath = fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
-        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
-    dynamics=[];
-    plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
-    save(equilibriumMapPath,'cfg','dynamics','plan');
-    fprintf('Combined deadzone/equilibrium sweep: %.0f..%.0f us, ascending then descending; %.2f s per level, up to %.1f s planned signal.\n', ...
-        plan.CommandBoundsUs,plan.SamplesPerLevel/cfg.mcu.sampleRateHz,plan.ExpectedSeconds);
-    fprintf('Per level: %.2f s settling allowance + %d stability windows of %.2f s; unstable levels are rejected.\n', ...
-        plan.SettlingSampleCount/cfg.mcu.sampleRateHz,AeropendulumEquilibriumMap.settings().settledWindowCount, ...
-        plan.WindowSampleCount/cfg.mcu.sampleRateHz);
-    fprintf('Motor-off baseline and return: %.0f us.\n',plan.LevelsUs(1));
-    fprintf('Live filtered-angle supervision; reach %.1f° (%.4f rad) from hanging, then staircase down.\n', ...
-        cfg.safeStep.maximumExcursionFromHangingDegrees,deg2rad(cfg.safeStep.maximumExcursionFromHangingDegrees));
-    fprintf('Host latency and momentum can still produce overshoot; firmware is unchanged.\n');
-    [rawRun,plan,acquisitionStatus] = AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics);
-    save(equilibriumMapPath,'rawRun','plan','acquisitionStatus','-append');
-    assert(~acquisitionStatus.AngleLimitReached,'EquilibriumMap:AngleLimit', ...
-        'Mapping stopped at motor-off: %s. Capture saved; do not use this map for identification.',acquisitionStatus.Reason);
-    acquisition.RunValidator.validate_acquisition(rawRun,plan.Commands,protocol, ...
-        cfg.mcu.sampleRateHz,'aeropendulum equilibrium map');
-    result = AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
-    preliminaryDeadzone = result.Deadzone;
-    save(equilibriumMapPath,'result','preliminaryDeadzone','-append');
-    fprintf('Preliminary within-sweep onset detected: %d; bracket %.0f..%.0f us; movement threshold %.3f° (%.5f rad).\n', ...
-        preliminaryDeadzone.Confirmed,preliminaryDeadzone.LowerBoundUs,preliminaryDeadzone.BreakawayCommandUs, ...
-        rad2deg(preliminaryDeadzone.MovementThresholdRadians),preliminaryDeadzone.MovementThresholdRadians);
-    fprintf('Hanging-reference return shift: %+.3f° (%+.5f rad); reference stable: %d.\n', ...
-        result.ReturnShiftDegrees,deg2rad(result.ReturnShiftDegrees),result.ReferenceStable);
-    fprintf('Saved equilibrium map: %s\n',equilibriumMapPath);
-    equilibriumMap=result;
-    equilibriumEvidence = load(equilibriumMapPath,'rawRun','plan');
-    equilibriumEvidence.Result = equilibriumMap;
-    save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
-    preliminaryDeadzone=equilibriumMap.Deadzone;
-    save(outputPath,'preliminaryDeadzone','-append');
-
-    %% Stage 2: protected dynamics steps; retry too-small responses within measured coverage.
+    %% Stage 1: incremental protected SOPDT steps from hanging rest.
     dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
     [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
-        cfg,protocol,equilibriumMap,restGuard,outputPath, ...
+        cfg,protocol,restGuard,outputPath, ...
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset));
     stepCommandUs=stepDataset.StepCommand;
     baselineAngleRadians=restGuard.BaselineOutput;
     save(outputPath,'stepDataset','systemDynamics','stepCommandUs','baselineAngleRadians','-append');
 
-    refinementPath=replace(equilibriumMapPath,'.mat','_refinement.mat');
-    equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...
-        cfg,protocol,systemDynamics,equilibriumEvidence,refinementPath);
-    equilibriumMap=equilibriumEvidence.Result;
-    preliminaryDeadzone = equilibriumMap.Deadzone;
-    save(outputPath,'preliminaryDeadzone','equilibriumMap','equilibriumMapPath','refinementPath','-append');
-    assert(preliminaryDeadzone.Confirmed,'AeropendulumDeadzone:NotFound', ...
-        'The combined sweep did not establish a deadzone with a stable hanging reference. Review the saved capture.');
-
-    %% Stage 2b: repeat DC-pattern onset/hold discovery under angle supervision.
+    %% Stage 2: DC-pattern deadzone discovery using fitted dynamics.
     deadzonePath=fullfile(outputDirectory,"aeropendulum_deadzone_"+ ...
         string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
     captures=cell(0,1);
-    save(deadzonePath,'cfg','systemDynamics','preliminaryDeadzone','captures');
-    deadzoneMaximumCommandUs=AeropendulumEquilibriumMap.command_for_angle( ...
-        cfg,equilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);
-    deadzonePolicy=AeropendulumDeadzonePolicy(preliminaryDeadzone,deadzoneMaximumCommandUs, ...
+    save(deadzonePath,'cfg','systemDynamics','captures');
+    quietCommandUs=double(signals.ActuatorInput.lower_limit(cfg.actuators));
+    deadzonePolicy=AeropendulumDeadzonePolicy(quietCommandUs,stepCommandUs, ...
         deadzonePath,restGuard,@acquisition.Firmware.read_interactive_hardware_run);
     deadzoneDiscovery=DeadzoneDiscovery(deadzonePolicy,cfg,protocol,systemDynamics, ...
         @(runCfg,runProtocol,input,name) deadzonePolicy.acquire(runCfg,runProtocol,input,name));
@@ -115,6 +66,25 @@ try
     deadzone.OnsetBracketsUs=onsetBrackets;
     deadzone.OnsetBoundsUs=[min(onsetBrackets(:,1)),max(onsetBrackets(:,2))];
     save(outputPath,'deadzone','deadzonePath','-append');
+
+    %% Equilibrium coverage for identification, timed from the accepted SOPDT fit.
+    restGuard.wait(cfg,protocol);
+    equilibriumMapPath=fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
+        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
+    plan=AeropendulumEquilibriumAcquisition.plan(cfg,systemDynamics);
+    save(equilibriumMapPath,'cfg','systemDynamics','plan');
+    [rawRun,plan,acquisitionStatus]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,systemDynamics);
+    save(equilibriumMapPath,'rawRun','plan','acquisitionStatus','-append');
+    assert(~acquisitionStatus.AngleLimitReached,'EquilibriumMap:AngleLimit', ...
+        'Mapping stopped at motor-off: %s. Evidence saved.',acquisitionStatus.Reason);
+    equilibriumMap=AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
+    equilibriumEvidence=struct('rawRun',rawRun,'plan',plan,'Result',equilibriumMap);
+    refinementPath=replace(equilibriumMapPath,'.mat','_refinement.mat');
+    equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...
+        cfg,protocol,systemDynamics,equilibriumEvidence,refinementPath);
+    equilibriumMap=equilibriumEvidence.Result;
+    save(equilibriumMapPath,'equilibriumMap','-append');
+    save(outputPath,'equilibriumMap','equilibriumMapPath','refinementPath','-append');
 
     %% Stage 3: acquire mapped identification experiments.
     identificationPolicy=AeropendulumIdentificationPolicy( ...

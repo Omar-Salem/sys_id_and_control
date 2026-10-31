@@ -6,7 +6,9 @@ function testNetworkMessagesArePersistedWithoutConsoleEcho(testCase)
 server=java.net.ServerSocket(0);
 serverCleanup=onCleanup(@() server.close());
 mcu=struct('host','127.0.0.1','port',double(server.getLocalPort())-1,'timeoutSeconds',2);
-log=acquisition.FirmwareLog(mcu);
+log=[];
+startupConsole=evalc('log=acquisition.FirmwareLog(mcu);');
+verifyEmpty(testCase,startupConsole);
 peer=server.accept();
 peerCleanup=onCleanup(@() peer.close());
 stream=peer.getOutputStream();

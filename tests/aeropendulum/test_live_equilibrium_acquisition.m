@@ -203,11 +203,11 @@ trip=170;
     end
 end
 
-function testTooSmallStepRetriesOnlyHigherStableMeasuredCommands(testCase)
+function testTooSmallStepRetriesIncrementallyFromRest(testCase)
 [result,evidence,commands,rests,~]=retry_fixture("small");
-verifyEqual(testCase,commands,[1085;1090]);
+verifyEqual(testCase,commands,[1005;1010]);
 verifyEqual(testCase,rests,2);
-verifyEqual(testCase,result.StepCommand,1090);
+verifyEqual(testCase,result.StepCommand,1010);
 verifyEqual(testCase,numel(evidence.stepAttempts),2);
 verifyEqual(testCase,evidence.stepAttempts{1}.Failure.Identifier,'SystemDynamics:StepResponseTooSmall');
 verifyTrue(testCase,all(isnan(evidence.stepAttempts{2}.RawRun.y(:,2))));
@@ -216,7 +216,7 @@ end
 function testStepProtectionStopsWithoutIncreasingCommand(testCase)
 [~,evidence,commands,rests,failure]=retry_fixture("protection");
 verifyEqual(testCase,failure,'AeropendulumDynamics:CaptureRejected');
-verifyEqual(testCase,commands,1085);
+verifyEqual(testCase,commands,1005);
 verifyEqual(testCase,rests,1);
 verifyTrue(testCase,evidence.stepAttempts{1}.Status.Rejected);
 verifyNotEmpty(testCase,evidence.stepAttempts{1}.RawRun);
@@ -225,30 +225,28 @@ end
 function testPoorFitDoesNotTriggerHigherStep(testCase)
 [~,~,commands,~,failure]=retry_fixture("poor fit");
 verifyEqual(testCase,failure,'SystemDynamics:PoorSopdtFit');
-verifyEqual(testCase,commands,1085);
+verifyEqual(testCase,commands,1005);
 end
 
-function testStepRetryExhaustsMeasuredCoverageWithoutExtrapolating(testCase)
+function testStepRetryExhaustsConfiguredCommandRange(testCase)
 [~,evidence,commands,rests,failure]=retry_fixture("all small");
 verifyEqual(testCase,failure,'SystemDynamics:StepResponseTooSmall');
-verifyEqual(testCase,commands,[1085;1090;1110]);
+verifyEqual(testCase,commands,[1005;1010;1015]);
 verifyEqual(testCase,rests,3);
 verifyEqual(testCase,numel(evidence.stepAttempts),3);
 end
 
 function [result,evidence,commands,rests,failure]=retry_fixture(mode)
 [cfg,protocol,~,~]=fixture();
-map=struct('ReferenceStable',true,'Deadzone',struct('Confirmed',true), ...
-    'Holds',table(repmat("Ascending",5,1),[1080;1090;1100;1110;1120], ...
-    [10;20;30;45;55],[true;true;false;true;true], ...
-    'VariableNames',{'Direction','CommandUs','AngleFromHangingDegrees','Stable'}));
+cfg.actuators.upperLimit=1015;
+protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
 path=string(tempname)+".mat";
 save(path,'cfg');
 cleanup=onCleanup(@() delete(path));
 commands=zeros(0,1);rests=0;analyses=0;result=[];failure='';
 guard=AeropendulumBaselineGuard(deg2rad(.5),60,@rest);
 try
-    [result,~]=AeropendulumEquilibriumAcquisition.fit_step(cfg,protocol,map,guard,path,@read,@analyze);
+    [result,~]=AeropendulumEquilibriumAcquisition.fit_step(cfg,protocol,guard,path,@read,@analyze);
 catch trialError
     failure=trialError.identifier;
 end

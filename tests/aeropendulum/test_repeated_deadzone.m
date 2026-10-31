@@ -57,7 +57,7 @@ cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum
 path=string(tempname)+".mat";
 captures=cell(0,1);
 save(path,'captures');
-policy=AeropendulumDeadzonePolicy(struct('LowerBoundUs',1090),1180,path,[],[]);
+policy=AeropendulumDeadzonePolicy(1090,1180,path,[],[]);
 set(groot,'defaultFigureVisible','off');
 end
 

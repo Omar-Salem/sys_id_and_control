@@ -12,7 +12,6 @@ classdef FirmwareLog < handle
         obj.Path=string(tempname)+"_firmware.log";
         [obj.File,message]=fopen(obj.Path,'w');
         assert(obj.File>=0,'SYSID:FirmwareLogFile','Could not open firmware log: %s',message);
-        fprintf('Firmware Wi-Fi log: %s\n',obj.Path);
         configureCallback(obj.Client,'byte',1,@(~,~) obj.drain());
         end
 

@@ -1,14 +1,10 @@
 classdef AeropendulumEquilibriumAcquisition
     % Host-side sequencing with a short live queue; filtered measurements only.
     methods (Static)
-        function [stepDataset,systemDynamics]=fit_step(cfg,protocol,map,guard,path,readRun,analyze)
-        initial=AeropendulumEquilibriumMap.step_command(cfg,map);
-        holds=map.Holds;
+        function [stepDataset,systemDynamics]=fit_step(cfg,protocol,guard,path,readRun,analyze)
         limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
-        usable=holds.Direction=="Ascending" & holds.Stable & holds.CommandUs>initial & ...
-            holds.CommandUs<=limits(2) & holds.AngleFromHangingDegrees>0 & ...
-            holds.AngleFromHangingDegrees<=cfg.safeStep.maximumExcursionFromHangingDegrees;
-        commands=unique([initial;sort(holds.CommandUs(usable))]);
+        increment=AeropendulumEquilibriumMap.settings().commandStepUs;
+        commands=unique([(limits(1)+increment:increment:limits(2))';limits(2)]);
         stepAttempts=cell(0,1);
         acquirer=SystemDynamicsAcquisition(cfg,protocol,@acquire);
         for attempt=1:numel(commands)
@@ -29,7 +25,7 @@ classdef AeropendulumEquilibriumAcquisition
                 if ~strcmp(fitError.identifier,'SystemDynamics:StepResponseTooSmall') || attempt==numel(commands)
                     rethrow(fitError);
                 end
-                fprintf('No resolvable step response at %.0f us; retrying next higher stable measured command from rest.\n',commands(attempt));
+                fprintf('No resolvable step response at %.0f us; retrying next incremental command from hanging rest.\n',commands(attempt));
             end
         end
 

@@ -177,15 +177,15 @@ Validation checks output direction, powered dynamics, noise, filtering and repea
 The first stage is guided motor-off ringdown discovery, mechanical fitting and
 held-out validation. The subsequent powered stages follow the shared plant pattern.
 
-1. Plant dynamics: acquire the bounded powered step and fit a delayed,
-   underdamped SOPDT model to the filtered output. Its bandwidth drives richness
-   checks and its decay-envelope time constant supplies experiment timing. The
-   fitted frequency and damping ratio set ringdown guidance and timing; the
-   subsequent manual releases identify and validate passive NLARX coefficients.
-2. Equilibria and breakaway: one supervised ascending/descending capture confirms
-   movement onset and measures command-to-angle holds relative to hanging rest.
-   Missing requested targets are refined with bounded integer-command probes
-   inside measured brackets. Refinement checkpoints preserve completed captures.
+1. Plant dynamics: apply increasing command steps from motor-off, confirming hanging
+   rest before every attempt. Reuse the shared step planner and acquisition dataset;
+   fit the delayed underdamped SOPDT response. Only an unresolved response advances
+   to the next command; protection, transport and other fit failures stop acquisition.
+   Every attempt is saved before fitting. Stop increasing once SOPDT passes.
+2. Dedicated deadzone discovery follows the DC motor repeat pattern, timed from
+   the accepted SOPDT fit and bounded by its tested command. Equilibrium coverage
+   and bounded target refinement then supply the measured operating points needed
+   by identification; they are not prerequisites for SOPDT or deadzone discovery.
 3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
    slew-limited extrapolation runs used as the independent test set. Frequency,
@@ -461,13 +461,11 @@ The angle-reference client lives in `control/plants/aeropendulum/scripts`,
 following the DC motor reference-client layout. Offline design runs from the
 plant's `open_loop/scripts`.
 
-The open-loop workflow discovers equilibria before fitting dynamics. Its initial
-staircase allows 5 seconds for settling and three 1-second stability windows per
-level, including levels before movement is detected. The dynamics step command
-is interpolated between adjacent stable ascending holds at the lowest configured
-map target (15°), rounded to whole microseconds. Missing coverage stops the
-workflow rather than extrapolating. The fitted timing is then used for equilibrium
-refinement and identification.
+The open-loop workflow fits SOPDT before dedicated deadzone discovery. Steps
+increase by the plant command increment (currently 5 us), starting above motor-off
+and remaining within configured actuator limits. Each capture uses live filtered
+excursion protection and each attempt starts from guarded hanging rest. The
+accepted fit supplies timing for subsequent deadzone and equilibrium experiments.
 
 Movement detection and equilibrium stability use the filtered motor-off baseline's
 robust noise scale multiplied by `minimumResponseToNoiseRatio`. This threshold is
@@ -560,7 +558,7 @@ plant controller package folder. Required MATLAB EOM, Simulink and Coder entry
 functions remain at the plant root; shared infrastructure stays in
 `+controller_design`. Reference-client scripts remain under `control/plants`.
 
-Stage 1 explicitly plans, captures, saves, validates and analyzes the equilibrium
+After dynamics and dedicated deadzone discovery, the workflow plans, captures, saves, validates and analyzes the equilibrium
 experiment in the main script. `AeropendulumEquilibriumAcquisition.plan` owns the
 staircase plan; `AeropendulumEquilibriumRefinement.probe_plan` owns follow-up probe
 plans. `AeropendulumEquilibriumMap` has no acquisition or persistence wrapper.
@@ -677,13 +675,13 @@ the native Simulink PID block and generates that block's implementation.
 After the equilibrium map and powered-step fit, the main workflow runs the shared
 DC motor search followed by five ascending/descending sweeps. Three consecutive
 levels must confirm movement or stopping. Each level settles for the fitted delay
-plus four time constants, then measures for four time constants. The mapped step
+plus four time constants, then measures for four time constants. The accepted incremental step
 command bounds the search; the configured powered excursion ceiling remains active.
 Every capture starts from the guarded hanging reference. Decisions use filtered
 pitch, normalized to that reference; the raw auxiliary channel is diagnostic only.
 
 These are arm-response onset/hold/dropout thresholds, not direct rotor spin
-measurements. The first equilibrium sweep is preliminary. All five repeated sweeps
+measurements. All five repeated sweeps
 must resolve onset and hold before identification proceeds. The saved deadzone MAT
 file contains captures and the repeated result, including rejected angle captures.
 The main result stores each ascending onset bracket and their observed envelope

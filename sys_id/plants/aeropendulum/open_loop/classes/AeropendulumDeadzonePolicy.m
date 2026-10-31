@@ -8,8 +8,8 @@ classdef AeropendulumDeadzonePolicy < DeadzonePolicy
         ReadRun
     end
     methods
-        function obj=AeropendulumDeadzonePolicy(preliminary,maximumCommand,path,guard,readRun)
-        obj.QuietCommand=preliminary.LowerBoundUs;
+        function obj=AeropendulumDeadzonePolicy(quietCommand,maximumCommand,path,guard,readRun)
+        obj.QuietCommand=quietCommand;
         obj.MaximumCommand=maximumCommand;
         obj.CapturePath=path;
         obj.Guard=guard;
@@ -23,9 +23,9 @@ classdef AeropendulumDeadzonePolicy < DeadzonePolicy
         levels=unique(signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
             [off; (lower:step:obj.MaximumCommand)';obj.MaximumCommand]),'stable');
         assert(numel(levels)>obj.ConfirmationCount && all(diff(double(levels))>0), ...
-            'AeropendulumDeadzone:CommandRange','Mapped safe range must contain confirming command levels.');
+            'AeropendulumDeadzone:CommandRange','Protected step range must contain confirming command levels.');
         profile=struct('Sweeps',struct('Name',"ESC lift",'InputLevels',levels), ...
-            'CommandStepDescription',sprintf('%.0f us around the preliminary onset bracket',step), ...
+            'CommandStepDescription',sprintf('%.0f us within the protected step range',step), ...
             'RepeatCount',obj.RepeatCount,'ConfirmationCount',obj.ConfirmationCount, ...
             'RequireBreakawayAboveHold',false);
         end
