@@ -26,7 +26,8 @@ try
     save_system_dynamics_cache(resourceRoot, cfg, systemDynamics);
 
     %% Stage 2: find the DC motor breakaway and hold commands.
-    deadzoneDiscovery = DeadzoneDiscovery(DcMotorDeadzonePolicy(), cfg, protocol, systemDynamics);
+    deadzoneDiscovery = DeadzoneDiscovery(DcMotorDeadzonePolicy(), cfg, protocol, systemDynamics, ...
+        @acquisition.RunAcquisition.acquire_raw_run);
     deadzone = deadzoneDiscovery.run();
 
     %% Stage 3: acquire training, validation, and extrapolation datasets.

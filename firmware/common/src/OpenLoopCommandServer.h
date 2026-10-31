@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "FirmwareLog.h"
 
 #include "OpenLoopBinary.h"
 #include "WifiTcpServer.h"
@@ -20,6 +21,7 @@ public:
       uint32_t connectionTimeoutMs,
       Runner& runner) {
     experimentRunner = &runner;
+    FirmwareLog::instance().begin(serverConfig.port);
     tcpServer.begin(serverConfig, connectionTimeoutMs);
   }
 
@@ -36,6 +38,8 @@ public:
       return;
     }
 
+    FirmwareLog::instance().printf("[SYSID] acquisition client accepted ip=%s port=%u\n",
+      client.remoteIP().toString().c_str(), static_cast<unsigned>(client.remotePort()));
     handleClient(client);
     client.stop();
   }
@@ -81,7 +85,8 @@ private:
   bool readExactly(
       WiFiClient& client,
       uint8_t* buffer,
-      size_t byteCount) {
+      size_t byteCount,
+      const char* phase) {
     size_t totalRead = 0;
     uint32_t lastDataTimeMs = millis();
 
@@ -101,11 +106,11 @@ private:
           lastDataTimeMs = millis();
         }
       } else {
-        if (!client.connected()) {
-          return false;
-        }
-
-        if (millis() - lastDataTimeMs > clientTimeoutMs) {
+        if (!client.connected() || millis() - lastDataTimeMs > clientTimeoutMs) {
+          FirmwareLog::instance().printf(
+            "[SYSID] read failed phase=%s bytes=%u/%u connected=%d idle_ms=%lu\n",
+            phase, static_cast<unsigned>(totalRead), static_cast<unsigned>(byteCount),
+            client.connected(), static_cast<unsigned long>(millis() - lastDataTimeMs));
           return false;
         }
 
@@ -157,7 +162,7 @@ private:
       RequestHeader& header) {
     uint8_t buffer[requestHeaderSize];
 
-    if (!readExactly(client, buffer, sizeof(buffer))) {
+    if (!readExactly(client, buffer, sizeof(buffer), "request header")) {
       return false;
     }
 
@@ -222,7 +227,8 @@ private:
     return readExactly(
       client,
       reinterpret_cast<uint8_t*>(commandBuffer),
-      initialCommandCount * supportedCommandSampleBytes);
+      initialCommandCount * supportedCommandSampleBytes,
+      "initial command prime");
   }
 
   bool readCommandIngress(
@@ -265,7 +271,8 @@ private:
     if (!readExactly(
           client,
           reinterpret_cast<uint8_t*>(commandBuffer),
-          requestedCommandCount * supportedCommandSampleBytes)) {
+          requestedCommandCount * supportedCommandSampleBytes,
+          "stream command ingress")) {
       return false;
     }
 
@@ -327,6 +334,11 @@ private:
     return true;
   }
 
+  void abortRun(const char* reason) {
+    experimentRunner->abort();
+    FirmwareLog::instance().printf("[SYSID] transport abort: %s\n", reason);
+  }
+
   bool streamAcquisition(
       WiFiClient& client,
       uint32_t expectedCommandCount,
@@ -337,7 +349,7 @@ private:
 
     while (sentResultCount < expectedCommandCount) {
       if (!client.connected()) {
-        experimentRunner->abort();
+        abortRun("TCP client disconnected");
         return false;
       }
 
@@ -349,7 +361,7 @@ private:
             expectedCommandCount,
             receivedCommandCount,
             commandBuffer)) {
-        experimentRunner->abort();
+        abortRun("command ingress failed");
         return false;
       }
 
@@ -357,11 +369,13 @@ private:
             client,
             expectedCommandCount,
             sentResultCount)) {
-        experimentRunner->abort();
+        abortRun("result transmission failed");
         return false;
       }
 
       if (experimentRunner->isInvalid()) {
+        FirmwareLog::instance().printf("[SYSID] runner invalid after sending %u/%u samples\n",
+          static_cast<unsigned>(sentResultCount), static_cast<unsigned>(expectedCommandCount));
         return false;
       }
 
@@ -369,7 +383,7 @@ private:
           sentResultCount != previousSentResultCount) {
         lastProgressTimeMs = millis();
       } else if (millis() - lastProgressTimeMs > clientTimeoutMs) {
-        experimentRunner->abort();
+        abortRun("stream progress timeout");
         return false;
       }
 
@@ -385,14 +399,19 @@ private:
     RequestHeader requestHeader;
 
     if (!readRequestHeader(client, requestHeader)) {
-      experimentRunner->abort();
+      abortRun("request header read failed");
       discardAvailableInput(client);
       sendEmptyResponse(client);
       return;
     }
 
+    FirmwareLog::instance().printf(
+      "[SYSID] request header magic=%08lx version=%u command_bytes=%u samples=%lu endian=%08lx schema=%08lx\n",
+      static_cast<unsigned long>(requestHeader.magic), requestHeader.version,
+      requestHeader.commandSampleBytes, static_cast<unsigned long>(requestHeader.commandSampleCount),
+      static_cast<unsigned long>(requestHeader.endianMarker), static_cast<unsigned long>(requestHeader.schemaId));
     if (!isValidRequestHeader(requestHeader)) {
-      experimentRunner->abort();
+      abortRun("invalid request header");
       discardAvailableInput(client);
       sendEmptyResponse(client);
       return;
@@ -406,7 +425,7 @@ private:
           requestHeader,
           commandBuffer,
           initialCommandCount)) {
-      experimentRunner->abort();
+      abortRun("initial command prime failed");
       discardAvailableInput(client);
       sendEmptyResponse(client);
       return;
@@ -416,13 +435,13 @@ private:
           commandBuffer,
           initialCommandCount,
           requestHeader.commandSampleCount)) {
-      experimentRunner->abort();
+      abortRun("runner refused start");
       sendEmptyResponse(client);
       return;
     }
 
     if (!writeResponseHeader(client, requestHeader.commandSampleCount)) {
-      experimentRunner->abort();
+      abortRun("response header write failed");
       return;
     }
 
@@ -434,7 +453,7 @@ private:
 
   void handleWifiEvent(WifiTcpServerEvent event) {
     if (event == WifiTcpServerEvent::disconnected) {
-      experimentRunner->abort();
+      abortRun("Wi-Fi disconnected");
     }
   }
 };

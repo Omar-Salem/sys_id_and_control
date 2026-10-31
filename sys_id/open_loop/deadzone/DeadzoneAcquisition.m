@@ -2,17 +2,20 @@ classdef DeadzoneAcquisition
     properties (Access = private)
         Config
         Protocol
+        AcquireRun
     end
 
     methods
-        function obj = DeadzoneAcquisition(cfg, protocol)
+        function obj = DeadzoneAcquisition(cfg, protocol, acquireRun)
         arguments
             cfg
             protocol
+            acquireRun (1,1) function_handle
         end
 
         obj.Config = cfg;
         obj.Protocol = protocol;
+        obj.AcquireRun = acquireRun;
         end
 
         function summary = run_sequence(obj, sequencePlan)
@@ -20,7 +23,7 @@ classdef DeadzoneAcquisition
         scalarInput = repelem(inputSequence, sequencePlan.SamplesPerLevel);
         appliedInput = signals.ActuatorInput.cast_actuator_input_values( ...
             obj.Config.actuators, scalarInput);
-        rawRun = acquisition.RunAcquisition.acquire_raw_run( ...
+        rawRun = obj.AcquireRun( ...
             obj.Config, ...
             obj.Protocol, ...
             appliedInput, ...

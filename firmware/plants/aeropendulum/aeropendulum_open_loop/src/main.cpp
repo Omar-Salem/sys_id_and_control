@@ -1,4 +1,6 @@
 #include <Arduino.h>
+#include "FirmwareLog.h"
+#include <esp_system.h>
 #include <Bmi160AngleSensor.h>
 #include <EscActuator.h>
 #include <WifiTcpServer.h>
@@ -47,8 +49,9 @@ Bmi160AngleSensor angleSensor;
 ExperimentRunner experimentRunner(esc, angleSensor);
 WifiCommandServer commandServer;
 
-void halt() {
+void halt(const char* reason) {
   esc.stop();
+  FirmwareLog::instance().printf("[aeropendulum] HALT motor-off: %s\n", reason);
 
   while (true) {
     delay(1000);
@@ -62,17 +65,23 @@ extern "C" bool btInUse() {
 
 void setup() {
   Serial.begin(115200);
+  const auto resetReason = esp_reset_reason();
+  FirmwareLog::instance().printf("[aeropendulum] BOOT reset_reason=%d brownout=%d panic=%d interrupt_wdt=%d task_wdt=%d other_wdt=%d\n",
+    static_cast<int>(resetReason), resetReason == ESP_RST_BROWNOUT,
+    resetReason == ESP_RST_PANIC, resetReason == ESP_RST_INT_WDT,
+    resetReason == ESP_RST_TASK_WDT, resetReason == ESP_RST_WDT);
 
   if (!esc.begin()) {
-    halt();
+    halt("ESC initialization failed");
   }
 
   if (!angleSensor.begin()) {
-    halt();
+    halt("angle sensor initialization failed");
   }
 
   esc.stop();
   experimentRunner.begin();
+  FirmwareLog::instance().printf("[aeropendulum] ESC and angle sensor ready; motor-off; starting network\n");
 
   commandServer.begin(
     WifiTcpServer::buildConfigFromDefines(),

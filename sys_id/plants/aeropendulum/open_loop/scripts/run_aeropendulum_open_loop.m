@@ -19,7 +19,7 @@ try
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
     % Validate search settings and available estimator interfaces before hardware use.
-    preflightNormalization = struct('MotorOffCommandUs',0, ...
+    preflightNormalization = struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0], ...
         'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
     AeropendulumModelCandidates.candidates(1, settings, 0, preflightNormalization);
     outputDirectory = fullfile(plantRoot, "data");
@@ -52,11 +52,11 @@ try
     acquisition.RunValidator.validate_acquisition(rawRun,plan.Commands,protocol, ...
         cfg.mcu.sampleRateHz,'aeropendulum equilibrium map');
     result = AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
-    deadzone = result.Deadzone;
-    save(equilibriumMapPath,'result','deadzone','-append');
-    fprintf('Deadzone confirmed: %d; bracket %.0f..%.0f us; movement threshold %.3f° (%.5f rad).\n', ...
-        deadzone.Confirmed,deadzone.LowerBoundUs,deadzone.BreakawayCommandUs, ...
-        rad2deg(deadzone.MovementThresholdRadians),deadzone.MovementThresholdRadians);
+    preliminaryDeadzone = result.Deadzone;
+    save(equilibriumMapPath,'result','preliminaryDeadzone','-append');
+    fprintf('Preliminary within-sweep onset detected: %d; bracket %.0f..%.0f us; movement threshold %.3f° (%.5f rad).\n', ...
+        preliminaryDeadzone.Confirmed,preliminaryDeadzone.LowerBoundUs,preliminaryDeadzone.BreakawayCommandUs, ...
+        rad2deg(preliminaryDeadzone.MovementThresholdRadians),preliminaryDeadzone.MovementThresholdRadians);
     fprintf('Hanging-reference return shift: %+.3f° (%+.5f rad); reference stable: %d.\n', ...
         result.ReturnShiftDegrees,deg2rad(result.ReturnShiftDegrees),result.ReferenceStable);
     fprintf('Saved equilibrium map: %s\n',equilibriumMapPath);
@@ -64,9 +64,9 @@ try
     equilibriumEvidence = load(equilibriumMapPath,'rawRun','plan');
     equilibriumEvidence.Result = equilibriumMap;
     save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
-    deadzone=equilibriumMap.Deadzone;
+    preliminaryDeadzone=equilibriumMap.Deadzone;
     stepCommandUs=AeropendulumEquilibriumMap.step_command(cfg,equilibriumMap);
-    save(outputPath,'deadzone','stepCommandUs','-append');
+    save(outputPath,'preliminaryDeadzone','stepCommandUs','-append');
 
     %% Stage 2: fit dynamics with the mapped target-excursion step.
     dynamicsPlanner = SystemDynamicsPlanner( ...
@@ -84,10 +84,31 @@ try
     equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...
         cfg,protocol,systemDynamics,equilibriumEvidence,refinementPath);
     equilibriumMap=equilibriumEvidence.Result;
-    deadzone = equilibriumMap.Deadzone;
-    save(outputPath,'deadzone','equilibriumMap','equilibriumMapPath','refinementPath','-append');
-    assert(deadzone.Confirmed,'AeropendulumDeadzone:NotFound', ...
+    preliminaryDeadzone = equilibriumMap.Deadzone;
+    save(outputPath,'preliminaryDeadzone','equilibriumMap','equilibriumMapPath','refinementPath','-append');
+    assert(preliminaryDeadzone.Confirmed,'AeropendulumDeadzone:NotFound', ...
         'The combined sweep did not establish a deadzone with a stable hanging reference. Review the saved capture.');
+
+    %% Stage 2b: repeat DC-pattern onset/hold discovery under angle supervision.
+    deadzonePath=fullfile(outputDirectory,"aeropendulum_deadzone_"+ ...
+        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
+    captures=cell(0,1);
+    save(deadzonePath,'cfg','systemDynamics','preliminaryDeadzone','captures');
+    deadzonePolicy=AeropendulumDeadzonePolicy(preliminaryDeadzone,stepCommandUs, ...
+        deadzonePath,restGuard,@acquisition.Firmware.read_interactive_hardware_run);
+    deadzoneDiscovery=DeadzoneDiscovery(deadzonePolicy,cfg,protocol,systemDynamics, ...
+        @(runCfg,runProtocol,input,name) deadzonePolicy.acquire(runCfg,runProtocol,input,name));
+    deadzone=deadzoneDiscovery.run();
+    onsetBrackets=zeros(numel(deadzone.Runs),2);
+    for repeat=1:numel(deadzone.Runs)
+        summary=deadzone.RunSummaries{repeat};
+        ascending=double(summary.Input(1:summary.UpCount));
+        moving=find(ascending==deadzone.Runs(repeat).UpBreakawayCommand,1);
+        onsetBrackets(repeat,:)=ascending([moving-1 moving]);
+    end
+    deadzone.OnsetBracketsUs=onsetBrackets;
+    deadzone.OnsetBoundsUs=[min(onsetBrackets(:,1)),max(onsetBrackets(:,2))];
+    save(outputPath,'deadzone','deadzonePath','-append');
 
     %% Stage 3: acquire mapped identification experiments.
     identificationPolicy=AeropendulumIdentificationPolicy( ...
@@ -123,7 +144,10 @@ try
     validation = identification.Validation;
     test = identification.Test;
     modelData = struct("MotorOffCommandUs", 0, ...
+        "DeadzoneBoundsUs", deadzone.OnsetBoundsUs-identification.Coordinates.InputOffsetUs, ...
         "CommandSpanUs", diff(identification.CommandLimits));
+    fprintf('Deadzone sensitivity: %.0f..%.0f us above motor-off; observed repeated-sweep envelope, not a confidence interval.\n', ...
+        modelData.DeadzoneBoundsUs);
     firstTrainingExperiment = getexp(training,1);
     delaySampleTimeSeconds = firstTrainingExperiment.Ts;
     delaySamples = model_fitting.InputDelaySearch.from_dynamics( ...
@@ -147,6 +171,23 @@ try
     modelFit = modelFitter.run(specifications, training, validation, test, selectionSettings, ...
         UseParallel=true,MaximumCandidateSeconds=limit, ...
         InitialOutcomes=checkpoint.Outcomes,Completed=@(index,outcome) checkpoint.completed(index,outcome));
+    trainingInputs=training.InputData;
+    validationInputs=validation.InputData;
+    trainingInputs=vertcat(trainingInputs{:});
+    validationInputs=vertcat(validationInputs{:});
+    bracket=modelData.DeadzoneBoundsUs;
+    samplesInsideBracket=[nnz(trainingInputs>bracket(1) & trainingInputs<bracket(2)), ...
+        nnz(validationInputs>bracket(1) & validationInputs<bracket(2))];
+    acceptedThresholds=arrayfun(@(candidate) candidate.Model.UserData.DeadzoneCommandUs,modelFit.FamilyFinalists);
+    modelFit.DeadzoneSensitivity=struct('RequestedBoundsUs',modelData.DeadzoneBoundsUs, ...
+        'AcceptedThresholdsUs',unique(acceptedThresholds), ...
+        'TrainingSamplesInsideBracket',samplesInsideBracket(1), ...
+        'ValidationSamplesInsideBracket',samplesInsideBracket(2), ...
+        'AllEndpointsRepresented',all(ismember(modelData.DeadzoneBoundsUs,acceptedThresholds)), ...
+        'Interpretation',"Repeated ascending arm-response bracket sensitivity; observed envelope only, not a confidence interval.");
+    fprintf('Deadzone sensitivity: all bracket endpoints represented by eligible finalists: %d.\n', ...
+        modelFit.DeadzoneSensitivity.AllEndpointsRepresented);
+    fprintf('Samples strictly inside the onset bracket: training %d, validation %d; zero means onset was not directly excited.\n',samplesInsideBracket);
     modelFit.DelaySearch = struct('Samples',delaySamples, 'SampleTimeSeconds',delaySampleTimeSeconds, ...
         'StepDelaySeconds',systemDynamics.InputDelay, 'ConfidenceLevel',systemDynamics.ConfidenceLevel, ...
         'LowerConfidenceSeconds',systemDynamics.InputDelayLowerConfidence, ...

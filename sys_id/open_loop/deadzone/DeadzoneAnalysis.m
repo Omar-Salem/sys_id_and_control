@@ -71,7 +71,7 @@ classdef DeadzoneAnalysis
         function result = summarize(obj, plan, results, runSummaries)
         cfg = obj.Config;
         resultTable = struct2table(results);
-        summary = obj.summarize_results(resultTable, plan.Profile.RepeatCount);
+        summary = obj.summarize_results(resultTable, plan.Profile.RepeatCount,plan.Profile.RequireBreakawayAboveHold);
         result = struct();
         result.Profile = plan.Profile;
         result.Sweeps = plan.Sweeps;
@@ -205,15 +205,15 @@ classdef DeadzoneAnalysis
             abs(breakawayCommand) - abs(holdCommand);
         end
 
-        function summary = summarize_results(~, resultTable, repeatCount)
+        function summary = summarize_results(~, resultTable, repeatCount, requireBreakawayAboveHold)
         forwardSummary = DeadzoneAnalysis.summarize_direction_results( ...
             resultTable, ...
             1, ...
-            repeatCount);
+            repeatCount,requireBreakawayAboveHold);
         reverseSummary = DeadzoneAnalysis.summarize_direction_results( ...
             resultTable, ...
             -1, ...
-            repeatCount);
+            repeatCount,requireBreakawayAboveHold);
         hasReverseSweep = any(resultTable.CommandDirection < 0);
         stoppedOutputThreshold = max([ ...
             forwardSummary.StoppedOutputThreshold
@@ -283,7 +283,7 @@ classdef DeadzoneAnalysis
         end
 
         function plot_deadzone_discovery(obj, cfg, result)
-        figure('Name', 'DC Motor Friction Parameter Discovery', 'NumberTitle', 'off');
+        figure('Name', 'Deadzone Breakaway and Hold Discovery', 'NumberTitle', 'off');
 
         subplot(3, 1, 1);
         hold on;
@@ -389,7 +389,7 @@ classdef DeadzoneAnalysis
             1.2, ...
             'DisplayName', ...
             'Dropout');
-        title('DC Motor Friction Profile Map: Stiction vs Coulomb');
+        title('Repeated Breakaway, Hold and Dropout Thresholds');
         xlabel('Sweep');
         ylabel(sprintf('Command (%s)', config.SignalConfig.primary_input_units(cfg)));
         legend('Location', 'best');
@@ -407,7 +407,7 @@ classdef DeadzoneAnalysis
 
     methods (Static, Access = private)
         function directionSummary = summarize_direction_results( ...
-                resultTable, commandDirection, repeatCount)
+                resultTable, commandDirection, repeatCount, requireBreakawayAboveHold)
         directionRows = resultTable.CommandDirection == commandDirection;
         directionTable = resultTable(directionRows, :);
         breakawayCommand = median( ...
@@ -428,7 +428,7 @@ classdef DeadzoneAnalysis
             holdDetectionCount == repeatCount && ...
             all([breakawayCommand, holdCommand, minimumMeaningfulOutput, ...
                 stoppedOutputThreshold] > 0) && ...
-            breakawayCommand >= holdCommand;
+            (~requireBreakawayAboveHold || breakawayCommand >= holdCommand);
 
         directionSummary = struct( ...
             "BreakawayCommand", breakawayCommand, ...

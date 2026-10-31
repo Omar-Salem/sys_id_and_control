@@ -33,10 +33,26 @@ end
 function testModelSearchUsesDiscoveredCandidateOrders(testCase)
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'CommandSpanUs',200));
+specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identification.modelSelection, 1, struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0],'CommandSpanUs',200));
 verifyEqual(testCase, string({specifications.Name}), ...
-    ["Physics-informed NLARX order 1 delay 1", "Physics-informed NLARX na 1 nb 2 delay 1", ...
-    "Physics-informed NLARX order 3 delay 1", "Physics-informed NLARX na 3 nb 6 delay 1", "Physics-informed NLARX na 4 nb 6 delay 1"]);
+    ["Physics-informed NLARX order 2 delay 1 deadzone 0 us", "Physics-informed NLARX na 2 nb 4 delay 1 deadzone 0 us", ...
+    "Physics-informed NLARX na 3 nb 4 delay 1 deadzone 0 us", ...
+    "Physics-informed NLARX order 3 delay 1 deadzone 0 us", "Physics-informed NLARX na 3 nb 6 delay 1 deadzone 0 us", "Physics-informed NLARX na 4 nb 6 delay 1 deadzone 0 us"]);
+end
+
+function testFinalistsRetainBothDeadzoneScenarios(testCase)
+[good,~,data,~]=fixture();
+specifications=AeropendulumModelCandidates.candidates(2,struct('maximumFitIterations',1),1, ...
+    struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 45],'CommandSpanUs',200));
+for index=1:numel(specifications)
+    specifications(index).Fit=@(~) good;
+end
+result=model_fitting.NonlinearModelComparison().run(specifications,data,data,data, ...
+    struct('MinimumValidationFitPercent',0,'ResidualMaximumLagSamples',10),UseParallel=false);
+families=string({result.FamilyFinalists.Family});
+verifyEqual(testCase,numel(families),4);
+verifyEqual(testCase,nnz(endsWith(families,"deadzone 40 us")),2);
+verifyEqual(testCase,nnz(endsWith(families,"deadzone 45 us")),2);
 end
 
 function testAllBelowBaselineCandidatesAreRejected(testCase)
@@ -81,8 +97,8 @@ delays = model_fitting.InputDelaySearch.from_dynamics(dynamics,1/300);
 verifyEqual(testCase, delays, 88:92);
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
-specs = AeropendulumModelCandidates.candidates(1, cfg.identification.modelSelection, delays, struct('MotorOffCommandUs',0,'CommandSpanUs',200));
-verifyEqual(testCase, numel(specs), 2*numel(delays));
+specs = AeropendulumModelCandidates.candidates(1, cfg.identification.modelSelection, delays, struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0],'CommandSpanUs',200));
+verifyEqual(testCase, numel(specs), 3*numel(delays));
 verifyTrue(testCase, all(startsWith(string({specs.Family}),"physics-nlarx")));
 verifyFalse(testCase, any(endsWith(string({specs.Name}), 'delay 1')));
 zero = struct('InputDelay',0,'InputDelayLowerConfidence',0,'InputDelayUpperConfidence',0);

@@ -2,109 +2,109 @@ function tests = test_physics_nlarx
 tests = functiontests(localfunctions);
 end
 
-function testPhysicalRegressorsFitDelayedNonlinearResponseOnHeldOutData(testCase)
-training = dataset(0,0,200);
-validation = dataset(2,0,200);
-normalization = struct('MotorOffCommandUs',0,'CommandSpanUs',200);
-options = nlarxOptions('Display','off','Focus','simulation');
-options.SearchOptions.MaxIterations = 15;
-model = AeropendulumPhysicsNlarx.fit(training,2,3,normalization,options);
-metrics = model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
+function testTorqueBalanceFitsNonlinearHeldOutResponse(testCase)
+[model,validation]=fit_fixture(2,2,0);
+metrics=model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
 verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
+verifyGreaterThan(testCase,max(abs(validation.OutputData)),deg2rad(30));
 verifyClass(testCase,model.OutputFcn,'idLinear');
-verifyTrue(testCase,contains(string(model.Notes{1}),'Small-angle'));
+verifyEqual(testCase,model.OutputFcn.LinearFcn.Value(1),1);
+verifyFalse(testCase,model.OutputFcn.LinearFcn.Free(1));
+verifyEqual(testCase,model.OutputFcn.Offset.Value,0);
+verifyFalse(testCase,model.OutputFcn.Offset.Free);
+verifyEqual(testCase,model.Normalization.OutputCenter,0);
+verifyEqual(testCase,model.OutputFcn.LinearFcn.Value(2:3),[1.2 24],'AbsTol',1e-5);
 end
 
-function testCommandNormalizationPreservesPhysicalFitAcrossUnits(testCase)
-options = nlarxOptions('Display','off','Focus','simulation');
-options.SearchOptions.MaxIterations = 15;
-% Operational identification data is already expressed above motor-off.
-model = AeropendulumPhysicsNlarx.fit(dataset(0,0,10),2,3, ...
-    struct('MotorOffCommandUs',0,'CommandSpanUs',10),options);
-metrics = model_fitting.ModelFitMetrics.evaluate_dataset(dataset(2,0,10), ...
-    model,compareOptions('InitialCondition','z'));
+function testActuatorStateEliminationUsesDampingAndSineHistory(testCase)
+[model,validation]=fit_fixture(3,4,.9);
+metrics=model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
+verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
+verifyEqual(testCase,model.Regressors(2).Lags,{1,2});
+verifyEqual(testCase,model.Regressors(3).Lags,{2,3});
+verifyEqual(testCase,model.Regressors(4).Lags,{1:2});
+verifyEqual(testCase,model.OutputFcn.LinearFcn.Value(4:5),[24 -21.6],'AbsTol',1e-3);
+end
+
+function testRegressorsPreserveNonlinearGravityAndZeroThrustBelowDeadzone(testCase)
+data=iddata([-pi/2;-.4;0;0;0],[0;20;40;60;100],.02);
+normalization=struct('MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200);
+regressors=AeropendulumPhysicsNlarx.regressors(data,2,1,normalization,1);
+model=idnlarx(data.OutputName,data.InputName,regressors,idLinear,'Ts',data.Ts);
+values=getreg(model,data,'z');values=values{:,:};
+verifyEqual(testCase,values(2,3),data.Ts^2,'AbsTol',1e-12);
+verifyEqual(testCase,values(1:4,4:6),zeros(4,3));
+verifyGreaterThan(testCase,values(5,4),0);
+verifyGreaterThan(testCase,values(5,5),0);
+end
+
+function testCommandUnitsPreservePhysicalFit(testCase)
+options=nlarxOptions('Display','off','Focus','simulation');
+options.SearchOptions.MaxIterations=15;
+training=dataset(0,10,0);
+model=AeropendulumPhysicsNlarx.fit(training,2,3, ...
+    struct('MotorOffCommandUs',0,'DeadzoneCommandUs',2,'CommandSpanUs',10),options,2);
+validation=dataset(2,10,0);
+metrics=model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
 verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
 end
 
-function testSmallAngleFeaturesDoNotFitIndependentSineCoefficient(testCase)
-data = dataset(0,0,200);
-verifyLessThan(testCase,max(abs(data.OutputData)),.2);
-regressors = AeropendulumPhysicsNlarx.regressors(data,2,3, ...
-    struct('MotorOffCommandUs',0,'CommandSpanUs',200));
-verifyNumElements(testCase,regressors,3);
-verifyClass(testCase,regressors(1),'linearRegressor');
-end
-
-function testFactoryAddsSeparatePhysicsFamilyOnEveryRequestedDelay(testCase)
-root = fileparts(which('setup_sys_id_paths'));
-cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
-specs = AeropendulumModelCandidates.candidates([1 2],cfg.identification.modelSelection, ...
-    [0 3],struct('MotorOffCommandUs',0,'CommandSpanUs',200));
-physics = specs(string({specs.Family})=="physics-nlarx");
-verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 1 delay 0", ...
-    "Physics-informed NLARX order 1 delay 3", "Physics-informed NLARX order 2 delay 0", ...
-    "Physics-informed NLARX order 2 delay 3"]);
-verifyEqual(testCase,nnz(string({specs.Family})=="nlarx"),0);
-end
-
-function testPipelineLongInputHistoryCandidateFitsExtraActuatorMemory(testCase)
-root = fileparts(which('setup_sys_id_paths'));
-cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
-specs = AeropendulumModelCandidates.candidates(2,cfg.identification.modelSelection,3, ...
-    struct('MotorOffCommandUs',0,'CommandSpanUs',200));
-spec = specs(string({specs.Name})=="Physics-informed NLARX na 2 nb 4 delay 3");
-verifyEqual(testCase,string(spec.Name),"Physics-informed NLARX na 2 nb 4 delay 3");
-model = spec.Fit(memory_dataset(0));
-validation = memory_dataset(2);
-metrics = model_fitting.ModelFitMetrics.evaluate_dataset(validation,model,compareOptions('InitialCondition','z'));
-verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
-verifyEqual(testCase,model.Regressors(1).Lags,{1:2});
-verifyEqual(testCase,model.Regressors(2).Lags,{3:6});
-end
-
-function testPipelineAddsOutputHistoryForFilteredDynamics(testCase)
+function testFactoryEnforcesMechanicalOrderAndIncludesEveryDelay(testCase)
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
-specs=AeropendulumModelCandidates.candidates(2,cfg.identification.modelSelection,3, ...
-    struct('MotorOffCommandUs',0,'CommandSpanUs',200));
-spec=specs(string({specs.Name})=="Physics-informed NLARX na 3 nb 4 delay 3");
-model=spec.Fit(output_memory_dataset(0));
-metrics=model_fitting.ModelFitMetrics.evaluate_dataset(output_memory_dataset(2),model,compareOptions('InitialCondition','z'));
-verifyGreaterThan(testCase,metrics.MinimumFitPercent,99);
-verifyEqual(testCase,model.Regressors(1).Lags,{1:3});
-verifyEqual(testCase,nparams(model,'free'),12);
+specs=AeropendulumModelCandidates.candidates([1 2],cfg.identification.modelSelection,[0 3], ...
+    struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 40],'CommandSpanUs',200));
+physics=specs(startsWith(string({specs.Family}),"physics-nlarx deadzone"));
+verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 2 delay 0 deadzone 40 us", ...
+    "Physics-informed NLARX order 2 delay 3 deadzone 40 us"]);
+verifyEqual(testCase,numel(specs),6);
 end
 
-function data = output_memory_dataset(phase)
-k=(1:600)';
-v=.5+.25*sin(.31*k+phase)+.2*sin(.097*k+.4*phase);
-v(1:6)=0; y=zeros(size(v));
-for index=7:numel(y)
-    y(index)=2*y(index-1)-1.32*y(index-2)+.272*y(index-3)+ ...
-        .03*v(index-3)+.015*v(index-6)^2;
-end
-data=iddata(y,200*v,.02);
-end
-
-function data = memory_dataset(phase)
-k = (1:600).';
-v = .5+.25*sin(.31*k+phase)+.2*sin(.097*k+.4*phase);
-v(1:6) = 0; % Motor-off prehistory matches zero-state validation.
-y = zeros(size(v));
-for index = 7:numel(y)
-    y(index)=1.25*y(index-1)-.4*y(index-2)+.03*v(index-3)+.015*v(index-6)^2;
-end
-data = iddata(y,200*v,.02);
+function testFactoryFitsBothBracketEndpointsWithTheirOwnThreshold(testCase)
+settings=struct('maximumFitIterations',1);
+specs=AeropendulumModelCandidates.candidates(2,settings,3, ...
+    struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 41],'CommandSpanUs',200));
+verifyEqual(testCase,numel(specs),6);
+verifyEqual(testCase,numel(unique(string({specs.Family}))),4);
+training=dataset(0,200,0);
+lower=specs(1).Fit(training);
+upper=specs(4).Fit(training);
+verifyEqual(testCase,lower.UserData.DeadzoneCommandUs,40);
+verifyEqual(testCase,upper.UserData.DeadzoneCommandUs,41);
 end
 
-function data = dataset(phase,off,span)
-k = (1:600).';
-v = .5+.35*sin(.31*k+phase)+.15*sin(.097*k+.4*phase);
-y = zeros(size(v));
-for index = 4:numel(y)
-    delayed = v(index-3);
-    y(index) = 1.25*y(index-1)-.4*y(index-2)-.1*sin(y(index-1)) + ...
-        .03*delayed+.015*delayed^2;
+function testReversedDeadzoneBracketIsRejected(testCase)
+verifyError(testCase,@() AeropendulumModelCandidates.candidates(2, ...
+    struct('maximumFitIterations',1),3, ...
+    struct('MotorOffCommandUs',0,'DeadzoneBoundsUs',[41 40],'CommandSpanUs',200)), ...
+    'AeropendulumModelCandidates:DeadzoneBounds');
 end
-data = iddata(y,off+span*v,.02);
+
+function testFirstOrderMechanicsAreRejected(testCase)
+data=dataset(0,200,0);
+verifyError(testCase,@() AeropendulumPhysicsNlarx.regressors(data,1,3, ...
+    struct('MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200),1), ...
+    'MATLAB:notGreaterEqual');
+end
+
+function [model,validation]=fit_fixture(order,inputOrder,actuatorPole)
+options=nlarxOptions('Display','off','Focus','simulation');
+options.SearchOptions.MaxIterations=15;
+model=AeropendulumPhysicsNlarx.fit(dataset(0,200,actuatorPole),order,3, ...
+    struct('MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200),options,inputOrder);
+validation=dataset(2,200,actuatorPole);
+end
+
+function data=dataset(phase,span,actuatorPole)
+k=(1:1600)';sampleTime=.02;
+v=.5+.35*sin(.013*k+phase)+.15*sin(.037*k+.4*phase);
+v(1:30)=0;y=zeros(size(v));actuator=0;
+for index=4:numel(y)
+    command=v(index-3);effective=max(0,command-.2);
+    force=-(command>.2)*(2+16*effective+8*effective^2);
+    actuator=actuatorPole*actuator+(1-actuatorPole)*force;
+    y(index)=2*y(index-1)-y(index-2)-1.2*sampleTime*(y(index-1)-y(index-2)) ...
+        -24*sampleTime^2*sin(y(index-1))+sampleTime^2*actuator;
+end
+data=iddata(y,span*v,sampleTime);
 end

@@ -8,18 +8,19 @@ classdef DeadzoneDiscovery
     end
 
     methods
-        function obj = DeadzoneDiscovery(policy, cfg, protocol, systemDynamics)
+        function obj = DeadzoneDiscovery(policy, cfg, protocol, systemDynamics, acquireRun)
         arguments
             policy
             cfg
             protocol
             systemDynamics
+            acquireRun (1,1) function_handle
         end
 
         obj.Policy = policy;
         obj.Config = cfg;
         obj.Planner = DeadzonePlanner(policy, cfg, systemDynamics);
-        obj.Acquisition = DeadzoneAcquisition(cfg, protocol);
+        obj.Acquisition = DeadzoneAcquisition(cfg, protocol, acquireRun);
         obj.Analysis = DeadzoneAnalysis(cfg);
         end
 

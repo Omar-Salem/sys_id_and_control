@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "FirmwareLog.h"
 
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -64,6 +65,9 @@ public:
       }
     }
 
+    FirmwareLog::instance().printf("[SYSID] START expected=%u primed=%u rate=%u Hz\n",
+      static_cast<unsigned>(newExpectedCommandCount),
+      static_cast<unsigned>(initialCommandCount), static_cast<unsigned>(loopRateHz));
     return true;
   }
 
@@ -87,13 +91,19 @@ public:
   }
 
   void abort() {
+    size_t expected = 0, received = 0, consumed = 0;
     {
       OpenLoopCriticalSection lock(stateMux);
+      expected = expectedCommandCount;
+      received = receivedCommandCount;
+      consumed = consumedCommandCount;
       runGeneration++;
       reset(State::idle);
     }
 
     derived().stopActuator();
+    FirmwareLog::instance().printf("[SYSID] ABORT motor-off expected=%u received=%u consumed=%u\n",
+      static_cast<unsigned>(expected), static_cast<unsigned>(received), static_cast<unsigned>(consumed));
   }
 
   bool isComplete() {
@@ -232,7 +242,7 @@ private:
     const TickPlan plan = prepareTick(nowUs);
 
     if (plan.shouldInvalidate) {
-      finishInvalid(plan.generation);
+      finishInvalid(plan.generation, "command queue underrun");
       return;
     }
 
@@ -247,7 +257,7 @@ private:
         static_cast<uint32_t>(plan.elapsedSinceLastTickUs));
 
       if (!storeSample(plan.generation, sample)) {
-        finishInvalid(plan.generation);
+        finishInvalid(plan.generation, "result queue overflow");
         return;
       }
     }
@@ -327,11 +337,13 @@ private:
 
   void finish(uint32_t generation, State nextState) {
     bool shouldStop = false;
+    size_t consumed = 0;
 
     {
       OpenLoopCriticalSection lock(stateMux);
 
       if (isRunning(generation)) {
+        consumed = consumedCommandCount;
         state = nextState;
         lastAppliedCommand = Command{};
         shouldStop = true;
@@ -340,16 +352,24 @@ private:
 
     if (shouldStop) {
       derived().stopActuator();
+      FirmwareLog::instance().printf("[SYSID] COMPLETE motor-off samples=%u\n", static_cast<unsigned>(consumed));
     }
   }
 
-  void finishInvalid(uint32_t generation) {
+  void finishInvalid(uint32_t generation, const char* reason) {
     bool shouldStop = false;
+    size_t expected = 0, received = 0, consumed = 0, queued = 0;
+    Command command{};
 
     {
       OpenLoopCriticalSection lock(stateMux);
 
       if (isRunning(generation)) {
+        expected = expectedCommandCount;
+        received = receivedCommandCount;
+        consumed = consumedCommandCount;
+        queued = queuedResultCount;
+        command = lastAppliedCommand;
         state = State::invalid;
         lastAppliedCommand = Command{};
         shouldStop = true;
@@ -358,6 +378,13 @@ private:
 
     if (shouldStop) {
       derived().stopActuator();
+      FirmwareLog::instance().printf("[SYSID] INVALID motor-off reason=%s expected=%u received=%u consumed=%u queued_results=%u\n",
+        reason, static_cast<unsigned>(expected), static_cast<unsigned>(received),
+        static_cast<unsigned>(consumed), static_cast<unsigned>(queued));
+      size_t index = 0;
+      for (const auto value : command) {
+        FirmwareLog::instance().printf("[SYSID] last_command[%u]=%.3f\n", static_cast<unsigned>(index++), static_cast<double>(value));
+      }
     }
   }
 
