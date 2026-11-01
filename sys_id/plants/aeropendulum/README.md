@@ -32,8 +32,9 @@ reuse one baseline throughout their respective sessions; results retain it.
 
 `validate_aeropendulum` collects steady and dynamic noise evidence before conditional filter design:
 
-1. Output sanity: a fixed ascending staircase up to the mapped
-   step command. The measured baseline is around 1.6 rad and pitch decreases
+1. Output sanity: an ascending staircase within configured actuator bounds,
+   turned around at the settled `maximumExcursionFromHangingDegrees` target, with live protection at the controller angle limit.
+   It is independent of the 1130 us SOPDT command. The measured baseline is around 1.6 rad and pitch decreases
    as the arm rises; excursions are relative to that baseline.
 2. Step dynamics: the shared planner, acquisition and analysis on a bounded
    powered step (1-second baseline, 5-second hold). MATLAB `procest` fits a
@@ -179,8 +180,8 @@ held-out validation. The subsequent powered stages follow the shared plant patte
 
 1. Plant dynamics: apply increasing command steps from motor-off, confirming hanging
    rest before every attempt. Reuse the shared step planner and acquisition dataset;
-   fit the delayed underdamped SOPDT response. Only an unresolved response advances
-   to the next command; protection, transport and other fit failures stop acquisition.
+   fit the delayed underdamped SOPDT response. An unresolved response or SOPDT quality rejection advances
+   to the next command after hanging rest; protection, transport and other failures stop acquisition.
    Every attempt is saved before fitting. Stop increasing once SOPDT passes.
 2. Dedicated deadzone discovery follows the DC motor repeat pattern, timed from
    the accepted SOPDT fit and bounded by its tested command. Equilibrium coverage
@@ -672,12 +673,19 @@ the native Simulink PID block and generates that block's implementation.
 
 ### Repeated ESC onset discovery and serial diagnostics
 
-After the equilibrium map and powered-step fit, the main workflow runs the shared
+After the powered-step fit, the main workflow runs the shared
 DC motor search followed by five ascending/descending sweeps. Three consecutive
-levels must confirm movement or stopping. Each level settles for the fitted delay
-plus four time constants, then measures for four time constants. The accepted incremental step
-command bounds the search; the configured powered excursion ceiling remains active.
-Every capture starts from the guarded hanging reference. Decisions use filtered
+levels must confirm movement or stopping. Stage 1 supplies its highest validated
+no-movement command: only the last three quiet levels are retained to confirm descending dropout,
+while motor-off remains the baseline and final descending level. A poor fit does not establish a quiet command. The accepted step dataset carries all `DiscoveryAttempts` into deadzone
+discovery automatically; both stage evidence files retain that dataset. Each level settles for the fitted delay
+plus four time constants, then measures for four time constants. The configured actuator
+upper bound limits the search independently of the accepted dynamics-step command;
+the controller angle limit remains active.
+The first capture confirms hanging rest. Subsequent captures reuse that reference
+without a separate rest capture only when every filtered observation window in
+the preceding capture stayed stable at the hanging baseline; movement requires
+a fresh rest check. Decisions use filtered
 pitch, normalized to that reference; the raw auxiliary channel is diagnostic only.
 
 These are arm-response onset/hold/dropout thresholds, not direct rotor spin
@@ -715,18 +723,35 @@ headers log their protocol fields and requested sample count. An abort counter
 line can still describe the preceding completed run when the new request failed
 before the runner started; use the header and START lines to identify the run.
 
+Open-loop firmware also checks the logged filtered sample locally at 200 Hz.
+`controller.maximumAngleDegrees` lives in the firmware plant configuration and
+is inherited by host configuration. Boot with the arm stationary at hanging rest:
+the initial filtered angle establishes the firmware reference. During powered
+acquisition, a nonfinite filtered angle or an excursion reaching that limit aborts
+the runner, stops the ESC, and latches motor-off until reboot. Motor-off manual
+ringdowns remain permitted. The firmware log records the violating filtered
+angle and reference. Rebuild and upload firmware to enable this protection.
+The limit remains 90°; cutting thrust at horizontal does not prevent momentum
+from carrying the arm beyond horizontal.
+
+The live equilibrium staircase now also closes acquisition immediately on a
+nonfinite sample, controller angle violation, or expired settling budget. It
+never waits for queued powered commands or a motor-off observation hold on these
+fault paths. The 37° settled turnaround target remains separate.
+
 The main open-loop dynamics step and repeated deadzone trials share
 `AeropendulumEquilibriumAcquisition.capture_sequence`. It checks every newly received
 filtered sample against the session hanging reference and closes the acquisition
-socket immediately on nonfinite output or the smaller of the configured experiment
-excursion ceiling and controller angle limit (currently 37° and 90°). Closing makes
+socket immediately on nonfinite output or the controller angle limit (currently 90°).
+The 37° `maximumExcursionFromHangingDegrees` is a settled staircase turnaround
+target; transient crossings do not reject finite step captures. Closing makes
 firmware abort and stop the ESC; it does not wait for queued powered commands to
 drain. Communication latency and momentum still permit overshoot, so this is not
 a guaranteed mechanical angle bound. Rejected captures are saved before raising
 an error; the dynamics evidence is `stepAttempts` in the main MAT file. Fit
 acceptance limits are unchanged. The smaller equilibrium target is a cautious
-excitation choice, not proof of safe transient behavior. Deadzone search retains
-its separate mapped command ceiling rather than inheriting the smaller step.
+excitation choice, not proof of safe transient behavior. Deadzone search uses configured actuator bounds rather than inheriting the
+accepted dynamics-step command.
 
 Interactive captures intentionally close their acquisition socket once their
 completion condition is met. Firmware records motor-off ABORT and TCP-client
@@ -743,14 +768,12 @@ establish whether clipping occurred because raw gyro counts were not logged.
 Upload the rebuilt firmware before acquiring fresh ringdowns. Changing the range
 does not retroactively repair recorded angles or validate the mechanical model.
 
-The protected dynamics step starts at the lowest mapped-angle command. If the
-unchanged SOPDT fitter raises `SystemDynamics:StepResponseTooSmall`, it retries the
-next higher command actually measured in a stable ascending equilibrium hold.
-Only positive-excursion holds within the configured experiment ceiling and ESC
-limits qualify; unstable or out-of-range holds are skipped. Each attempt starts
-from confirmed hanging rest and uses live filtered-angle protection. Protection,
-transport and other fit failures stop the workflow without increasing the command.
-The retry ends when a fit succeeds or measured command coverage is exhausted.
+The protected dynamics step starts one plant command increment above motor-off.
+`SystemDynamics:StepResponseTooSmall` and `SystemDynamics:PoorSopdtFit` advance
+to the next command within configured ESC bounds. Each attempt starts from
+confirmed hanging rest and uses live filtered-angle protection. Protection,
+transport, invalid measurements and other failures stop without increasing the
+command. The retry ends when a fit succeeds or the configured upper command fails.
 `stepAttempts` retains each plan, raw capture, baseline, protection status, dataset
 and failure; `stepCommandUs` and `stepDataset` identify the accepted attempt.
 
@@ -761,3 +784,69 @@ settings, analysis source and BMI160 source match. Changes to powered step targe
 or the powered excursion ceiling do not require new ringdowns. Delete this file
 when the physical pendulum or flashed sensor firmware changes to force fresh releases;
 the source comparison cannot identify what firmware is actually flashed.
+
+SOPDT acceptance uses `validation.sopdt`: post-step data and the first fitted
+natural period must each have R-squared >= 0.98 and response-normalized RMSE <=
+0.05. These are explicit engineering acceptance limits, not physical constants.
+Pre-step baseline samples do not improve these scores. Existing signal, sampling,
+window and covariance checks remain required. Responses below noise and SOPDT
+quality rejections advance to the next bounded command from hanging rest. Passing fits resume the normal
+pipeline without a separate review stop. Model confidence intervals remain
+conditional on the assumed SOPDT structure.
+
+During incremental SOPDT discovery, quiet captures reuse the hanging reference
+without another baseline capture or rest-check message. Every two-second block
+must pass the same filtered P95–P5 span and median-offset criteria as the baseline
+guard, using the configured hanging-rest tolerance. This avoids treating normal
+sensor variation as movement merely because the initial noise estimate was tiny.
+Movement requires the normal motor-off rest check before retrying; acquisition
+and protection failures remain fatal.
+
+Incremental SOPDT commands with no filtered movement use the existing equilibrium
+discovery hold (currently 0.4 s after the echoed powered step, plus the shared
+pre-step baseline). Movement detection uses that capture's filtered pre-step
+noise. Quiet partial captures are saved and skip SOPDT fitting; moving captures
+retain the full step duration and angle protection. These short probes establish
+only that no response was detected during the discovery hold, not zero delayed
+response at that command.
+
+Dynamics discovery has no minimum angle target. Moving captures proceed directly
+to SOPDT fitting, which retains response-to-noise and fit-quality checks alongside
+live angle protection.
+
+Equilibrium mapping consumes the repeated deadzone onset envelope automatically.
+Its first powered level is the highest confirmed ascending onset across repeats;
+it retains motor-off baseline/return holds and does not replay lower dead commands.
+Refinement probes start at their explicitly selected approach command.
+
+The final motor-off mapping hold extends until filtered window medians return to
+hanging rest and window spans/drifts meet the configured rest tolerance. Fitted
+powered settling time is a minimum hold, not evidence of motor-off settling.
+Failure to return within the existing rest-wait sample budget rejects the capture
+before refinement, with the return-to-rest reason retained in acquisition status.
+
+### SOPDT shape acceptance
+
+Accepted SOPDT fits retain `ShapeDiagnostics` and print a measured/fitted feature
+comparison. Response direction is normalized by the measured steady displacement.
+The first significant overshoot, opposite-side rebound, and second overshoot
+provide amplitudes, times after the applied step, measured period, and same-side
+decay ratio. Extrema come from each response independently, not the fitted period.
+
+Prominence and displacement from equilibrium must exceed
+`validation.sopdt.featureNoiseSigmaMultiplier` times the larger robust baseline
+or final-tail scatter, with a numerical floor. This is a noise heuristic, not a
+confidence interval; unsettled tails can inflate it and powered transient noise
+may differ from tail noise. Missing features are reported as NaN; three-extrema
+resolution is reported separately for measurement and fit. These features do not establish tail stationarity. Three resolved alternating
+extrema and decaying same-side amplitudes are required in measurement and fit.
+Amplitude errors must be within 5% of measured step displacement, extrema timing
+within 10% of measured period (with a one-sample floor), period within 10%, and
+absolute decay-ratio error within 0.15. These are explicit engineering tolerances
+in `validation.sopdt`, not confidence bounds. Unresolved measured shape raises
+`SystemDynamics:UnresolvedStepShape`; missing or mismatched fitted features raise
+`SystemDynamics:StepShapeMismatch`. Both advance discovery to the next configured command increment after the
+hanging-rest check, until a fit passes or the actuator upper bound is exhausted.
+Protection and transport faults still stop acquisition. The attempt and raw
+capture remain saved. Existing R-squared and normalized-RMSE
+acceptance criteria also remain active.

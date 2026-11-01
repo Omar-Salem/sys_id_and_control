@@ -1,4 +1,7 @@
 {
+  "controller": {
+    "maximumAngleDegrees": 70
+  },
   "mcu": {
     "host": "aeropendulum.local",
     "port": 4210,

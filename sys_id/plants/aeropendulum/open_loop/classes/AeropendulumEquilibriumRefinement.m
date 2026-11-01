@@ -1,7 +1,7 @@
 classdef AeropendulumEquilibriumRefinement
     methods (Static)
         function plan = probe_plan(cfg,dynamics,approach,command)
-        plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+        plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,approach);
         off=signals.ActuatorInput.lower_limit(cfg.actuators);
         limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
         assert(approach>off && command>approach && command<=limits(2), ...

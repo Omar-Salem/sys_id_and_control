@@ -29,6 +29,7 @@ public:
   using Sample = Base::Sample;
 
   ExperimentRunner(Actuator& actuator, Bmi160AngleSensor& angleSensor);
+  void begin();
 
 private:
   friend Base;
@@ -36,6 +37,8 @@ private:
   Actuator& actuator;
   Bmi160AngleSensor& angleSensor;
   MeasurementFilter measurementFilter;
+  float hangingPitchRad = 0.0f;
+  bool protectionTripped = false;
 
   void primeSensor(uint32_t loopPeriodUs);
   Sample readSample(

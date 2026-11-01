@@ -2,9 +2,21 @@
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 37.0,
-    "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase and live excursion ceiling for supervised finite sequences, including the dynamics step and repeated deadzone trials. Dynamics excitation increases in command increments from motor-off, with hanging rest before each step. The controller angle limit also caps supervised sequences."
+    "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase. Transient crossings do not reject dynamics steps or repeated deadzone trials; supervised finite sequences use the controller maximum angle as their live excursion limit. Dynamics excitation increases in command increments from motor-off, with hanging rest before each step."
   },
   "validation": {
+    "sopdt": {
+      "featureNoiseSigmaMultiplier": 5,
+      "featureNoiseSigmaMultiplierComment": "Required peak prominence relative to the larger robust baseline/tail scatter. A noise heuristic, not a confidence bound.",
+      "maximumFeatureAmplitudeError": 0.05,
+      "maximumFeatureTimingPeriodFraction": 0.1,
+      "maximumPeriodRelativeError": 0.1,
+      "maximumDecayRatioError": 0.15,
+      "shapeCriteriaComment": "Require three significant alternating extrema and decaying same-side amplitudes in measurement and fit. Maximum amplitude error is 5% of measured step displacement; extrema timing error is 10% of measured period or one sample, whichever is larger; period error is 10%; absolute same-side decay-ratio error is 0.15. Engineering tolerances, not confidence bounds.",
+      "minimumRSquared": 0.98,
+      "maximumNormalizedRmse": 0.05,
+      "criteriaComment": "Engineering acceptance limits, applied separately to post-step data and the first fitted natural period; not physical constants or proof of model structure."
+    },
     "movementDiscovery": {
       "maximumRestSpanDegrees": 0.5,
       "maximumRestWaitSeconds": 60,
@@ -75,9 +87,6 @@
       "residualMaximumLagSamples": 25,
       "maximumFitIterations": 50
     }
-  },
-  "controller": {
-      "maximumAngleDegrees": 90
   },
   "closedLoopMCUProject": {
     "path": "../../../firmware/plants/aeropendulum/aeropendulum_closed_loop"

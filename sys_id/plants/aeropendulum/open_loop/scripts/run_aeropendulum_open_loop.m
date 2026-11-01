@@ -1,7 +1,6 @@
 clc;
 clear;
 close all;
-setup_sys_id_paths;
 
 scriptTimer = tic;
 
@@ -37,7 +36,7 @@ try
         mechanics.DampingPerSecond,mechanics.GravityPerSecondSquared);
     fprintf('Ringdown mechanical validation PASSED for all training and held-out releases.\n');
     %% Stage 1: incremental protected SOPDT steps from hanging rest.
-    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter());
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter(cfg.validation.sopdt));
     [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,outputPath, ...
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset));
@@ -49,9 +48,8 @@ try
     deadzonePath=fullfile(outputDirectory,"aeropendulum_deadzone_"+ ...
         string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
     captures=cell(0,1);
-    save(deadzonePath,'cfg','systemDynamics','captures');
-    quietCommandUs=double(signals.ActuatorInput.lower_limit(cfg.actuators));
-    deadzonePolicy=AeropendulumDeadzonePolicy(quietCommandUs,stepCommandUs, ...
+    save(deadzonePath,'cfg','systemDynamics','stepDataset','captures');
+    deadzonePolicy=AeropendulumDeadzonePolicy(stepDataset, ...
         deadzonePath,restGuard,@acquisition.Firmware.read_interactive_hardware_run);
     deadzoneDiscovery=DeadzoneDiscovery(deadzonePolicy,cfg,protocol,systemDynamics, ...
         @(runCfg,runProtocol,input,name) deadzonePolicy.acquire(runCfg,runProtocol,input,name));
@@ -71,7 +69,7 @@ try
     restGuard.wait(cfg,protocol);
     equilibriumMapPath=fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
         string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
-    plan=AeropendulumEquilibriumAcquisition.plan(cfg,systemDynamics);
+    plan=AeropendulumEquilibriumAcquisition.plan(cfg,systemDynamics,deadzone.OnsetBoundsUs(2));
     save(equilibriumMapPath,'cfg','systemDynamics','plan');
     [rawRun,plan,acquisitionStatus]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,systemDynamics);
     save(equilibriumMapPath,'rawRun','plan','acquisitionStatus','-append');

@@ -90,7 +90,7 @@ end
 
 function [raw,plan,status]=excessive_capture(cfg,protocol,plan,dynamics)
 [raw,plan,status]=capture(cfg,protocol,plan,dynamics);
-raw.y(raw.u==1156,1)=1.6-deg2rad(55);
+raw.y(raw.u==1156,1)=1.6-deg2rad(cfg.controller.maximumAngleDegrees+1);
 end
 
 function varargout=unexpected_capture(varargin) %#ok<STOUT,INUSD>
@@ -103,7 +103,8 @@ cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum
 cfg.mcu.sampleRateHz=50;cfg.safeStep.maximumExcursionFromHangingDegrees=50;
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
 dynamics=struct('Tau',.1,'SettlingTime',.4,'InputDelay',.1);
-plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics);
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics, ...
+    double(signals.ActuatorInput.lower_limit(cfg.actuators))+AeropendulumEquilibriumMap.settings().commandStepUs);
 plan.LevelsUs=[1000;1100;1130;1155;1160;1155;1000];
 plan.Directions=["Baseline";"Ascending";"Ascending";"Ascending";"Ascending";"Descending";"Return"];
 plan.Commands=repelem(plan.LevelsUs,plan.SamplesPerLevel);

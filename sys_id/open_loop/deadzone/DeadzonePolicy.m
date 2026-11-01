@@ -1,4 +1,4 @@
-classdef (Abstract) DeadzonePolicy
+classdef (Abstract, HandleCompatible) DeadzonePolicy
     properties (Constant)
         RepeatCount = 5
         ConfirmationCount = 3

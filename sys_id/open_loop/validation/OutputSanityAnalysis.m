@@ -488,8 +488,8 @@ classdef OutputSanityAnalysis
             end
             cfg = obj.Config;
             fs = cfg.mcu.sampleRateHz;
-            stepCommandUs = obj.Policy.StepCommand;
             limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
+            stepCommandUs=limits(2);
             assert(isequal(size(limits),[1 2]) && isscalar(stepCommandUs) && ...
                 isfinite(stepCommandUs) && stepCommandUs>limits(1) && stepCommandUs<=limits(2), ...
                 'OutputSanity:InvalidStepCommand','Staircase ceiling must be within configured actuator limits.');
@@ -503,7 +503,7 @@ classdef OutputSanityAnalysis
             windowCount = max(1, round(obj.Policy.MeasurementWindowSeconds * fs));
             validateattributes(plateauCount, {'numeric'}, {'>=', 2 * windowCount});
             tailCount = max(1, round(obj.Policy.MotorOffTailSeconds * fs));
-            [input,~,holdStarts,holdEnds]=signals.StaircaseInput.build( ...
+            [input,~,~,~]=signals.StaircaseInput.build( ...
                 cfg.actuators,[baseline;commands;baseline], ...
                 [baselineCount;repmat(plateauCount,numel(commands),1);tailCount]);
             fprintf('Staircase: %.0f to %.0f us; %.2f s per level; %.2f s total.\n', ...
@@ -512,13 +512,17 @@ classdef OutputSanityAnalysis
             acquisition.RunValidator.validate_output_sanity(rawRun, ...
                 "mapped output sanity staircase", cfg);
 
+            input=input(1:numel(rawRun.t),:);
+            [observed,observedStarts,observedEnds]=signals.StaircaseInput.observed(rawRun.u(:,1),2*windowCount);
+            powered=observed~=baseline;
+            commands=observed(powered);
+            starts=observedStarts(powered);ends=observedEnds(powered);
             output = double(signals.RunData.primary_output(rawRun));
             rest = output(1:baselineCount);
             baselineOutput = median(rest);
             limits=obj.Policy.baseline_limits(cfg,rest);
             noiseSigma=limits.NoiseSigma;
             threshold=limits.MovementThreshold;
-            starts=holdStarts(2:end-1); ends=holdEnds(2:end-1);
             windows = zeros(numel(commands), 2);
             for index = 1:numel(commands)
                 last = ends(index);

@@ -1,6 +1,12 @@
 classdef SopdtStepResponseFitter
+    properties (Access=private)
+        Settings
+    end
     methods
-        function result = run(~, rawRun, commandDelta, stepStartTime, stepDuration, sampleTimeSeconds)
+        function obj=SopdtStepResponseFitter(settings)
+        obj.Settings=settings;
+        end
+        function result = run(obj, rawRun, commandDelta, stepStartTime, stepDuration, sampleTimeSeconds)
         t = signals.RunData.elapsed_time_seconds(rawRun.t);
         output = signals.RunData.primary_output(rawRun);
         baseline = t < stepStartTime;
@@ -55,6 +61,17 @@ classdef SopdtStepResponseFitter
             fittedOutput = yInitial + yDelta * lsim(tf(model), input, ...
                 (0:numel(t)-1).' * sampleTimeSeconds, 'zoh');
             residual = output - fittedOutput;
+            postStep=t>=stepStartTime;
+            firstPeriod=postStep & t<=stepStartTime+model.Td+2*pi*model.Tw;
+            windows={postStep,firstPeriod};
+            windowRSquared=zeros(1,numel(windows));
+            windowRmse=zeros(1,numel(windows));
+            for index=1:numel(windows)
+                measured=output(windows{index});
+                windowResidual=residual(windows{index});
+                windowRSquared(index)=1-sum(windowResidual.^2)/max(sum((measured-mean(measured)).^2),eps);
+                windowRmse(index)=sqrt(mean(windowResidual.^2))/abs(yDelta);
+            end
             metrics = SopdtStepResponseFitter.dynamics(model);
             metrics(1) = gainScale * metrics(1);
             quality = struct('ResponseMagnitude', abs(yDelta), ...
@@ -62,11 +79,13 @@ classdef SopdtStepResponseFitter
                 'ResponseSnr', responseSnr, 'TauSampleCount', metrics(3) / sampleTimeSeconds, ...
                 'TauCoverage', (stepDuration - model.Td) / metrics(3), ...
                 'NaturalPeriodCoverage', (stepDuration - model.Td) / (2 * pi * model.Tw), ...
-                'RSquared', 1 - sum(residual.^2) / max(sum((output - mean(output)).^2), eps), ...
-                'NormalizedRmse', sqrt(mean(residual.^2)) / abs(yDelta));
+                'RSquared', windowRSquared(1), ...
+                'NormalizedRmse', windowRmse(1), ...
+                'FirstPeriodRSquared',windowRSquared(2),'FirstPeriodNormalizedRmse',windowRmse(2));
             samplingResolved = model.Tw > 3 * sampleTimeSeconds * (1 + sqrt(eps));
             windowResolved = quality.NaturalPeriodCoverage > 1 + sqrt(eps) && quality.TauCoverage >= .5;
-            fitAcceptable = quality.RSquared >= .70 && quality.NormalizedRmse <= .35;
+            fitAcceptable=all(windowRSquared>=obj.Settings.minimumRSquared) && ...
+                all(windowRmse<=obj.Settings.maximumNormalizedRmse);
             if samplingResolved && windowResolved && fitAcceptable
                 break
             end
@@ -85,9 +104,17 @@ classdef SopdtStepResponseFitter
         end
         if ~fitAcceptable
             error('SystemDynamics:PoorSopdtFit', ...
-                'SOPDT fit quality is insufficient: R^2 %.3f, normalized RMSE %.3f.', ...
-                quality.RSquared, quality.NormalizedRmse);
+                ['SOPDT rejected: post-step R^2 %.3f, NRMSE %.3f; first-period R^2 %.3f, NRMSE %.3f. ' ...
+                'Each window requires R^2 >= %.3f and NRMSE <= %.3f.'], ...
+                windowRSquared(1),windowRmse(1),windowRSquared(2),windowRmse(2), ...
+                obj.Settings.minimumRSquared,obj.Settings.maximumNormalizedRmse);
         end
+        shape=SopdtStepResponseFitter.shape_diagnostics(t,output,fittedOutput, ...
+            stepStartTime,yInitial,yFinal,obj.Settings.featureNoiseSigmaMultiplier);
+        fprintf('Shape validation: measured/fitted three-extrema resolved = %d/%d.\n', ...
+            shape.MeasuredResolved,shape.FittedResolved);
+        disp(shape.Comparison);
+        shape=SopdtStepResponseFitter.validate_shape(shape,obj.Settings,sampleTimeSeconds);
         [model, metricErrors] = SopdtStepResponseFitter.physical_uncertainty(model, gainScale);
         lowerConfidence = metrics - 1.95996398454005 * metricErrors;
         upperConfidence = metrics + 1.95996398454005 * metricErrors;
@@ -95,7 +122,8 @@ classdef SopdtStepResponseFitter
         limits = struct('MinimumTauSamples', 3, 'MinimumTauCoverage', .5, ...
             'MinimumTau', 3 * sampleTimeSeconds, ...
             'MaximumInputDelay', maximumInputDelay, ...
-            'ResponseWindow', stepDuration);
+            'ResponseWindow', stepDuration,'MinimumRSquared',obj.Settings.minimumRSquared, ...
+            'MaximumNormalizedRmse',obj.Settings.maximumNormalizedRmse);
         result = struct('ModelName', 'SOPDT', 'Model', model, ...
             'Gain', metrics(1), 'InputDelay', metrics(2), 'Tau', metrics(3), ...
             'SettlingTime', model.Td + 4 * metrics(3), 'BandwidthHz', metrics(4), ...
@@ -107,11 +135,100 @@ classdef SopdtStepResponseFitter
             'BandwidthUpperConfidenceHz', upperConfidence(4), 'ConfidenceLevel', .95, ...
             'TimeSeconds', t, 'Output', output, 'FittedOutput', fittedOutput, ...
             'Residual', residual, 'YInitial', yInitial, 'YFinal', yFinal, 'YDelta', yDelta, ...
-            'FitQuality', quality, 'FitLimits', limits);
+            'FitQuality', quality, 'FitLimits', limits,'ShapeDiagnostics',shape);
+        end
+    end
+
+    methods (Static)
+        function shape=validate_shape(shape,settings,sampleTime)
+        assert(shape.MeasuredResolved,'SystemDynamics:UnresolvedStepShape', ...
+            'Step shape unresolved: three significant alternating extrema are required above the measured prominence threshold %.4g.', ...
+            shape.NormalizedProminenceThreshold);
+        assert(shape.FittedResolved,'SystemDynamics:StepShapeMismatch', ...
+            'Step shape mismatch: the fitted response does not reproduce three significant alternating extrema.');
+        measured=shape.Comparison.Measured;
+        period=measured(4);
+        limits=[repmat(settings.maximumFeatureAmplitudeError,3,1); ...
+            settings.maximumPeriodRelativeError*period;settings.maximumDecayRatioError; ...
+            repmat(max(sampleTime,settings.maximumFeatureTimingPeriodFraction*period),3,1)];
+        passed=isfinite(shape.Comparison.Difference) & abs(shape.Comparison.Difference)<=limits;
+        decayResolved=measured(5)<1 && shape.Comparison.Fitted(5)<1;
+        passed(5)=passed(5) && decayResolved;
+        shape.Comparison.MaximumAbsoluteError=limits;
+        shape.Comparison.Passed=passed;
+        failed=shape.Comparison(~passed,:);
+        if ~all(passed), disp(failed); end
+        assert(all(passed),'SystemDynamics:StepShapeMismatch', ...
+            'Step shape mismatch in %s. Feature amplitudes use steady-step displacement; timing uses the measured period. Inspect measured/fitted shape comparison.', ...
+            strjoin(failed.Feature,', '));
+        end
+
+        function diagnostics=shape_diagnostics(time,output,fitted,stepStart,initial,final,noiseMultiplier)
+        % Prominence is a noise heuristic, not a statistical confidence bound.
+        scale=final-initial;
+        baseline=output(time<stepStart);
+        tail=output(max(1,round(.9*numel(output))):end);
+        noise=max([1.4826*mad(baseline,1),1.4826*mad(tail,1), ...
+            sqrt(eps)*max(abs(output))]);
+        threshold=noiseMultiplier*noise/abs(scale);
+        active=time>=stepStart;
+        measured=SopdtStepResponseFitter.extrema(time(active)-stepStart, ...
+            (output(active)-initial)/scale,threshold);
+        simulated=SopdtStepResponseFitter.extrema(time(active)-stepStart, ...
+            (fitted(active)-initial)/scale,threshold);
+        measuredValues=SopdtStepResponseFitter.shape_values(measured);
+        fittedValues=SopdtStepResponseFitter.shape_values(simulated);
+        names=["FirstOvershoot";"FirstRebound";"SecondOvershoot";"PeriodSeconds";"SameSideDecayRatio"; ...
+            "FirstOvershootTimeSeconds";"FirstReboundTimeSeconds";"SecondOvershootTimeSeconds"];
+        comparison=table(names,measuredValues,fittedValues,fittedValues-measuredValues, ...
+            'VariableNames',{'Feature','Measured','Fitted','Difference'});
+        diagnostics=struct('MeasuredResolved',height(measured)>=3, ...
+            'FittedResolved',height(simulated)>=3,'NoiseSigma',noise, ...
+            'NormalizedProminenceThreshold',threshold,'NoiseSigmaMultiplier',noiseMultiplier, ...
+            'MeasuredExtrema',measured,'FittedExtrema',simulated,'Comparison',comparison);
         end
     end
 
     methods (Static, Access = private)
+        function features=extrema(time,response,threshold)
+        [~,high,~,highProminence]=findpeaks(response,'MinPeakProminence',threshold);
+        [~,low,~,lowProminence]=findpeaks(-response,'MinPeakProminence',threshold);
+        indices=[high;low];
+        prominence=[highProminence;lowProminence];
+        direction=[ones(size(high));-ones(size(low))];
+        [indices,order]=sort(indices);
+        direction=direction(order);
+        prominence=prominence(order);
+        retained=zeros(0,1);
+        for index=1:numel(indices)
+            value=response(indices(index))-1;
+            if direction(index)*value<=threshold, continue; end
+            if isempty(retained)
+                if direction(index)<0, continue; end
+                retained=index;
+            elseif direction(index)==direction(retained(end))
+                previous=retained(end);
+                if abs(value)>abs(response(indices(previous))-1), retained(end)=index; end
+            else
+                retained(end+1,1)=index; %#ok<AGROW>
+            end
+        end
+        indices=indices(retained);
+        features=table(time(indices),response(indices)-1,prominence(retained), ...
+            'VariableNames',{'TimeAfterStepSeconds','SignedAmplitude','Prominence'});
+        end
+
+        function values=shape_values(features)
+        values=nan(8,1);
+        count=min(3,height(features));
+        values(1:count)=abs(features.SignedAmplitude(1:count));
+        values(6:5+count)=features.TimeAfterStepSeconds(1:count);
+        if count==3
+            values(4)=features.TimeAfterStepSeconds(3)-features.TimeAfterStepSeconds(1);
+            values(5)=values(3)/values(1);
+        end
+        end
+
         function [model, metricErrors] = physical_uncertainty(model, gainScale)
         factors = getcov(model, 'factors');
         freeCount = nnz(factors.Free);

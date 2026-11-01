@@ -11,6 +11,9 @@ result=discovery.run();
 verifyTrue(testCase,result.Summary.IsComplete);
 verifyEqual(testCase,numel(result.Runs),5);
 verifyEqual(testCase,result.Profile.ConfirmationCount,3);
+verifyEqual(testCase,result.Sweeps.InputLevels(1:2),[1000;1080]);
+verifyEqual(testCase,result.Sweeps.InputLevels(end),double(signals.ActuatorInput.upper_limit(cfg.actuators)));
+verifyGreaterThan(testCase,result.RunSummaries{1}.Input(result.RunSummaries{1}.UpCount),1100);
 verifyEqual(testCase,[result.Runs.UpBreakawayCommand],repmat(1095,1,5));
 verifyEqual(testCase,[result.Runs.DownHoldCommand],repmat(1095,1,5));
 saved=load(path,'result');
@@ -51,13 +54,55 @@ saved=load(path,'result');
 verifyFalse(testCase,saved.result.Summary.IsComplete);
 end
 
+function testQuietCapturesReuseRestButMovementRequiresNewCheck(testCase)
+[cfg,~,path]=fixture();
+cleanup=onCleanup(@() clean(path));
+protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+rests=0;
+moved=false;
+guard=AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees), ...
+    cfg.validation.movementDiscovery.maximumRestWaitSeconds,@rest);
+policy=AeropendulumDeadzonePolicy(struct('DiscoveryAttempts',{{}}),path,guard,@read);
+input=repmat(1005,round(2*AeropendulumBaselineGuard.ObservationSeconds*cfg.mcu.sampleRateHz),1);
+policy.acquire(cfg,protocol,input,'quiet one');
+policy.acquire(cfg,protocol,input,'quiet two');
+verifyEqual(testCase,rests,1);
+moved=true;
+policy.acquire(cfg,protocol,input,'moving');
+verifyEqual(testCase,rests,1);
+moved=false;
+policy.acquire(cfg,protocol,input,'after movement');
+verifyEqual(testCase,rests,2);
+
+    function raw=rest(~,~,commands,~)
+        rests=rests+1;
+        raw=make_run(commands,1.6);
+    end
+    function raw=read(~,~,initial,count,~,command,observe,~,~,~,~,~)
+        commands=initial;
+        while numel(commands)<count
+            commands(end+1,1)=command([]);
+        end
+        angle=1.6;
+        if moved, angle=angle-deg2rad(5); end
+        raw=make_run(commands,angle);
+        observe(raw);
+    end
+    function raw=make_run(commands,angle)
+        raw=struct('t',(0:numel(commands)-1)'/cfg.mcu.sampleRateHz*1e6, ...
+            'u',commands,'y',[repmat(angle,numel(commands),1),nan(numel(commands),1)]);
+    end
+end
+
 function [cfg,policy,path]=fixture()
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
 path=string(tempname)+".mat";
 captures=cell(0,1);
 save(path,'captures');
-policy=AeropendulumDeadzonePolicy(1090,1180,path,[],[]);
+policy=AeropendulumDeadzonePolicy(struct('DiscoveryAttempts', ...
+    {{struct('StepCommandUs',1090,'NoMovement',true), ...
+      struct('StepCommandUs',1100,'NoMovement',false)}}),path,[],[]);
 set(groot,'defaultFigureVisible','off');
 end
 

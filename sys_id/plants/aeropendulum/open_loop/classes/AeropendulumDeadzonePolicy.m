@@ -1,16 +1,15 @@
-classdef AeropendulumDeadzonePolicy < DeadzonePolicy
+classdef AeropendulumDeadzonePolicy < DeadzonePolicy & handle
     % Shared DC search/repeats; ESC-only bounds and filtered-angle supervision.
     properties (Access=private)
-        QuietCommand
-        MaximumCommand
+        StepAttempts
         CapturePath
         Guard
         ReadRun
+        ReuseBaseline = false
     end
     methods
-        function obj=AeropendulumDeadzonePolicy(quietCommand,maximumCommand,path,guard,readRun)
-        obj.QuietCommand=quietCommand;
-        obj.MaximumCommand=maximumCommand;
+        function obj=AeropendulumDeadzonePolicy(stepDataset,path,guard,readRun)
+        obj.StepAttempts=stepDataset.DiscoveryAttempts;
         obj.CapturePath=path;
         obj.Guard=guard;
         obj.ReadRun=readRun;
@@ -18,14 +17,22 @@ classdef AeropendulumDeadzonePolicy < DeadzonePolicy
 
         function profile=discovery_profile(obj,cfg)
         off=double(signals.ActuatorInput.lower_limit(cfg.actuators));
+        maximum=double(signals.ActuatorInput.upper_limit(cfg.actuators));
         step=AeropendulumEquilibriumMap.settings().commandStepUs;
-        lower=max(off+step,obj.QuietCommand-obj.ConfirmationCount*step);
+        quietCommand=off;
+        for index=1:numel(obj.StepAttempts)
+            attempt=obj.StepAttempts{index};
+            if attempt.NoMovement
+                quietCommand=max(quietCommand,attempt.StepCommandUs);
+            end
+        end
+        lower=max(off+step,quietCommand-(obj.ConfirmationCount-1)*step);
         levels=unique(signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
-            [off; (lower:step:obj.MaximumCommand)';obj.MaximumCommand]),'stable');
+            [off; (lower:step:maximum)';maximum]),'stable');
         assert(numel(levels)>obj.ConfirmationCount && all(diff(double(levels))>0), ...
-            'AeropendulumDeadzone:CommandRange','Protected step range must contain confirming command levels.');
+            'AeropendulumDeadzone:CommandRange','Configured actuator range must contain confirming command levels.');
         profile=struct('Sweeps',struct('Name',"ESC lift",'InputLevels',levels), ...
-            'CommandStepDescription',sprintf('%.0f us within the protected step range',step), ...
+            'CommandStepDescription',sprintf('%.0f us within configured actuator bounds',step), ...
             'RepeatCount',obj.RepeatCount,'ConfirmationCount',obj.ConfirmationCount, ...
             'RequireBreakawayAboveHold',false);
         end
@@ -38,7 +45,12 @@ classdef AeropendulumDeadzonePolicy < DeadzonePolicy
         end
 
         function normalized=acquire(obj,cfg,protocol,input,name)
-        baseline=obj.Guard.wait(cfg,protocol);
+        if obj.ReuseBaseline
+            baseline=obj.Guard.BaselineOutput;
+        else
+            baseline=obj.Guard.wait(cfg,protocol);
+        end
+        obj.ReuseBaseline=false;
         [raw,status]=AeropendulumEquilibriumAcquisition.capture_sequence( ...
             cfg,protocol,input,name,baseline,obj.ReadRun);
         saved=load(obj.CapturePath,'captures');
@@ -48,6 +60,15 @@ classdef AeropendulumDeadzonePolicy < DeadzonePolicy
         save(obj.CapturePath,'captures','-append');
         assert(~status.Rejected,'AeropendulumDeadzone:CaptureRejected','%s Evidence saved.',status.Reason);
         acquisition.RunValidator.validate_acquisition(raw,input,protocol,cfg.mcu.sampleRateHz,name);
+        output=double(signals.RunData.primary_output(raw));
+        count=round(AeropendulumBaselineGuard.ObservationSeconds*cfg.mcu.sampleRateHz);
+        tolerance=deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees);
+        obj.ReuseBaseline=numel(output)>=count;
+        for first=1:count:numel(output)
+            window=output(first:min(first+count-1,numel(output)));
+            [~,~,stable,atBaseline]=AeropendulumBaselineGuard.rest_status(window,baseline,tolerance);
+            obj.ReuseBaseline=obj.ReuseBaseline && stable && atBaseline;
+        end
         normalized=raw;
         normalized.y(:,1)=double(signals.RunData.primary_output(raw))-baseline;
         normalized.BaselineRadians=baseline;
