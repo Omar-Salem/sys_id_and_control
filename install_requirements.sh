@@ -15,6 +15,7 @@ products=(
   Statistics_and_Machine_Learning_Toolbox
   System_Identification_Toolbox
   Model_Predictive_Control_Toolbox 
+  Simscape_Multibody
 )
 
 # Download and configure MATLAB Package Manager (mpm)
