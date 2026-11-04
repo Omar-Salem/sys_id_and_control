@@ -32,22 +32,29 @@ reuse one baseline throughout their respective sessions; results retain it.
 
 `validate_aeropendulum` collects steady and dynamic noise evidence before conditional filter design:
 
-1. Output sanity: an ascending staircase within configured actuator bounds,
-   turned around at the settled `maximumExcursionFromHangingDegrees` target, with live protection at the controller angle limit.
-   It is independent of the 1130 us SOPDT command. The measured baseline is around 1.6 rad and pitch decreases
-   as the arm rises; excursions are relative to that baseline.
-2. Step dynamics: the shared planner, acquisition and analysis on a bounded
-   powered step (1-second baseline, 5-second hold). MATLAB `procest` fits a
-   second-order underdamped model with delay (`P2DU`) to capture overshoot and
-   ringing. Its reported `Tau` is the oscillation's decay-envelope time constant.
-   The DC motor keeps its first-order fitter.
-3. Sample-rate audit: reuse the shared audit against the fitted model before
+1. Step dynamics uses the same incremental protected discovery as open-loop
+   identification, starting one plant staircase
+   increment above motor-off. The first powered-stage log is
+   `Protected dynamics step 1/...`.
+   Quiet commands end early; movement or fit rejection requires hanging rest
+   before the next increment. Stop at the first accepted SOPDT fit. Protection
+   and transport failures stop discovery without increasing the command.
+   Attempts and the accepted result are saved in
+   `data/aeropendulum_validation_dynamics.mat`; the accepted command also drives
+   repeatability validation. The shared planner supplies the step timing.
+   MATLAB `procest` fits a second-order underdamped model with delay (`P2DU`)
+   to capture overshoot and ringing. Its reported `Tau` is the oscillation's
+   decay-envelope time constant. The DC motor keeps its first-order fitter.
+   Output sanity reuses that accepted capture: shared finite/spike checks run on
+   operational filtered channels, and the fitted gain must have the expected
+   pendulum response direction. There is no additional output-sanity staircase.
+2. Sample-rate audit: reuse the shared audit against the fitted model before
    noise profiling. Acquisition already checks timestamps and sample-period
    tolerance. This audit checks plant-dynamics resolution; it does not establish
    that motor vibration is free of aliasing. Verify the BMI160 output rate and
    filter settings before vibration measurements.
-4. Noise profile: reuse the motor-off baseline and settled powered-step samples
-   from stage 2 when its powered tail contains the required analysis window.
+3. Noise profile: reuse the motor-off baseline and settled powered-step samples
+   from stage 1 when its powered tail contains the required analysis window.
    Otherwise acquire one uninterrupted adaptive hold at the same bounded command,
    with fitted settling time plus a bandwidth-derived analysis window for both
    the motor-off baseline and powered hold. Initial motor-off settling, powered
@@ -72,7 +79,7 @@ reuse one baseline throughout their respective sessions; results retain it.
    `validation.noiseProfile.dynamic`. Time-local robust residuals across these
    unaligned trials measure response variation without treating the commanded
    plant response itself as noise. These are independent of repeatability data.
-5. Filter design: when either steady or dynamic noise profiling fails, replay
+4. Filter design: when either steady or dynamic noise profiling fails, replay
    raw diagnostic channels from the noise-profile step and dynamic trials. Each
    full acquisition is filtered independently, including reset periods, using
    firmware initialization and single-precision coefficients. Candidates must
@@ -80,7 +87,7 @@ reuse one baseline throughout their respective sessions; results retain it.
    residual spectra also contribute notch candidates. Candidate reports include
    dynamic noise headroom. Reduced RMS does not demonstrate correction of bias,
    aliasing or performance outside the captured operating conditions.
-6. Repeatability: after noise profiling and filter validation pass, the unchanged
+5. Repeatability: after noise profiling and filter validation pass, the unchanged
    shared `RepeatabilityAnalysis` acquires five fresh 5-second bounded two-tone
    runs. It enforces its own 5% threshold immediately. Its captures are never
    inputs to filter design. Diagnostics report starting conditions, command
@@ -187,6 +194,13 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    the accepted SOPDT fit and bounded by its tested command. Equilibrium coverage
    and bounded target refinement then supply the measured operating points needed
    by identification; they are not prerequisites for SOPDT or deadzone discovery.
+   Mapping holds stay above the largest repeated breakaway/hold/dropout command
+   plus `identification.minimumPoweredCommandMarginUs` (20 us), and no lower than
+   the accepted dynamics-step command. Descending mapping returns directly to
+   motor-off below this floor. Angle targets below the lowest stable powered hold
+   (allowing the existing target tolerance) are explicitly reported and excluded;
+   identification still requires at least two confirmed targets. Deadzone discovery
+   itself still probes onset. The clearance does not identify or cure an ESC fault.
 3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
    slew-limited extrapolation runs used as the independent test set. Frequency,
@@ -251,6 +265,12 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    terms approximate actuator/aerodynamic effects and do not impose all coefficient
    couplings of a continuous actuator EOM. Global extrapolation accuracy is not
    established by this structure. Coefficients apply to filtered measurements.
+   Spaced command-memory candidates first fit the short-history model, then add
+   effective-command and squared-command taps at 1, 2.5, 5 and 10 times its input
+   order beyond the searched delay. The new weights start at zero; simulation
+   refinement retains the fixed passive mechanics and zero motor-off thrust.
+   These candidates are compared with the short-history families using the same
+   validation and repeatability rules.
    Safe experiment and protection limits are unchanged.
    Every family searches the sample-delay bins intersecting the step fit's nominal
    95% delay confidence interval, using the training data's sample time. Half a

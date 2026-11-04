@@ -4,7 +4,7 @@ Complete the [shared project setup](../../../../README.md) first. Run shell comm
 
 ## 1. Configure the plant
 
-Set the MCU host, ESC pin and operating limit, and pulse-width increment in `firmware/plants/thrust_stand/config.json`.
+Set the MCU host, ESC pin and operating limit in `firmware/plants/thrust_stand/config.json`. Set `manualThrustMap.commandIncrementUs` and `manualThrustMap.scaleResolutionGrams` in `sys_id/plants/thrust_stand/config.json`.
 
 ## 2. Upload the mapper firmware
 
@@ -21,10 +21,16 @@ Wait for the serial monitor to open, then exit it with **Ctrl+C**.
 In MATLAB, set the current folder to the repository root and run:
 
 ```matlab
-run("sys_id/plants/thrust_stand/run_thrust_stand_static_map.m")
+run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_static_map.m")
 ```
 
-On connection, MATLAB checks that the firmware's compiled ESC limits match `config.json` and stops before the sweep if they differ. The firmware holds each commanded ESC pulse width until MATLAB sends another command. MATLAB prompts for the thrust reading immediately after each command is applied, then returns the ESC to minimum after you enter a value. Enter `q` to stop. After a nonzero reading, reset/tare the scale and press Enter to continue; a zero reading skips that pause. After all levels, it validates the entries and plots the measurements with a deadband-aware shape-preserving piecewise cubic fit. It saves a MAT file with the fit and validation details, a CSV file with the measurement table, and a PNG of the plot in `sys_id/plants/thrust_stand/`. If initial readings are zero, the map is held at zero through the last such command, then fits the remaining readings. If the first reading is positive, the measurements do not establish a deadband; if all readings are zero, the fit remains zero. The fit maps ESC pulse width (us) to thrust (N).
+On connection, MATLAB checks that the firmware's compiled ESC limits match `config.json` and stops before the sweep if they differ. Nonzero levels require three timed readings; a first reading of zero skips repeats. After each entered reading, MATLAB returns the ESC to minimum and advances without another Enter confirmation. Enter `q` to stop. Repeated-reading stability, monotonicity and powered reference-drift checks remain active.
+
+Equal thrust at adjacent commands is allowed. The resolution report lists observed powered plateaus, including saturation, without attributing them to the ESC or scale. A usable map requires at least three positive thrust levels distinguishable at the configured scale resolution. Small differences within that resolution do not count as separate levels.
+
+The fit is a deadband-aware PCHIP mapping pulse width (us) to nominal thrust (N). Equal adjacent measured values yield a flat segment. Between different sampled values, the curve is an interpolation, not proof that every additional microsecond increases thrust. The calibration grid does not identify an ESC's internal command quantum. Independent intermediate-command readings check the interpolation; their errors are saved separately and do not automatically reject the measured calibration.
+
+The script saves a MAT file with the fit and validation details, a CSV measurement table, and a PNG plot in `sys_id/plants/thrust_stand/`. Initial zero readings establish a flat deadband through the last zero command. A positive first reading does not establish a deadband. All-zero data is rejected as unresolved.
 
 The aeropendulum uses the static thrust map only for conservative experiment
 bounds and the operating-limit audit. Nonlinear model fitting estimates the

@@ -1,0 +1,30 @@
+Excitation starts at sample 1291
+Experiment 1 excitation: bias -0.75439 deg, simulation RMS 1.3892 deg, one-step RMS 0.13281 deg
+Motor-off samples n=400 mean angle 0.049067 deg, mean simulation residual 0.049067 deg
+Experiment 2 excitation: bias -0.84127 deg, simulation RMS 1.6299 deg, one-step RMS 0.14712 deg
+Motor-off samples n=400 mean angle 0.2849 deg, mean simulation residual 0.2849 deg
+Experiment 3 excitation: bias -1.094 deg, simulation RMS 1.7011 deg, one-step RMS 0.14012 deg
+Motor-off samples n=400 mean angle 0.3134 deg, mean simulation residual 0.3134 deg
+Experiment 4 excitation: bias -1.3432 deg, simulation RMS 1.7692 deg, one-step RMS 0.13838 deg
+Motor-off samples n=400 mean angle 0.28649 deg, mean simulation residual 0.28649 deg
+Experiment 5 excitation: bias -1.1315 deg, simulation RMS 1.6782 deg, one-step RMS 0.1388 deg
+Motor-off samples n=400 mean angle 0.31995 deg, mean simulation residual 0.31995 deg
+Excitation stratification Command:
+[108,113] n=2335 bias=-0.824375 RMS=1.87048 degrees
+[113,125] n=2580 bias=-1.00317 RMS=1.70801 degrees
+[125,136] n=2435 bias=-1.1036 RMS=1.52143 degrees
+[136,140] n=2650 bias=-1.18055 RMS=1.44329 degrees
+Excitation stratification AngleDegrees:
+[-36.4004,-25.881] n=2500 bias=-1.23752 RMS=2.0083 degrees
+[-25.881,-24.5664] n=2500 bias=-1.55786 RMS=1.699 degrees
+[-24.5664,-23.6726] n=2500 bias=-1.0015 RMS=1.20744 degrees
+[-23.6726,-11.3551] n=2500 bias=-0.33465 RMS=1.53728 degrees
+Direction within angle bins (descriptive):
+bin=1 direction=-1 n=975 bias=-1.36035 RMS=1.93386
+bin=1 direction=1 n=999 bias=-0.976527 RMS=1.93867
+bin=2 direction=-1 n=950 bias=-1.55793 RMS=1.70666
+bin=2 direction=1 n=832 bias=-1.5332 RMS=1.68778
+bin=3 direction=-1 n=990 bias=-1.01999 RMS=1.25679
+bin=3 direction=1 n=808 bias=-1.02344 RMS=1.20365
+bin=4 direction=-1 n=1009 bias=-0.474752 RMS=2.07764
+bin=4 direction=1 n=937 bias=-0.0973292 RMS=0.628885

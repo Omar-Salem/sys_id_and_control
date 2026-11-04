@@ -1,0 +1,16 @@
+Rest offset experiment 1: 0.00190904 degrees
+Rest offset experiment 2: 0.00494164 degrees
+Rest offset experiment 3: 0.0770411 degrees
+Rest offset experiment 4: 0.280236 degrees
+Rest offset experiment 5: 0.32468 degrees
+Rest offset experiment 1: 0.0237554 degrees
+Rest offset experiment 2: 0.285317 degrees
+Rest offset experiment 3: 0.30507 degrees
+Rest offset experiment 4: 0.290471 degrees
+Rest offset experiment 5: 0.315766 degrees
+Starting parallel pool (parpool) using the 'Processes' profile ...
+Connected to parallel pool with 10 workers.
+Nonlinear model search: 1 candidates, 0 cached; parallel execution.
+Fitting nonlinear candidate: Per-run rest baseline original structure
+Per-run rest baseline original structure: Eligible; worst validation fit 82.92% (screening minimum 0.00%).
+Finished Per-run rest baseline original structure in 144.5 s.

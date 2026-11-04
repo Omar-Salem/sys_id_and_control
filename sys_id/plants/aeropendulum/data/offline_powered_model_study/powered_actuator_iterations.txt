@@ -1,0 +1,12 @@
+Starting parallel pool (parpool) using the 'Processes' profile ...
+Connected to parallel pool with 10 workers.
+Nonlinear model search: 3 candidates, 0 cached; parallel execution.
+Fitting nonlinear candidate: Powered actuator greybox delay 0
+Fitting nonlinear candidate: Powered actuator greybox delay 24
+Fitting nonlinear candidate: Powered actuator greybox delay 48
+Powered actuator greybox delay 24: Eligible; worst validation fit 83.72% (screening minimum 0.00%).
+Finished Powered actuator greybox delay 24 in 13.8 s.
+Powered actuator greybox delay 48: Eligible; worst validation fit 77.58% (screening minimum 0.00%).
+Finished Powered actuator greybox delay 48 in 25.2 s.
+Powered actuator greybox delay 0: Eligible; worst validation fit 83.17% (screening minimum 0.00%).
+Finished Powered actuator greybox delay 0 in 28.4 s.

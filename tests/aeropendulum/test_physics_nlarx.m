@@ -30,6 +30,24 @@ values=getreg(model,passive,'z');values=values{:,:};
 verifyEqual(testCase,values(:,[3 5]),zeros(100,2));
 end
 
+function testSpacedCommandMemoryRetainsFixedPassiveMechanics(testCase)
+options=nlarxOptions('Display','off','Focus','simulation');
+options.SearchOptions.MaxIterations=1;
+mechanics=struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24, ...
+    'SampleTimeSeconds',.02,'Accepted',true);
+modelData=struct('Mechanics',mechanics,'MotorOffCommandUs',0, ...
+    'DeadzoneCommandUs',40,'CommandSpanUs',200);
+model=AeropendulumPhysicsNlarx.fit_with_command_memory(dataset(0,200,.9),3,3,modelData,options,4);
+verifyEqual(testCase,model.OutputFcn.LinearFcn.Value([1 2 4]),[1 1.2 24]);
+verifyFalse(testCase,any(model.OutputFcn.LinearFcn.Free([1 2 4])));
+verifyEqual(testCase,model.OutputFcn.Offset.Value,0);
+verifyEqual(testCase,model.Regressors(end).Lags,{[7 13 23 43]});
+passive=iddata(sin((1:100)'*.1),zeros(100,1),.02);
+values=getreg(model,passive,'z');values=values{:,:};
+verifyEqual(testCase,values(:,end-7:end),zeros(100,8));
+verifyTrue(testCase,all(model.OutputFcn.LinearFcn.Free(end-7:end)));
+end
+
 function testRegressorsPreserveNonlinearGravityAndZeroThrustBelowDeadzone(testCase)
 data=iddata([-pi/2;-.4;0;0;0],[0;20;40;60;100],.02);
 normalization=struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneCommandUs',40,'CommandSpanUs',200);
@@ -61,18 +79,18 @@ specs=AeropendulumModelCandidates.candidates([1 2],cfg.identification.modelSelec
 physics=specs(startsWith(string({specs.Family}),"physics-nlarx deadzone"));
 verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 2 delay 0 deadzone 40 us", ...
     "Physics-informed NLARX order 2 delay 3 deadzone 40 us"]);
-verifyEqual(testCase,numel(specs),6);
+verifyEqual(testCase,numel(specs),10);
 end
 
 function testFactoryFitsBothBracketEndpointsWithTheirOwnThreshold(testCase)
 settings=struct('maximumFitIterations',1);
 specs=AeropendulumModelCandidates.candidates(2,settings,3, ...
     struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 41],'CommandSpanUs',200));
-verifyEqual(testCase,numel(specs),6);
-verifyEqual(testCase,numel(unique(string({specs.Family}))),4);
+verifyEqual(testCase,numel(specs),10);
+verifyEqual(testCase,numel(unique(string({specs.Family}))),6);
 training=dataset(0,200,0);
 lower=specs(1).Fit(training);
-upper=specs(4).Fit(training);
+upper=specs(6).Fit(training);
 verifyEqual(testCase,lower.UserData.DeadzoneCommandUs,40);
 verifyEqual(testCase,upper.UserData.DeadzoneCommandUs,41);
 end

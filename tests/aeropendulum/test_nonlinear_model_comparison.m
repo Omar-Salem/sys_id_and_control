@@ -37,7 +37,11 @@ specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identificatio
 verifyEqual(testCase, string({specifications.Name}), ...
     ["Physics-informed NLARX order 2 delay 1 deadzone 0 us", "Physics-informed NLARX na 2 nb 4 delay 1 deadzone 0 us", ...
     "Physics-informed NLARX na 3 nb 4 delay 1 deadzone 0 us", ...
-    "Physics-informed NLARX order 3 delay 1 deadzone 0 us", "Physics-informed NLARX na 3 nb 6 delay 1 deadzone 0 us", "Physics-informed NLARX na 4 nb 6 delay 1 deadzone 0 us"]);
+    "Physics-informed NLARX command memory na 2 nb 4 delay 1 deadzone 0 us", ...
+    "Physics-informed NLARX command memory na 3 nb 4 delay 1 deadzone 0 us", ...
+    "Physics-informed NLARX order 3 delay 1 deadzone 0 us", "Physics-informed NLARX na 3 nb 6 delay 1 deadzone 0 us", "Physics-informed NLARX na 4 nb 6 delay 1 deadzone 0 us", ...
+    "Physics-informed NLARX command memory na 3 nb 6 delay 1 deadzone 0 us", ...
+    "Physics-informed NLARX command memory na 4 nb 6 delay 1 deadzone 0 us"]);
 end
 
 function testFinalistsRetainBothDeadzoneScenarios(testCase)
@@ -50,9 +54,9 @@ end
 result=model_fitting.NonlinearModelComparison().run(specifications,data,data,data, ...
     struct('MinimumValidationFitPercent',0,'ResidualMaximumLagSamples',10),UseParallel=false);
 families=string({result.FamilyFinalists.Family});
-verifyEqual(testCase,numel(families),4);
-verifyEqual(testCase,nnz(endsWith(families,"deadzone 40 us")),2);
-verifyEqual(testCase,nnz(endsWith(families,"deadzone 45 us")),2);
+verifyEqual(testCase,numel(families),6);
+verifyEqual(testCase,nnz(endsWith(families,"deadzone 40 us")),3);
+verifyEqual(testCase,nnz(endsWith(families,"deadzone 45 us")),3);
 end
 
 function testAllBelowBaselineCandidatesAreRejected(testCase)
@@ -98,7 +102,7 @@ verifyEqual(testCase, delays, 88:92);
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
 specs = AeropendulumModelCandidates.candidates(1, cfg.identification.modelSelection, delays, struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0],'CommandSpanUs',200));
-verifyEqual(testCase, numel(specs), 3*numel(delays));
+verifyEqual(testCase, numel(specs), 5*numel(delays));
 verifyTrue(testCase, all(startsWith(string({specs.Family}),"physics-nlarx")));
 verifyFalse(testCase, any(endsWith(string({specs.Name}), 'delay 1')));
 zero = struct('InputDelay',0,'InputDelayLowerConfidence',0,'InputDelayUpperConfidence',0);

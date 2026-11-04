@@ -1,6 +1,41 @@
 classdef AeropendulumPhysicsNlarx
     % Discrete torque balance in filtered radians relative to hanging.
+    properties (Constant)
+        % Spread command taps relative to the inferred short input order.
+        CommandHistoryMultipliers = [1 2.5 5 10]
+    end
     methods (Static)
+        function model = fit_with_command_memory(data, order, delay, modelData, options, inputOrder)
+        seed = AeropendulumPhysicsNlarx.fit(data,order,delay,modelData,options,inputOrder);
+        first = getexp(data,1);
+        lags = delay + unique(round(inputOrder*AeropendulumPhysicsNlarx.CommandHistoryMultipliers));
+        regressors = seed.Regressors;
+        weights = seed.OutputFcn.LinearFcn.Value;
+        free = seed.OutputFcn.LinearFcn.Free;
+        for power = 1:2
+            force = str2func(sprintf('@(command) (%.17g)*max(0,(command-(%.17g))/(%.17g)).^%d', ...
+                first.Ts^2,modelData.DeadzoneCommandUs,modelData.CommandSpanUs,power));
+            regressors = [regressors;customRegressor(data.InputName,{lags},force)]; %#ok<AGROW>
+            weights = [weights zeros(1,numel(lags))]; %#ok<AGROW>
+            free = [free true(1,numel(lags))]; %#ok<AGROW>
+        end
+        initial = idnlarx(data.OutputName,data.InputName,regressors,idLinear,'Ts',first.Ts);
+        count = numel(weights);
+        initial.Normalization = struct('RegressorCenter',zeros(1,count), ...
+            'RegressorScale',ones(1,count),'OutputCenter',0,'OutputScale',1);
+        mapping = initial.OutputFcn;
+        mapping.LinearFcn.InputProjection = eye(count);
+        mapping.LinearFcn.Value = weights;
+        mapping.LinearFcn.Free = free;
+        mapping.Offset.Value = 0;
+        mapping.Offset.Free = false;
+        initial.OutputFcn = mapping;
+        options.Normalize = false;
+        model = nlarx(data,initial,options);
+        model.UserData = seed.UserData;
+        model.Notes = [seed.Notes; {'Additional spaced command history is initialized at zero after the short-history fit.'}];
+        end
+
         function model = fit(data, order, delay, modelData, options, inputOrder)
         regressors = AeropendulumPhysicsNlarx.regressors(data,order,delay,modelData,inputOrder);
         first=getexp(data,1);

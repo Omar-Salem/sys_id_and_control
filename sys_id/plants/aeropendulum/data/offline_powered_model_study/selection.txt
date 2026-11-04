@@ -1,0 +1,81 @@
+{Error using horzcat
+Dimensions of arrays being concatenated are not consistent.
+
+Error in select_offline (line 9)
+ loaded=load(fullfile(out,file),'outcomes');outcomes=[outcomes,loaded.outcomes];
+                                                      ^^^^^^^^
+Error in run (line 100)
+evalin('caller', strcat(scriptStem, ';'));
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+} 
+                               Name                                                Family                    MinimumValidationFitPercent    MeanValidationFitPercent    FreeParameters
+    ___________________________________________________________    ______________________________________    ___________________________    ________________________    ______________
+
+    "longmemory"                                                   "longmemory"                                        85.224                        86.176                   22      
+    "longmemory_geometry"                                          "longmemory_geometry"                               86.343                        87.147                   25      
+    "early"                                                        "early"                                             86.159                        87.222                   28      
+    "early_geometry"                                               "early_geometry"                                    87.183                        88.145                   31      
+    "geometry"                                                     "geometry"                                          84.513                        85.244                   17      
+    "Powered actuator greybox delay 24"                            "actuator"                                          83.721                        84.971                    6      
+    "cubic"                                                        "cubic"                                             84.046                        84.861                   15      
+    "Physics-informed NLARX na 3 nb 4 delay 49 deadzone 100 us"    "physics-nlarx-memory deadzone 100 us"              84.037                         84.86                   14      
+    "Physics-informed NLARX na 3 nb 4 delay 49 deadzone 90 us"     "physics-nlarx-memory deadzone 90 us"               84.037                         84.86                   14      
+    "cubic_geometry"                                               "cubic_geometry"                                    84.139                         84.83                   18      
+    "velocity"                                                     "velocity"                                          82.276                        83.153                   17      
+    "Map degree 2 history delay 49"                                "history"                                           80.908                        82.057                    9      
+    "Physics-informed NLARX order 2 delay 49 deadzone 100 us"      "physics-nlarx deadzone 100 us"                     40.071                        41.142                    6      
+    "Physics-informed NLARX order 2 delay 49 deadzone 90 us"       "physics-nlarx deadzone 90 us"                      40.071                        41.142                    6      
+    "Physics-informed NLARX order 2 delay 48 deadzone 90 us"       "physics-nlarx deadzone 90 us"                      39.924                        41.013                    6      
+    "Physics-informed NLARX na 2 nb 4 delay 48 deadzone 90 us"     "physics-nlarx-memory deadzone 90 us"               66.207                        67.172                   12      
+    "Physics-informed NLARX na 3 nb 4 delay 48 deadzone 90 us"     "physics-nlarx-memory deadzone 90 us"               83.992                        84.814                   14      
+    "Physics-informed NLARX na 2 nb 4 delay 49 deadzone 90 us"     "physics-nlarx-memory deadzone 90 us"                66.51                        67.477                   12      
+    "Physics-informed NLARX order 2 delay 48 deadzone 100 us"      "physics-nlarx deadzone 100 us"                     39.924                        41.013                    6      
+    "Physics-informed NLARX na 2 nb 4 delay 48 deadzone 100 us"    "physics-nlarx-memory deadzone 100 us"              66.207                        67.172                   12      
+    "Physics-informed NLARX na 3 nb 4 delay 48 deadzone 100 us"    "physics-nlarx-memory deadzone 100 us"              83.992                        84.814                   14      
+    "Physics-informed NLARX na 2 nb 4 delay 49 deadzone 100 us"    "physics-nlarx-memory deadzone 100 us"               66.51                        67.477                   12      
+    "actuator"                                                     "actuator"                                          52.009                        52.779                    4      
+    "Map degree 2 actuator delay 24"                               "actuator"                                          74.266                        75.656                    2      
+    "Map degree 2 actuator delay 49"                               "actuator"                                          76.124                        77.048                    2      
+    "Map degree 2 history delay 24"                                "history"                                           77.902                        78.774                    9      
+    "Map degree 3 actuator delay 24"                               "actuator"                                          73.992                        75.376                    2      
+    "Map degree 3 actuator delay 49"                               "actuator"                                          75.935                        76.856                    2      
+    "Map degree 3 history delay 24"                                "history"                                           80.895                        82.192                   13      
+    "Map degree 3 history delay 49"                                "history"                                           81.732                        83.124                   13      
+    "Actuator greybox delay 0"                                     "actuator"                                          61.876                        63.535                    4      
+    "Actuator greybox delay 24"                                    "actuator"                                          68.312                        68.886                    4      
+    "Actuator greybox delay 48"                                    "actuator"                                          52.085                        52.849                    4      
+    "Powered actuator greybox delay 0"                             "actuator"                                          83.165                        84.614                    6      
+    "Powered actuator greybox delay 48"                            "actuator"                                          77.578                        78.076                    6      
+
+Practical equivalence NRMSE margin: 0.0350518
+SELECTED longmemory validation 85.2238 parameters 22
+  1×2 struct array with fields:
+
+    Name
+    Message
+
+FROZEN TEST new worst=87.9531 mean=88.7164 original worst=86.67 mean=87.2195
+VAL 1 bias=-0.497656 RMS=1.10382 deg
+VAL 2 bias=-0.473639 RMS=1.30806 deg
+VAL 3 bias=-0.714749 RMS=1.34428 deg
+VAL 4 bias=-0.839124 RMS=1.40714 deg
+VAL 5 bias=-0.732621 RMS=1.36263 deg
+STRESS command=0 finite=1 peak=0 terminal=0 degrees
+STRESS command=100 finite=1 peak=0 terminal=0 degrees
+STRESS command=105 finite=1 peak=18.7167 terminal=-0.0133518 degrees
+STRESS command=110 finite=1 peak=22.3632 terminal=-0.0146738 degrees
+STRESS command=115 finite=1 peak=25.9218 terminal=-0.0156158 degrees
+STRESS command=120 finite=1 peak=29.3994 terminal=-0.0162063 degrees
+STRESS command=125 finite=1 peak=32.8089 terminal=-0.0164848 degrees
+STRESS command=130 finite=1 peak=36.1701 terminal=-0.016506 degrees
+STRESS command=135 finite=1 peak=39.5059 terminal=-0.0163446 degrees
+STRESS command=140 finite=1 peak=42.8423 terminal=-0.0161011 degrees
+STRESS command=145 finite=1 peak=46.2056 terminal=-0.0159081 degrees
+STRESS command=150 finite=1 peak=49.6187 terminal=-0.0159379 degrees
+STRESS command=155 finite=1 peak=53.1091 terminal=-0.0164105 degrees
+
+Nonlinear empirical uncertainty over 0.382 to 14.9 rad/s:
+  Empirical validation-trajectory spectral discrepancies and model-structure/scenario spread; not a global transfer function, confidence interval, or robust uncertainty bound. Unsupported bins are NaN. No guarantee outside measured amplitudes or frequency bins.
+  Worst model-family spread: 248.14% at 6.111 rad/s.
+  Worst validation measurement discrepancy: 85.66% at 14.13 rad/s.
+  Worst combined empirical discrepancy: 248.14% at 6.111 rad/s.

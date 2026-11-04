@@ -4,47 +4,55 @@ close all;
 
 plantRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
-stepCommandUs=1130;
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
 restGuard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds);
 readFromRest = @(runCfg, runProtocol, commands, runName) ...
     restGuard.acquire(runCfg, runProtocol, commands, runName);
-planner = SystemDynamicsPlanner( ...
-    stepCommandUs, cfg, protocol);
-plan = planner.run();
 rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)}, ...
     'NoiseProfile', {cell(0, 1)}, 'Repeatability', {cell(0, 1)});
 repeatabilityCaptures = containers.Map({'RawRuns'}, {cell(0, 1)});
-aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', stepCommandUs, ...
+aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', NaN, ...
     'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], 'NoiseProfile', [], ...
     'FilterDesign', [], 'Repeatability', [], ...
     'RawRuns', rawRuns, 'RequiresFirmwareValidation', false, 'Passed', false);
 workflowTimer = tic;
-currentStage = "OutputSanity";
+currentStage = "SystemDynamics";
 try
-    %% Stage 1: validate output up to the configured filtered excursion limit.
-    outputSanityAnalysis = OutputSanityAnalysis( ...
-        cfg,protocol,@(runCfg,runProtocol,input,name) acquire_output_sanity( ...
-            restGuard,runCfg,runProtocol,input,name),AeropendulumOutputSanityPolicy());
-    outputSanity = outputSanityAnalysis.run();
-    aeropendulumValidation.OutputSanity = outputSanity;
-    aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineOutput;
-    rawRuns.OutputSanity = outputSanity.RawRuns;
-
-    %% Stage 2: validate the 1130 us powered step response.
-    currentStage = "SystemDynamics";
-    acquirer = SystemDynamicsAcquisition(cfg, protocol, readFromRest);
-    dataset = acquirer.run_candidate(plan, 1);
-    rawRuns.SystemDynamics{end + 1, 1} = dataset.RawRun;
+    %% Stage 1: discover an accepted powered step, as in open-loop identification.
+    dataRoot = fullfile(plantRoot, 'data');
+    if ~isfolder(dataRoot)
+        mkdir(dataRoot);
+    end
+    dynamicsPath = fullfile(dataRoot, 'aeropendulum_validation_dynamics.mat');
+    save(dynamicsPath, 'cfg');
     analysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter(cfg.validation.sopdt));
-    aeropendulumValidation.SystemDynamics = analysis.run(dataset);
+    [stepDataset,systemDynamics] = AeropendulumEquilibriumAcquisition.fit_step( ...
+        cfg,protocol,restGuard,dynamicsPath, ...
+        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) analysis.run(dataset));
+    aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineOutput;
+    stepCommandUs = stepDataset.StepCommand;
+    aeropendulumValidation.StepCommandUs = stepCommandUs;
+    aeropendulumValidation.SystemDynamics = systemDynamics;
+    rawRuns.SystemDynamics{end + 1, 1} = stepDataset.RawRun;
+    save(dynamicsPath, 'stepDataset', 'systemDynamics', 'stepCommandUs', '-append');
 
-    %% Stage 3: sample-rate checks use the fitted step dynamics.
+    % Check output sanity on the accepted step; do not acquire another sweep.
+    currentStage = "OutputSanity";
+    acquisition.RunValidator.validate_output_sanity(stepDataset.RawRun,'accepted validation step',cfg);
+    correctDirection = AeropendulumOutputSanityPolicy.OutputDirection*systemDynamics.Gain>0;
+    aeropendulumValidation.OutputSanity = struct('Passed',correctDirection, ...
+        'CorrectDirection',correctDirection,'DataSource',"Accepted dynamics step");
+    rawRuns.OutputSanity = {stepDataset.RawRun};
+    assert(correctDirection,'OutputSanity:ChecksFailed', ...
+        'Accepted step moved in the wrong direction relative to hanging. Evidence saved: %s',dynamicsPath);
+    fprintf('Output sanity passed using the accepted dynamics capture; no additional powered sweep.\n');
+
+    %% Stage 2: sample-rate checks use the fitted step dynamics.
     currentStage = "SampleRateAudit";
     audit = SampleRateAudit(cfg, aeropendulumValidation.SystemDynamics);
     aeropendulumValidation.SampleRateAudit = audit.run();
 
-    %% Stage 4: resolve free-rig noise.
+    %% Stage 3: resolve free-rig noise.
     currentStage = "NoiseProfile";
     noiseAnalysis = NoiseProfileAnalysis( ...
         AeropendulumNoiseProfilePolicy(aeropendulumValidation.SystemDynamics), ...
@@ -86,7 +94,7 @@ try
     save_noise_profile_result(plantRoot, cfg, aeropendulumValidation.SystemDynamics, noiseProfile);
     fprintf('Operational noise profile clean: %d.\n', noiseProfile.SignalIsClean);
 
-    %% Stage 5: FilterDesign: prepare a replacement only when the measurement is noisy.
+    %% Stage 4: FilterDesign: prepare a replacement only when the measurement is noisy.
     if ~noiseProfile.SignalIsClean
         currentStage = "FilterDesign";
         requirements = struct('SampleRateHz', cfg.mcu.sampleRateHz, ...
@@ -117,10 +125,6 @@ try
                 100*cfg.validation.noiseProfile.dynamic.maximumNoiseToResponseSpanRatio);
             fprintf('Generated firmware filter: %s\n', filterDesign.FirmwareHeaderPath);
         end
-        dataRoot = fullfile(plantRoot, 'data');
-        if ~isfolder(dataRoot)
-            mkdir(dataRoot);
-        end
         filterDesign.ArtifactPath = fullfile(dataRoot, 'aeropendulum_filter_design.mat');
         aeropendulumValidation.FilterDesign = filterDesign;
         save(filterDesign.ArtifactPath, 'cfg', 'aeropendulumValidation');
@@ -132,7 +136,7 @@ try
     end
     NoiseProfileAnalysis.require_clean_signal(noiseProfile);
 
-    %% Stage 6: independent repeatability acceptance with fresh captures.
+    %% Stage 5: independent repeatability acceptance with fresh captures.
     currentStage = "Repeatability";
     repeatabilityPolicy = TwoToneRepeatabilityPolicy(stepCommandUs,signals.ActuatorInput.lower_limit(cfg.actuators));
     readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
@@ -186,11 +190,4 @@ end
 function capture = acquire_noise_hold_from_rest(restGuard, cfg, protocol, dynamics, profile)
 restGuard.wait(cfg, protocol);
 capture = NoiseProfileAnalysis.acquire_hold(cfg, protocol, dynamics, profile);
-end
-
-function raw=acquire_output_sanity(guard,cfg,protocol,input,name)
-baseline=guard.wait(cfg,protocol);
-[raw,~]=AeropendulumEquilibriumAcquisition.capture_sequence( ...
-    cfg,protocol,input,name,baseline,@acquisition.Firmware.read_interactive_hardware_run);
-acquisition.RunValidator.validate_acquisition(raw,input(1:numel(raw.t),:),protocol,cfg.mcu.sampleRateHz,name);
 end

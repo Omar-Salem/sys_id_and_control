@@ -69,13 +69,32 @@ try
     restGuard.wait(cfg,protocol);
     equilibriumMapPath=fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
         string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
-    plan=AeropendulumEquilibriumAcquisition.plan(cfg,systemDynamics,deadzone.OnsetBoundsUs(2));
+    margin=cfg.identification.minimumPoweredCommandMarginUs;
+    validateattributes(margin,{'numeric'},{'scalar','integer','positive','finite'});
+    measuredBoundary=max([deadzone.OnsetBoundsUs(2), ...
+        [deadzone.Runs.UpBreakawayCommand],[deadzone.Runs.DownHoldCommand], ...
+        [deadzone.Runs.DownDropoutCommand]]);
+    firstPoweredCommand=max(stepCommandUs,measuredBoundary+margin);
+    fprintf('Equilibrium powered floor: %.0f us; measured boundary %.0f us + %.0f us clearance, accepted step %.0f us. Below the floor: motor-off only.\n', ...
+        firstPoweredCommand,measuredBoundary,margin,stepCommandUs);
+    plan=AeropendulumEquilibriumAcquisition.plan(cfg,systemDynamics,firstPoweredCommand);
     save(equilibriumMapPath,'cfg','systemDynamics','plan');
     [rawRun,plan,acquisitionStatus]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,systemDynamics);
     save(equilibriumMapPath,'rawRun','plan','acquisitionStatus','-append');
     assert(~acquisitionStatus.AngleLimitReached,'EquilibriumMap:AngleLimit', ...
         'Mapping stopped at motor-off: %s. Evidence saved.',acquisitionStatus.Reason);
     equilibriumMap=AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
+    stablePowered=equilibriumMap.Holds.Direction=="Ascending" & equilibriumMap.Holds.Stable;
+    assert(any(stablePowered),'EquilibriumMap:NoStablePoweredCoverage', ...
+        'No stable hold above the powered floor; do not lower the floor automatically.');
+    minimumAngle=min(equilibriumMap.Holds.AngleFromHangingDegrees(stablePowered));
+    targetTolerance=AeropendulumEquilibriumMap.settings().targetToleranceDegrees;
+    excluded=equilibriumMap.Targets.TargetFromHangingDegrees<minimumAngle-targetTolerance;
+    if any(excluded)
+        fprintf('Excluding targets below powered-floor coverage: %s degrees.\n', ...
+            mat2str(equilibriumMap.Targets.TargetFromHangingDegrees(excluded)'));
+        equilibriumMap.Targets(excluded,:)=[];
+    end
     equilibriumEvidence=struct('rawRun',rawRun,'plan',plan,'Result',equilibriumMap);
     refinementPath=replace(equilibriumMapPath,'.mat','_refinement.mat');
     equilibriumEvidence=AeropendulumEquilibriumRefinement.run( ...

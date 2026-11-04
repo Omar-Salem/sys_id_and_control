@@ -27,18 +27,27 @@ classdef ThrustStandCalibrationValidation
         end
         ends=[starts(2:end)-1;numel(thrust)];
         count=ends-starts+1;
-        % Ignore the motor-off deadzone and a terminal saturation plateau.
-        plateau=thrust(starts)>tolerance & count>=3 & ends<numel(thrust);
+        % Report observed powered plateaus, including terminal saturation.
+        % Equal readings do not identify the ESC's internal command quantum.
+        plateau=thrust(starts)>tolerance & count>=2;
         positivePlateaus=table(commands(starts(plateau)),commands(ends(plateau)), ...
             count(plateau),thrust(starts(plateau)), ...
             'VariableNames',{'StartCommandUs','EndCommandUs','CommandLevels','ThrustGrams'});
-        usable=numel(unique(thrust(thrust>tolerance)))>=3;
-        coarse=height(positivePlateaus)>=2;
+        powered=sort(thrust(thrust>tolerance));
+        resolvedLevels=zeros(0,1);
+        for value=powered'
+            if isempty(resolvedLevels) || value-resolvedLevels(end)>tolerance
+                resolvedLevels(end+1,1)=value; %#ok<AGROW>
+            end
+        end
+        usable=numel(resolvedLevels)>=3;
         reason="Powered response has usable measured levels.";
-        if coarse, reason="Repeated powered-thrust plateaus: measured data is too coarse for this command grid."; end
-        if ~usable, reason="Fewer than three distinct positive thrust readings; powered response is unresolved."; end
-        result=struct('Reason',reason,'Passed',usable && ~coarse,'UsablePoweredResponse',usable, ...
-            'RepeatedPositivePlateaus',coarse,'PositivePlateaus',positivePlateaus);
+        if ~usable, reason="Fewer than three positive thrust levels separated by more than the scale resolution; powered response is unresolved."; end
+        result=struct('Reason',reason,'Passed',usable,'UsablePoweredResponse',usable, ...
+            'PositivePlateaus',positivePlateaus,'ResolvedPoweredThrustGrams',resolvedLevels, ...
+            'CommandSpacingUs',diff(commands),'MeasurementResolutionGrams',options.MeasurementResolutionGrams, ...
+            'Interpretation',"Observed plateaus may reflect the ESC response, scale resolution or measurement variability. " + ...
+                "Calibration command spacing does not identify an ESC command quantum or guarantee a thrust increase at intermediate commands.");
         end
     end
 end

@@ -265,7 +265,9 @@
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="MeasurementFilter.h"><Info/></File>
+                            <File Location="MeasurementFilter.h">
+                                <Info/>
+                            </File>
                             <File Location="main.cpp">
                                 <Info>
                                     <Category UUID="FileClassCategory">
@@ -639,34 +641,56 @@
                 <Info/>
             </File>
         </File>
-    <File Location="control">
-        <Info/>
-        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-        <File Location="plants">
+        <File Location="control">
             <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="aeropendulum">
+            <DIR_SIGNIFIER Location="1">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="scripts">
+            </DIR_SIGNIFIER>
+            <File Location="plants">
+                <Info/>
+                <DIR_SIGNIFIER Location="1">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="run_aeropendulum_angle_reference.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                </DIR_SIGNIFIER>
+                <File Location="aeropendulum">
+                    <Info/>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="scripts">
+                        <Info/>
+                        <DIR_SIGNIFIER Location="1">
+                            <Info/>
+                        </DIR_SIGNIFIER>
+                        <File Location="run_aeropendulum_angle_reference.m">
+                            <Info>
+                                <Category UUID="FileClassCategory">
+                                    <Label UUID="design"/>
+                                </Category>
+                            </Info>
+                        </File>
+                    </File>
                 </File>
-            </File>
-            <File Location="dc_motor">
-                <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="scripts">
+                <File Location="dc_motor">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="run_dc_motor_velocity_reference.m">
-                        <Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="scripts">
+                        <Info/>
+                        <DIR_SIGNIFIER Location="1">
+                            <Info/>
+                        </DIR_SIGNIFIER>
+                        <File Location="run_dc_motor_velocity_reference.m">
+                            <Info>
+                                <Category UUID="FileClassCategory">
+                                    <Label UUID="design"/>
+                                </Category>
+                            </Info>
+                        </File>
                     </File>
                 </File>
             </File>
         </File>
-    </File>
         <File Location="plants">
             <Info/>
             <DIR_SIGNIFIER Location="1">
@@ -702,91 +726,201 @@
         </File>
         <File Location="+controller_design">
             <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="ControllerDeploymentReadinessChecker.m"><Info/></File>
-                <File Location="NonlinearControllerDeploymentReadinessChecker.m"><Info/></File>
-            <File Location="ReferenceGovernor.m"><Info/></File>
-                <File Location="ControllerCandidateSelection.m"><Info/></File>
-                <File Location="LinearControllerTuner.m"><Info/></File>
+            <DIR_SIGNIFIER Location="1">
+                <Info/>
+            </DIR_SIGNIFIER>
+            <File Location="ControllerDeploymentReadinessChecker.m">
+                <Info/>
+            </File>
+            <File Location="NonlinearControllerDeploymentReadinessChecker.m">
+                <Info/>
+            </File>
+            <File Location="ReferenceGovernor.m">
+                <Info/>
+            </File>
+            <File Location="ControllerCandidateSelection.m">
+                <Info/>
+            </File>
+            <File Location="LinearControllerTuner.m">
+                <Info/>
+            </File>
             <File Location="+codegen">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="PidControllerCodeGenerator.m"><Info/></File>
-                <File Location="MatlabControllerCodeGenerator.m"><Info/></File>
-                <File Location="PidControllerImplementation.m"><Info/></File>
-                <File Location="PidFirmwareAdapterWriter.m"><Info/></File>
-                <File Location="SimulinkPidBuilder.m"><Info/></File>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
+                <File Location="PidControllerCodeGenerator.m">
+                    <Info/>
+                </File>
+                <File Location="MatlabControllerCodeGenerator.m">
+                    <Info/>
+                </File>
+                <File Location="PidControllerImplementation.m">
+                    <Info/>
+                </File>
+                <File Location="PidFirmwareAdapterWriter.m">
+                    <Info/>
+                </File>
+                <File Location="SimulinkPidBuilder.m">
+                    <Info/>
+                </File>
                 <File Location="templates">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="controller_generated_api.c.template"><Info/></File>
-                    <File Location="controller_generated_api.h.template"><Info/></File>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="controller_generated_api.c.template">
+                        <Info/>
+                    </File>
+                    <File Location="controller_generated_api.h.template">
+                        <Info/>
+                    </File>
                 </File>
             </File>
             <File Location="+robustness">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="LinearControllerRobustnessChecker.m"><Info/></File>
-                <File Location="LinearRobustnessAnalyzer.m"><Info/></File>
-                <File Location="LinearRobustnessReporter.m"><Info/></File>
-                <File Location="ControllerResponseMetrics.m"><Info/></File>
-                <File Location="NonlinearRobustnessAnalyzer.m"><Info/></File>
-                <File Location="NonlinearControllerRobustnessChecker.m"><Info/></File>
-                <File Location="NonlinearRobustnessReporter.m"><Info/></File>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
+                <File Location="LinearControllerRobustnessChecker.m">
+                    <Info/>
+                </File>
+                <File Location="LinearRobustnessAnalyzer.m">
+                    <Info/>
+                </File>
+                <File Location="LinearRobustnessReporter.m">
+                    <Info/>
+                </File>
+                <File Location="ControllerResponseMetrics.m">
+                    <Info/>
+                </File>
+                <File Location="NonlinearRobustnessAnalyzer.m">
+                    <Info/>
+                </File>
+                <File Location="NonlinearControllerRobustnessChecker.m">
+                    <Info/>
+                </File>
+                <File Location="NonlinearRobustnessReporter.m">
+                    <Info/>
+                </File>
             </File>
         </File>
         <File Location="+measurement_filtering">
             <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="RecordedStepFilterDesignPolicy.m"><Info/></File>
-            <File Location="DigitalFilterMath.m"><Info/></File>
-            <File Location="MeasurementFilterCandidate.m"><Info/></File>
-            <File Location="MeasurementFilterDesigner.m"><Info/></File>
+            <DIR_SIGNIFIER Location="1">
+                <Info/>
+            </DIR_SIGNIFIER>
+            <File Location="RecordedStepFilterDesignPolicy.m">
+                <Info/>
+            </File>
+            <File Location="DigitalFilterMath.m">
+                <Info/>
+            </File>
+            <File Location="MeasurementFilterCandidate.m">
+                <Info/>
+            </File>
+            <File Location="MeasurementFilterDesigner.m">
+                <Info/>
+            </File>
             <File Location="+codegen">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="MeasurementFilterCodeGenerator.m"><Info/></File>
-                <File Location="MeasurementFilterCodeWriter.m"><Info/></File>
-                <File Location="StaticSosFilterCodeWriter.m"><Info/></File>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
+                <File Location="MeasurementFilterCodeGenerator.m">
+                    <Info/>
+                </File>
+                <File Location="MeasurementFilterCodeWriter.m">
+                    <Info/>
+                </File>
+                <File Location="StaticSosFilterCodeWriter.m">
+                    <Info/>
+                </File>
                 <File Location="templates">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="GeneratedMeasurementFilter.cpp.template"><Info/></File>
-                    <File Location="GeneratedMeasurementFilter.h.template"><Info/></File>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="GeneratedMeasurementFilter.cpp.template">
+                        <Info/>
+                    </File>
+                    <File Location="GeneratedMeasurementFilter.h.template">
+                        <Info/>
+                    </File>
                 </File>
             </File>
             <File Location="+strategies">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="BypassFilterStrategy.m"><Info/></File>
-                <File Location="FixedNotchFilterStrategy.m"><Info/></File>
-                <File Location="HighPassFilterStrategy.m"><Info/></File>
-                <File Location="LowPassFilterStrategy.m"><Info/></File>
-                <File Location="MeasurementFilterStrategy.m"><Info/></File>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
+                <File Location="BypassFilterStrategy.m">
+                    <Info/>
+                </File>
+                <File Location="FixedNotchFilterStrategy.m">
+                    <Info/>
+                </File>
+                <File Location="HighPassFilterStrategy.m">
+                    <Info/>
+                </File>
+                <File Location="LowPassFilterStrategy.m">
+                    <Info/>
+                </File>
+                <File Location="MeasurementFilterStrategy.m">
+                    <Info/>
+                </File>
             </File>
         </File>
         <File Location="+config">
             <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="ActuatorLimits.m"><Info/></File>
-            <File Location="ChannelConfig.m"><Info/></File>
-            <File Location="ConfigLoader.m"><Info/></File>
-            <File Location="ConfigMerger.m"><Info/></File>
-            <File Location="ProjectConfig.m"><Info/></File>
-            <File Location="SignalConfig.m"><Info/></File>
+            <DIR_SIGNIFIER Location="1">
+                <Info/>
+            </DIR_SIGNIFIER>
+            <File Location="ActuatorLimits.m">
+                <Info/>
+            </File>
+            <File Location="ChannelConfig.m">
+                <Info/>
+            </File>
+            <File Location="ConfigLoader.m">
+                <Info/>
+            </File>
+            <File Location="ConfigMerger.m">
+                <Info/>
+            </File>
+            <File Location="ProjectConfig.m">
+                <Info/>
+            </File>
+            <File Location="SignalConfig.m">
+                <Info/>
+            </File>
         </File>
         <File Location="+reporting">
             <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="StatusText.m"><Info/></File>
+            <DIR_SIGNIFIER Location="1">
+                <Info/>
+            </DIR_SIGNIFIER>
+            <File Location="StatusText.m">
+                <Info/>
+            </File>
         </File>
         <File Location="+signals">
             <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="ActuatorInput.m"><Info/></File>
-            <File Location="StaircaseInput.m"><Info/></File>
-            <File Location="InputDataType.m"><Info/></File>
-            <File Location="RunData.m"><Info/></File>
+            <DIR_SIGNIFIER Location="1">
+                <Info/>
+            </DIR_SIGNIFIER>
+            <File Location="ActuatorInput.m">
+                <Info/>
+            </File>
+            <File Location="StaircaseInput.m">
+                <Info/>
+            </File>
+            <File Location="InputDataType.m">
+                <Info/>
+            </File>
+            <File Location="RunData.m">
+                <Info/>
+            </File>
         </File>
         <File Location="sys_id">
             <Info/>
@@ -800,23 +934,45 @@
                 </DIR_SIGNIFIER>
                 <File Location="+acquisition">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="Firmware.m"><Info/></File>
-                    <File Location="FirmwareProtocol.m"><Info/></File>
-                    <File Location="BaselineGuard.m"><Info/></File>
-                    <File Location="RunAcquisition.m"><Info/></File>
-                    <File Location="RunValidator.m"><Info/></File>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="Firmware.m">
+                        <Info/>
+                    </File>
+                    <File Location="FirmwareProtocol.m">
+                        <Info/>
+                    </File>
+                    <File Location="BaselineGuard.m">
+                        <Info/>
+                    </File>
+                    <File Location="RunAcquisition.m">
+                        <Info/>
+                    </File>
+                    <File Location="RunValidator.m">
+                        <Info/>
+                    </File>
                 </File>
                 <File Location="deadzone">
                     <Info/>
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
                     </DIR_SIGNIFIER>
-                    <File Location="DeadzoneAcquisition.m"><Info/></File>
-                    <File Location="DeadzoneAnalysis.m"><Info/></File>
-                    <File Location="DeadzoneDiscovery.m"><Info/></File>
-                    <File Location="DeadzonePlanner.m"><Info/></File>
-                    <File Location="DeadzonePolicy.m"><Info/></File>
+                    <File Location="DeadzoneAcquisition.m">
+                        <Info/>
+                    </File>
+                    <File Location="DeadzoneAnalysis.m">
+                        <Info/>
+                    </File>
+                    <File Location="DeadzoneDiscovery.m">
+                        <Info/>
+                    </File>
+                    <File Location="DeadzonePlanner.m">
+                        <Info/>
+                    </File>
+                    <File Location="DeadzonePolicy.m">
+                        <Info/>
+                    </File>
                 </File>
                 <File Location="identification">
                     <Info/>
@@ -830,8 +986,10 @@
                             </Category>
                         </Info>
                     </File>
-                    <File Location="IdentificationDataset.m"><Info/></File>
-                <File Location="IdentificationDataAcquirer.m">
+                    <File Location="IdentificationDataset.m">
+                        <Info/>
+                    </File>
+                    <File Location="IdentificationDataAcquirer.m">
                         <Info>
                             <Category UUID="FileClassCategory">
                                 <Label UUID="design"/>
@@ -859,7 +1017,13 @@
                             </Category>
                         </Info>
                     </File>
-                    <File Location="NonlinearModelUncertaintyEstimator.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                    <File Location="NonlinearModelUncertaintyEstimator.m">
+                        <Info>
+                            <Category UUID="FileClassCategory">
+                                <Label UUID="design"/>
+                            </Category>
+                        </Info>
+                    </File>
                     <File Location="ModelFitMetrics.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -880,12 +1044,24 @@
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
                     </DIR_SIGNIFIER>
-                    <File Location="FopdtStepResponseFitter.m"><Info/></File>
-                    <File Location="SopdtStepResponseFitter.m"><Info/></File>
-                    <File Location="SystemDynamicsAcquisition.m"><Info/></File>
-                    <File Location="SystemDynamicsAnalysis.m"><Info/></File>
-                    <File Location="SystemDynamicsInputPolicy.m"><Info/></File>
-                    <File Location="SystemDynamicsPlanner.m"><Info/></File>
+                    <File Location="FopdtStepResponseFitter.m">
+                        <Info/>
+                    </File>
+                    <File Location="SopdtStepResponseFitter.m">
+                        <Info/>
+                    </File>
+                    <File Location="SystemDynamicsAcquisition.m">
+                        <Info/>
+                    </File>
+                    <File Location="SystemDynamicsAnalysis.m">
+                        <Info/>
+                    </File>
+                    <File Location="SystemDynamicsInputPolicy.m">
+                        <Info/>
+                    </File>
+                    <File Location="SystemDynamicsPlanner.m">
+                        <Info/>
+                    </File>
                 </File>
                 <File Location="validation">
                     <Info/>
@@ -899,7 +1075,9 @@
                             </Category>
                         </Info>
                     </File>
-                    <File Location="MeasurementFilterCodeWriter.m"><Info/></File>
+                    <File Location="MeasurementFilterCodeWriter.m">
+                        <Info/>
+                    </File>
                     <File Location="NoiseProfilePolicy.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -921,7 +1099,9 @@
                             </Category>
                         </Info>
                     </File>
-                    <File Location="PlateauAnalysis.m"><Info/></File>
+                    <File Location="PlateauAnalysis.m">
+                        <Info/>
+                    </File>
                     <File Location="OutputSanityAnalysis.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -943,7 +1123,9 @@
                             </Category>
                         </Info>
                     </File>
-                    <File Location="TwoToneRepeatabilityPolicy.m"><Info/></File>
+                    <File Location="TwoToneRepeatabilityPolicy.m">
+                        <Info/>
+                    </File>
                     <File Location="RepeatabilityPolicy.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -962,71 +1144,216 @@
             </File>
             <File Location="plants">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
                 <File Location="dc_motor">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="README.md"><Info/></File>
-                    <File Location="config.json"><Info/></File>
-                    <File Location="config_encoder_diagnostics.json"><Info/></File>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="README.md">
+                        <Info/>
+                    </File>
+                    <File Location="config.json">
+                        <Info/>
+                    </File>
+                    <File Location="config_encoder_diagnostics.json">
+                        <Info/>
+                    </File>
                     <File Location="open_loop">
                         <Info/>
-                        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                        <DIR_SIGNIFIER Location="1">
+                            <Info/>
+                        </DIR_SIGNIFIER>
                         <File Location="classes">
                             <Info/>
-                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="DcMotorDeadzonePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="DcMotorIdentificationPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="DcMotorNoiseProfilePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="DcMotorOutputRangePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="DcMotorSystemDynamicsInputPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="DcMotorTorqueRigDeadzonePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="TorqueCharacterizationAnalysis.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="TorqueExperiment.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="AeropendulumIdentificationDataset.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="AeropendulumEquilibriumRefinement.m"><Info/></File>
-                            <File Location="AeropendulumOutputSanityPolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <DIR_SIGNIFIER Location="1">
+                                <Info/>
+                            </DIR_SIGNIFIER>
+                            <File Location="DcMotorDeadzonePolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="DcMotorIdentificationPolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="DcMotorNoiseProfilePolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="DcMotorOutputRangePolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="DcMotorSystemDynamicsInputPolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="DcMotorTorqueRigDeadzonePolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="TorqueCharacterizationAnalysis.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="TorqueExperiment.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="AeropendulumIdentificationDataset.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="AeropendulumEquilibriumRefinement.m">
+                                <Info/>
+                            </File>
+                            <File Location="AeropendulumOutputSanityPolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
                         </File>
                         <File Location="scripts">
                             <Info/>
-                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="run_dc_motor_encoder_diagnostics.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="run_dc_motor_open_loop.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="run_dc_motor_ramp.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="run_dc_motor_validation.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="run_dc_motor_velocity_estimator_comparison.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <DIR_SIGNIFIER Location="1">
+                                <Info/>
+                            </DIR_SIGNIFIER>
+                            <File Location="run_dc_motor_encoder_diagnostics.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="run_dc_motor_open_loop.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="run_dc_motor_ramp.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="run_dc_motor_validation.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="run_dc_motor_velocity_estimator_comparison.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
                         </File>
                     </File>
                 </File>
                 <File Location="aeropendulum">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-
-
-                    <File Location="config.json"><Info/></File>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="config.json">
+                        <Info/>
+                    </File>
                     <File Location="open_loop">
                         <Info/>
-                        <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                        <DIR_SIGNIFIER Location="1">
+                            <Info/>
+                        </DIR_SIGNIFIER>
                         <File Location="classes">
                             <Info/>
-                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="AeropendulumIdentificationDataset.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="AeropendulumNoiseProfilePolicy.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <DIR_SIGNIFIER Location="1">
+                                <Info/>
+                            </DIR_SIGNIFIER>
+                            <File Location="AeropendulumIdentificationDataset.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="AeropendulumNoiseProfilePolicy.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
                         </File>
                         <File Location="scripts">
                             <Info/>
-                            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                            <File Location="run_aeropendulum_open_loop.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
-                            <File Location="validate_aeropendulum.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                            <DIR_SIGNIFIER Location="1">
+                                <Info/>
+                            </DIR_SIGNIFIER>
+                            <File Location="run_aeropendulum_open_loop.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
+                            <File Location="validate_aeropendulum.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
                         </File>
                     </File>
                 </File>
                 <File Location="thrust_stand">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="README.md"><Info/></File>
-                    <File Location="config.json"><Info/></File>
-                    <File Location="run_thrust_stand_static_map.m"><Info><Category UUID="FileClassCategory"><Label UUID="design"/></Category></Info></File>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="README.md">
+                        <Info/>
+                    </File>
+                    <File Location="config.json">
+                        <Info/>
+                    </File>
                 </File>
             </File>
         </File>
@@ -1039,15 +1366,28 @@
         </File>
         <File Location="tests">
             <Info/>
-            <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-            <File Location="aeropendulum"><Info/><DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER></File>
+            <DIR_SIGNIFIER Location="1">
+                <Info/>
+            </DIR_SIGNIFIER>
+            <File Location="aeropendulum">
+                <Info/>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
+            </File>
             <File Location="controller_design">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                <File Location="ControllerReuseTest.m"><Info/></File>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
+                <File Location="ControllerReuseTest.m">
+                    <Info/>
+                </File>
                 <File Location="generation">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
                     <File Location="PidControllerCodeGeneratorTest.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -1058,8 +1398,16 @@
                 </File>
                 <File Location="robustness">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
-                    <File Location="NonlinearControllerRobustnessCheckerTest.m"><Info><Category UUID="FileClassCategory"><Label UUID="test"/></Category></Info></File>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
+                    <File Location="NonlinearControllerRobustnessCheckerTest.m">
+                        <Info>
+                            <Category UUID="FileClassCategory">
+                                <Label UUID="test"/>
+                            </Category>
+                        </Info>
+                    </File>
                     <File Location="LinearControllerRobustnessCheckerTest.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -1071,10 +1419,14 @@
             </File>
             <File Location="measurement_filtering">
                 <Info/>
-                <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                <DIR_SIGNIFIER Location="1">
+                    <Info/>
+                </DIR_SIGNIFIER>
                 <File Location="generation">
                     <Info/>
-                    <DIR_SIGNIFIER Location="1"><Info/></DIR_SIGNIFIER>
+                    <DIR_SIGNIFIER Location="1">
+                        <Info/>
+                    </DIR_SIGNIFIER>
                     <File Location="StaticSosFilterCodeWriterTest.m">
                         <Info>
                             <Category UUID="FileClassCategory">

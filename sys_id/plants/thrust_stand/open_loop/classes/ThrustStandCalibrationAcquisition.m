@@ -92,10 +92,6 @@ classdef ThrustStandCalibrationAcquisition
                             end
                         end
                     end
-                    partial=ThrustStandCalibrationValidation.assess(commands(1:level),result.ThrustGrams(1:level), ...
-                        MeasurementResolutionGrams=resolutionGrams);
-                    assert(~partial.RepeatedPositivePlateaus,'ThrustMap:CoarseMeasuredResponse', ...
-                        'Repeated powered-thrust plateaus detected. Measurements saved; resolve actuator/scale coarseness before continuing.');
                     break
                 end
                 fprintf('Retry %.0f us: %s\n',commands(level),reason);

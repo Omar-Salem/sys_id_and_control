@@ -1,0 +1,17 @@
+Starting parallel pool (parpool) using the 'Processes' profile ...
+Connected to parallel pool with 10 workers.
+Nonlinear model search: 5 candidates, 0 cached; parallel execution.
+Fitting nonlinear candidate: velocity
+Fitting nonlinear candidate: early
+Fitting nonlinear candidate: early_velocity
+Fitting nonlinear candidate: early_geometry
+Fitting nonlinear candidate: early_velocity_geometry
+early: Eligible; worst validation fit 86.16% (screening minimum 0.00%).
+Finished early in 140.0 s.
+PROBE RESULT 2 fit=86.159 params=28
+velocity: Eligible; worst validation fit 82.28% (screening minimum 0.00%).
+Finished velocity in 257.9 s.
+PROBE RESULT 1 fit=82.276 params=17
+early_geometry: Eligible; worst validation fit 87.18% (screening minimum 0.00%).
+Finished early_geometry in 236.1 s.
+PROBE RESULT 4 fit=87.183 params=31

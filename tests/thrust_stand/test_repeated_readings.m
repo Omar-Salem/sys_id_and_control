@@ -58,6 +58,21 @@ verifyError(testCase,@() ThrustStandCalibrationAcquisition.run([1000;1005],.1,io
 state=readState();verifyEqual(testCase,state.Command,1000);
 saved=load(path);verifyEqual(testCase,saved.acquisitionRecord.Attempts{end}.ReadingsGrams,10);
 end
+function testRepeatedPoweredPlateausDoNotInterruptAcquisition(testCase)
+[path,cleanup]=checkpoint(); %#ok<ASGLU>
+thrust=[0;10;10;10;20;20;20;30];
+values=[0 repelem(thrust(2:end)',3)];
+[io,readState]=fake_io(values);
+result=ThrustStandCalibrationAcquisition.run((1000:1007)',1,io,path,struct());
+verifyTrue(testCase,result.Passed);
+verifyEqual(testCase,result.ThrustGrams,thrust);
+check=ThrustStandCalibrationValidation.assess(result.CommandLevels,result.ThrustGrams, ...
+ MeasurementResolutionGrams=1);
+verifyTrue(testCase,check.Passed);
+verifyEqual(testCase,height(check.PositivePlateaus),2);
+state=readState();verifyEqual(testCase,state.Command,1000);
+end
+
 function r=record(values)
 r=struct('ReadingsGrams',values,'ReadingTimesSeconds',(1:numel(values))'*2);
 end

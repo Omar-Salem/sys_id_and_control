@@ -1,7 +1,7 @@
 {
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
-    "maximumExcursionFromHangingDegrees": 37.0,
+    "maximumExcursionFromHangingDegrees": 45.0,
     "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase. Transient crossings do not reject dynamics steps or repeated deadzone trials; supervised finite sequences use the controller maximum angle as their live excursion limit. Dynamics excitation increases in command increments from motor-off, with hanging rest before each step."
   },
   "validation": {
@@ -81,6 +81,8 @@
     "cutoffCandidateCount": 24
   },
   "identification": {
+    "minimumPoweredCommandMarginUs": 20,
+    "minimumPoweredCommandMarginUsComment": "Equilibrium mapping stays at least this far above the largest measured breakaway/hold/dropout command, and no lower than the accepted dynamics-step command. This is operating clearance, not an ESC fault diagnosis or a safety guarantee.",
     "modelSelection": {
       "maximumCandidateSeconds": 300,
       "minimumValidationFitPercent": 0,
