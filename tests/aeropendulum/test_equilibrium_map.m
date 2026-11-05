@@ -22,7 +22,7 @@ plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics, ...
     double(signals.ActuatorInput.lower_limit(cfg.actuators))+AeropendulumEquilibriumMap.settings().commandStepUs);
 raw=response(cfg,plan);
 row=find(plan.Directions=="Ascending" & plan.LevelsUs==1120,1);
-indices=(row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
+indices=reshape(((row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel))',[],1);
 raw.y(indices,1)=raw.y(indices,1)+deg2rad(linspace(0,2,numel(indices)))';
 result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
 verifyFalse(testCase,result.Holds.Stable(row));
@@ -34,10 +34,17 @@ plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics, ...
     double(signals.ActuatorInput.lower_limit(cfg.actuators))+AeropendulumEquilibriumMap.settings().commandStepUs);
 raw=response(cfg,plan);
 indices=numel(raw.u)-plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
-raw.y(indices,1)=raw.y(indices,1)+deg2rad(.36);
+restTolerance=cfg.validation.movementDiscovery.maximumRestSpanDegrees;
+raw.y(indices,1)=raw.y(indices,1)+deg2rad(restTolerance* ...
+    linspace(0,.8,numel(indices)))';
 result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
 verifyTrue(testCase,result.ReferenceStable);
 verifyTrue(testCase,result.Deadzone.Confirmed);
+raw.y(indices,1)=raw.y(indices,1)+deg2rad(restTolerance* ...
+    linspace(0,2,numel(indices)))';
+result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+verifyFalse(testCase,result.ReferenceStable);
+verifyFalse(testCase,result.Deadzone.Confirmed);
 end
 
 function testDetectionScalesWithFilteredBaselineNoise(testCase)
@@ -87,7 +94,8 @@ function map = step_map()
 holds=table(["Ascending";"Ascending";"Descending";"Descending"], ...
     [1100;1125;1090;1110],[10;30;10;30],true(4,1), ...
     'VariableNames',{'Direction','CommandUs','AngleFromHangingDegrees','Stable'});
-map=struct('Holds',holds,'ReferenceStable',true,'Deadzone',struct('Confirmed',true));
+map=struct('Holds',holds,'ReferenceStable',true,'Deadzone',struct('Confirmed',true), ...
+    'Targets',table(15,'VariableNames',{'TargetFromHangingDegrees'}));
 end
 
 function testContinuousSweepsRespectBoundsAndDynamicsTiming(testCase)
@@ -147,14 +155,24 @@ plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics, ...
     double(signals.ActuatorInput.lower_limit(cfg.actuators))+AeropendulumEquilibriumMap.settings().commandStepUs);
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,response(cfg,plan));
 verifyTrue(testCase,result.ReferenceStable);
-verifyEqual(testCase,result.Targets.AscendingCommandUs(1:2),[1115;1130]);
-verifyEqual(testCase,result.Targets.DescendingCommandUs(1),1113,'AbsTol',1e-9);
-verifyEqual(testCase,result.Targets.DescendingCommandUs(2),1128,'AbsTol',1e-9);
-verifyTrue(testCase,contains(result.Targets.AscendingStatus(1),'Measured'));
-verifyTrue(testCase,contains(result.Targets.DescendingStatus(2),'unverified'));
-verifyEqual(testCase,result.Targets.AscendingCommandUs(3:4),[1145;1160]);
-verifyTrue(testCase,all(contains(result.Targets.AscendingStatus(3:4),"Measured")));
-verifyEqual(testCase,result.Targets.HysteresisCommandDifferenceUs(2:4),[2;2;2],'AbsTol',1e-9);
+expected=(5:5:cfg.safeStep.maximumExcursionFromHangingDegrees)';
+verifyEqual(testCase,result.Targets.TargetFromHangingDegrees,expected,'AbsTol',1e-9);
+verifyEqual(testCase,result.Targets.AscendingCommandUs,1100+expected);
+verifyEqual(testCase,result.Targets.DescendingCommandUs,1098+expected,'AbsTol',1e-9);
+verifyTrue(testCase,all(contains(result.Targets.AscendingStatus,"Measured")));
+end
+
+function testTargetsRetainMeasuredPlateausAndReversals(testCase)
+[cfg,dynamics]=fixture();
+cfg.safeStep.maximumExcursionFromHangingDegrees=43;
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1120);
+raw=response(cfg,plan);
+row=find(plan.Directions=="Ascending" & ismember(plan.LevelsUs,[1130 1135]));
+indices=reshape(((row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel))',[],1);
+raw.y(indices,1)=1.6-deg2rad(24);
+result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+verifyEqual(testCase,result.Targets.TargetFromHangingDegrees,[20;25;24;24;40],'AbsTol',1e-9);
+verifyEqual(testCase,result.Targets.AscendingCommandUs,[1120;1125;1130;1135;1140]);
 end
 
 function testUnstableHoldsCannotBracketATarget(testCase)
@@ -167,7 +185,7 @@ indices = (level-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
 raw.y(indices,1) = raw.y(indices,1)+linspace(0,deg2rad(10),numel(indices))';
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
 verifyFalse(testCase,result.Holds.Stable(level));
-verifyTrue(testCase,isnan(result.Targets.AscendingCommandUs(1)));
+verifyFalse(testCase,any(result.Targets.AscendingCommandUs==1115));
 end
 
 function testReferenceShiftRejectsCommandRecommendations(testCase)
@@ -188,8 +206,8 @@ cfg.actuators.upperLimit = 1133;
 plan = AeropendulumEquilibriumAcquisition.plan(cfg,dynamics, ...
     double(signals.ActuatorInput.lower_limit(cfg.actuators))+AeropendulumEquilibriumMap.settings().commandStepUs);
 result = AeropendulumEquilibriumMap.analyze(cfg,plan,response(cfg,plan));
-verifyTrue(testCase,all(isnan(result.Targets.AscendingCommandUs(3:4))));
-verifyEqual(testCase,result.Targets.AscendingStatus(4),"No stable bracket in measured range");
+verifyEqual(testCase,max(result.Targets.TargetFromHangingDegrees),33,'AbsTol',1e-9);
+verifyEqual(testCase,max(result.Targets.AscendingCommandUs),1133);
 end
 
 function testAnalysisExcludesRawDiagnosticChannel(testCase)

@@ -81,8 +81,8 @@
     "cutoffCandidateCount": 24
   },
   "identification": {
-    "minimumPoweredCommandMarginUs": 20,
-    "minimumPoweredCommandMarginUsComment": "Equilibrium mapping stays at least this far above the largest measured breakaway/hold/dropout command, and no lower than the accepted dynamics-step command. This is operating clearance, not an ESC fault diagnosis or a safety guarantee.",
+    "minimumPoweredCommandMarginUs": 10,
+    "minimumPoweredCommandMarginUsComment": "Deadzone command is the first measurable arm response in stage 1 plus this margin. Equilibrium mapping starts directly at this deadzone command.",
     "modelSelection": {
       "maximumCandidateSeconds": 300,
       "minimumValidationFitPercent": 0,

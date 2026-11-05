@@ -3,8 +3,7 @@ classdef AeropendulumEquilibriumMap
     methods (Static)
         function settings = settings()
         % Plant policy for the calibration staircase, independent of config schema.
-        settings = struct('targetAnglesFromHangingDegrees',[15 30 45 60], ...
-            'discoveryWindowSeconds',.2,'discoveryHoldSeconds',.4, ...
+        settings = struct('discoveryWindowSeconds',.2,'discoveryHoldSeconds',.4, ...
             'initialSettlingSeconds',5,'initialWindowSeconds',1, ...
             'commandStepUs',5, ...
             'settledWindowCount',3,'observationTimeConstants',1, ...
@@ -26,8 +25,7 @@ classdef AeropendulumEquilibriumMap
         end
 
         function command = step_command(cfg,map)
-        settings=AeropendulumEquilibriumMap.settings();
-        target=min(settings.targetAnglesFromHangingDegrees);
+        target=min(map.Targets.TargetFromHangingDegrees);
         assert(target<cfg.safeStep.maximumExcursionFromHangingDegrees, ...
             'EquilibriumMap:StepTargetMargin','The dynamics target must be below the live excursion ceiling.');
         command=AeropendulumEquilibriumMap.command_for_angle(cfg,map,target);
@@ -83,12 +81,12 @@ classdef AeropendulumEquilibriumMap
             values = rad2deg(pitch(indices)-baseline);
             windows = reshape(values,width,settings.settledWindowCount);
             statistics=PlateauAnalysis.summarize(windows);
-            stabilityDegrees=baselineStabilityDegrees;
+            stabilityDegrees=referenceToleranceDegrees;
             if plan.LevelsUs(index)~=plan.LevelsUs(1)
                 % Remove linear drift before estimating powered vibration. The
                 % drift itself must still pass; it cannot inflate its own limit.
                 poweredNoise=median(statistics.DetrendedSigma);
-                stabilityDegrees=max(stabilityDegrees, ...
+                stabilityDegrees=max(baselineStabilityDegrees, ...
                     cfg.validation.movementDiscovery.minimumResponseToNoiseRatio*poweredNoise);
             end
             means=statistics.Mean;
@@ -132,9 +130,17 @@ classdef AeropendulumEquilibriumMap
             'MovementThresholdRadians',movementThreshold, ...
             'RequiredConsecutiveWindows',settings.settledWindowCount, ...
             'Method',"Combined equilibrium sweep; sustained filtered movement in settled windows");
-        targets = table;
-        for target = settings.targetAnglesFromHangingDegrees(:).'
-            [up,upStatus] = AeropendulumEquilibriumMap.target(holds,"Ascending",target,settings);
+        measured=sortrows(holds(holds.Direction=="Ascending" & holds.Stable & ...
+            holds.CommandUs>=boundary & ...
+            holds.AngleFromHangingDegrees<=cfg.safeStep.maximumExcursionFromHangingDegrees,:), 'CommandUs');
+        targets = table('Size',[0 6], ...
+            'VariableTypes',{'double','double','double','string','string','double'}, ...
+            'VariableNames',{'TargetFromHangingDegrees','AscendingCommandUs','DescendingCommandUs', ...
+            'AscendingStatus','DescendingStatus','HysteresisCommandDifferenceUs'});
+        for index = 1:height(measured)
+            target=measured.AngleFromHangingDegrees(index);
+            up=measured.CommandUs(index);
+            upStatus="Measured ascending hold";
             [down,downStatus] = AeropendulumEquilibriumMap.target(holds,"Descending",target,settings);
             if ~referenceStable
                 up = NaN; down = NaN;

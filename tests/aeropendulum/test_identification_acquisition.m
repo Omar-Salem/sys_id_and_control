@@ -75,6 +75,26 @@ evidence.Result.Targets.AscendingCommandUs(3)=1120;
 verifyError(testCase,@() AeropendulumIdentificationPolicy(evidence.Result),'Identification:InsufficientMappedCoverage');
 end
 
+function testFinalTrainingRunIsBroadWithMorePointsThanRuns(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+evidence.Result.Targets=table((20:27)',linspace(1115,1160,8)', ...
+    'VariableNames',{'TargetFromHangingDegrees','AscendingCommandUs'});
+result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
+prefix=result.Profile.MotorOffBaselineSampleCount+result.Profile.PoweredPreparationSampleCount;
+input=double(result.RawRuns{5}.u(prefix+1:end));
+verifyEqual(testCase,min(input),1115);
+verifyEqual(testCase,max(input),1160);
+end
+
+function testPlateausAndReversalsRemainInIdentification(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+evidence.Result.Targets.TargetFromHangingDegrees=[20;25;24;24];
+result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
+verifyEqual(testCase,result.Profile.MappedAnglesDegrees,[20;25;24;24]);
+verifyEqual(testCase,result.Profile.MappedCommandsUs,[1115;1130;1145;1160]);
+verifyEqual(testCase,result.Profile.OperatingInputBounds,[1115 1160]);
+end
+
 function testUnavailableTargetsAboveRequestedExcursionAreNotInvented(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 cfg.safeStep.maximumExcursionFromHangingDegrees=30;

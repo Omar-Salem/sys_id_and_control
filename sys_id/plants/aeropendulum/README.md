@@ -190,24 +190,25 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    fit the delayed underdamped SOPDT response. An unresolved response or SOPDT quality rejection advances
    to the next command after hanging rest; protection, transport and other failures stop acquisition.
    Every attempt is saved before fitting. Stop increasing once SOPDT passes.
-2. Dedicated deadzone discovery follows the DC motor repeat pattern, timed from
-   the accepted SOPDT fit and bounded by its tested command. Equilibrium coverage
-   and bounded target refinement then supply the measured operating points needed
-   by identification; they are not prerequisites for SOPDT or deadzone discovery.
-   Mapping holds stay above the largest repeated breakaway/hold/dropout command
-   plus `identification.minimumPoweredCommandMarginUs` (20 us), and no lower than
-   the accepted dynamics-step command. Descending mapping returns directly to
-   motor-off below this floor. Angle targets below the lowest stable powered hold
-   (allowing the existing target tolerance) are explicitly reported and excluded;
-   identification still requires at least two confirmed targets. Deadzone discovery
-   itself still probes onset. The clearance does not identify or cure an ESC fault.
+2. There is no separate deadzone acquisition stage. The deadzone command is the
+   first measurable arm response in stage 1 plus
+   `identification.minimumPoweredCommandMarginUs` (10 us). This uses the first
+   responding attempt, even if its SOPDT fit was rejected. Equilibrium mapping
+   starts directly at this deadzone command.
+   Descending mapping returns directly to motor-off below this floor.
+   Identification targets come from stable ascending holds within the configured
+   excursion ceiling, retaining measured plateaus and reversals. Excitation uses
+   command coordinates without inverting the angle response; at least two
+   distinct measured commands are required. The derived deadzone command is an
+   arm-response policy, not a direct measurement of zero-thrust onset.
 3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
    slew-limited extrapolation runs used as the independent test set. Frequency,
    duration, APRBS clock and transition timing come from the powered-step fit.
    `AeropendulumIdentificationPolicy` supplies the operating bounds; both those
    bounds and extrapolation bounds stay within configured limits and confirmed
-   equilibrium coverage.
+   equilibrium coverage. The final training run always spans the full measured
+   command envelope; preceding training runs use local windows.
    The existing hanging-rest guard runs once before each continuous experiment;
    no rest/pulse/rest sequences are inserted within the excitation. Completed
    captures are saved before filtered-output excursion and response checks.
@@ -308,8 +309,8 @@ saved model evidence without acquiring new hardware data.
 
 ## Physics and model assumptions
 
-The powered dynamics step targets the lowest configured equilibrium-map angle
-(currently 15°), interpolated from stable ascending holds and checked against
+Mapped step selection uses the lowest measured equilibrium-map angle,
+interpolated from stable ascending holds and checked against
 configured actuator limits by `SystemDynamicsPlanner`. This is an
 experiment command, not a predicted angle bound. Live equilibrium supervision
 and controller protection use the filtered angle and configured excursion limits.
@@ -451,8 +452,8 @@ not dumped to the console. Live progress and acquisition summaries remain.
 Entry scripts pass the mapped target-excursion step
 to the shared planner; output sanity owns its staircase capture; noise acquisition owns
 adaptive holds and dynamic trials; noise analysis owns steady-window selection.
-The equilibrium map owns target refinement while its acquisition class owns live
-capture state. Model fitting owns initialization and candidate construction.
+The equilibrium map derives identification targets from measured holds while its
+acquisition class owns live capture state. Model fitting owns initialization and candidate construction.
 Policy subclasses remain separate where they implement shared plant interfaces.
 Repeated deadzone discovery reuses the shared DC motor planner, acquisition and
 analysis. The aeropendulum policy supplies ESC bounds, baseline normalization and

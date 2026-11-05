@@ -110,6 +110,10 @@ plan.Directions=["Baseline";"Ascending";"Ascending";"Ascending";"Ascending";"Des
 plan.Commands=repelem(plan.LevelsUs,plan.SamplesPerLevel);
 [raw,~,~]=capture(cfg,protocol,plan,dynamics);
 result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+result.Targets=table([15;30;45;60],[1130;1155;NaN;NaN],nan(4,1), ...
+    repmat("Measured",4,1),repmat("Unmeasured",4,1),nan(4,1), ...
+    'VariableNames',{'TargetFromHangingDegrees','AscendingCommandUs','DescendingCommandUs', ...
+    'AscendingStatus','DescendingStatus','HysteresisCommandDifferenceUs'});
 result.Holds.Stable(result.Holds.CommandUs==1160)=false;
 result.Targets.AscendingCommandUs(3)=NaN;
 result.Targets.AscendingStatus(3)="No stable bracket in measured range";

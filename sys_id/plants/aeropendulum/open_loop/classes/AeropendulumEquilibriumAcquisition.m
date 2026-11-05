@@ -128,7 +128,6 @@ classdef AeropendulumEquilibriumAcquisition
         validateattributes(settings.commandStepUs,{'numeric'},{'scalar','integer','positive'});
         validateattributes(settings.settledWindowCount,{'numeric'},{'scalar','integer','>=',2});
         validateattributes(settings.observationTimeConstants,{'numeric'},{'scalar','positive','finite'});
-        validateattributes(settings.targetAnglesFromHangingDegrees,{'numeric'},{'vector','positive','finite'});
         for tolerance = settings.targetToleranceDegrees
             validateattributes(tolerance,{'numeric'},{'scalar','positive','finite'});
         end

@@ -22,9 +22,9 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
             targets.TargetFromHangingDegrees<=maximumExcursionDegrees;
         obj.AnglesDegrees = targets.TargetFromHangingDegrees(usable);
         obj.CommandsUs = targets.AscendingCommandUs(usable);
-        assert(numel(obj.AnglesDegrees)>=2 && all(diff(obj.AnglesDegrees)>0) && ...
+        assert(numel(obj.AnglesDegrees)>=2 && ...
             all(diff(obj.CommandsUs)>0),'Identification:InsufficientMappedCoverage', ...
-            'At least two increasing reachable angle targets are required; do not extrapolate unavailable targets.');
+            'At least two reachable operating points with increasing commands are required; do not extrapolate unavailable targets.');
         end
 
         function bounds = operating_envelope_limits(obj, cfg, ~)
@@ -52,22 +52,25 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         validateattributes(baselineCount,{'numeric'},{'scalar','integer','positive'});
         preparationCount = max(1,ceil(dynamics.SettlingTime*fs));
         bounds = obj.operating_envelope_limits(cfg,dynamics);
-        lowerAngle = obj.AnglesDegrees(1);upperAngle = obj.AnglesDegrees(end);
+        lowerAngle = min(obj.AnglesDegrees);upperAngle = max(obj.AnglesDegrees);
         for dataset = 1:numel(profile.DataSets)
             inputs = profile.DataSets(dataset).InputCommands;
             for run = 1:numel(inputs)
                 nominal = double(inputs{run});
                 fraction = min(1,max(0,(nominal-bounds(1))/diff(bounds)));
-                centre = mean([lowerAngle upperAngle]);
-                angles = [lowerAngle upperAngle];
-                if dataset==1 && run<=numel(obj.AnglesDegrees)
-                    centre = obj.AnglesDegrees(run);
-                    angles = [max(lowerAngle,centre-obj.LocalAngleHalfSpanDegrees), ...
-                        min(upperAngle,centre+obj.LocalAngleHalfSpanDegrees)];
+                initialCommand = mean(bounds);
+                commandBounds = bounds;
+                if dataset==1 && run<numel(inputs) && run<=numel(obj.CommandsUs)
+                    initialCommand = obj.CommandsUs(run);
+                    % Scale the local command window from the measured envelope.
+                    angleSpan=range(obj.AnglesDegrees);
+                    if angleSpan>0
+                        halfSpan=diff(bounds)*min(1,obj.LocalAngleHalfSpanDegrees/angleSpan);
+                        commandBounds=[max(bounds(1),initialCommand-halfSpan), ...
+                            min(bounds(2),initialCommand+halfSpan)];
+                    end
                 end
-                requestedAngles = angles(1)+fraction*diff(angles);
-                excitation = interp1(obj.AnglesDegrees,obj.CommandsUs,requestedAngles,'linear');
-                initialCommand = interp1(obj.AnglesDegrees,obj.CommandsUs,centre,'linear');
+                excitation = commandBounds(1)+fraction*diff(commandBounds);
                 motorOff = signals.ActuatorInput.lower_limit(cfg.actuators);
                 inputs{run} = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
                     [repmat(motorOff,baselineCount,1); ...
