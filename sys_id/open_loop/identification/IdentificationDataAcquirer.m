@@ -72,7 +72,7 @@ classdef IdentificationDataAcquirer
                 time=dataSet.TimeSeconds{runIndex}(first:end);
                 time=time-time(1);
                 inputLines=plot(time,dataSet.InputSamples{runIndex}(first:end,:), ...
-                    'Color',dataSet.PlotColor,'LineWidth',1.2);
+                    'Color',dataSet.PlotColor,'LineStyle','-','Marker','none','LineWidth',1);
                 hold on;
             end
             ylabel("Command ("+strjoin(string(dataSet.IdData.InputUnit),', ')+")");
@@ -89,7 +89,8 @@ classdef IdentificationDataAcquirer
                 time=dataSet.TimeSeconds{runIndex}(first:end);
                 time=time-time(1);
                 output=dataSet.OutputSamples{runIndex}(first:end,:);
-                outputLines=plot(time,output,'Color',[0.5 0.5 0.5]);
+                outputLines=plot(time,output,'Color',[0.5 0.5 0.5], ...
+                    'LineStyle','-','Marker','none','LineWidth',0.5);
                 hold on;
             end
             ylabel("Filtered output ("+strjoin(units,', ')+")");
