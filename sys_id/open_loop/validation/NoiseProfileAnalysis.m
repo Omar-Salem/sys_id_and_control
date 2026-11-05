@@ -595,8 +595,8 @@ classdef NoiseProfileAnalysis
             warmup = parfeval(backgroundPool,@() true,1);
             fetchOutputs(warmup);
         end
-        fprintf('\nAdaptive free-step noise hold: %.0f us; check after 3 windows of %.2f s, maximum %d windows (%.2f s powered plus command lead).\n', ...
-            dynamics.StepCommand, width/fs, maximumWindows, ...
+        fprintf('\nAdaptive free-step noise hold: %.0f %s; check after 3 windows of %.2f s, maximum %d windows (%.2f s powered plus command lead).\n', ...
+            dynamics.StepCommand, config.SignalConfig.primary_input_units(cfg), width/fs, maximumWindows, ...
             (profile.SettlingSampleCount+maximumWindows*width)/fs);
         raw = readRun(cfg.mcu, protocol, dynamics.BaselineCommand, maximumSamples, ...
             lead, @command, @should_stop, ...
@@ -719,8 +719,9 @@ classdef NoiseProfileAnalysis
         indices = resetCount+(1:activeCount);
         runs = cell(settings.runCount, 1);
         responses = zeros(activeCount, settings.runCount);
-        fprintf('\nDynamic noise profiling: %d independent bounded two-tone trials; %.2f s active, %.2f s reset before/after; %.0f to %.0f us.\n', ...
-            settings.runCount, activeCount/fs, resetCount/fs, min(active), max(active));
+        fprintf('\nDynamic noise profiling: %d independent bounded two-tone trials; %.2f s active, %.2f s reset before/after; %.0f to %.0f %s.\n', ...
+            settings.runCount, activeCount/fs, resetCount/fs, min(active), max(active), ...
+            config.SignalConfig.primary_input_units(cfg));
         for index = 1:settings.runCount
             fprintf('  Dynamic noise trial %d/%d\n', index, settings.runCount);
             runs{index} = acquireRun(cfg, protocol, commands, ...
@@ -910,10 +911,11 @@ classdef NoiseProfileAnalysis
     methods (Access = private)
         function plot_result(obj, result)
         windows = {result.Off};
-        labels = compose("Motor off %.0f us", obj.SystemDynamics.BaselineCommand);
+        units=config.SignalConfig.primary_input_units(obj.Config);
+        labels = compose("Baseline %.0f %s", obj.SystemDynamics.BaselineCommand,units);
         if ~isempty(result.Free)
             windows{end+1} = result.Free;
-            labels(end+1) = compose("Free step %.0f us", obj.SystemDynamics.StepCommand);
+            labels(end+1) = compose("Free step %.0f %s", obj.SystemDynamics.StepCommand,units);
         end
         spectra = repmat(result.Off.Spectrum, numel(windows), 1);
         residuals = cell(numel(windows), 1);

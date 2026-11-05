@@ -60,6 +60,48 @@ classdef IdentificationDataAcquirer
 
         obj.plot_identification_profile(profile, dataSets);
         end
+        function plot_identification_profile(~, profile, dataSets)
+        figure('Name', 'Identification Profile Canvas', 'NumberTitle', 'off');
+        tiledlayout(numel(dataSets),1,'TileSpacing','compact');
+        first=profile.ExcitationStartSample;
+        for dataSetIndex = 1:numel(dataSets)
+            dataSet = dataSets(dataSetIndex);
+            nexttile;
+            yyaxis left;
+            for runIndex = 1:numel(dataSet.InputSamples)
+                time=dataSet.TimeSeconds{runIndex}(first:end);
+                time=time-time(1);
+                inputLines=plot(time,dataSet.InputSamples{runIndex}(first:end,:), ...
+                    'Color',dataSet.PlotColor,'LineWidth',1.2);
+                hold on;
+            end
+            ylabel("Command ("+strjoin(string(dataSet.IdData.InputUnit),', ')+")");
+            if dataSet.ShowOperatingBounds
+                yline(profile.OperatingInputBounds(:),'--r','HandleVisibility','off');
+            end
+            if dataSet.ShowAbsoluteBounds && ...
+                    ~isequal(profile.ExtrapolationInputBounds,profile.OperatingInputBounds)
+                yline(profile.ExtrapolationInputBounds(:),':','HandleVisibility','off');
+            end
+            yyaxis right;
+            units=string(dataSet.IdData.OutputUnit);
+            for runIndex = 1:numel(dataSet.OutputSamples)
+                time=dataSet.TimeSeconds{runIndex}(first:end);
+                time=time-time(1);
+                output=dataSet.OutputSamples{runIndex}(first:end,:);
+                outputLines=plot(time,output,'Color',[0.5 0.5 0.5]);
+                hold on;
+            end
+            ylabel("Filtered output ("+strjoin(units,', ')+")");
+            title(dataSet.PlotTitle);
+            legend([inputLines(1),outputLines(1)],{'Command','Filtered output'}, ...
+                'Location','best');
+            grid on;
+            xlim([0 time(end)]);
+        end
+        xlabel('Excitation time (seconds)');
+        end
+
     end
 
     methods (Access = private)
@@ -147,6 +189,7 @@ classdef IdentificationDataAcquirer
         profile = struct( ...
             "SampleTimeSeconds", sampleTimeSeconds, ...
             "PhaseDurationSeconds", phaseDurationSeconds, ...
+            "ExcitationStartSample", 1, ...
             "AprbsClockSampleCount", aprbsClockSampleCount, ...
             "AprbsClockSeconds", aprbsClockSampleCount * sampleTimeSeconds, ...
             "MaximumExcitationHz", ...
@@ -292,48 +335,6 @@ classdef IdentificationDataAcquirer
             "ShowOperatingBounds", dataSetSpec.ShowOperatingBounds, ...
             "ShowAbsoluteBounds", dataSetSpec.ShowAbsoluteBounds, ...
             "IdData", identificationData);
-        end
-
-        function plot_identification_profile(~, profile, dataSets)
-        figure('Name', 'Identification Profile Canvas', 'NumberTitle', 'off');
-
-        for dataSetIndex = 1:numel(dataSets)
-            dataSet = dataSets(dataSetIndex);
-            subplot(numel(dataSets), 1, dataSetIndex);
-
-            for runIndex = 1:numel(dataSet.InputSamples)
-                plot( ...
-                    dataSet.TimeSeconds{runIndex}, ...
-                    dataSet.InputSamples{runIndex}, ...
-                    'Color', ...
-                    dataSet.PlotColor, ...
-                    'LineWidth', ...
-                    1.2);
-                hold on;
-                plot( ...
-                    dataSet.TimeSeconds{runIndex}, ...
-                    dataSet.OutputSamples{runIndex}, ...
-                    'Color', ...
-                    [0.5 0.5 0.5]);
-            end
-
-            if dataSet.ShowOperatingBounds
-                yline(profile.OperatingInputBounds(:), '--r', 'Normal Op Bounds');
-            end
-
-            if dataSet.ShowAbsoluteBounds
-                yline( ...
-                    profile.ExtrapolationInputBounds(:), ...
-                    ':k', ...
-                    'Extrapolation Bounds');
-            end
-
-            title(dataSet.PlotTitle);
-            ylabel('Input / output');
-            grid on;
-        end
-
-        xlabel('Time (seconds)');
         end
 
         function validate_identification_dynamics(~, tauSeconds, bandwidthHz, sampleTimeSeconds)

@@ -31,6 +31,23 @@ verifyEqual(testCase,result.DataSets(1).InputSamples,result.Training.InputData);
 saved=load(path);verifyEqual(testCase,saved.identification.Training,result.Training);
 end
 
+function testExcitationPlotSeparatesUnitsAndOmitsPreparation(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
+fig=findall(groot,'Type','figure','Name','Identification Profile Canvas');
+axesHandles=findall(fig,'Type','axes');
+verifyNumElements(testCase,axesHandles,3);
+for axesHandle=axesHandles'
+ verifyNumElements(testCase,axesHandle.YAxis,2);
+ verifyTrue(testCase,contains(axesHandle.YAxis(2).Label.String,'rad'));
+ lines=findall(axesHandle,'Type','line');
+ for line=lines'
+  verifyEqual(testCase,line.XData(1),0);
+  verifyNumElements(testCase,line.XData,round(result.Profile.PhaseDurationSeconds*cfg.mcu.sampleRateHz));
+ end
+end
+end
+
 function testCalibrationCaptureIsExcludedAndRichnessUsesExcitationOnly(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 original=evidence.rawRun;
@@ -45,22 +62,24 @@ verifyEqual(testCase,rich.Training.InputData{1},result.ExcitationTraining.InputD
 verifyEqual(testCase,rich.Validation.InputData{1},result.Validation.InputData{1}(first:end,:));
 end
 
-function testPoweredPreparationAndAngleLocalTrainingAreRetained(testCase)
+function testPoweredPreparationAndBroadTrainingAreRetained(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
 prefix=result.Profile.MotorOffBaselineSampleCount;
 preparation=result.Profile.PoweredPreparationSampleCount;
 verifyEqual(testCase,prefix,200);verifyEqual(testCase,preparation,20);
-for index=1:4
+bounds=result.Profile.OperatingInputBounds;
+initialCommand=double(signals.ActuatorInput.cast_actuator_input_values(cfg.actuators,mean(bounds)));
+for index=1:5
  input=double(result.RawRuns{index}.u);
  verifyEqual(testCase,input(1:prefix),1000*ones(prefix,1));
- verifyEqual(testCase,input(prefix+(1:preparation)),evidence.Result.Targets.AscendingCommandUs(index)*ones(preparation,1));
+ verifyEqual(testCase,input(prefix+(1:preparation)),initialCommand*ones(preparation,1));
  excitation=input(prefix+preparation+1:end);
- centre=evidence.Result.Targets.TargetFromHangingDegrees(index);
- verifyGreaterThanOrEqual(testCase,min(excitation),1100+max(15,centre-5));
- verifyLessThanOrEqual(testCase,max(excitation),1100+min(60,centre+5));
+ verifyGreaterThanOrEqual(testCase,min(excitation),bounds(1));
+ verifyLessThanOrEqual(testCase,max(excitation),bounds(2));
+ verifyGreaterThan(testCase,range(excitation),0.9*diff(bounds));
 end
-verifyGreaterThan(testCase,range(double(result.RawRuns{5}.u(prefix+preparation+1:end))),35);
+verifyNotEqual(testCase,result.RawRuns{1}.u,result.RawRuns{2}.u);
 for index=7:10
  verifyEqual(testCase,result.RawRuns{index}.u,result.RawRuns{6}.u);
 end
@@ -75,15 +94,18 @@ evidence.Result.Targets.AscendingCommandUs(3)=1120;
 verifyError(testCase,@() AeropendulumIdentificationPolicy(evidence.Result),'Identification:InsufficientMappedCoverage');
 end
 
-function testFinalTrainingRunIsBroadWithMorePointsThanRuns(testCase)
+function testAllTrainingRunsAreBroadWithMorePointsThanRuns(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 evidence.Result.Targets=table((20:27)',linspace(1115,1160,8)', ...
     'VariableNames',{'TargetFromHangingDegrees','AscendingCommandUs'});
 result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
 prefix=result.Profile.MotorOffBaselineSampleCount+result.Profile.PoweredPreparationSampleCount;
-input=double(result.RawRuns{5}.u(prefix+1:end));
-verifyEqual(testCase,min(input),1115);
-verifyEqual(testCase,max(input),1160);
+for index=1:5
+ input=double(result.RawRuns{index}.u(prefix+1:end));
+ verifyGreaterThanOrEqual(testCase,min(input),1115);
+ verifyLessThanOrEqual(testCase,max(input),1160);
+ verifyGreaterThan(testCase,range(input),0.9*diff(result.Profile.OperatingInputBounds));
+end
 end
 
 function testPlateausAndReversalsRemainInIdentification(testCase)

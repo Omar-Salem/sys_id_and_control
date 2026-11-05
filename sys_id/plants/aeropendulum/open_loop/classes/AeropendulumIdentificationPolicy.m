@@ -1,6 +1,5 @@
 classdef AeropendulumIdentificationPolicy < IdentificationPolicy
     properties (Constant)
-        LocalAngleHalfSpanDegrees = 5
         MotorOffBaselineSeconds = 2
     end
     properties (SetAccess=private)
@@ -53,41 +52,29 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         preparationCount = max(1,ceil(dynamics.SettlingTime*fs));
         bounds = obj.operating_envelope_limits(cfg,dynamics);
         lowerAngle = min(obj.AnglesDegrees);upperAngle = max(obj.AnglesDegrees);
+        initialCommand = mean(bounds);
+        motorOff = signals.ActuatorInput.lower_limit(cfg.actuators);
         for dataset = 1:numel(profile.DataSets)
             inputs = profile.DataSets(dataset).InputCommands;
             for run = 1:numel(inputs)
-                nominal = double(inputs{run});
-                fraction = min(1,max(0,(nominal-bounds(1))/diff(bounds)));
-                initialCommand = mean(bounds);
-                commandBounds = bounds;
-                if dataset==1 && run<numel(inputs) && run<=numel(obj.CommandsUs)
-                    initialCommand = obj.CommandsUs(run);
-                    % Scale the local command window from the measured envelope.
-                    angleSpan=range(obj.AnglesDegrees);
-                    if angleSpan>0
-                        halfSpan=diff(bounds)*min(1,obj.LocalAngleHalfSpanDegrees/angleSpan);
-                        commandBounds=[max(bounds(1),initialCommand-halfSpan), ...
-                            min(bounds(2),initialCommand+halfSpan)];
-                    end
-                end
-                excitation = commandBounds(1)+fraction*diff(commandBounds);
-                motorOff = signals.ActuatorInput.lower_limit(cfg.actuators);
+                excitation = inputs{run};
                 inputs{run} = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
                     [repmat(motorOff,baselineCount,1); ...
                     repmat(initialCommand,preparationCount,1);excitation]);
             end
             profile.DataSets(dataset).InputCommands = inputs;
         end
-        profile.DataSets(1).PlotTitle = "1. Training: local and broad mapped-angle APRBS";
-        profile.DataSets(2).PlotTitle = "2. Validation: repeated mapped-angle chirp";
-        profile.DataSets(3).PlotTitle = "3. Independent test: mapped-angle coverage, distinct ramped APRBS";
+        profile.DataSets(1).PlotTitle = "1. Training: broad command APRBS";
+        profile.DataSets(2).PlotTitle = "2. Validation: repeated command chirp";
+        profile.DataSets(3).PlotTitle = "3. Independent test: measured command coverage, distinct ramped APRBS";
+        profile.ExcitationStartSample=baselineCount+preparationCount+1;
         profile.MappedAnglesDegrees = obj.AnglesDegrees;
         profile.MappedCommandsUs = obj.CommandsUs;
         profile.MotorOffBaselineSampleCount = baselineCount;
         profile.PoweredPreparationSampleCount = preparationCount;
         fprintf('Mapped identification: %.1f..%.1f° (%.4f..%.4f rad) from hanging; %.0f..%.0f us.\n', ...
             lowerAngle,upperAngle,deg2rad(lowerAngle),deg2rad(upperAngle),bounds);
-        fprintf('Training: local APRBS at reachable targets, then broad coverage. Validation/test: independent broad profiles.\n');
+        fprintf('Training: broad APRBS across measured command bounds. Validation/test: independent broad profiles.\n');
         fprintf('Each record retains %.2f s motor-off baseline and %.2f s powered preparation before %.2f s excitation.\n', ...
             baselineCount/fs,preparationCount/fs,profile.PhaseDurationSeconds);
         end

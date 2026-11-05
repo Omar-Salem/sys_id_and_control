@@ -5,8 +5,8 @@ end
 function testOneNormalCaptureHasFixedMonotonePlateausAndExactCeiling(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
-acquirer = OutputSanityAnalysis(cfg,protocol,@acquire,AeropendulumOutputSanityPolicy());
-result = acquirer.capture();
+acquirer = AeropendulumOutputSanityPolicy(cfg,protocol,@acquire);
+result = acquirer.capture(signals.ActuatorInput.lower_limit(cfg.actuators));
 verifyEqual(testCase, calls, 1);
 verifyEqual(testCase, protocol.outputColumnCount, 2);
 verifyEqual(testCase, string({cfg.outputs.name}), ["filteredPitchAngle", "rawPitchAngle"]);
@@ -40,8 +40,8 @@ end
 
 function testExcursionUsesHangingBaselineAndFinalMeasurementWindow(testCase)
 [cfg, protocol] = fixture();
-acquirer = OutputSanityAnalysis(cfg,protocol,@transient_response,AeropendulumOutputSanityPolicy());
-result = acquirer.capture();
+acquirer = AeropendulumOutputSanityPolicy(cfg,protocol,@transient_response);
+result = acquirer.capture(signals.ActuatorInput.lower_limit(cfg.actuators));
 expected = .0002*(result.Commands-1000);
 verifyEqual(testCase, result.BaselineOutput, 1.6, 'AbsTol', 1e-12);
 verifyEqual(testCase, result.BaselineNoiseSigma, 0, 'AbsTol', 1e-12);
@@ -54,7 +54,7 @@ end
 
 function testSavedStartStillIncludesMotorOffBaseline(testCase)
 [cfg, protocol] = fixture();
-acquirer = OutputSanityAnalysis(cfg,protocol,@response,AeropendulumOutputSanityPolicy());
+acquirer = AeropendulumOutputSanityPolicy(cfg,protocol,@response);
 result = acquirer.capture(1090);
 verifyEqual(testCase, result.Commands, (1090:10:1200).');
 verifyEqual(testCase, double(result.InputVector(1:result.PlateauStarts(1)-1)), ...
@@ -64,22 +64,22 @@ end
 function testConfiguredActuatorCeilingIsIndependentOfStepCommand(testCase)
 [cfg,protocol]=fixture();
 cfg.actuators.upperLimit=1004;
-acquirer=OutputSanityAnalysis(cfg,protocol,@response,AeropendulumOutputSanityPolicy());
-result=acquirer.capture();
+acquirer=AeropendulumOutputSanityPolicy(cfg,protocol,@response);
+result=acquirer.capture(signals.ActuatorInput.lower_limit(cfg.actuators));
 verifyEqual(testCase,result.Commands,1004);
 end
 
 function testPartialCaptureRetainsOnlyObservedHolds(testCase)
 [cfg,protocol]=fixture();
-acquirer=OutputSanityAnalysis(cfg,protocol,@partial_response,AeropendulumOutputSanityPolicy());
-result=acquirer.capture();
+acquirer=AeropendulumOutputSanityPolicy(cfg,protocol,@partial_response);
+result=acquirer.capture(signals.ActuatorInput.lower_limit(cfg.actuators));
 verifyEqual(testCase,result.Commands,(1010:10:1050)');
 verifyEqual(testCase,numel(result.InputVector),numel(result.RawRun.t));
 end
 
 function testSanityDoesNotRequireReachingFortyFiveDegrees(testCase)
 [cfg, protocol] = fixture();
-analysis = OutputSanityAnalysis(cfg,protocol,@response,AeropendulumOutputSanityPolicy());
+analysis = AeropendulumOutputSanityPolicy(cfg,protocol,@response);
 result = analysis.run();
 verifyTrue(testCase, result.Passed);
 verifyGreaterThan(testCase, max(result.Excursions), result.MovementThreshold);
@@ -88,13 +88,13 @@ end
 
 function testSanityRejectsNoResponse(testCase)
 [cfg, protocol] = fixture();
-analysis = OutputSanityAnalysis(cfg,protocol,@flat_response,AeropendulumOutputSanityPolicy());
+analysis = AeropendulumOutputSanityPolicy(cfg,protocol,@flat_response);
 verifyError(testCase, @() analysis.run(), 'OutputSanity:ChecksFailed');
 end
 
 function testSanityAcceptsExcursionBeyondConfiguredLimit(testCase)
 [cfg, protocol] = fixture();
-analysis = OutputSanityAnalysis(cfg,protocol,@excessive_response,AeropendulumOutputSanityPolicy());
+analysis = AeropendulumOutputSanityPolicy(cfg,protocol,@excessive_response);
 result = analysis.run();
 verifyTrue(testCase, result.Passed);
 verifyGreaterThan(testCase, max(result.Excursions), ...

@@ -202,6 +202,11 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    command coordinates without inverting the angle response; at least two
    distinct measured commands are required. The derived deadzone command is an
    arm-response policy, not a direct measurement of zero-thrust onset.
+The shared identification canvas plots the policy-selected excitation segment
+with time reset to zero, separate command/output axes, and native dataset units.
+Aeropendulum policy supplies the excitation start after baseline and preparation;
+DC motor starts at the first sample. Plotting does not trim identification data.
+
 Candidate fitting has no per-candidate runtime timeout; completed results are
 still checkpointed.
 
@@ -211,8 +216,8 @@ still checkpointed.
    duration, APRBS clock and transition timing come from the powered-step fit.
    `AeropendulumIdentificationPolicy` supplies the operating bounds; both those
    bounds and extrapolation bounds stay within configured limits and confirmed
-   equilibrium coverage. The final training run always spans the full measured
-   command envelope; preceding training runs use local windows.
+   equilibrium coverage. Every training run uses the shared broad APRBS across the full measured
+   command envelope, with distinct sequences.
    The existing hanging-rest guard runs once before each continuous experiment;
    no rest/pulse/rest sequences are inserted within the excitation. Completed
    captures are saved before filtered-output excursion and response checks.
@@ -562,9 +567,10 @@ selection, free-step analysis, summaries and plotting. Validation uses
 window summaries use output-neutral columns (`MeanOutput`, `RmsNoise`,
 `InBandRms`, `DriftSpan`) in the configured primary output units.
 
-Mapped output-sanity staircases use shared `OutputSanityAnalysis` with
-`AeropendulumOutputSanityPolicy` supplying the step ceiling, response direction,
-baseline calibration and timing. The default shared staircase is unchanged.
+Mapped output-sanity staircases are owned by plant-local
+`AeropendulumOutputSanityPolicy`, including capture, response direction, baseline
+calibration and timing. Shared `OutputSanityAnalysis` retains its generic
+validation path.
 Equilibrium discovery owns its independent discovery timing settings.
 
 Repeatability uses shared `TwoToneRepeatabilityPolicy` for both plants. Aeropendulum

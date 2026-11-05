@@ -1283,13 +1283,6 @@
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="validate_aeropendulum.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
                         </File>
                     </File>
                 </File>

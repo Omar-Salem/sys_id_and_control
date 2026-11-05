@@ -1,5 +1,7 @@
 # Repository instructions
 
+- Stick to what the user explicitly asks for. Do not expand scope, add features, or make unrelated changes on your own.
+- Classes under `sys_id/open_loop` must not contain plant-specific logic. Keep plant-specific behavior under the corresponding plant directory.
 - Never use `isfield` or `nargin`.
 - Follow clean code and SOLID principles. Keep implementations minimal and reuse existing MATLAB functionality and established plant patterns.
 - Use filtered outputs for control, protection, model fitting, experiment decisions and response validation.
