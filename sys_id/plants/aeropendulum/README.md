@@ -194,13 +194,17 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    first measurable arm response in stage 1 plus
    `identification.minimumPoweredCommandMarginUs` (10 us). This uses the first
    responding attempt, even if its SOPDT fit was rejected. Equilibrium mapping
-   starts directly at this deadzone command.
+   starts at the larger of this deadzone command and the accepted SOPDT step
+   command, which demonstrated a response from rest.
    Descending mapping returns directly to motor-off below this floor.
    Identification targets come from stable ascending holds within the configured
    excursion ceiling, retaining measured plateaus and reversals. Excitation uses
    command coordinates without inverting the angle response; at least two
    distinct measured commands are required. The derived deadzone command is an
    arm-response policy, not a direct measurement of zero-thrust onset.
+Candidate fitting has no per-candidate runtime timeout; completed results are
+still checkpointed.
+
 3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
    slew-limited extrapolation runs used as the independent test set. Frequency,

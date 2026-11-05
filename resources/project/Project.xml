@@ -691,39 +691,6 @@
                 </File>
             </File>
         </File>
-        <File Location="plants">
-            <Info/>
-            <DIR_SIGNIFIER Location="1">
-                <Info/>
-            </DIR_SIGNIFIER>
-            <File Location="aeropendulum">
-                <Info/>
-                <DIR_SIGNIFIER Location="1">
-                    <Info/>
-                </DIR_SIGNIFIER>
-                <File Location="config.json">
-                    <Info/>
-                </File>
-            </File>
-            <File Location="dc_motor">
-                <Info/>
-                <DIR_SIGNIFIER Location="1">
-                    <Info/>
-                </DIR_SIGNIFIER>
-                <File Location="config.json">
-                    <Info/>
-                </File>
-            </File>
-            <File Location="self_balancing">
-                <Info/>
-                <DIR_SIGNIFIER Location="1">
-                    <Info/>
-                </DIR_SIGNIFIER>
-                <File Location="config.json">
-                    <Info/>
-                </File>
-            </File>
-        </File>
         <File Location="+controller_design">
             <Info/>
             <DIR_SIGNIFIER Location="1">
@@ -1158,9 +1125,6 @@
                     <File Location="config.json">
                         <Info/>
                     </File>
-                    <File Location="config_encoder_diagnostics.json">
-                        <Info/>
-                    </File>
                     <File Location="open_loop">
                         <Info/>
                         <DIR_SIGNIFIER Location="1">
@@ -1250,21 +1214,7 @@
                             <DIR_SIGNIFIER Location="1">
                                 <Info/>
                             </DIR_SIGNIFIER>
-                            <File Location="run_dc_motor_encoder_diagnostics.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
                             <File Location="run_dc_motor_open_loop.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="run_dc_motor_ramp.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>

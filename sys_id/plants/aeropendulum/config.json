@@ -81,10 +81,9 @@
     "cutoffCandidateCount": 24
   },
   "identification": {
-    "minimumPoweredCommandMarginUs": 10,
-    "minimumPoweredCommandMarginUsComment": "Deadzone command is the first measurable arm response in stage 1 plus this margin. Equilibrium mapping starts directly at this deadzone command.",
+    "minimumPoweredCommandMarginUs": 20,
+    "minimumPoweredCommandMarginUsComment": "Deadzone command is the first measurable arm response in stage 1 plus this margin. Equilibrium mapping starts at the larger of this deadzone command and the accepted SOPDT step command, which has demonstrated a response from rest.",
     "modelSelection": {
-      "maximumCandidateSeconds": 300,
       "minimumValidationFitPercent": 0,
       "residualMaximumLagSamples": 25,
       "maximumFitIterations": 50

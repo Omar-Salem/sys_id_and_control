@@ -1,0 +1,65 @@
+
+	Trial License -- for use to evaluate programs for possible purchase as an end-user only.
+
+      Dataset       Run    PreparationCommandUs    FinalPreparationShiftDegrees    PreparationSpanDegrees
+    ____________    ___    ____________________    ____________________________    ______________________
+
+    "Training"       1             1090                     -0.014494                     0.034588       
+    "Training"       2             1095                        -12.94                       13.199       
+    "Training"       3             1100                       -15.008                       16.242       
+    "Training"       4             1105                       -17.064                       19.004       
+    "Training"       5             1123                       -25.385                       33.396       
+    "Validation"     1             1123                       -25.751                       34.929       
+    "Validation"     2             1123                       -25.699                       33.974       
+    "Validation"     3             1123                       -25.725                       33.215       
+    "Validation"     4             1123                       -26.078                       33.829       
+    "Validation"     5             1123                       -26.309                       34.221       
+    "Test"           1             1123                       -25.502                       32.825       
+    "Test"           2             1123                       -25.822                       32.507       
+    "Test"           3             1123                        -25.69                       32.996       
+    "Test"           4             1123                       -25.873                       33.017       
+    "Test"           5             1123                       -26.095                       33.477       
+
+      Dataset       Run    FinalCommandMinimumUs    FinalCommandMaximumUs    FinalAngleDegrees    FinalAngleStdDegrees
+    ____________    ___    _____________________    _____________________    _________________    ____________________
+
+    "Training"       1             1091                     1102                  -12.451                3.4651       
+    "Training"       2             1091                     1108                  -13.635                2.3112       
+    "Training"       3             1091                     1113                  -12.895                3.0627       
+    "Training"       4             1092                     1117                  -17.208                1.0632       
+    "Training"       5             1091                     1155                  -26.611                8.0611       
+    "Validation"     1             1090                     1155                  -29.822               0.48496       
+    "Validation"     2             1090                     1155                   -28.97               0.78649       
+    "Validation"     3             1090                     1155                  -29.267               0.55693       
+    "Validation"     4             1090                     1155                  -29.247               0.63857       
+    "Validation"     5             1090                     1155                  -29.543                0.3838       
+    "Test"           1             1095                     1154                  -27.742                9.1745       
+    "Test"           2             1092                     1151                  -24.534                7.1314       
+    "Test"           3             1093                     1149                  -25.718                7.4745       
+    "Test"           4             1091                     1153                  -25.802                7.9412       
+    "Test"           5             1099                     1151                  -29.525                7.5205       
+
+     Direction      CommandUs    AngleFromHangingDegrees    MedianPitchRadians    MaximumWindowDriftDegrees    WindowMeanRangeDegrees    SettledSpanDegrees    StabilityLimitDegrees    Stable
+    ____________    _________    _______________________    __________________    _________________________    ______________________    __________________    _____________________    ______
+
+    "Ascending"       1090                12.496                  1.3743                   0.14857                     0.16097                 0.28054                0.49158           true  
+    "Descending"      1090              0.099114                  1.5903                  0.011953                   0.0080219                0.013557               0.081113           true  
+
+     Direction      CommandUs    AngleFromHangingDegrees    MedianPitchRadians    MaximumWindowDriftDegrees    WindowMeanRangeDegrees    SettledSpanDegrees    StabilityLimitDegrees    Stable
+    ____________    _________    _______________________    __________________    _________________________    ______________________    __________________    _____________________    ______
+
+    "Ascending"       1095               15.403                    1.323                   0.21052                      0.1455                0.31868                  0.6957           true  
+    "Descending"      1095               12.238                   1.3785                   0.10911                    0.023024                0.13004                 0.47845           true  
+
+     Direction      CommandUs    AngleFromHangingDegrees    MedianPitchRadians    MaximumWindowDriftDegrees    WindowMeanRangeDegrees    SettledSpanDegrees    StabilityLimitDegrees    Stable
+    ____________    _________    _______________________    __________________    _________________________    ______________________    __________________    _____________________    ______
+
+    "Ascending"       1100               17.246                   1.2906                   0.30311                     0.17317                0.39772                 0.84757           true  
+    "Descending"      1100               14.909                   1.3317                   0.19356                    0.062414                 0.2725                 0.61556           true  
+
+     Direction      CommandUs    AngleFromHangingDegrees    MedianPitchRadians    MaximumWindowDriftDegrees    WindowMeanRangeDegrees    SettledSpanDegrees    StabilityLimitDegrees    Stable
+    ____________    _________    _______________________    __________________    _________________________    ______________________    __________________    _____________________    ______
+
+    "Ascending"       1105                19.24                   1.2559                   0.44275                    0.055409                0.39535                  1.0891           true  
+    "Descending"      1105                17.43                   1.2876                   0.41379                    0.070275                0.42509                 0.94069           true  
+
