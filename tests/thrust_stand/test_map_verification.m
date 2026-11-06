@@ -62,7 +62,7 @@ verifyEqual(testCase,state(),1000);
 end
 function testReferenceDriftStopsBeforeFinishingSweep(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
-[io,state]=fake_io(@(u,v) max(0,u-1000)+2*double(u==1025 && v>=4));
+[io,state]=fake_io(@(u,v) max(0,u-1000)+2*double(u==1025 && v>=2));
 verifyError(testCase,@() ThrustStandCalibrationAcquisition.run((1000:5:1040)',.1,io,path,struct(),ReferenceEveryLevels=2), ...
     'ThrustMap:ReferenceDrift');
 saved=load(path);verifyFalse(testCase,saved.acquisitionRecord.Passed);
@@ -95,10 +95,10 @@ verifyEqual(testCase,state(),1000);
 end
 function testReferenceExcludesDeadzoneEdgeAndUnresolvedTrials(testCase)
 u=(1000:10:1200)';y=nan(size(u));y(1:9)=0;y(10)=10;
-verifyFalse(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,10,[10;10;8],1));
+verifyFalse(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,10,10,1));
 y(11:16)=20;
-verifyFalse(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,16,[20;0;20],1));
-verifyTrue(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,16,[20;20;20],1));
+verifyFalse(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,16,0,1));
+verifyTrue(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,16,20,1));
 end
 function c=calibration()
 c=struct('CommandLevels',(1000:5:1020)','ThrustGrams',(0:5:20)', ...

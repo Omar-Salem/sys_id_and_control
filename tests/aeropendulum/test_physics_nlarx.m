@@ -77,8 +77,8 @@ cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum
 specs=AeropendulumModelCandidates.candidates([1 2],cfg.identification.modelSelection,[0 3], ...
     struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[40 40],'CommandSpanUs',200));
 physics=specs(startsWith(string({specs.Family}),"physics-nlarx deadzone"));
-verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 2 delay 0 deadzone 40 us", ...
-    "Physics-informed NLARX order 2 delay 3 deadzone 40 us"]);
+verifyEqual(testCase,string({physics.Name}),["Physics-informed NLARX order 2 delay 0 deadzone 40 us above motor-off", ...
+    "Physics-informed NLARX order 2 delay 3 deadzone 40 us above motor-off"]);
 verifyEqual(testCase,numel(specs),10);
 end
 

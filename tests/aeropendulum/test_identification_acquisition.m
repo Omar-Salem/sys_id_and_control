@@ -108,6 +108,31 @@ for index=1:5
 end
 end
 
+%{
+function testMultisineRunsRespectBandBoundsAndHaveDifferentPhases(testCase)
+[cfg,protocol,evidence,dynamics]=fixture();
+result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
+first=result.Profile.ExcitationStartSample;
+fs=cfg.mcu.sampleRateHz;
+frequencies=result.Profile.MultisineFrequenciesHz;
+verifyGreaterThan(testCase,min(frequencies),0);
+verifyLessThanOrEqual(testCase,max(frequencies),result.Profile.MaximumExcitationHz);
+previous=[];
+for run=6:10
+ command=double(result.RawRuns{run}.u(first:end));
+ verifyGreaterThanOrEqual(testCase,min(command),result.Profile.OperatingInputBounds(1));
+ verifyLessThanOrEqual(testCase,max(command),result.Profile.OperatingInputBounds(2));
+ spectrum=abs(fft(command-mean(command))).^2;
+ bins=round(frequencies*numel(command)/fs)+1;
+ total=sum(spectrum(2:floor(numel(command)/2)));
+ verifyGreaterThan(testCase,sum(spectrum(bins))/total,.95);
+ verifyNotEqual(testCase,command,previous);
+ previous=command;
+end
+end
+
+%}
+
 function testPlateausAndReversalsRemainInIdentification(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();
 evidence.Result.Targets.TargetFromHangingDegrees=[20;25;24;24];
@@ -123,7 +148,7 @@ cfg.safeStep.maximumExcursionFromHangingDegrees=30;
 evidence.Result.Targets.AscendingCommandUs(3:4)=NaN;
 result=prepare_identification(cfg,protocol,evidence,dynamics,checkpoint(testCase));
 verifyEqual(testCase,result.Profile.MappedAnglesDegrees,[15;30]);
-for index=1:15
+for index=1:numel(result.RawRuns)
  verifyLessThanOrEqual(testCase,max(double(result.RawRuns{index}.u)),1130);
 end
 end
@@ -157,6 +182,7 @@ result=shared.run();
 verifyEqual(testCase,result.Profile.OperatingInputBounds,[1050 1170]);
 verifyEqual(testCase,result.Profile.ExtrapolationInputBounds,[1000 1200]);
 verifyEqual(testCase,size(result.Training.InputData{1},1),1000);
+verifyEqual(testCase,numel(result.Training.ExperimentName),5);
 verifyFalse(testCase,ismember('PoweredPreparationSampleCount',fieldnames(result.Profile)));
 end
 

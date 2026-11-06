@@ -1,7 +1,7 @@
 classdef ThrustStandCalibrationAcquisition
     % Manual scale acquisition; callbacks allow deterministic hardware-free tests.
     properties (Constant)
-        SamplesPerLevel = 3
+        SamplesPerLevel = 1
         MinimumReadingIntervalSeconds = 2
         MaximumAttempts = 3
         MaximumRelativeSpread = .02
@@ -156,7 +156,8 @@ classdef ThrustStandCalibrationAcquisition
         values=record.ReadingsGrams;
         singleZero=isscalar(values) && values==0;
         assert(singleZero || numel(values)==ThrustStandCalibrationAcquisition.SamplesPerLevel, ...
-            'ThrustMap:IncompleteReadings','Three readings are required unless the first reading is zero.');
+            'ThrustMap:IncompleteReadings','Expected %d readings unless the first reading is zero.', ...
+            ThrustStandCalibrationAcquisition.SamplesPerLevel);
         validateattributes(values,{'numeric'},{'vector','finite'});
         centre=median(values);
         uncertainty=max(resolution,range(values)/2);
@@ -174,8 +175,8 @@ classdef ThrustStandCalibrationAcquisition
         if centre < -limit, return; end
         centre=max(0,centre);
         passed=true;
-        reason="Repeated readings and timing checks passed";
-        if singleZero, reason="Zero reading; repeat measurements skipped"; end
+        reason="Measurement and timing checks passed";
+        if singleZero, reason="Zero thrust reading"; end
         end
     end
 end

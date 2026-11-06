@@ -51,6 +51,8 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         validateattributes(baselineCount,{'numeric'},{'scalar','integer','positive'});
         preparationCount = max(1,ceil(dynamics.SettlingTime*fs));
         bounds = obj.operating_envelope_limits(cfg,dynamics);
+        training=profile.DataSets(1).InputCommands;
+        runCount=numel(training);
         lowerAngle = min(obj.AnglesDegrees);upperAngle = max(obj.AnglesDegrees);
         initialCommand = mean(bounds);
         motorOff = signals.ActuatorInput.lower_limit(cfg.actuators);
@@ -74,7 +76,8 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         profile.PoweredPreparationSampleCount = preparationCount;
         fprintf('Mapped identification: %.1f..%.1f° (%.4f..%.4f rad) from hanging; %.0f..%.0f us.\n', ...
             lowerAngle,upperAngle,deg2rad(lowerAngle),deg2rad(upperAngle),bounds);
-        fprintf('Training: broad APRBS across measured command bounds. Validation/test: independent broad profiles.\n');
+        fprintf('Training: %d broad APRBS runs across measured command bounds. Validation/test unchanged.\n', ...
+            runCount);
         fprintf('Each record retains %.2f s motor-off baseline and %.2f s powered preparation before %.2f s excitation.\n', ...
             baselineCount/fs,preparationCount/fs,profile.PhaseDurationSeconds);
         end

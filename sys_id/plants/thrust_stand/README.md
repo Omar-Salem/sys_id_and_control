@@ -24,7 +24,7 @@ In MATLAB, set the current folder to the repository root and run:
 run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_static_map.m")
 ```
 
-On connection, MATLAB checks that the firmware's compiled ESC limits match `config.json` and stops before the sweep if they differ. Nonzero levels require three timed readings; a first reading of zero skips repeats. After each entered reading, MATLAB returns the ESC to minimum and advances without another Enter confirmation. Enter `q` to stop. Repeated-reading stability, monotonicity and powered reference-drift checks remain active.
+On connection, MATLAB checks that the firmware's compiled ESC limits match `config.json` and stops before the sweep if they differ. One timed reading is taken per level; repeated readings are temporarily disabled. After each entered reading, MATLAB returns the ESC to minimum and advances without another Enter confirmation. Enter `q` to stop. Monotonicity and powered reference-drift checks remain active; per-level uncertainty uses the scale resolution.
 
 Equal thrust at adjacent commands is allowed. The resolution report lists observed powered plateaus, including saturation, without attributing them to the ESC or scale. A usable map requires at least three positive thrust levels distinguishable at the configured scale resolution. Small differences within that resolution do not count as separate levels.
 

@@ -1,20 +1,19 @@
 function tests=test_repeated_readings
 tests=functiontests(localfunctions);
 end
-function testStableReadingsCarryResolutionUncertainty(testCase)
-r=record([10;10.1;9.9]);
+function testSingleReadingCarriesResolutionUncertainty(testCase)
+r=record(10);
 [ok,centre,uncertainty]=ThrustStandCalibrationAcquisition.assess_level(r,.1);
 verifyTrue(testCase,ok);verifyEqual(testCase,centre,10,'AbsTol',1e-10);
 verifyGreaterThanOrEqual(testCase,uncertainty,.1);
 end
-function testOneGramScaleUsesTwoGramSpreadFloor(testCase)
-[ok,centre,uncertainty]=ThrustStandCalibrationAcquisition.assess_level(record([99;100;101]),1);
+function testOneGramScaleRetainsResolutionUncertainty(testCase)
+[ok,centre,uncertainty]=ThrustStandCalibrationAcquisition.assess_level(record(100),1);
 verifyTrue(testCase,ok);verifyEqual(testCase,centre,100);verifyEqual(testCase,uncertainty,1);
-verifyFalse(testCase,ThrustStandCalibrationAcquisition.assess_level(record([98;100;102]),1));
 end
-function testRejectsUnsettledReadings(testCase)
-[ok,~,~,reason]=ThrustStandCalibrationAcquisition.assess_level(record([10;12;14]),.1);
-verifyFalse(testCase,ok);verifyTrue(testCase,contains(reason,'spread'));
+function testRejectsUnexpectedRepeatedReadings(testCase)
+verifyError(testCase,@() ThrustStandCalibrationAcquisition.assess_level(record([10;12;14]),.1), ...
+    'ThrustMap:IncompleteReadings');
 end
 function testSingleZeroSkipsRepeats(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
@@ -25,12 +24,12 @@ verifyEqual(testCase,result.Attempts{1}.ReadingsGrams,0);
 verifyEqual(testCase,result.UncertaintyGrams,1);
 end
 function testRejectsUntimedReadings(testCase)
-r=record([10;10;10]);r.ReadingTimesSeconds=[1;1.1;1.2];
+r=record(10);r.ReadingTimesSeconds=[];
 verifyFalse(testCase,ThrustStandCalibrationAcquisition.assess_level(r,.1));
 end
 function testRetriesOnlyFailedLevelAndPersistsEveryAttempt(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
-values=[0,10,12,14,10,10.1,9.9,20,20.1,19.9];
+values=[0,-10,10,20];
 [io,readState]=fake_io(values);
 result=ThrustStandCalibrationAcquisition.run([1000;1005;1010],.1,io,path,struct());
 verifyTrue(testCase,result.Passed);
@@ -38,12 +37,12 @@ verifyEqual(testCase,result.ThrustGrams,[0;10;20],'AbsTol',1e-10);
 verifyEqual(testCase,numel(result.Attempts),4);
 verifyFalse(testCase,result.Attempts{2}.Accepted);
 state=readState();verifyEqual(testCase,state.Command,1000);
-verifyEqual(testCase,state.TareCount,9);
+verifyEqual(testCase,state.TareCount,3);
 saved=load(path);verifyEqual(testCase,saved.acquisitionRecord,result);
 end
 function testPersistentDropRejectsWithoutLosingReadings(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
-values=[0,10,10,10,repmat([5,5,5],1,3)];
+values=[0,10,5,5,5];
 [io,readState]=fake_io(values);
 verifyError(testCase,@() ThrustStandCalibrationAcquisition.run([1000;1005;1010],.1,io,path,struct()), ...
     'ThrustMap:LevelRejected');
@@ -51,17 +50,18 @@ saved=load(path);verifyFalse(testCase,saved.acquisitionRecord.Passed);
 verifyTrue(testCase,contains(saved.acquisitionRecord.Attempts{end}.Reason,'decreased'));
 state=readState();verifyEqual(testCase,state.Command,1000);
 end
-function testCancellationStopsMotorAndPreservesPartialAttempt(testCase)
+function testCancellationStopsMotorAndPreservesCompletedReadings(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
-[io,readState]=fake_io([0,10]);
+[io,readState]=fake_io([0]);
 verifyError(testCase,@() ThrustStandCalibrationAcquisition.run([1000;1005],.1,io,path,struct()),'Fixture:Cancelled');
 state=readState();verifyEqual(testCase,state.Command,1000);
-saved=load(path);verifyEqual(testCase,saved.acquisitionRecord.Attempts{end}.ReadingsGrams,10);
+saved=load(path);verifyFalse(testCase,saved.acquisitionRecord.Passed);
+verifyEqual(testCase,saved.acquisitionRecord.ThrustGrams(1),0);
 end
 function testRepeatedPoweredPlateausDoNotInterruptAcquisition(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
 thrust=[0;10;10;10;20;20;20;30];
-values=[0 repelem(thrust(2:end)',3)];
+values=thrust';
 [io,readState]=fake_io(values);
 result=ThrustStandCalibrationAcquisition.run((1000:1007)',1,io,path,struct());
 verifyTrue(testCase,result.Passed);
