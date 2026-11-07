@@ -63,7 +63,6 @@ classdef RepeatabilityAnalysis
             "Settings", settings);
 
         result.Diagnostics = RepeatabilityDiagnostics.run(result);
-        RepeatabilityDiagnostics.print(result.Diagnostics, config.SignalConfig.primary_output_units(cfg));
         options.ResultObserver(result);
         RepeatabilityAnalysis.plot_repeatability( ...
             result, ...

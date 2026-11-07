@@ -12,10 +12,11 @@ The MATLAB config extends `firmware/plants/self_balancing/config.json`, so the
 endpoint, sample rate, command limits, and wire channel order stay consistent.
 Validation noise and spike thresholds are in this plant's MATLAB `config.json`.
 
-The script commands both motors simultaneously and uses `run_motor_validation`
+The script tests motor A with motor B commanded off, then motor B with motor A
+commanded off. It uses `run_motor_validation`
 from `sys_id/plants/dc_motor/open_loop/functions/` for output sanity, dynamics,
 sample-rate audit, noise, repeatability and output range. Each wheel is analyzed
-independently from the same acquisitions. Equal actuator limits are required.
+in its own acquisitions. Both encoder channels are still recorded.
 
 Velocity sampling follows the DC motor firmware: the configured nominal sample
 interval feeds each estimator, and each motor has a separate instance of the
@@ -32,14 +33,16 @@ Rebuild and flash firmware before using this five-output contract. Response
 validation uses the filtered wheel channels; raw velocities are diagnostic only.
 The shared filter checks its generated sample rate against the active plant rate.
 
-`motorValidation` contains `Passed`, `Failure`, completed stage results and
-`RawRuns`. On failure, subsequent stages are skipped and captured data is retained.
+`motorValidation(1)` and `motorValidation(2)` contain each motor's `Passed`,
+`Failure`, completed stage results and `RawRuns`. On failure, subsequent stages
+for that motor are skipped and captured data is retained; the other motor is
+still tested. `validationSummary` reports both results.
 Errors and figures identify the corresponding motor command and output.
 The workspace also exposes `outputSanity`, `systemDynamics`, `noiseProfile`,
-`sampleRateAudit`, `repeatability`, and `outputRange`.
+`sampleRateAudit`, `repeatability`, and `outputRange` as cells indexed by motor.
 
 ```matlab
-staircase = motorValidation.RawRuns.OutputSanity{1};
+staircase = motorValidation(1).RawRuns.OutputSanity{1};
 velocityA = staircase.y(:, 1); % filtered
 velocityB = staircase.y(:, 2); % filtered
 rawVelocityA = staircase.y(:, 4); % diagnostic

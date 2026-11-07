@@ -49,17 +49,7 @@ classdef RepeatabilityDiagnostics
             "These are descriptive fits, not causal delay estimates or proof of sensor noise. Acceptance uses the original unaligned outputs.");
         end
 
-        function print(diagnostics, outputUnits)
-        fprintf('\nPER-RUN REPEATABILITY DIAGNOSTICS (output: %s; slope: %s/s)\n', outputUnits, outputUnits);
-        fprintf('%s\nLag search: +/-%.4f s; a boundary hit means the estimate may be truncated.\n', ...
-            diagnostics.Interpretation, diagnostics.MaximumLagSeconds);
-        rows = diagnostics.RunTable;
-        disp(rows(:, {'Run', 'BaselineMean', 'BaselineSlopePerSecond', 'FirstActiveOutput', ...
-            'CommandMismatchSamples', 'CadenceErrorRmsSeconds'}));
-        disp(rows(:, {'Run', 'DeviationRms', 'PeakDeviation', 'PeakTimeSeconds', 'DeviationAtGlobalPeak'}));
-        disp(rows(:, {'Run', 'DiagnosticLagSeconds', 'DiagnosticGain', 'DiagnosticOffset', ...
-            'GainOffsetResidualRms', 'LagGainOffsetResidualRms', 'LagAtSearchBoundary'}));
-        end
+
     end
 
     methods (Static, Access = private)
