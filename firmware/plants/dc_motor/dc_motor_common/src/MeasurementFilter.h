@@ -8,11 +8,11 @@
 #endif
 
 #if defined(DC_MOTOR_HAS_GENERATED_MEASUREMENT_FILTER)
-#ifndef DC_MOTOR_CONTROL_LOOP_RATE_HZ
+#ifndef MEASUREMENT_FILTER_SAMPLE_RATE_HZ
 #error "The measurement filter requires the configured sample rate."
 #endif
 static_assert(
-  GeneratedMeasurementFilter::SampleRateHz == DC_MOTOR_CONTROL_LOOP_RATE_HZ,
+  GeneratedMeasurementFilter::SampleRateHz == MEASUREMENT_FILTER_SAMPLE_RATE_HZ,
   "Measurement filter sample rate does not match the firmware.");
 using MeasurementFilter = GeneratedMeasurementFilter;
 #else

@@ -12,55 +12,39 @@ The MATLAB config extends `firmware/plants/self_balancing/config.json`, so the
 endpoint, sample rate, command limits, and wire channel order stay consistent.
 Validation noise and spike thresholds are in this plant's MATLAB `config.json`.
 
-The script runs three cases in order:
+The script commands both motors simultaneously and uses `run_motor_validation`
+from `sys_id/plants/dc_motor/open_loop/functions/` for output sanity, dynamics,
+sample-rate audit, noise, repeatability and output range. Each wheel is analyzed
+independently from the same acquisitions. Equal actuator limits are required.
 
-1. **Motor A only:** motor B is commanded to zero.
-2. **Motor B only:** motor A is commanded to zero.
-3. **Simultaneous:** both motors receive the same command.
+Velocity sampling follows the DC motor firmware: the configured nominal sample
+interval feeds each estimator, and each motor has a separate instance of the
+shared measurement filter. With no generated filter, the filtered channel passes
+through unchanged. The five output columns are:
 
-Each case uses `run_motor_validation` from
-`sys_id/plants/dc_motor/open_loop/functions/` with the same six stages:
-output sanity, step-response dynamics, noise, sample-rate audit, repeatability,
-and output range. Only the active motors are subjected to response checks. Every
-experiment retains all two-input, three-output records, including the inactive
-wheel and pitch. Simultaneous excitation requires equal active command limits.
+1. Filtered motor A velocity (`motorAVelocity`).
+2. Filtered motor B velocity (`motorBVelocity`).
+3. Pitch (`pitchAngle`).
+4. Raw motor A velocity estimate (diagnostic only).
+5. Raw motor B velocity estimate (diagnostic only).
 
-Results are stored separately in `validationCases.MotorAOnly`,
-`validationCases.MotorBOnly`, and `validationCases.Simultaneous`. Each has `Passed`,
-`Failure`, and `RawRuns` fields. When a case fails, its remaining stages are skipped,
-its raw data and any completed stages are retained, and the script proceeds to
-the next case. `validationSummary` reports the status and failed stage of all
-three cases. Validation thresholds are unchanged. The shared workflow's default
-behavior still throws on failures for callers such as DC motor validation.
+Rebuild and flash firmware before using this five-output contract. Response
+validation uses the filtered wheel channels; raw velocities are diagnostic only.
+The shared filter checks its generated sample rate against the active plant rate.
 
-Figures include the case and output names. Noise and sample-rate checks use each
-active wheel's own fitted dynamics. Simultaneous repeatability uses the larger
-bandwidth, and repeatability/range timing uses the longer settling time.
-The fitted responses describe the corresponding isolated or simultaneous drive.
-
-The original workspace aliases (`motorValidation`, `outputSanity`, `systemDynamics`,
-`noiseProfile`, `sampleRateAudit`, `repeatability`, and `outputRange`) refer to the
-simultaneous case. A stage that was not completed has an empty result. For example:
+`motorValidation` contains `Passed`, `Failure`, completed stage results and
+`RawRuns`. On failure, subsequent stages are skipped and captured data is retained.
+Errors and figures identify the corresponding motor command and output.
+The workspace also exposes `outputSanity`, `systemDynamics`, `noiseProfile`,
+`sampleRateAudit`, `repeatability`, and `outputRange`.
 
 ```matlab
-% Inspect the motor A staircase recorded with motor B commanded to zero.
-stepRunA = validationCases.MotorAOnly.RawRuns.OutputSanity{1};
-inputA = stepRunA.u(:, 1);
-inputB = stepRunA.u(:, 2); % zero for the entire isolated-A experiment
-velocityA = stepRunA.y(:, 1);
-velocityB = stepRunA.y(:, 2);
-pitchRad = stepRunA.y(:, 3);
-
-% Both fitted gains, when the simultaneous dynamics stage completed.
-if ~isempty(validationCases.Simultaneous.SystemDynamics)
-    motorAGain = validationCases.Simultaneous.SystemDynamics(1).Gain;
-    motorBGain = validationCases.Simultaneous.SystemDynamics(2).Gain;
-end
+staircase = motorValidation.RawRuns.OutputSanity{1};
+velocityA = staircase.y(:, 1); % filtered
+velocityB = staircase.y(:, 2); % filtered
+rawVelocityA = staircase.y(:, 4); % diagnostic
+rawVelocityB = staircase.y(:, 5); % diagnostic
 ```
-
-Pitch is recorded as an auxiliary output; it is not subjected to wheel-velocity
-checks. The DC motor validation script also uses the shared workflow, preserving
-its single-motor results and auxiliary raw output.
 
 BMI160 sensing is currently disabled with `SELF_BALANCING_ENABLE_BMI160=0` in
 the self-balancing firmware's `platformio.ini`. Initialization and pitch reads

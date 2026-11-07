@@ -37,7 +37,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             testCase.verifyEqual(caseResult.ActuatorIndices, selected);
             testCase.verifyEqual(caseResult.ValidatedOutputIndices, selected);
             testCase.verifyEqual(caseResult.Protocol.commandColumnCount, 2);
-            testCase.verifyEqual(caseResult.Protocol.outputColumnCount, 3);
+            testCase.verifyEqual(caseResult.Protocol.outputColumnCount, numel(cfg.outputs));
             testCase.verifyEqual(numel(caseResult.OutputSanity), numel(selected));
             testCase.verifyEqual([caseResult.SystemDynamics.Gain], gains(selected), 'AbsTol', 0.005);
             stageRuns = struct2cell(caseResult.RawRuns);
@@ -97,7 +97,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         testCase.verifyLessThan(max(strfind(captured, 'SAMPLE RATE AUDIT')), ...
             min(strfind(captured, 'OUTPUT NOISE PROFILE')));
         testCase.verifyEqual(result.Protocol.commandColumnCount, 2);
-        testCase.verifyEqual(result.Protocol.outputColumnCount, 3);
+        testCase.verifyEqual(result.Protocol.outputColumnCount, numel(cfg.outputs));
         testCase.verifyTrue(all([result.OutputSanity.Passed]));
         testCase.verifyTrue(all([result.NoiseProfile.SignalIsClean]));
         testCase.verifyTrue(all([result.SampleRateAudit.Passed]));
@@ -109,7 +109,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         raw = result.RawRuns.OutputSanity{1};
         testCase.verifyEqual(result.OutputSanity(1).MeasuredOutput, raw.y(:, 1));
         testCase.verifyEqual(result.OutputSanity(2).MeasuredOutput, raw.y(:, 2));
-        testCase.verifySize(raw.y, [size(raw.u, 1) 3]);
+        testCase.verifySize(raw.y, [size(raw.u, 1) numel(cfg.outputs)]);
         testCase.verifyEqual(raw.y(:, 3), repmat(0.123, size(raw.y, 1), 1));
         testCase.verifyEqual(numel(result.RawRuns.Repeatability), 5);
         stageRuns = struct2cell(result.RawRuns);
@@ -121,7 +121,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             function rawRun = simulate(fullCfg, protocol, commands, ~)
                 calls = calls + 1;
                 testCase.assertEqual(size(commands, 2), 2);
-                testCase.assertEqual(protocol.outputColumnCount, 3);
+                testCase.assertEqual(protocol.outputColumnCount, numel(cfg.outputs));
                 testCase.assertEqual(commands(:, 1), commands(:, 2));
                 rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, calls);
             end
@@ -163,7 +163,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         t = (0:999)';
         y = sin(t/20);
         y(500) = 100;
-        rawRun = struct('u', zeros(1000,2), 'y', [sin(t/20), y, zeros(1000,1)]);
+        rawRun = struct('u', zeros(1000,2), 'y', [sin(t/20), y, zeros(1000,numel(cfg.outputs)-2)]);
         try
             acquisition.RunValidator.validate_output_sanity(rawRun, "named spike", cfg);
             testCase.assertFail('The isolated spike should be rejected.');
@@ -222,7 +222,8 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         if size(commands, 2) == 1 && numel(cfg.outputs) > 1
             output(:, 2) = output(:, 1);
         elseif numel(cfg.outputs) > size(commands, 2)
-            output(:, end) = 0.123;
+            output(:, 3) = 0.123;
+            output(:, 4:5) = output(:, 1:2);
         end
         rawRun = struct('t', round((0:sampleCount-1).' * 1e6 / cfg.mcu.sampleRateHz), ...
             'u', commands, 'y', output);

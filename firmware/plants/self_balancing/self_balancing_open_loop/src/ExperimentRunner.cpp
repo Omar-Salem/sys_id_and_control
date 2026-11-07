@@ -17,12 +17,10 @@ ExperimentRunner::ExperimentRunner(
       SELF_BALANCING_OUTPUT_2_ENCODER_COUNTS_PER_REVOLUTION) {}
 
 void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
-  motorAVelocityEstimator.estimateAngularVelocity(
-    encoderA,
-    loopPeriodUs);
-  motorBVelocityEstimator.estimateAngularVelocity(
-    encoderB,
-    loopPeriodUs);
+  motorAFilter.reset(0.0f);
+  motorBFilter.reset(0.0f);
+  motorAFilter.update(motorAVelocityEstimator.estimateAngularVelocity(encoderA, loopPeriodUs));
+  motorBFilter.update(motorBVelocityEstimator.estimateAngularVelocity(encoderB, loopPeriodUs));
 #if SELF_BALANCING_ENABLE_BMI160
   angleSensor.readPitchRad();
 #endif
@@ -31,15 +29,17 @@ void ExperimentRunner::primeSensor(uint32_t loopPeriodUs) {
 ExperimentRunner::Sample ExperimentRunner::readSample(
     uint32_t timestampUs,
     Command sampledCommand,
-    uint32_t elapsedSinceLastTickUs) {
+    uint32_t) {
   const float motorAVelocityRadPerSec =
     motorAVelocityEstimator.estimateAngularVelocity(
       encoderA,
-      elapsedSinceLastTickUs);
+      nominalLoopPeriodUs);
   const float motorBVelocityRadPerSec =
     motorBVelocityEstimator.estimateAngularVelocity(
       encoderB,
-      elapsedSinceLastTickUs);
+      nominalLoopPeriodUs);
+  const float filteredMotorAVelocityRadPerSec = motorAFilter.update(motorAVelocityRadPerSec);
+  const float filteredMotorBVelocityRadPerSec = motorBFilter.update(motorBVelocityRadPerSec);
   float pitchRad = 0.0f;
 #if SELF_BALANCING_ENABLE_BMI160
   pitchRad = angleSensor.readPitchRad();
@@ -49,9 +49,11 @@ ExperimentRunner::Sample ExperimentRunner::readSample(
     timestampUs,
     sampledCommand,
     {
+      filteredMotorAVelocityRadPerSec,
+      filteredMotorBVelocityRadPerSec,
+      pitchRad,
       motorAVelocityRadPerSec,
-      motorBVelocityRadPerSec,
-      pitchRad
+      motorBVelocityRadPerSec
     }
   };
 

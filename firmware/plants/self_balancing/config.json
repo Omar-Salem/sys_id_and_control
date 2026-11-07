@@ -61,6 +61,16 @@
       "name": "pitchAngle",
       "units": "rad",
       "signalType": "direct"
+    },
+    {
+      "name": "rawMotorAVelocityEstimate",
+      "units": "rad/s",
+      "signalType": "diagnostic"
+    },
+    {
+      "name": "rawMotorBVelocityEstimate",
+      "units": "rad/s",
+      "signalType": "diagnostic"
     }
   ]
 }

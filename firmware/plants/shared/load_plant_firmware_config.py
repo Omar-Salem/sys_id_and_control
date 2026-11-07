@@ -445,6 +445,7 @@ actuator_data_type = common_actuator_data_type(
 append_define(
     f"{define_prefix}_CONTROL_LOOP_RATE_HZ",
     f"{control_loop_rate_hz}u")
+append_define("MEASUREMENT_FILTER_SAMPLE_RATE_HZ", f"{control_loop_rate_hz}u")
 append_pin_defines(define_prefix, config_file, mcu_config)
 append_actuator_defines(
     define_prefix,
