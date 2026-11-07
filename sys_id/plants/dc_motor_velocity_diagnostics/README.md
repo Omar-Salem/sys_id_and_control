@@ -5,7 +5,9 @@ Run `run_dc_motor_velocity_estimator_comparison.m` and follow its prompt to uplo
 `firmware/plants/dc_motor_velocity_diagnostics/dc_motor_velocity_diagnostics_open_loop`.
 This separate plant uses its own firmware and configuration. Its firmware config
 defines the expanded output contract and inherits the DC motor hardware settings.
-Two acquisitions exercise T, M and hybrid simultaneously from one encoder snapshot
+Each of the two acquisitions runs the step profile followed by a bidirectional
+ramp (10 seconds per leg, with 2 seconds motor-off before and after the ramp).
+Both profiles exercise T, M and hybrid simultaneously from one encoder snapshot
 per tick, with separate instances of the existing measurement filter. The first
 output is filtered hybrid velocity; all other channels are diagnostic only.
 
@@ -27,3 +29,19 @@ with `diagnosticRuns`, configuration, phase definitions and filtered method view
 Pairwise disagreement uses simultaneous samples. Encoder pulse evidence can
 explain estimator zeros and stale detection; it cannot establish physical motion
 below encoder resolution or detect missed encoder edges without a reference.
+
+Each run also produces six linked time plots: filtered velocities, pulse age/period,
+count delta, T/hybrid invalid reasons, estimator weights, and command. Pulse timing
+and weights use log scales so short pulse intervals and tiny M weights remain visible;
+nonpositive values are omitted on these two panels and validity is shown separately.
+Zooming one panel zooms all panels. Steady and step-response metrics use only the
+step section; pulse diagnostics and pairwise comparisons include the ramp.
+
+`heldEstimates` records episodes of nonzero raw estimator output while all four
+sampled encoder-count words remain unchanged. It reports elapsed observed duration,
+last estimate, last pulse age, and whether the episode ends with a changed count,
+a stale/no-interval zero, another zero, or the capture ending. Duration starts at
+the preceding count snapshot and ends at the last held sample; the exact transition
+between samples is unobserved. The longest ten episodes are printed, and the full
+table is appended to the evidence MAT file. These are diagnostic observations,
+not declarations that the shaft physically stopped. No new firmware is required.

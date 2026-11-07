@@ -14,7 +14,8 @@ testCase.addTeardown(@() rmpath(folder));
 % Exercise script-local functions without executing its hardware acquisition.
 starts=regexp(source,'(?m)^function ','start');
 names=["calculate_run_metrics","observable_direction","find_sustained_crossing", ...
-    "robust_sigma","median_or_nan","percentile_or_nan","output_span","build_run_summary","build_pairwise_disagreement"];
+    "robust_sigma","median_or_nan","percentile_or_nan","output_span","build_run_summary","build_pairwise_disagreement", ...
+    "validate_positive_scalar","build_ramp_profile","analyze_held_estimates","plot_encoder_diagnostics"];
 for name=names
     first=regexp(source,['(?m)^function [^\n]*\<' char(name) '\('],'start','once');
     next=starts(starts>first);
@@ -155,4 +156,66 @@ verifyEqual(testCase,numel(cfg.outputs),25);
 verifyEqual(testCase,config.SignalConfig.operational_output_indices(cfg),1);
 verifyEqual(testCase,string(cfg.outputs(3).name),"filteredTMethodVelocityRadPerSec");
 verifyEqual(testCase,string(cfg.outputs(4).name),"filteredMMethodVelocityRadPerSec");
+end
+
+function testRampUsesConfiguredLimitsAndReturnsToZero(testCase)
+[cfg,~]=diagnostic_fixture();
+ramp=build_ramp_profile(cfg,1,.5);
+limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
+verifyEqual(testCase,numel(ramp),5*cfg.mcu.sampleRateHz);
+verifyEqual(testCase,double(max(ramp)),limits(2));
+verifyEqual(testCase,double(min(ramp)),limits(1));
+verifyEqual(testCase,ramp(1),cast(0,'like',ramp));
+verifyEqual(testCase,ramp(end),cast(0,'like',ramp));
+end
+
+function testHeldEstimateReportsStaleZeroing(testCase)
+[cfg,run]=diagnostic_fixture();
+names=string({cfg.outputs.name});
+run.y(:,names=="rawTMethodVelocityRadPerSec")=[1;1;1;0;0];
+run.y(:,names=="standaloneTInvalidReason")=[0;0;0;2;2];
+events=analyze_held_estimates(run,cfg,1);
+verifyEqual(testCase,height(events),1);
+verifyEqual(testCase,events.DurationSeconds,.2,'AbsTol',1e-12);
+verifyEqual(testCase,events.EndReason,"stale pulse");
+end
+
+function testCountWordChangeEndsHeldEpisode(testCase)
+[cfg,run]=diagnostic_fixture();
+names=string({cfg.outputs.name});
+run.y(:,names=="rawVelocityEstimateRadPerSec")=1;
+run.y(4:5,names=="encoderCountWord3")=1;
+events=analyze_held_estimates(run,cfg,2);
+verifyEqual(testCase,events.EndReason,["encoder count changed";"capture ended"]);
+verifyEqual(testCase,events.Run,[2;2]);
+verifyEqual(testCase,events.DurationSeconds,[.2;.1],'AbsTol',1e-12);
+end
+
+function testZeroEstimatesDoNotCreateHeldEpisodes(testCase)
+[cfg,run]=diagnostic_fixture();
+events=analyze_held_estimates(run,cfg,1);
+verifyEqual(testCase,height(events),0);
+end
+
+function testDiagnosticPlotsShareTimeAxes(testCase)
+[cfg,run]=diagnostic_fixture();
+previous=get(groot,'DefaultFigureVisible');
+set(groot,'DefaultFigureVisible','off');
+testCase.addTeardown(@() set(groot,'DefaultFigureVisible',previous));
+plot_encoder_diagnostics(run,cfg,1);
+fig=gcf;
+testCase.addTeardown(@() close(fig));
+axesHandles=findall(fig,'Type','axes');
+verifyEqual(testCase,numel(axesHandles),6);
+xlim(axesHandles(1),[.1 .3]);
+for ax=axesHandles'
+    verifyEqual(testCase,xlim(ax),[.1 .3]);
+end
+end
+
+function [cfg,run]=diagnostic_fixture()
+root=fileparts(which('setup_sys_id_paths'));
+cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants', ...
+    'dc_motor_velocity_diagnostics','config.json'));
+run=struct('t',(0:4)'*1e5,'u',zeros(5,1),'y',zeros(5,numel(cfg.outputs)));
 end

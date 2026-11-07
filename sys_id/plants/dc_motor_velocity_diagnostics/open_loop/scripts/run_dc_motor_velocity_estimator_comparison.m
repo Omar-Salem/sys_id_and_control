@@ -14,6 +14,8 @@ protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
 repetitionsPerMethod = 2;
 holdDurationSeconds = 3;
 cycleCount = 2;
+rampDurationSeconds = 10;
+motorOffDurationSeconds = 2;
 steadyWindowSeconds = 1;
 steadyRelativeDriftLimit = 0.05;
 steadyAbsoluteDriftLimitRadPerSec = 0.1;
@@ -40,6 +42,8 @@ end
 
 [appliedInput, phases] = build_comparison_profile( ...
     cfg, holdDurationSeconds, cycleCount);
+appliedInput = [appliedInput; build_ramp_profile( ...
+    cfg, rampDurationSeconds, motorOffDurationSeconds)];
 methodNames = ["T method"; "M method"; "Hybrid"];
 methodOutputNames = ["filteredTMethodVelocityRadPerSec"; ...
     "filteredMMethodVelocityRadPerSec"; "filteredVelocityRadPerSec"];
@@ -52,7 +56,7 @@ runData = cell(methodCount, repetitionsPerMethod);
 runMetrics = cell(methodCount, repetitionsPerMethod);
 
 fprintf("\nDC motor velocity estimator comparison\n");
-fprintf("Run duration: %.1f s (%d profile cycles).\n", ...
+fprintf("Run duration: %.1f s (%d step-profile cycles plus bidirectional ramp).\n", ...
     numel(appliedInput) / sampleRateHz, cycleCount);
 fprintf("Compares the filtered velocity output used by the controller.\n");
 fprintf("No independent speed reference is available.\n");
@@ -101,6 +105,18 @@ for methodIndex = 1:methodCount
 end
 
 runSummary = build_run_summary(methodNames, runMetrics);
+heldEstimateTables = cell(1, repetitionsPerMethod);
+for repetitionIndex = 1:repetitionsPerMethod
+    heldEstimateTables{repetitionIndex} = analyze_held_estimates( ...
+        diagnosticRuns{repetitionIndex}, cfg, repetitionIndex);
+    plot_encoder_diagnostics(diagnosticRuns{repetitionIndex}, cfg, repetitionIndex);
+end
+heldEstimates = vertcat(heldEstimateTables{:});
+save(evidencePath, "heldEstimates", "runSummary", "-append");
+fprintf("\nLongest retained raw estimates with unchanged sampled encoder count (not proof of physical rest):\n");
+rankedEstimates = sortrows(heldEstimates, "DurationSeconds", "descend");
+disp(rankedEstimates(1:min(10,height(rankedEstimates)), :));
+fprintf("Steady/step metrics use only the step section; ramp and pulse diagnostics use the full capture.\n");
 pairwiseDisagreement = build_pairwise_disagreement( ...
     methodNames, runData, repetitionsPerMethod);
 
@@ -608,4 +624,103 @@ if isempty(values)
 else
     value = max(values) - min(values);
 end
+end
+
+function appliedInput = build_ramp_profile(cfg, rampDurationSeconds, motorOffDurationSeconds)
+validate_positive_scalar(rampDurationSeconds, "rampDurationSeconds");
+validate_positive_scalar(motorOffDurationSeconds, "motorOffDurationSeconds");
+limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+legCount = max(1, round(rampDurationSeconds * cfg.mcu.sampleRateHz));
+offCount = max(1, round(motorOffDurationSeconds * cfg.mcu.sampleRateHz));
+levels = [0, limits(2), 0, limits(1), 0];
+commands = zeros(2 * offCount + (numel(levels)-1) * legCount, 1);
+for leg = 1:(numel(levels)-1)
+    indices = offCount + (leg-1)*legCount + (1:legCount);
+    commands(indices) = levels(leg) + (levels(leg+1)-levels(leg)) * (1:legCount)'/legCount;
+end
+appliedInput = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands);
+end
+
+function events = analyze_held_estimates(rawRun, cfg, repetition)
+names = string({cfg.outputs.name});
+t = signals.RunData.elapsed_time_seconds(rawRun.t);
+countWords = rawRun.y(:, ismember(names, "encoderCountWord" + string(0:3)));
+assert(size(countWords,2)==4, "Four encoder count words are required.");
+unchanged = [false; all(diff(countWords,1,1)==0,2)];
+methodNames = ["T method", "M method", "Hybrid"];
+estimateNames = ["rawTMethodVelocityRadPerSec", "rawMMethodVelocityRadPerSec", ...
+    "rawVelocityEstimateRadPerSec"];
+reasonNames = ["standaloneTInvalidReason", "", "hybridTInvalidReason"];
+method = strings(0,1); run = zeros(0,1); start = zeros(0,1);
+duration = zeros(0,1); lastVelocity = zeros(0,1); pulseAge = zeros(0,1);
+endReason = strings(0,1);
+for m = 1:numel(methodNames)
+    velocity = rawRun.y(:, names==estimateNames(m));
+    held = unchanged & velocity~=0;
+    edges = diff([false; held; false]);
+    starts = find(edges==1); ends = find(edges==-1)-1;
+    for event = 1:numel(starts)
+        first = starts(event); last = ends(event); next = last+1;
+        reason = "capture ended";
+        if next <= numel(t)
+            if ~unchanged(next)
+                reason = "encoder count changed";
+            elseif velocity(next)==0
+                reason = "estimate became zero";
+                if m~=2
+                    code = rawRun.y(next, names==reasonNames(m));
+                    if code==2, reason = "stale pulse"; end
+                    if code==1, reason = "no pulse interval"; end
+                end
+            end
+        end
+        method(end+1,1) = methodNames(m); %#ok<AGROW>
+        run(end+1,1) = repetition; %#ok<AGROW>
+        start(end+1,1) = t(first-1); %#ok<AGROW>
+        duration(end+1,1) = t(last)-t(first-1); %#ok<AGROW>
+        lastVelocity(end+1,1) = velocity(last); %#ok<AGROW>
+        pulseAge(end+1,1) = rawRun.y(last,names=="encoderPulseAgeUs")*1e-6; %#ok<AGROW>
+        endReason(end+1,1) = reason; %#ok<AGROW>
+    end
+end
+events = table(method,run,start,duration,lastVelocity,pulseAge,endReason, ...
+    VariableNames=["Method","Run","StartSeconds","DurationSeconds", ...
+    "LastRawVelocityRadPerSec","LastPulseAgeSeconds","EndReason"]);
+end
+
+function plot_encoder_diagnostics(rawRun, cfg, repetition)
+names = string({cfg.outputs.name});
+t = signals.RunData.elapsed_time_seconds(rawRun.t);
+figure("Name", sprintf("Encoder pulse diagnostics: run %d", repetition), "NumberTitle", "off");
+layout = tiledlayout(6,1,"TileSpacing","compact");
+axesHandles = gobjects(6,1);
+channels = { ...
+    ["filteredTMethodVelocityRadPerSec","filteredMMethodVelocityRadPerSec","filteredVelocityRadPerSec"], ...
+    ["encoderPulseAgeUs","encoderPulsePeriodUs"], ...
+    "encoderCountDelta", ...
+    ["standaloneTInvalidReason","hybridTInvalidReason"], ...
+    ["tMethodWeight","mMethodWeight"]};
+legendLabels = {["T method","M method","Hybrid"], ["Pulse age","Pulse period"], ...
+    "Count delta", ["T method","Hybrid T"], ["T weight","M weight"]};
+labels = ["Filtered velocity (rad/s)","Pulse timing (us)","Count delta", ...
+    "Invalid reason","Weight"];
+for panel = 1:numel(channels)
+    axesHandles(panel) = nexttile(layout);
+    [found, columns] = ismember(channels{panel},names);
+    assert(all(found), "Diagnostic plot channels are missing.");
+    plot(axesHandles(panel),t,rawRun.y(:,columns),"LineWidth",0.7);
+    ylabel(axesHandles(panel),labels(panel));
+    legend(axesHandles(panel),legendLabels{panel},"Location","best");
+    grid(axesHandles(panel),"on");
+end
+% Show tiny M weights without compressing them against T's near-unit weight.
+set(axesHandles([2 5]),"YScale","log");
+yticks(axesHandles(4),[0 1 2]);
+yticklabels(axesHandles(4),["Valid","No interval","Stale"]);
+axesHandles(6) = nexttile(layout);
+plot(axesHandles(6),t,rawRun.u,"LineWidth",0.7);
+ylabel(axesHandles(6),"Command ("+config.SignalConfig.primary_input_units(cfg)+")");
+grid(axesHandles(6),"on");
+linkaxes(axesHandles,"x");
+xlabel(layout,"Elapsed time (s); unchanged sampled count does not establish physical rest");
 end
