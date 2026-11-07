@@ -141,6 +141,38 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             end
         end
 
+        function secondMotorFailureNamesCommandAndOutput(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json');
+        result = [];
+        captured = evalc(['result = run_motor_validation(cfg, [1 2], @simulate, ' ...
+            'Label="Both motors simultaneously", ThrowOnFailure=false);']);
+        testCase.verifyFalse(result.Passed);
+        testCase.verifyEqual(result.Failure.Identifier, "OutputSanity:ChecksFailed");
+        testCase.verifySubstring(result.Failure.Message, 'motorBCommand -> motorBVelocity');
+        testCase.verifySubstring(result.Failure.Message, 'actuator 2, output 2');
+        testCase.verifySubstring(captured, 'motorBCommand -> motorBVelocity');
+
+            function rawRun = simulate(fullCfg, ~, commands, ~)
+                rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, 1);
+                rawRun.y(:, 2) = 0;
+            end
+        end
+
+        function isolatedSpikeNamesConfiguredOutput(testCase)
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json');
+        t = (0:999)';
+        y = sin(t/20);
+        y(500) = 100;
+        rawRun = struct('u', zeros(1000,2), 'y', [sin(t/20), y, zeros(1000,1)]);
+        try
+            acquisition.RunValidator.validate_output_sanity(rawRun, "named spike", cfg);
+            testCase.assertFail('The isolated spike should be rejected.');
+        catch exception
+            testCase.verifyEqual(exception.identifier, 'SYSID:GrossIsolatedSpike');
+            testCase.verifySubstring(exception.message, 'motorBVelocity');
+        end
+        end
+
         function singleMotorRetainsAuxiliaryRawOutput(testCase)
         cfg = config.ProjectConfig.build_cfg('sys_id/plants/dc_motor/config.json');
         result = [];

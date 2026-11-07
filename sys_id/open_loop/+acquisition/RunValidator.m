@@ -58,9 +58,9 @@ classdef RunValidator
         y = acquisition.RunValidator.as_channel_matrix(rawRun.y);
         input = acquisition.RunValidator.as_channel_matrix(rawRun.u);
         responseChannels = config.SignalConfig.operational_output_indices(cfg);
-        acquisition.RunValidator.validate_finite_vector(y(:, responseChannels), "y", runName);
         for channelIndex = responseChannels
-            fieldName = sprintf("y(:,%.0f)", channelIndex);
+            fieldName = sprintf("%s (y(:,%.0f))", cfg.outputs(channelIndex).name, channelIndex);
+            acquisition.RunValidator.validate_finite_vector(y(:, channelIndex), fieldName, runName);
             acquisition.RunValidator.validate_no_gross_isolated_spikes( ...
                 y(:, channelIndex), ...
                 fieldName, ...

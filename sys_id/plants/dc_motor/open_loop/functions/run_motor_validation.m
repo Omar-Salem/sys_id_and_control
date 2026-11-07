@@ -143,7 +143,19 @@ for channel = 1:numel(outputIndices)
     fprintf('\n%s Validating %s -> %s\n', options.Label, string(channelCfg.actuators.name), outputName);
     previousFigures = findall(groot, 'Type', 'figure');
     figureCleanup = onCleanup(@() label_new_figures(previousFigures, options.Label, outputName));
-    channelResults{channel} = analyze(channelCfg, channelProtocol, @read_channel_run, channel);
+    try
+        channelResults{channel} = analyze(channelCfg, channelProtocol, @read_channel_run, channel);
+    catch channelError
+        context = sprintf("%s -> %s (actuator %d, output %d)", ...
+            channelCfg.actuators.name, outputName, ...
+            options.ActuatorIndices(channel), outputIndices(channel));
+        if strlength(options.Label) > 0
+            context = options.Label + ": " + context;
+        end
+        contextualError = MException(channelError.identifier, '%s: %s', context, channelError.message);
+        contextualError = addCause(contextualError, channelError);
+        throw(contextualError);
+    end
     if runIndex ~= numel(rawRuns)
         error('MotorValidation:ExperimentCountMismatch', ...
             'Motor channels requested different experiment counts.');
