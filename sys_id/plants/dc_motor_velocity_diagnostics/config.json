@@ -1,0 +1,3 @@
+{
+  "extends": "../../../firmware/plants/dc_motor_velocity_diagnostics/config.json"
+}

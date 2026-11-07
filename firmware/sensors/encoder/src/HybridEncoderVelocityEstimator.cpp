@@ -37,6 +37,15 @@ float HybridEncoderVelocityEstimator::estimateFromEncoder(
       nowUs,
       minimumStoppedPulseAgeUs);
 
+  if (diagnostic != nullptr) {
+    const auto standalone = tMethodEstimator.estimateFromSnapshot(snapshot, nowUs, 0);
+    diagnostic->standaloneTMethodVelocityRadPerSec = standalone.velocityRadPerSec;
+    diagnostic->standaloneTInvalidReason = standalone.invalidReason;
+    diagnostic->hybridTInvalidReason = periodEstimate.invalidReason;
+    diagnostic->snapshot = snapshot;
+    diagnostic->snapshotTimeUs = nowUs;
+  }
+
   return estimateFromSnapshot(
     samplePeriodUs,
     snapshot,

@@ -4,7 +4,7 @@ end
 
 function setupOnce(testCase)
 root=fileparts(which('setup_sys_id_paths'));
-source=fileread(fullfile(root,'sys_id','plants','dc_motor','open_loop','scripts', ...
+source=fileread(fullfile(root,'sys_id','plants','dc_motor_velocity_diagnostics','open_loop','scripts', ...
     'run_dc_motor_velocity_estimator_comparison.m'));
 folder=tempname;
 mkdir(folder);
@@ -14,7 +14,7 @@ testCase.addTeardown(@() rmpath(folder));
 % Exercise script-local functions without executing its hardware acquisition.
 starts=regexp(source,'(?m)^function ','start');
 names=["calculate_run_metrics","observable_direction","find_sustained_crossing", ...
-    "robust_sigma","median_or_nan","percentile_or_nan","output_span","build_run_summary"];
+    "robust_sigma","median_or_nan","percentile_or_nan","output_span","build_run_summary","build_pairwise_disagreement"];
 for name=names
     first=regexp(source,['(?m)^function [^\n]*\<' char(name) '\('],'start','once');
     next=starts(starts>first);
@@ -68,7 +68,7 @@ verifyEqual(testCase,metrics.SteadyP05P95SpanP95RadPerSec,3);
 verifyEqual(testCase,metrics.SteadyDistinctLevelsMaximum,2);
 verifyEqual(testCase,metrics.SteadyDominantLevelFractionMedian,.9,'AbsTol',1e-12);
 summary=build_run_summary("M method",{metrics});
-verifySize(testCase,summary,[1 17]);
+verifySize(testCase,summary,[1 25]);
 verifyEqual(testCase,summary.SteadyDistinctLevelsMaximum,2);
 end
 
@@ -84,6 +84,48 @@ verifyTrue(testCase,isnan(metrics.SteadyMeanDeviationRmsP95RadPerSec));
 verifyTrue(testCase,isnan(metrics.SteadyDistinctLevelsMaximum));
 end
 
+function testStoppingDelayStartsAtCommandOff(testCase)
+metrics=measure([1 0],[ones(25,1);zeros(15,1)]);
+verifyEqual(testCase,metrics.ValidStopEvents,1);
+verifyEqual(testCase,metrics.UnresolvedStopEvents,0);
+verifyEqual(testCase,metrics.OutputStopDetectionDelaySeconds,.05,'AbsTol',1e-12);
+end
+
+function testStopWithoutNearZeroOutputIsUnresolved(testCase)
+metrics=measure([1 0],ones(40,1));
+verifyEqual(testCase,metrics.ValidStopEvents,0);
+verifyEqual(testCase,metrics.UnresolvedStopEvents,1);
+verifyTrue(testCase,isnan(metrics.OutputStopDetectionDelaySeconds));
+end
+
+function testInitialZeroHoldsDoNotInventStopEvents(testCase)
+metrics=measure([0 0],zeros(40,1));
+verifyEqual(testCase,metrics.ValidStopEvents,0);
+verifyEqual(testCase,metrics.UnresolvedStopEvents,0);
+end
+
+function testLowCommandZerosAreMeasuredAndBracketedDropoutsTimed(testCase)
+velocity=ones(100,1);velocity(21:25)=0;velocity(51:53)=.05;
+metrics=measure(1,velocity);
+verifyEqual(testCase,metrics.LowCommandZeroOutputFraction,.08,'AbsTol',1e-12);
+verifyEqual(testCase,metrics.LowCommandCandidateZeroDropouts,2);
+verifyEqual(testCase,metrics.LowCommandLongestCandidateZeroDropoutSeconds,.05,'AbsTol',1e-12);
+verifyEqual(testCase,metrics.LowCommandMedianAbsVelocityRadPerSec,1);
+end
+
+function testAllZeroOutputDoesNotProveFalseZeroDropouts(testCase)
+metrics=measure(1,zeros(100,1));
+verifyEqual(testCase,metrics.LowCommandZeroOutputFraction,1);
+verifyEqual(testCase,metrics.LowCommandCandidateZeroDropouts,0);
+verifyTrue(testCase,isnan(metrics.LowCommandLongestCandidateZeroDropoutSeconds));
+end
+
+function testLowCommandSelectionExcludesHigherCommandsInBothDirections(testCase)
+metrics=measure([1 2 -1 -2],[ones(25,1);zeros(25,1);-ones(25,1);zeros(25,1)]);
+verifyEqual(testCase,metrics.LowCommandZeroOutputFraction,0);
+verifyEqual(testCase,metrics.LowCommandMedianAbsVelocityRadPerSec,1);
+end
+
 function metrics=measure(commands,velocity)
 fs=100;
 count=numel(velocity)/numel(commands);
@@ -94,4 +136,23 @@ for k=1:numel(commands)
 end
 run=struct('VelocityRadPerSec',velocity,'TimeSeconds',(0:numel(velocity)-1)'/fs);
 metrics=calculate_run_metrics(run,phases,fs,1,.05,.1,.2,.1,.2,3);
+end
+
+function testSimultaneousDisagreementUsesSamplePairs(testCase)
+first=struct("TimeSeconds",[0;1;2],"VelocityRadPerSec",[1;2;3]);
+second=first;
+second.VelocityRadPerSec=first.VelocityRadPerSec+2;
+result=build_pairwise_disagreement(["T";"M";"Hybrid"],{first;second;first},1);
+verifyEqual(testCase,result.SimultaneousSampleCount,[3;3;3]);
+verifyEqual(testCase,result.RmsSignalDisagreementRadPerSec,[2;0;2]);
+end
+
+function testDiagnosticContractKeepsOnlyPrimaryOperational(testCase)
+root=fileparts(which('setup_sys_id_paths'));
+cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity_diagnostics', ...
+    'config.json'));
+verifyEqual(testCase,numel(cfg.outputs),25);
+verifyEqual(testCase,config.SignalConfig.operational_output_indices(cfg),1);
+verifyEqual(testCase,string(cfg.outputs(3).name),"filteredTMethodVelocityRadPerSec");
+verifyEqual(testCase,string(cfg.outputs(4).name),"filteredMMethodVelocityRadPerSec");
 end

@@ -7,10 +7,13 @@
 
 class TMethodEncoderVelocityEstimator final : public EncoderVelocityEstimator {
 public:
+  enum InvalidReason : uint8_t { Valid = 0, NoPulseInterval = 1, StalePulse = 2 };
+
   struct Estimate {
     float velocityRadPerSec = 0.0f;
     uint32_t pulsePeriodUs = 0;
     bool valid = false;
+    InvalidReason invalidReason = NoPulseInterval;
   };
 
   explicit TMethodEncoderVelocityEstimator(float countsPerRevolution);

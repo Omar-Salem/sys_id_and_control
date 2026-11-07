@@ -41,7 +41,12 @@ end
 [appliedInput, phases] = build_comparison_profile( ...
     cfg, holdDurationSeconds, cycleCount);
 methodNames = ["T method"; "M method"; "Hybrid"];
-firmwareEnvironments = ["t_method"; "m_method"; "hybrid"];
+methodOutputNames = ["filteredTMethodVelocityRadPerSec"; ...
+    "filteredMMethodVelocityRadPerSec"; "filteredVelocityRadPerSec"];
+outputNames = string({cfg.outputs.name});
+[found, methodOutputColumns] = ismember(methodOutputNames, outputNames);
+assert(all(found), "Diagnostic output contract is incomplete.");
+diagnosticRuns = cell(1, repetitionsPerMethod);
 methodCount = numel(methodNames);
 runData = cell(methodCount, repetitionsPerMethod);
 runMetrics = cell(methodCount, repetitionsPerMethod);
@@ -56,35 +61,30 @@ fprintf("Only holds passing the trailing %.1f s stability screen contribute to s
 fprintf("Stability screen: half-window median drift <= max(%.3f rad/s, %.0f%% of level); this is a heuristic.\n", ...
     steadyAbsoluteDriftLimitRadPerSec, 100 * steadyRelativeDriftLimit);
 
-fprintf("\ncd firmware from firmware/plants/dc_motor/dc_motor_open_loop:\n");
+fprintf("\nBuild/upload from firmware/plants/dc_motor_velocity_diagnostics/dc_motor_velocity_diagnostics_open_loop:\n");
 
-for methodIndex = 1:methodCount
-    methodName = methodNames(methodIndex);
-    firmwareEnvironment = firmwareEnvironments(methodIndex);
-    fprintf("./upload.sh usb %s", firmwareEnvironment);
-    input('\n\nPress enter when done');
+fprintf("./upload.sh usb");
+input('\n\nPress enter when done');
 
-    for repetitionIndex = 1:repetitionsPerMethod
-
-        runName = sprintf("Velocity estimator comparison: %s, run %d", ...
-            methodName, repetitionIndex);
-
-        % The acquisition validator checks that the returned command echo
-        % exactly matches appliedInput.
-        rawRun = acquisition.RunAcquisition.acquire_raw_run( ...
-            cfg, protocol, appliedInput, runName);
-
-        timeSeconds = signals.RunData.elapsed_time_seconds(rawRun.t);
-        velocity = signals.RunData.primary_output(rawRun);
-        command = rawRun.u(:);
+for repetitionIndex = 1:repetitionsPerMethod
+    runName = sprintf("Simultaneous velocity estimator diagnostics, run %d", repetitionIndex);
+    rawRun = acquisition.RunAcquisition.acquire_raw_run( ...
+        cfg, protocol, appliedInput, runName);
+    diagnosticRuns{repetitionIndex} = rawRun;
+    timeSeconds = signals.RunData.elapsed_time_seconds(rawRun.t);
+    command = rawRun.u(:);
+    for methodIndex = 1:methodCount
+        velocity = rawRun.y(:, methodOutputColumns(methodIndex));
         validate_run_arrays(timeSeconds, velocity, command, ...
             numel(appliedInput), runName);
-
         runData{methodIndex, repetitionIndex} = struct( ...
             "TimeSeconds", timeSeconds(:), ...
             "VelocityRadPerSec", velocity(:), ...
             "Command", command);
     end
+    % Persist each completed acquisition, including every diagnostic channel.
+    evidencePath = fullfile(plantRoot, "data", "velocity_estimator_diagnostics.mat");
+    save(evidencePath, "diagnosticRuns", "cfg", "phases", "runData");
 end
 
 for methodIndex = 1:methodCount
@@ -104,7 +104,7 @@ runSummary = build_run_summary(methodNames, runMetrics);
 pairwiseDisagreement = build_pairwise_disagreement( ...
     methodNames, runData, repetitionsPerMethod);
 
-fprintf("\nPer-run metrics (each row is an independent acquisition)\n");
+fprintf("\nPer-run metrics (methods within a run share one encoder capture)\n");
 disp(runSummary);
 if repetitionsPerMethod == 1
     fprintf("One run per method does not estimate repeatability.\n");
@@ -113,12 +113,17 @@ elseif repetitionsPerMethod == 2
 else
     fprintf("Use the per-run rows to assess repeatability across acquisitions.\n");
 end
-fprintf("Zero-command velocity RMS includes coast-down; it is not a noise-floor measurement.\n");
+fprintf("Zero-command velocity RMS uses trailing windows; it is not a noise-floor measurement.\n");
+fprintf("Output stopping delay starts at command-off and requires %d consecutive samples with |velocity| <= %.3f rad/s; it includes coast-down and filtering.\n", ...
+    requiredSustainedSamples,minimumDirectionThresholdRadPerSec);
+fprintf("Low-command diagnostics use trailing windows at the lowest exercised nonzero command in each direction, with the same zero threshold.\n");
+fprintf("Candidate zero dropouts are zero episodes bracketed by output of the commanded sign. They are not proven false zeros without an independent motion reference.\n");
 fprintf("Response delays include motor and filter dynamics. Opposite-direction delay is signal detection, not physical reversal time.\n");
 fprintf("Opposite-command events use the last nonzero-command phase, including across zero holds; delay starts at the new command.\n");
 fprintf("Steady MAD, mean-deviation RMS and 5th–95th span report P95 across accepted nonzero holds. Distinct levels report the maximum; dominant-level fraction reports the median.\n");
 fprintf("Output-level grouping tolerance is sqrt(eps) times max(1, the window peak absolute velocity); this merges roundoff, not an inferred encoder quantum.\n");
-fprintf("Pairwise RMS disagreement compares estimator outputs; it is not an accuracy measure.\n");
+fprintf("Pairwise RMS disagreement compares simultaneous estimator outputs; it is not an accuracy measure.\n");
+fprintf("Full diagnostic evidence: %s\n", evidencePath);
 disp(pairwiseDisagreement);
 
 plot_controller_facing_signals(methodNames, runData, ...
@@ -295,11 +300,66 @@ for phaseIndex = 2:phaseCount
     end
 end
 
+directionWindowCount = max(requiredSamples,round(priorDirectionWindowSeconds*sampleRateHz));
+% Command-off to sustained near-zero output; this includes physical coast-down.
+stopDelays = zeros(0,1);
+unresolvedStops = 0;
+for phaseIndex=2:phaseCount
+    phase=phases(phaseIndex);
+    previousPhase=phases(phaseIndex-1);
+    if ~phase.IsZeroCommand || previousPhase.IsZeroCommand, continue; end
+    beforeCount=min(directionWindowCount, ...
+        previousPhase.EndIndex-previousPhase.StartIndex+1);
+    before=velocity(previousPhase.EndIndex-beforeCount+1:previousPhase.EndIndex);
+    if observable_direction(before,directionThreshold)==0
+        unresolvedStops=unresolvedStops+1;
+        continue
+    end
+    crossing=find_sustained_crossing(abs(velocity),phase.StartIndex,phase.EndIndex, ...
+        directionThreshold,-1,requiredSamples);
+    if isfinite(crossing)
+        stopDelays(end+1,1)=run.TimeSeconds(crossing)-run.TimeSeconds(phase.StartIndex); %#ok<AGROW>
+    else
+        unresolvedStops=unresolvedStops+1;
+    end
+end
+
+% Diagnose zeros at the lowest nonzero command exercised in each direction.
+lowMask=false(phaseCount,1);
+commands=[phases.Command]';
+for direction=[-1 1]
+    candidates=find(sign(commands)==direction);
+    if ~isempty(candidates)
+        lowMask(candidates)=abs(commands(candidates))==min(abs(commands(candidates)));
+    end
+end
+lowOutputs=zeros(0,1);
+zeroDropouts=0;
+longestDropout=NaN;
+for phaseIndex=find(lowMask)'
+    phase=phases(phaseIndex);
+    first=max(phase.StartIndex,phase.EndIndex-windowCount+1);
+    tail=velocity(first:phase.EndIndex);
+    lowOutputs=[lowOutputs;tail]; %#ok<AGROW>
+    zeroMask=abs(tail)<=directionThreshold;
+    edges=diff([false;zeroMask;false]);
+    starts=find(edges==1); ends=find(edges==-1)-1;
+    for episode=1:numel(starts)
+        firstZero=starts(episode); lastZero=ends(episode);
+        if firstZero==1 || lastZero==numel(tail), continue; end
+        if sign(tail(firstZero-1))~=sign(phase.Command) || ...
+                sign(tail(lastZero+1))~=sign(phase.Command), continue; end
+        zeroDropouts=zeroDropouts+1;
+        duration=run.TimeSeconds(first+lastZero-1)-run.TimeSeconds(first+firstZero-1)+1/sampleRateHz;
+        if isnan(longestDropout), longestDropout=duration; else, longestDropout=max(longestDropout,duration); end
+    end
+end
+lowZeroFraction=NaN;
+if ~isempty(lowOutputs), lowZeroFraction=mean(abs(lowOutputs)<=directionThreshold); end
+
 directionDelays = zeros(0, 1);
 failedDirectionEvents = 0;
 previousDrivenPhaseIndex = 0;
-directionWindowCount = max(requiredSamples, ...
-    round(priorDirectionWindowSeconds * sampleRateHz));
 
 for phaseIndex = 1:phaseCount
     phase = phases(phaseIndex);
@@ -341,6 +401,14 @@ metrics = struct( ...
     "SteadyP05P95SpanP95RadPerSec", percentile_or_nan(phasePercentileSpan(steadyMask),95), ...
     "SteadyDistinctLevelsMaximum", percentile_or_nan(phaseDistinctLevels(steadyMask),100), ...
     "SteadyDominantLevelFractionMedian", median_or_nan(phaseDominantFraction(steadyMask)), ...
+    "OutputStopDetectionDelaySeconds", median_or_nan(stopDelays), ...
+    "OutputStopDetectionDelayP95Seconds", percentile_or_nan(stopDelays,95), ...
+    "ValidStopEvents", numel(stopDelays), ...
+    "UnresolvedStopEvents", unresolvedStops, ...
+    "LowCommandZeroOutputFraction", lowZeroFraction, ...
+    "LowCommandMedianAbsVelocityRadPerSec", median_or_nan(abs(lowOutputs)), ...
+    "LowCommandCandidateZeroDropouts", zeroDropouts, ...
+    "LowCommandLongestCandidateZeroDropoutSeconds", longestDropout, ...
     "ZeroCommandVelocityRMSRadPerSec", zeroCommandRms, ...
     "CommandStepMidpointDelaySeconds", median_or_nan(stepDelays), ...
     "OppositeDirectionDetectionDelaySeconds", median_or_nan(directionDelays), ...
@@ -395,6 +463,14 @@ metricFields = { ...
     "SteadyP05P95SpanP95RadPerSec", ...
     "SteadyDistinctLevelsMaximum", ...
     "SteadyDominantLevelFractionMedian", ...
+    "OutputStopDetectionDelaySeconds", ...
+    "OutputStopDetectionDelayP95Seconds", ...
+    "ValidStopEvents", ...
+    "UnresolvedStopEvents", ...
+    "LowCommandZeroOutputFraction", ...
+    "LowCommandMedianAbsVelocityRadPerSec", ...
+    "LowCommandCandidateZeroDropouts", ...
+    "LowCommandLongestCandidateZeroDropoutSeconds", ...
     "ZeroCommandVelocityRMSRadPerSec", ...
     "CommandStepMidpointDelaySeconds", ...
     "OppositeDirectionDetectionDelaySeconds", ...
@@ -449,19 +525,9 @@ for pairIndex = 1:size(pairs, 1)
             methodNames(secondMethod);
         repetition(row) = repetitionIndex;
 
-        startTime = max(first.TimeSeconds(1), second.TimeSeconds(1));
-        endTime = min(first.TimeSeconds(end), second.TimeSeconds(end));
-        commonMask = first.TimeSeconds >= startTime & ...
-            first.TimeSeconds <= endTime;
-        commonTime = first.TimeSeconds(commonMask);
-        if numel(commonTime) < 2
-            continue
-        end
-
-        aligned = interp1(second.TimeSeconds, second.VelocityRadPerSec, ...
-            commonTime, "linear");
-        difference = first.VelocityRadPerSec(commonMask) - aligned;
-        difference = difference(isfinite(difference));
+        assert(isequal(first.TimeSeconds, second.TimeSeconds), ...
+            "Estimator comparisons require simultaneous samples.");
+        difference = first.VelocityRadPerSec - second.VelocityRadPerSec;
         sampleCount(row) = numel(difference);
         if ~isempty(difference)
             rmsDifference(row) = sqrt(mean(difference .^ 2));
@@ -471,7 +537,7 @@ end
 
 disagreement = table(pairNames, repetition, sampleCount, rmsDifference, ...
     VariableNames=[ ...
-    "MethodPair", "Repetition", "AlignedSampleCount", ...
+    "MethodPair", "Repetition", "SimultaneousSampleCount", ...
     "RmsSignalDisagreementRadPerSec"]);
 end
 

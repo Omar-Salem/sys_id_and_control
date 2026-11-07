@@ -34,6 +34,7 @@ TMethodEncoderVelocityEstimator::estimateFromSnapshot(
       : minimumStalePulseAgeUs;
 
   if (static_cast<uint64_t>(pulseAgeUs) > stalePulseAgeLimitUs) {
+    estimate.invalidReason = StalePulse;
     return estimate;
   }
 
@@ -42,6 +43,7 @@ TMethodEncoderVelocityEstimator::estimateFromSnapshot(
     microsecondsPerSecond / static_cast<float>(snapshot.lastPulsePeriodUs);
   estimate.pulsePeriodUs = snapshot.lastPulsePeriodUs;
   estimate.valid = true;
+  estimate.invalidReason = Valid;
 
   return estimate;
 }

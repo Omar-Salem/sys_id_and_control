@@ -1228,13 +1228,6 @@
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="run_dc_motor_velocity_estimator_comparison.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
                         </File>
                     </File>
                 </File>

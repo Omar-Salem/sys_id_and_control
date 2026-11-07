@@ -17,6 +17,13 @@ public:
     float tMethodWeight = 0.0f;
     float mMethodWeight = 0.0f;
     float tMethodValid = 0.0f;
+    float standaloneTMethodVelocityRadPerSec = 0.0f;
+    TMethodEncoderVelocityEstimator::InvalidReason standaloneTInvalidReason =
+      TMethodEncoderVelocityEstimator::NoPulseInterval;
+    TMethodEncoderVelocityEstimator::InvalidReason hybridTInvalidReason =
+      TMethodEncoderVelocityEstimator::NoPulseInterval;
+    Encoder::Snapshot snapshot;
+    uint32_t snapshotTimeUs = 0;
   };
 
   explicit HybridEncoderVelocityEstimator(float countsPerRevolution);

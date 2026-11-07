@@ -50,3 +50,5 @@ Then run the reference UI in MATLAB:
 ```matlab
 run("control/plants/dc_motor/scripts/run_dc_motor_velocity_reference.m")
 ```
+
+Velocity estimator diagnostics use the separate [dc_motor_velocity_diagnostics plant](../dc_motor_velocity_diagnostics/README.md).
