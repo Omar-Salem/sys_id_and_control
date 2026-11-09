@@ -5,13 +5,14 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 300,
     "pins": {
-      "encoderA1": 16,
-      "encoderA2": 17,
 
-      "motorAIn1": 14,
-      "motorAIn2": 12,
+      "encoderA1": 18,
+      "encoderA2": 19,
+
+      "motorAIn1": 27,
+      "motorAIn2": 26,
       
-      "motorAPwm": 13
+      "motorAPwm": 25
     }
   },
   "actuators": [

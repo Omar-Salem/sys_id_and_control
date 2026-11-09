@@ -55,11 +55,15 @@ Velocity estimator diagnostics use the separate [dc_motor_velocity_diagnostics p
 
 ### Controller-facing velocity comparison
 
-Run `run_dc_motor_velocity_comparison.m` to compare T, M and hybrid using normal
-DC motor open-loop firmware. Follow the upload prompt for each estimator and
-close the serial monitor before continuing. Each method runs the same steps and
-bidirectional ramp once; keep the supply and load unchanged between captures.
-Only filtered velocity and applied command are plotted and retained in
-`data/velocity_comparison.mat`, saved after each run. One figure has two panels: staircase above and ramp below. Each overlays all
-three methods, with a different color per method. Each panel starts its time axis at zero. These are separate physical runs, so differences also
-include motor and supply variation. No additional smoothing is applied.
+Run `run_dc_motor_velocity_comparison.m` and follow the normal-firmware upload
+prompt for T, M and hybrid. Each method runs one bidirectional ramp, with 10 seconds
+per leg and 2 seconds motor-off before and after. Keep the supply and load unchanged.
+
+One figure shows T and hybrid together in the top panel, and M alone below.
+Only filtered velocity and command are plotted, with no added smoothing.
+`detectionReport` gives the time from first nonzero command to the first filtered
+output exceeding 0.1 rad/s in magnitude, separately for each startup direction.
+The threshold is editable in the script. Missing detections or output already
+above threshold at command onset are marked explicitly, with NaN delay.
+These are command-relative observations, not physical motion detection accuracy.
+Captures and the small report are saved to `data/velocity_comparison.mat`.

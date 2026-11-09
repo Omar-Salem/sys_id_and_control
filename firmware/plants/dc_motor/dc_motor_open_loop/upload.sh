@@ -4,7 +4,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 transport="${1:-ota}"
-estimator="${2:-hybrid}"
+estimator="${2:-t_method}"
 
 case "$estimator" in
   hybrid | m_method | t_method)

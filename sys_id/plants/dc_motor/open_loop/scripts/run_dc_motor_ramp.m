@@ -9,7 +9,7 @@ protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
     cfg.actuators, cfg.outputs);
 
 % Each ramp leg lasts this long: zero -> positive -> zero -> negative -> zero.
-rampDurationSeconds = 10;
+rampDurationSeconds = 5;
 motorOffDurationSeconds = 2;
 
 sampleRateHz = cfg.mcu.sampleRateHz;
