@@ -65,10 +65,6 @@ fprintf("Only holds passing the trailing %.1f s stability screen contribute to s
 fprintf("Stability screen: half-window median drift <= max(%.3f rad/s, %.0f%% of level); this is a heuristic.\n", ...
     steadyAbsoluteDriftLimitRadPerSec, 100 * steadyRelativeDriftLimit);
 
-fprintf("\nBuild/upload from firmware/plants/dc_motor_velocity_diagnostics/dc_motor_velocity_diagnostics_open_loop:\n");
-
-fprintf("./upload.sh usb");
-input('\n\nPress enter when done');
 
 for repetitionIndex = 1:repetitionsPerMethod
     runName = sprintf("Simultaneous velocity estimator diagnostics, run %d", repetitionIndex);

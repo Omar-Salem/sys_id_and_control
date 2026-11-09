@@ -52,3 +52,14 @@ run("control/plants/dc_motor/scripts/run_dc_motor_velocity_reference.m")
 ```
 
 Velocity estimator diagnostics use the separate [dc_motor_velocity_diagnostics plant](../dc_motor_velocity_diagnostics/README.md).
+
+### Controller-facing velocity comparison
+
+Run `run_dc_motor_velocity_comparison.m` to compare T, M and hybrid using normal
+DC motor open-loop firmware. Follow the upload prompt for each estimator and
+close the serial monitor before continuing. Each method runs the same steps and
+bidirectional ramp once; keep the supply and load unchanged between captures.
+Only filtered velocity and applied command are plotted and retained in
+`data/velocity_comparison.mat`, saved after each run. One figure has two panels: staircase above and ramp below. Each overlays all
+three methods, with a different color per method. Each panel starts its time axis at zero. These are separate physical runs, so differences also
+include motor and supply variation. No additional smoothing is applied.

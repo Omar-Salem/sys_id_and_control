@@ -1,6 +1,6 @@
-% clc;
-% clear;
-% close all;
+clc;
+clear;
+close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 plantRoot = fileparts(fileparts(scriptRoot));
