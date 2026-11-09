@@ -16,8 +16,8 @@
       "encoderB1": 18,
       "encoderB2": 19,
 
-      "motorBIn2": 26,
       "motorBIn1": 27,
+      "motorBIn2": 26,
 
       "motorBPwm": 25
     }
