@@ -16,10 +16,10 @@
       "encoderB1": 18,
       "encoderB2": 19,
 
-      "motorBPwm": 25,
-
       "motorBIn2": 26,
-      "motorBIn1": 27
+      "motorBIn1": 27,
+
+      "motorBPwm": 25
     }
   },
   "actuators": [
