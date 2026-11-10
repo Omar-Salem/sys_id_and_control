@@ -5,8 +5,8 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 10,
     "pins": {
-      "encoderA": 34,
-      "encoderB": 35
+      "encoderA": 16,
+      "encoderB": 17
     }
   }
 }

@@ -24,7 +24,7 @@ classdef OutputRangeAnalysis
         obj.SystemDynamics = systemDynamics;
         end
 
-        function result = run(obj)
+        function acquiredData = acquire(obj)
         cfg = obj.Config;
         settings = obj.build_settings();
         inputLevels = signals.ActuatorInput.cast_actuator_input_values( ...
@@ -35,6 +35,15 @@ classdef OutputRangeAnalysis
 
         obj.print_acquisition_summary(inputLevels, settings, stopCondition);
         acquiredData = obj.acquire_levels(inputLevels, settings, stopCondition);
+        end
+
+        function result = analyze(obj, acquiredData)
+        cfg = obj.Config;
+        settings = obj.build_settings();
+        for runIndex = 1:numel(acquiredData.RawRuns)
+            runName = sprintf("output range command %.0f", acquiredData.Staircase.InputValues(runIndex));
+            OutputRangeAnalysis.report_output_sanity_warning(acquiredData.RawRuns{runIndex}, runName, cfg);
+        end
         rangeMetrics = OutputRangeAnalysis.analyze_acquisition( ...
             acquiredData, ...
             settings);
@@ -126,11 +135,6 @@ classdef OutputRangeAnalysis
                 obj.Protocol, ...
                 appliedInput, ...
                 levelRunName);
-            OutputRangeAnalysis.report_output_sanity_warning( ...
-                rawRun, ...
-                levelRunName, ...
-                obj.Config);
-
             rawRuns{inputIndex} = rawRun;
             inputSegments{inputIndex} = rawRun.u(:);
             outputSegments{inputIndex} = ...

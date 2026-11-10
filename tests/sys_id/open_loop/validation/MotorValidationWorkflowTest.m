@@ -22,7 +22,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         end
 
         function isolatedMotorsThenBothRouteEveryAcquisitionCorrectly(testCase)
-        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json'); %#ok<NASGU> Used by evalc.
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json');
         selections = {1, 2, [1 2]};
         labels = ["Motor A only", "Motor B only", "Simultaneous"];
         gains = [0.25 0.35];
@@ -47,6 +47,16 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
                 testCase.verifyEqual(caseResult.OutputSanity(channel).MeasuredInput, raw.u(:, selected(channel)));
                 testCase.verifyEqual(caseResult.OutputSanity(channel).MeasuredOutput, raw.y(:, selected(channel)));
             end
+        end
+        sanityFigure = findall(groot, 'Type', 'figure', ...
+            'Name', 'Output Sanity Staircase [Simultaneous]');
+        testCase.assertNumElements(sanityFigure, 1);
+        panels = findall(sanityFigure, 'Type', 'uipanel');
+        testCase.assertNumElements(panels, numel(selected));
+        testCase.verifyEqual(sort(string({panels.Title})), ...
+            sort(string({cfg.outputs(selected).name})));
+        for panel = panels.'
+            testCase.verifyNumElements(findall(panel, 'Type', 'axes'), 2);
         end
         testCase.verifyEqual(calls, repmat(calls(1), 1, 3));
 
@@ -94,6 +104,13 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         captured = evalc('result = run_motor_validation(cfg, [1 2], @simulate);');
         testCase.verifySubstring(captured, 'motorAVelocity');
         testCase.verifySubstring(captured, 'motorBVelocity');
+        testCase.verifyNumElements(strfind(captured, 'OUTPUT RANGE ACQUISITION'), 1);
+        testCase.verifyNumElements(strfind(captured, 'PLANT OUTPUT RANGE'), 2);
+        rangeRuns = result.RawRuns.OutputRange;
+        for channel = 1:2
+            expectedOutput = cellfun(@(rawRun) rawRun.y(:, channel), rangeRuns, 'UniformOutput', false);
+            testCase.verifyEqual(result.OutputRange(channel).MeasuredOutput, vertcat(expectedOutput{:}));
+        end
         testCase.verifyLessThan(max(strfind(captured, 'SAMPLE RATE AUDIT')), ...
             min(strfind(captured, 'OUTPUT NOISE PROFILE')));
         testCase.verifyEqual(result.Protocol.commandColumnCount, 2);

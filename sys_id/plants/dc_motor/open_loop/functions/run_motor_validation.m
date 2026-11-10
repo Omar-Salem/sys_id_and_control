@@ -54,19 +54,17 @@ try
         cfg, protocol, outputIndices, @capture_run, options, ...
         @(channelCfg, channelProtocol, readRun, channel) run(NoiseProfileAnalysis( ...
             DcMotorNoiseProfilePolicy(), channelCfg, channelProtocol, result.SystemDynamics(channel), readRun)));
+    noiseFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
     for channel = 1:numel(outputIndices)
+        previousFigures = findall(groot, 'Type', 'figure');
         noiseProfile = result.NoiseProfile(channel);
         labels = compose("Command %.4g %s", noiseProfile.Spectrum.InputLevels, ...
             string(cfg.actuators(options.ActuatorIndices(channel)).units));
         NoiseProfileAnalysis.plot_dynamics_band(noiseProfile.Spectrum, labels, ...
             vertcat(noiseProfile.SegmentStats.Residual), result.SystemDynamics(channel), ...
             noiseProfile, string(cfg.outputs(outputIndices(channel)).units));
-        noiseFigure = gcf;
-        outputName = string(cfg.outputs(outputIndices(channel)).name);
-        if strlength(options.Label) > 0
-            outputName = options.Label + ": " + outputName;
-        end
-        noiseFigure.Name = string(noiseFigure.Name) + " [" + outputName + "]";
+        organize_new_figures(previousFigures, options.Label, ...
+            string(cfg.outputs(outputIndices(channel)).name), noiseFigures, channel, numel(outputIndices));
         NoiseProfileAnalysis.require_clean_signal(result.NoiseProfile(channel));
     end
 
@@ -84,10 +82,8 @@ try
 
     %% Stage 6: measure each output range using the shared settling time.
     currentStage = "OutputRange";
-    result.OutputRange = run_stage( ...
-        cfg, protocol, outputIndices, @capture_run, options, ...
-        @(channelCfg, channelProtocol, readRun, channel) run(OutputRangeAnalysis( ...
-            DcMotorOutputRangePolicy(), channelCfg, channelProtocol, sharedDynamics, readRun)));
+    result.OutputRange = run_output_range( ...
+        cfg, protocol, outputIndices, @capture_run, options, sharedDynamics);
 
     result.RawRuns = rawRuns;
     result.Passed = true;
@@ -134,6 +130,7 @@ function results = run_stage(cfg, protocol, outputIndices, acquireRun, options, 
 % Acquire each experiment once, then analyze its paired output columns.
 rawRuns = cell(0, 1);
 channelResults = cell(1, numel(outputIndices));
+groupedFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
 for channel = 1:numel(outputIndices)
     runIndex = 0;
     channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
@@ -142,7 +139,8 @@ for channel = 1:numel(outputIndices)
     outputName = string(channelCfg.outputs.name);
     fprintf('\n%s Validating %s -> %s\n', options.Label, string(channelCfg.actuators.name), outputName);
     previousFigures = findall(groot, 'Type', 'figure');
-    figureCleanup = onCleanup(@() label_new_figures(previousFigures, options.Label, outputName));
+    figureCleanup = onCleanup(@() organize_new_figures( ...
+        previousFigures, options.Label, outputName, groupedFigures, channel, numel(outputIndices)));
     try
         channelResults{channel} = analyze(channelCfg, channelProtocol, @read_channel_run, channel);
     catch channelError
@@ -190,13 +188,84 @@ results = [channelResults{:}];
     end
 end
 
-function label_new_figures(previousFigures, label, outputName)
-if strlength(label) > 0
-    outputName = label + ": " + outputName;
+function results = run_output_range(cfg, protocol, outputIndices, acquireRun, options, dynamics)
+channelCount = numel(outputIndices);
+fullRuns = cell(0, 1);
+firstCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, 1);
+firstProtocol = acquisition.Firmware.build_firmware_protocol_contract(firstCfg.actuators, firstCfg.outputs);
+analysis = OutputRangeAnalysis(DcMotorOutputRangePolicy(), firstCfg, firstProtocol, dynamics, @capture);
+fprintf('\n%s Acquiring output range for all selected motors simultaneously.\n', options.Label);
+acquiredData = analysis.acquire();
+channelResults = cell(1, channelCount);
+groupedFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
+for channel = 1:channelCount
+    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+    channelProtocol = acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators, channelCfg.outputs);
+    channelData = acquiredData;
+    for runIndex = 1:numel(fullRuns)
+        rawRun = fullRuns{runIndex};
+        if numel(cfg.actuators) > 1 || outputIndices(channel) ~= 1
+            rawRun.u = rawRun.u(:, options.ActuatorIndices(channel));
+            rawRun.y = rawRun.y(:, outputIndices(channel));
+        end
+        channelData.RawRuns{runIndex} = rawRun;
+    end
+    outputSegments = cellfun(@signals.RunData.primary_output, channelData.RawRuns, 'UniformOutput', false);
+    channelData.MeasuredOutput = vertcat(outputSegments{:});
+    outputName = string(channelCfg.outputs.name);
+    fprintf('\n%s Output range results: %s -> %s\n', ...
+        options.Label, string(channelCfg.actuators.name), outputName);
+    previousFigures = findall(groot, 'Type', 'figure');
+    figureCleanup = onCleanup(@() organize_new_figures( ...
+        previousFigures, options.Label, outputName, groupedFigures, channel, channelCount));
+    analysis = OutputRangeAnalysis(DcMotorOutputRangePolicy(), channelCfg, channelProtocol, dynamics, acquireRun);
+    channelResults{channel} = analysis.analyze(channelData);
+    clear figureCleanup;
 end
+results = [channelResults{:}];
+
+    function rawRun = capture(~, ~, appliedInput, runName)
+        commands = zeros(numel(appliedInput), numel(cfg.actuators));
+        commands(:, options.ActuatorIndices) = repmat(appliedInput(:), 1, channelCount);
+        commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands);
+        rawRun = acquireRun(cfg, protocol, commands, runName);
+        acquisition.RunValidator.validate_acquisition(rawRun, commands, protocol, cfg.mcu.sampleRateHz, runName);
+        fullRuns{end + 1, 1} = rawRun;
+        if numel(cfg.actuators) > 1 || outputIndices(1) ~= 1
+            rawRun.u = rawRun.u(:, options.ActuatorIndices(1));
+            rawRun.y = rawRun.y(:, outputIndices(1));
+        end
+    end
+end
+
+function organize_new_figures(previousFigures, label, outputName, groupedFigures, channel, channelCount)
 newFigures = setdiff(findall(groot, 'Type', 'figure'), previousFigures);
-for figureHandle = newFigures.'
-    figureHandle.Name = string(figureHandle.Name) + " [" + outputName + "]";
+for sourceFigure = newFigures.'
+    if channelCount == 1
+        channelLabel = outputName;
+        if strlength(label) > 0
+            channelLabel = label + ": " + outputName;
+        end
+        sourceFigure.Name = string(sourceFigure.Name) + " [" + channelLabel + "]";
+        continue
+    end
+
+    plotName = sourceFigure.Name;
+    if ~isKey(groupedFigures, plotName)
+        figureName = string(plotName);
+        if strlength(label) > 0
+            figureName = figureName + " [" + label + "]";
+        end
+        groupedFigures(plotName) = figure('Name', figureName, 'NumberTitle', 'off');
+    end
+    groupedFigure = groupedFigures(plotName);
+    motorPanel = uipanel(groupedFigure, 'Title', outputName, ...
+        'Units', 'normalized', 'Position', [(channel - 1) / channelCount, 0, 1 / channelCount, 1]);
+    children = sourceFigure.Children;
+    for child = children.'
+        child.Parent = motorPanel;
+    end
+    delete(sourceFigure);
 end
 end
 
