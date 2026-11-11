@@ -26,12 +26,18 @@ classdef NoiseProfileAnalysis
         obj.SystemDynamics = systemDynamics;
         end
 
-        function result = run(obj)
+        function profile = plan(obj)
         settings = obj.build_settings();
         inputLevels = obj.validate_input_levels( ...
             obj.Policy.build_input_levels(obj.Config));
         profile = NoiseProfileAnalysis.build_profile( ...
             obj.Config.actuators, inputLevels, settings);
+        end
+
+        function result = run(obj)
+        settings = obj.build_settings();
+        profile = obj.plan();
+        inputLevels = profile.BaseInputLevels;
         obj.print_acquisition_summary(inputLevels, settings);
 
         rawRun = obj.AcquireRun( ...

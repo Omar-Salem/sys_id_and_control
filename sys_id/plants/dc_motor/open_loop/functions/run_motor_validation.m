@@ -25,15 +25,13 @@ workflowTimer = tic;
 try
     %% Stage 1: output sanity for each measured velocity.
     currentStage = "OutputSanity";
-    result.OutputSanity = run_stage( ...
-        cfg, protocol, outputIndices, @capture_run, options, ...
-        @(channelCfg, channelProtocol, readRun, channel) ...
-            run(OutputSanityAnalysis(channelCfg, channelProtocol, readRun)));
+    result.OutputSanity = run_output_sanity(cfg, protocol, outputIndices, @capture_run, options);
 
-    %% Stage 2: fit each velocity response to the same motor step.
+    %% Stage 2: fit each velocity response to its configured motor step.
     currentStage = "SystemDynamics";
     result.SystemDynamics = run_stage( ...
         cfg, protocol, outputIndices, @capture_run, options, ...
+        @plan_system_dynamics, ...
         @(channelCfg, channelProtocol, readRun, channel) ...
             run_system_dynamics(channelCfg, channelProtocol, readRun));
 
@@ -52,6 +50,8 @@ try
     currentStage = "NoiseProfile";
     result.NoiseProfile = run_stage( ...
         cfg, protocol, outputIndices, @capture_run, options, ...
+        @(channelCfg, channelProtocol, channel) plan(NoiseProfileAnalysis( ...
+            DcMotorNoiseProfilePolicy(), channelCfg, channelProtocol, result.SystemDynamics(channel), acquireRun)), ...
         @(channelCfg, channelProtocol, readRun, channel) run(NoiseProfileAnalysis( ...
             DcMotorNoiseProfilePolicy(), channelCfg, channelProtocol, result.SystemDynamics(channel), readRun)));
     noiseFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
@@ -73,10 +73,12 @@ try
     sharedDynamics = struct('BandwidthHz', max([result.SystemDynamics.BandwidthHz]), ...
         'SettlingTime', max([result.SystemDynamics.SettlingTime]));
 
-    %% Stage 5: repeat the same two-tone command on the selected motors.
+    %% Stage 5: repeat two-tone commands within each motor's configured limits.
     currentStage = "Repeatability";
     result.Repeatability = run_stage( ...
         cfg, protocol, outputIndices, @capture_run, options, ...
+        @(channelCfg, channelProtocol, channel) plan(RepeatabilityAnalysis( ...
+            TwoToneRepeatabilityPolicy(), channelCfg, channelProtocol, sharedDynamics, acquireRun)), ...
         @(channelCfg, channelProtocol, readRun, channel) run(RepeatabilityAnalysis( ...
             TwoToneRepeatabilityPolicy(), channelCfg, channelProtocol, sharedDynamics, readRun)));
 
@@ -114,11 +116,6 @@ if numel(outputIndices) ~= numel(actuatorIndices) || isempty(actuatorIndices) ||
     error('MotorValidation:InvalidChannelPairs', ...
         'Choose one distinct operational velocity output per selected actuator; indices must be distinct and in range.');
 end
-limits = signals.ActuatorInput.configured_input_limits(cfg.actuators(actuatorIndices));
-if any(limits ~= limits(1, :), 'all')
-    error('MotorValidation:UnequalActuatorLimits', ...
-        'Simultaneous motor validation requires equal actuator command limits.');
-end
 end
 
 function cfg = channel_config(cfg, outputIndices, actuatorIndices, channel)
@@ -126,18 +123,120 @@ cfg.actuators = cfg.actuators(actuatorIndices(channel));
 cfg.outputs = cfg.outputs(outputIndices(channel));
 end
 
-function results = run_stage(cfg, protocol, outputIndices, acquireRun, options, analyze)
+function results = run_output_sanity(cfg, protocol, outputIndices, acquireRun, options)
+channelCount = numel(outputIndices);
+analyses = cell(1, channelCount);
+plans = cell(1, channelCount);
+for channel = 1:channelCount
+    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+    analyses{channel} = OutputSanityAnalysis(channelCfg);
+    plans{channel} = analyses{channel}.plan();
+end
+commands = zeros(numel(plans{1}.InputVector), numel(cfg.actuators));
+fprintf('\n===================================================\n');
+fprintf('    OUTPUT SANITY ACQUISITION\n');
+fprintf('===================================================\n');
+fprintf('MCU endpoint: %s:%d\n', acquisition.Firmware.describe_mcu_endpoint(cfg.mcu), cfg.mcu.port);
+fprintf('Selected motors run simultaneously. Command levels for this test:\n');
+for channel = 1:channelCount
+    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+    inputPlan = plans{channel};
+    if numel(inputPlan.InputVector) ~= size(commands, 1)
+        error('MotorValidation:ExperimentTimingMismatch', 'Motor experiments must have the same sample count.');
+    end
+    commands(:, options.ActuatorIndices(channel)) = inputPlan.InputVector;
+    fprintf('  %s -> %s (%s):\n    %s\n', ...
+        string(channelCfg.actuators.name), string(channelCfg.outputs.name), string(channelCfg.actuators.units), ...
+        strjoin(compose('%.4g', inputPlan.InputLevels), ' -> '));
+end
+fprintf('Sample rate: %.2f Hz | Plateau duration: %.2f s | Steady window: final %.0f%%\n', ...
+    cfg.mcu.sampleRateHz, plans{1}.PlateauDurationSeconds, 100 * plans{1}.SteadyWindowFraction);
+fprintf('Acquiring...\n');
+commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands);
+hardwareRun = acquireRun(cfg, protocol, commands, "output sanity staircase");
+acquisition.RunValidator.validate_acquisition(hardwareRun, commands, protocol, cfg.mcu.sampleRateHz, "output sanity staircase");
+fprintf('Acquisition complete.\n');
+channelResults = cell(1, channelCount);
+groupedFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
+for channel = 1:channelCount
+    rawRun = hardwareRun;
+    if numel(cfg.actuators) > 1 || outputIndices(channel) ~= 1
+        rawRun.u = rawRun.u(:, options.ActuatorIndices(channel));
+        rawRun.y = rawRun.y(:, outputIndices(channel));
+    end
+    previousFigures = findall(groot, 'Type', 'figure');
+    figureCleanup = onCleanup(@() organize_new_figures(previousFigures, options.Label, ...
+        string(cfg.outputs(outputIndices(channel)).name), groupedFigures, channel, channelCount));
+    channelResults{channel} = analyses{channel}.analyze(rawRun);
+    clear figureCleanup;
+end
+results = [channelResults{:}];
+fprintf('\n===================================================\n');
+fprintf('    OUTPUT SANITY RESULTS\n');
+fprintf('===================================================\n');
+rowNames = {'Status', 'Finite samples', 'Signal not stuck', 'Plausible sample delta', ...
+    'Follows input', 'Gain', 'R squared', 'Steady noise band / response', 'Minimum steady coverage'};
+comparison = strings(numel(rowNames), channelCount);
+for channel = 1:channelCount
+    result = results(channel);
+    checks = result.Checks;
+    metrics = result.Metrics;
+    comparison(:, channel) = [string(reporting.StatusText.pass_fail(result.Passed)); ...
+        compose('%d/%d', metrics.FiniteOutputCount, metrics.OutputSampleCount); ...
+        string(reporting.StatusText.pass_fail(checks.SignalNotStuck)); ...
+        string(reporting.StatusText.pass_fail(checks.DeltaPlausible)); ...
+        string(reporting.StatusText.pass_fail(checks.ProportionalResponse)); ...
+        compose('%.4g %s/%s', metrics.Gain, string(cfg.outputs(outputIndices(channel)).units), ...
+            string(cfg.actuators(options.ActuatorIndices(channel)).units)); ...
+        compose('%.3f', metrics.ResponseRSquared); ...
+        compose('%.2f%%', 100 * metrics.SteadyNoiseBandRatio); ...
+        compose('%.2f%%', 100 * metrics.MinimumSteadyThreeSigmaCoverage)];
+end
+disp(array2table(comparison, 'RowNames', rowNames, ...
+    'VariableNames', cellstr(string({cfg.outputs(outputIndices).name}))));
+failedChannel = find(~[results.Passed], 1);
+if ~isempty(failedChannel)
+    error('OutputSanity:ChecksFailed', '%s: %s -> %s (actuator %d, output %d): Output sanity failed. See comparison above.', ...
+        options.Label, string(cfg.actuators(options.ActuatorIndices(failedChannel)).name), ...
+        string(cfg.outputs(outputIndices(failedChannel)).name), ...
+        options.ActuatorIndices(failedChannel), outputIndices(failedChannel));
+end
+end
+
+function results = run_stage(cfg, protocol, outputIndices, acquireRun, options, planInput, analyze)
 % Acquire each experiment once, then analyze its paired output columns.
 rawRuns = cell(0, 1);
 channelResults = cell(1, numel(outputIndices));
 groupedFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
+plannedInputs = cell(1, numel(outputIndices));
+for channel = 1:numel(outputIndices)
+    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+    channelProtocol = acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators, channelCfg.outputs);
+    inputPlan = planInput(channelCfg, channelProtocol, channel);
+    plannedInputs{channel} = inputPlan.InputVector(:);
+end
+if numel(unique(cellfun(@numel, plannedInputs))) ~= 1
+    error('MotorValidation:ExperimentTimingMismatch', 'Motor experiments must have the same sample count.');
+end
+fprintf('\n%s Acquisition plan: all selected motors run together.\n', options.Label);
+for channel = 1:numel(outputIndices)
+    actuator = cfg.actuators(options.ActuatorIndices(channel));
+    fprintf('  %s -> %s: planned command range %.4g to %.4g %s\n', ...
+        string(actuator.name), string(cfg.outputs(outputIndices(channel)).name), ...
+        min(plannedInputs{channel}), max(plannedInputs{channel}), string(actuator.units));
+end
 for channel = 1:numel(outputIndices)
     runIndex = 0;
     channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
     channelProtocol = acquisition.Firmware.build_firmware_protocol_contract( ...
         channelCfg.actuators, channelCfg.outputs);
     outputName = string(channelCfg.outputs.name);
-    fprintf('\n%s Validating %s -> %s\n', options.Label, string(channelCfg.actuators.name), outputName);
+    if channel == 1
+        fprintf('\nAcquiring all selected motors; analyzing %s -> %s\n', ...
+            string(channelCfg.actuators.name), outputName);
+    else
+        fprintf('\nAnalyzing recorded data: %s -> %s\n', string(channelCfg.actuators.name), outputName);
+    end
     previousFigures = findall(groot, 'Type', 'figure');
     figureCleanup = onCleanup(@() organize_new_figures( ...
         previousFigures, options.Label, outputName, groupedFigures, channel, numel(outputIndices)));
@@ -166,7 +265,7 @@ results = [channelResults{:}];
         runIndex = runIndex + 1;
         if channel == 1
             commands = zeros(numel(appliedInput), numel(cfg.actuators));
-            commands(:, options.ActuatorIndices) = repmat(appliedInput(:), 1, numel(options.ActuatorIndices));
+            commands(:, options.ActuatorIndices) = [plannedInputs{:}];
             commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands);
             hardwareRun = acquireRun(cfg, protocol, commands, runName);
             acquisition.RunValidator.validate_acquisition( ...
@@ -176,7 +275,7 @@ results = [channelResults{:}];
         if runIndex > numel(rawRuns) || ...
                 ~isequal(rawRuns{runIndex}.u(:, options.ActuatorIndices(channel)), appliedInput(:))
             error('MotorValidation:SharedCommandMismatch', ...
-                'Motor channels must request the same simultaneous experiment commands.');
+                'Requested motor commands must match that motor''s planned experiment.');
         end
         rawRun = rawRuns{runIndex};
         % Preserve existing single-motor raw diagnostics as well as its primary
@@ -191,6 +290,16 @@ end
 function results = run_output_range(cfg, protocol, outputIndices, acquireRun, options, dynamics)
 channelCount = numel(outputIndices);
 fullRuns = cell(0, 1);
+inputLevels = cell(1, channelCount);
+for channel = 1:channelCount
+    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+    channelProtocol = acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators, channelCfg.outputs);
+    analysis = OutputRangeAnalysis(DcMotorOutputRangePolicy(), channelCfg, channelProtocol, dynamics, acquireRun);
+    inputLevels{channel} = analysis.plan();
+end
+if numel(unique(cellfun(@numel, inputLevels))) ~= 1
+    error('MotorValidation:ExperimentCountMismatch', 'Motor output ranges must have the same number of command levels.');
+end
 firstCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, 1);
 firstProtocol = acquisition.Firmware.build_firmware_protocol_contract(firstCfg.actuators, firstCfg.outputs);
 analysis = OutputRangeAnalysis(DcMotorOutputRangePolicy(), firstCfg, firstProtocol, dynamics, @capture);
@@ -212,6 +321,10 @@ for channel = 1:channelCount
     end
     outputSegments = cellfun(@signals.RunData.primary_output, channelData.RawRuns, 'UniformOutput', false);
     channelData.MeasuredOutput = vertcat(outputSegments{:});
+    inputSegments = cellfun(@(rawRun) rawRun.u(:), channelData.RawRuns, 'UniformOutput', false);
+    channelData.MeasuredInput = vertcat(inputSegments{:});
+    channelData.Staircase.InputVector = channelData.MeasuredInput;
+    channelData.Staircase.InputValues = inputLevels{channel};
     outputName = string(channelCfg.outputs.name);
     fprintf('\n%s Output range results: %s -> %s\n', ...
         options.Label, string(channelCfg.actuators.name), outputName);
@@ -226,7 +339,10 @@ results = [channelResults{:}];
 
     function rawRun = capture(~, ~, appliedInput, runName)
         commands = zeros(numel(appliedInput), numel(cfg.actuators));
-        commands(:, options.ActuatorIndices) = repmat(appliedInput(:), 1, channelCount);
+        levelIndex = numel(fullRuns) + 1;
+        for motor = 1:channelCount
+            commands(:, options.ActuatorIndices(motor)) = inputLevels{motor}(levelIndex);
+        end
         commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands);
         rawRun = acquireRun(cfg, protocol, commands, runName);
         acquisition.RunValidator.validate_acquisition(rawRun, commands, protocol, cfg.mcu.sampleRateHz, runName);
@@ -262,11 +378,19 @@ for sourceFigure = newFigures.'
     motorPanel = uipanel(groupedFigure, 'Title', outputName, ...
         'Units', 'normalized', 'Position', [(channel - 1) / channelCount, 0, 1 / channelCount, 1]);
     children = sourceFigure.Children;
+    legends = arrayfun(@(child) isa(child, 'matlab.graphics.illustration.Legend'), children);
+    children = [children(~legends); children(legends)];
     for child = children.'
         child.Parent = motorPanel;
     end
     delete(sourceFigure);
 end
+end
+
+function candidate = plan_system_dynamics(cfg, protocol, ~)
+planner = SystemDynamicsPlanner(DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
+inputPlan = planner.run();
+candidate = inputPlan.Candidates(1);
 end
 
 function result = run_system_dynamics(cfg, protocol, acquireRun)

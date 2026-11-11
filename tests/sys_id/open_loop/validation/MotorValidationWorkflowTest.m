@@ -56,7 +56,9 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         testCase.verifyEqual(sort(string({panels.Title})), ...
             sort(string({cfg.outputs(selected).name})));
         for panel = panels.'
-            testCase.verifyNumElements(findall(panel, 'Type', 'axes'), 2);
+            axesHandle = findall(panel, 'Type', 'axes');
+            testCase.assertNumElements(axesHandle, 1);
+            testCase.verifyNumElements(axesHandle.YAxis, 2);
         end
         testCase.verifyEqual(calls, repmat(calls(1), 1, 3));
 
@@ -66,9 +68,6 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
                 testCase.assertEqual(size(commands, 2), 2);
                 inactive = setdiff(1:2, selected);
                 testCase.assertEqual(commands(:, inactive), zeros(size(commands, 1), numel(inactive)));
-                if numel(selected) == 2
-                    testCase.assertEqual(commands(:, 1), commands(:, 2));
-                end
                 rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, calls(caseIndex));
                 % The stopped wheel must not be subjected to a "not stuck" gate.
                 rawRun.y(:, inactive) = 0;
@@ -98,12 +97,19 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         end
 
         function bothMotorsShareAcquisitionsAndKeepIndependentResults(testCase)
-        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json'); %#ok<NASGU> Used by evalc.
+        cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json');
+        cfg.actuators(2).lowerLimit = round(cfg.actuators(1).lowerLimit / 2);
+        cfg.actuators(2).upperLimit = round(cfg.actuators(1).upperLimit / 2);
         calls = 0;
         result = [];
         captured = evalc('result = run_motor_validation(cfg, [1 2], @simulate);');
         testCase.verifySubstring(captured, 'motorAVelocity');
         testCase.verifySubstring(captured, 'motorBVelocity');
+        testCase.verifyNumElements(strfind(captured, 'OUTPUT SANITY ACQUISITION'), 1);
+        testCase.verifyNumElements(strfind(captured, 'OUTPUT SANITY RESULTS'), 1);
+        testCase.verifyEmpty(strfind(captured, 'OUTPUT SANITY STAIRCASE'));
+        testCase.verifyLessThan(strfind(captured, 'Acquisition complete.'), ...
+            strfind(captured, 'OUTPUT SANITY RESULTS'));
         testCase.verifyNumElements(strfind(captured, 'OUTPUT RANGE ACQUISITION'), 1);
         testCase.verifyNumElements(strfind(captured, 'PLANT OUTPUT RANGE'), 2);
         rangeRuns = result.RawRuns.OutputRange;
@@ -132,14 +138,22 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         stageRuns = struct2cell(result.RawRuns);
         testCase.verifyEqual(calls, sum(cellfun(@numel, stageRuns)));
         testCase.verifyEqual(calls, 1 + 1 + 1 + 5 + numel(result.RawRuns.OutputRange));
-        testCase.verifyEqual(result.Repeatability(1).AppliedInput, result.Repeatability(2).AppliedInput);
-        testCase.verifyEqual(result.OutputRange(1).DiscoveredInputs, result.OutputRange(2).DiscoveredInputs);
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        for channel = 1:2
+            testCase.verifyEqual(result.OutputRange(channel).DiscoveredInputs([1 end]), limits(channel, :).');
+            rangeInputs = cellfun(@(rawRun) rawRun.u, result.OutputRange(channel).RawRuns, 'UniformOutput', false);
+            testCase.verifyEqual(result.OutputRange(channel).MeasuredInput, vertcat(rangeInputs{:}));
+            testCase.verifyEqual(result.Repeatability(channel).AppliedInput, ...
+                result.RawRuns.Repeatability{1}.u(:, channel));
+        end
 
             function rawRun = simulate(fullCfg, protocol, commands, ~)
                 calls = calls + 1;
                 testCase.assertEqual(size(commands, 2), 2);
                 testCase.assertEqual(protocol.outputColumnCount, numel(cfg.outputs));
-                testCase.assertEqual(commands(:, 1), commands(:, 2));
+                limits = signals.ActuatorInput.configured_input_limits(fullCfg.actuators);
+                testCase.verifyGreaterThanOrEqual(double(min(commands, [], 1)), limits(:, 1).');
+                testCase.verifyLessThanOrEqual(double(max(commands, [], 1)), limits(:, 2).');
                 rawRun = MotorValidationWorkflowTest.simulate_response(fullCfg, commands, calls);
             end
         end
@@ -206,7 +220,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             end
         end
 
-        function invalidMappingsAndLimitsFailBeforeAcquisition(testCase)
+        function invalidMappingsFailBeforeAcquisition(testCase)
         cfg = config.ProjectConfig.build_cfg('sys_id/plants/self_balancing/config.json');
         testCase.verifyError(@() run_motor_validation(cfg, [1 1]), ...
             'MotorValidation:InvalidChannelPairs');
@@ -218,9 +232,6 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             'MotorValidation:InvalidChannelPairs');
         testCase.verifyError(@() run_motor_validation(cfg, [1 2], ActuatorIndices=[2 2]), ...
             'MotorValidation:InvalidChannelPairs');
-        cfg.actuators(2).upperLimit = cfg.actuators(2).upperLimit - 1;
-        testCase.verifyError(@() run_motor_validation(cfg, [1 2]), ...
-            'MotorValidation:UnequalActuatorLimits');
         end
     end
 

@@ -24,12 +24,7 @@ classdef RepeatabilityAnalysis
         obj.SystemDynamics = systemDynamics;
         end
 
-        function result = run(obj, options)
-        arguments
-            obj
-            options.ResultObserver (1, 1) function_handle = @(~) []
-        end
-        cfg = obj.Config;
+        function plan = plan(obj)
         settings = obj.build_settings();
         activeTimeSeconds = (0:settings.SampleTimeSeconds: ...
             (settings.ActiveDurationSeconds - settings.SampleTimeSeconds)).';
@@ -37,6 +32,23 @@ classdef RepeatabilityAnalysis
         resetInput = obj.build_reset_input(settings.ResetDurationSeconds);
         appliedInput = [resetInput; activeInput; resetInput];
         analysisIndices = (numel(resetInput) + 1):(numel(resetInput) + numel(activeInput));
+
+        plan = struct('InputVector', appliedInput, 'ActiveInput', activeInput, ...
+            'ResetInput', resetInput, 'AnalysisIndices', analysisIndices);
+        end
+
+        function result = run(obj, options)
+        arguments
+            obj
+            options.ResultObserver (1, 1) function_handle = @(~) []
+        end
+        cfg = obj.Config;
+        settings = obj.build_settings();
+        plan = obj.plan();
+        activeInput = plan.ActiveInput;
+        resetInput = plan.ResetInput;
+        appliedInput = plan.InputVector;
+        analysisIndices = plan.AnalysisIndices;
         activeSampleCount = numel(activeInput);
 
         obj.print_audit_summary(activeInput, settings, activeSampleCount);

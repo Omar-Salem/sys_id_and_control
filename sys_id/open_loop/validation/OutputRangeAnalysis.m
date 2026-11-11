@@ -24,13 +24,19 @@ classdef OutputRangeAnalysis
         obj.SystemDynamics = systemDynamics;
         end
 
-        function acquiredData = acquire(obj)
+        function inputLevels = plan(obj)
         cfg = obj.Config;
         settings = obj.build_settings();
         inputLevels = signals.ActuatorInput.cast_actuator_input_values( ...
             cfg.actuators, ...
             obj.Policy.input_levels(cfg, settings.InputStepFraction));
         inputLevels = unique(inputLevels(:), "stable");
+        end
+
+        function acquiredData = acquire(obj)
+        cfg = obj.Config;
+        settings = obj.build_settings();
+        inputLevels = obj.plan();
         stopCondition = obj.Policy.stop_condition(cfg);
 
         obj.print_acquisition_summary(inputLevels, settings, stopCondition);
