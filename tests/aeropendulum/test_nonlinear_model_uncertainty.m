@@ -5,7 +5,7 @@ end
 function testKnownFamilySpread(testCase)
 [fit, data, settings] = fixture();
 original = fit;
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 result = estimator.run(fit, data, settings, Simulate=@simulate_gain);
 values = result.CandidateRelativeErrors(:, :, 2);
 verifyEqual(testCase, values(isfinite(values)), .2 * ones(nnz(isfinite(values)), 1), 'AbsTol', 1e-10);
@@ -18,7 +18,7 @@ end
 function testIdenticalModelsHaveZeroSpread(testCase)
 [fit, data, settings] = fixture();
 fit.FamilyFinalists(2).Model = fit.BestModel;
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 result = estimator.run(fit, data, settings, Simulate=@simulate_gain);
 verifyEqual(testCase, result.WorstCaseRelativeError, 0, 'AbsTol', 1e-12);
 end
@@ -28,7 +28,7 @@ function testMeasuredErrorIsReportedSeparately(testCase)
 fit.FamilyFinalists(2).Model = fit.BestModel;
 first = getexp(data.Validation, 1);
 data.Validation = iddata(2.5 * first.InputData, first.InputData, first.Ts);
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 result = estimator.run(fit, data, settings, Simulate=@simulate_gain);
 verifyEqual(testCase, result.WorstCaseRelativeError, .25, 'AbsTol', 1e-10);
 verifyEqual(testCase, max(result.FamilyRelativeErrorEnvelope, [], 'omitnan'), 0, 'AbsTol', 1e-12);
@@ -36,7 +36,7 @@ end
 
 function testAlgorithmDefaultsSupportNormalCall(testCase)
 [fit, data, ~] = fixture();
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 result = estimator.run(fit, data, Simulate=@simulate_gain);
 verifyEqual(testCase, result.WorstCaseRelativeError, .2, 'AbsTol', 1e-10);
 end
@@ -49,7 +49,7 @@ experiment = iddata(2 * u, u, .02);
 data.Training = experiment;
 data.Validation = experiment;
 settings.maximumFrequencyPoints = 2;
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 result = estimator.run(fit, data, settings, Simulate=@simulate_gain);
 verifyEqual(testCase, numel(result.FrequencyRadPerSecond), 2);
 verifyEqual(testCase, result.WorstCaseRelativeError, .2, 'AbsTol', 1e-10);
@@ -58,7 +58,7 @@ end
 function testMissingFamiliesRejected(testCase)
 [fit, data, settings] = fixture();
 fit.FamilyFinalists = fit.FamilyFinalists(1);
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 verifyError(testCase, @() estimator.run(fit, data, settings, Simulate=@simulate_gain), ...
     'ModelUncertainty:InsufficientModelFamilies');
 end
@@ -66,7 +66,7 @@ end
 function testNoInputExcitationRejected(testCase)
 [fit, data, settings] = fixture();
 data.Training = iddata(zeros(256, 1), zeros(256, 1), .02);
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 verifyError(testCase, @() estimator.run(fit, data, settings, Simulate=@simulate_gain), ...
     'ModelUncertainty:InsufficientFrequencyRange');
 end
@@ -74,7 +74,7 @@ end
 function testZeroNominalResponseRejected(testCase)
 [fit, data, settings] = fixture();
 fit.BestModel = 0;
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 verifyError(testCase, @() estimator.run(fit, data, settings, Simulate=@simulate_gain), ...
     'ModelUncertainty:InsufficientFrequencySupport');
 end
@@ -83,7 +83,7 @@ function testSampleTimeMismatchRejected(testCase)
 [fit, data, settings] = fixture();
 first = getexp(data.Validation, 1);
 data.Validation = iddata(first.OutputData, first.InputData, .01);
-estimator = model_fitting.NonlinearModelUncertaintyEstimator();
+estimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
 verifyError(testCase, @() estimator.run(fit, data, settings, Simulate=@simulate_gain), ...
     'ModelUncertainty:InvalidExperiment');
 end

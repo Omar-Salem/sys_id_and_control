@@ -111,7 +111,7 @@ classdef LinearModelSelectionDiagnosticsTest < matlab.unittest.TestCase
             "ValidationRepeatabilityRunCount", 3, ...
             "ResidualSignificanceLevel", 0.01, ...
             "ResidualMaximumLagSamples", 2);
-        selector = model_fitting.LinearModelSelector();
+        selector = model_fitting.linear.LinearModelSelector();
 
         selection = selector.select(candidateRows, settings, 1e-9);
 
@@ -197,6 +197,23 @@ classdef LinearModelSelectionDiagnosticsTest < matlab.unittest.TestCase
         testCase.verifySubstring(selection.Candidates(1).rejectionReasons, "unstable");
         testCase.verifySubstring(selection.Candidates(3).rejectionReasons, "same-sample D");
         testCase.verifyFalse(selection.BestCandidate.ResidualDiagnostics.Available);
+        testCase.verifyEqual(selection.ResidualAdequacy.Status, "Unavailable");
+        end
+
+        function selectedResidualAdequacyDistinguishesMissingInferenceAndStructure(testCase)
+        candidates = testCase.candidate_rows();
+        selector = model_fitting.linear.LinearModelSelector();
+        settings = testCase.settings();
+        selection = selector.select(candidates(2), settings, 1e-9);
+        testCase.verifyEqual(selection.ResidualAdequacy.Status, "NotAssessed");
+        settings.ResidualWhiteNoiseInferenceEnabled = true;
+        candidates(2).ResidualDiagnostics.AutocorrelationValues(:) = 0.9;
+        selection = selector.select(candidates(2), settings, 1e-9);
+        testCase.verifyEqual(selection.ResidualAdequacy.Status, "StructuredResiduals");
+        candidates(2).ResidualDiagnostics.AutocorrelationValues(:) = 0;
+        candidates(2).ResidualDiagnostics.InputResidualCrossCorrelationValues(:) = 0;
+        selection = selector.select(candidates(2), settings, 1e-9);
+        testCase.verifyEqual(selection.ResidualAdequacy.Status, "NoSignificantStructureDetected");
         end
 
         function assertedWhiteNullDetectsSyntheticStructure(testCase)
@@ -211,7 +228,7 @@ classdef LinearModelSelectionDiagnosticsTest < matlab.unittest.TestCase
         end
         settings = testCase.settings();
         settings.ResidualWhiteNoiseInferenceEnabled = true;
-        selector = model_fitting.LinearModelSelector();
+        selector = model_fitting.linear.LinearModelSelector();
         selection = selector.select(candidates, settings, 1e-9);
         diagnostics = [selection.Candidates.ResidualDiagnostics];
         testCase.verifyEqual(diagnostics(1).AutocorrelationSignificantCount, 0);
@@ -284,7 +301,7 @@ classdef LinearModelSelectionDiagnosticsTest < matlab.unittest.TestCase
             end
             settings = testCase.settings();
             settings.ValidationPracticalEquivalenceNrmse = 0.1;
-            selector = model_fitting.LinearModelSelector();
+            selector = model_fitting.linear.LinearModelSelector();
             selection = selector.select(candidates, settings, 1e-9);
             testCase.verifyEqual(selection.BestCandidate.name, names(3));
             testCase.verifyTrue(all([selection.Candidates.GlobalValidationPracticalEquivalent]));
@@ -303,7 +320,7 @@ classdef LinearModelSelectionDiagnosticsTest < matlab.unittest.TestCase
         end
 
         function selection = select_candidates(testCase, candidates)
-        selector = model_fitting.LinearModelSelector();
+        selector = model_fitting.linear.LinearModelSelector();
         selection = selector.select(candidates, testCase.settings(), 1e-9);
         end
 

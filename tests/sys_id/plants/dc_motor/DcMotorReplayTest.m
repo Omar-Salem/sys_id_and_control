@@ -17,7 +17,7 @@ classdef DcMotorReplayTest < matlab.unittest.TestCase
     methods (Test)
         function selectionMatchesSavedDecision(testCase)
         replay = testCase.Replay;
-        selector = model_fitting.LinearModelSelector();
+        selector = model_fitting.linear.LinearModelSelector();
         selected = selector.select(replay.modelFit.Candidates, ...
             replay.modelFit.SelectionSettings, ...
             replay.cfg.controller.robustnessRequirements.directFeedthroughTolerance);

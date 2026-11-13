@@ -75,9 +75,9 @@ classdef (InferiorClasses = {?iddata}) DelayedNonlinearModel
     methods (Static)
         function model = fit(data, initialModel, delaySamples, options)
         experiment = getexp(data,1);
-        template = model_fitting.DelayedNonlinearModel(initialModel, delaySamples, experiment.Ts);
+        template = model_fitting.non_linear.DelayedNonlinearModel(initialModel, delaySamples, experiment.Ts);
         plant = nlgreyest(template.delayed_input(data), initialModel, options);
-        model = model_fitting.DelayedNonlinearModel(plant, delaySamples, experiment.Ts);
+        model = model_fitting.non_linear.DelayedNonlinearModel(plant, delaySamples, experiment.Ts);
         end
     end
 end

@@ -6,7 +6,7 @@ function testCachedCandidatesAreNotRefitted(testCase)
 spec=struct('Name',"cached",'Family',"fixture",'Fit',@(~) error('Fixture:UnexpectedFit','Must reuse checkpoint.'));
 cached=struct('State',"Failed",'Failure',struct('Name',"cached",'Message',"saved outcome"));
 settings=struct('MinimumValidationFitPercent',0,'ResidualMaximumLagSamples',5);
-[outcomes,~]=model_fitting.NonlinearCandidateExecutor.run(spec,[],[],settings,false, ...
+[outcomes,~]=model_fitting.non_linear.NonlinearCandidateExecutor.run(spec,[],[],settings,false, ...
     InitialOutcomes={cached},MaximumCandidateSeconds=1);
 verifyEqual(testCase,outcomes,{cached});
 end
@@ -40,7 +40,7 @@ specs=[struct('Name',"fast",'Family',"fixture",'Fit',@delayed_fast_model), ...
  struct('Name',"queued",'Family',"fixture",'Fit',@queued_model)];
 settings=struct('MinimumValidationFitPercent',0,'ResidualMaximumLagSamples',5);
 completed=cell(3,1);
-outcomes=model_fitting.NonlinearCandidateExecutor.run(specs,data,data,settings,true, ...
+outcomes=model_fitting.non_linear.NonlinearCandidateExecutor.run(specs,data,data,settings,true, ...
     MaximumCandidateSeconds=8,Completed=@record);
 verifyEqual(testCase,outcomes{1}.State,"Accepted");
 verifyEqual(testCase,outcomes{2}.State,"Failed");

@@ -125,7 +125,7 @@ try
         systemDynamics.InputDelay, 100*systemDynamics.ConfidenceLevel, ...
         systemDynamics.InputDelayLowerConfidence, systemDynamics.InputDelayUpperConfidence, ...
         mat2str(delaySamples), numel(delaySamples));
-    modelFitter = model_fitting.NonlinearModelComparison();
+    modelFitter = model_fitting.non_linear.NonlinearModelComparison();
     selectionSettings = struct('MinimumValidationFitPercent', settings.minimumValidationFitPercent, ...
         'ResidualMaximumLagSamples', settings.residualMaximumLagSamples);
     signature = struct('Training', training, 'Validation', validation, 'Config', cfg, ...
@@ -173,7 +173,7 @@ try
     resid(test, best_model);
 
     %% Stage 6: estimate plant uncertainty across the identified frequency band.
-    uncertaintyEstimator = model_fitting.NonlinearModelUncertaintyEstimator();
+    uncertaintyEstimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
     modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
     save(outputPath, "modelUncertainty", "worst_case_relative_model_error", "-append");
@@ -193,7 +193,7 @@ checkpointPath = fullfile(plantRoot, 'data', ...
 signature.Names = string({specifications.Name});
 checkpoint = execution.CandidateCheckpoint(checkpointPath, signature, numel(specifications));
 fprintf('Delay refinement round %d; checkpoint: %s\n', searchRound, checkpointPath);
-[outcomes, executionMode] = model_fitting.NonlinearCandidateExecutor.run( ...
+[outcomes, executionMode] = model_fitting.non_linear.NonlinearCandidateExecutor.run( ...
     specifications, training, validation, settings, true, ...
     InitialOutcomes=checkpoint.Outcomes, Completed=@(index,outcome) checkpoint.completed(index,outcome));
 end

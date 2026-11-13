@@ -25,7 +25,7 @@ classdef NonlinearCandidateExecutor
         observer = options.Completed;
         mode = "Serial";
         useWorkers = useParallel && ~isempty(pending) && ...
-            (count>1 || isfinite(options.MaximumCandidateSeconds)) && model_fitting.NonlinearCandidateExecutor.parallel_available();
+            (count>1 || isfinite(options.MaximumCandidateSeconds)) && model_fitting.non_linear.NonlinearCandidateExecutor.parallel_available();
         if useWorkers
             mode = "Parallel";
             queue = parallel.pool.DataQueue;
@@ -39,7 +39,7 @@ classdef NonlinearCandidateExecutor
             error('NonlinearComparison:TimeoutRequiresProcessPool', ...
                 'A finite candidate runtime limit requires an available process pool and parallel execution.');
         end
-        evaluate=@(index) model_fitting.NonlinearCandidateExecutor.fit( ...
+        evaluate=@(index) model_fitting.non_linear.NonlinearCandidateExecutor.fit( ...
             specifications(index),training,validation,settings,seeds(index),progress);
         limit=options.MaximumCandidateSeconds;
         failed=@(index,message) struct('State',"Failed",'Row',[], ...

@@ -17,9 +17,29 @@ verifyFalse(testCase, any(result.CheckTable.OverallCheck == "FAIL"));
 verifyEqual(testCase, result.EstimatedOrder, 1);
 verifyTrue(testCase, all(result.CandidateOrders >= 1));
 verifyClass(testCase, result.OrderDiscoveryModel, 'idss');
-verifyEqual(testCase, result.HankelRows, 2*result.EstimatedOrder);
+verifyEqual(testCase, result.HankelRows, 2*max(result.CandidateOrders));
 verifyEqual(testCase, numel(unique(cellfun(@range, data.Validation.InputData))), 1);
 verifyNotEqual(testCase, data.Extrapolation.InputData{1}(1), data.Extrapolation.InputData{1}(2));
+end
+
+function testRichnessCoversOrdersAboveTheDominantOrder(testCase)
+[data, dynamics] = fixture();
+for name = ["Training", "Validation", "Extrapolation"]
+    dataset = data.(name);
+    inputs = dataset.InputData;
+    outputs = dataset.OutputData;
+    for experiment = 1:numel(inputs)
+        outputs{experiment} = filter([0 1], [1 -0.95], inputs{experiment}) + ...
+            filter([0 0.4], [1 0.7], inputs{experiment});
+    end
+    dataset.OutputData = outputs;
+    data.(name) = dataset;
+end
+analysis = DataRichnessAnalysis();
+result = analysis.run(data, dynamics);
+verifyGreaterThan(testCase, max(result.CandidateOrders), result.EstimatedOrder);
+verifyEqual(testCase, result.HankelRows, 2 * max(result.CandidateOrders));
+verifyEqual(testCase, result.CheckTable.HankelRows, repmat(result.HankelRows, 3, 1));
 end
 
 function testConstantValidationStillFails(testCase)

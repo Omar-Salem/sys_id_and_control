@@ -288,7 +288,7 @@ still checkpointed.
    heuristic. This interval is conditional on the step model, not a guarantee
    across all operating points. Bounds and samples are retained in `modelFit.DelaySearch`.
    EOM candidates preserve the continuous `idnlgrey` plant inside
-   `model_fitting.DelayedNonlinearModel`. Its stored `DelaySamples` and `InputDelay`
+   `model_fitting.non_linear.DelayedNonlinearModel`. Its stored `DelaySamples` and `InputDelay`
    apply the same zero-padded transport delay during fitting, comparison,
    simulation and residual analysis, independently for each experiment. Outputs
    are never shifted or cropped; zero prehistory represents motor off in the
@@ -549,7 +549,7 @@ persists each recording before validation, preserving evidence on failure.
 
 Model fitting is orchestrated in stage 6 of `run_aeropendulum_open_loop`: it
 prepares equilibrium calibration and measured delay candidates, creates the
-checkpoint and invokes the shared `model_fitting.NonlinearModelComparison`.
+checkpoint and invokes the shared `model_fitting.non_linear.NonlinearModelComparison`.
 `AeropendulumModelCandidates` defines only plant-specific candidate structures
 and source identity; it does not run a separate fitting pipeline.
 

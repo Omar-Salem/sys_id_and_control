@@ -18,7 +18,7 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         existingFigures = findall(groot, 'Type', 'figure');
         cleanupFigures = onCleanup(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
         set(groot, 'DefaultFigureVisible', 'off');
-        fitter = model_fitting.LinearModelFitter(); %#ok<NASGU>
+        fitter = model_fitting.linear.LinearModelFitter(); %#ok<NASGU>
         dynamics = struct('InputDelay', 0.01, 'InputDelayLowerConfidence', 0, ...
             'InputDelayUpperConfidence', 0.08); %#ok<NASGU> Used by evalc.
         captured = evalc("result = fitter.run(identification, struct('CandidateOrders', 1), dynamics, settings, 1e-9);");
@@ -48,9 +48,38 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         testCase.verifyEqual(numel(setdiff(findall(groot, 'Type', 'figure'), existingFigures)), 5);
         end
 
+        function failedEstimationsRemainInTheSavedCandidateReport(testCase)
+        rng(86);
+        input = randn(200, 1);
+        output = filter([0 0.2], [1 -0.7], input);
+        data = iddata(output, input, 0.01);
+        data = merge(data, data);
+        identification = struct('Training', data, 'Validation', data, 'Extrapolation', data, ...
+            'Profile', struct('MaximumExcitationHz', 10, 'SampleTimeSeconds', 0.01));
+        dynamics = struct('InputDelay', 0.01, 'InputDelayLowerConfidence', 0.01, 'InputDelayUpperConfidence', 0.01);
+        settings = struct('MinimumValidationFitPercent', 70, 'ResidualSignificanceLevel', 0.01, ...
+            'ResidualMaximumLagSamples', 12);
+        previousVisibility = get(groot, 'DefaultFigureVisible');
+        restoreVisibility = onCleanup(@() set(groot, 'DefaultFigureVisible', previousVisibility));
+        existingFigures = findall(groot, 'Type', 'figure');
+        cleanupFigures = onCleanup(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
+        set(groot, 'DefaultFigureVisible', 'off');
+        fitter = model_fitting.linear.LinearModelFitter();
+        % Deliberately invalid structures exercise estimator failure recording.
+        captured = evalc("result = fitter.run(identification, struct('CandidateOrders', [1 -1]), dynamics, settings, 1e-9);");
+        testCase.verifySubstring(captured, 'Failed');
+        testCase.assertNotEmpty(result.Failures);
+        testCase.verifyTrue(all(strlength([result.Failures.FitFailure]) > 0));
+        testCase.verifyTrue(all([result.Failures.screenStatus] == "REJECT"));
+        testCase.verifyTrue(all(ismember(string({result.Failures.name}), result.CandidateReport.Candidate)));
+        testCase.verifyEqual(height(result.CandidateReport), numel(result.Candidates));
+        testCase.verifyGreaterThan(result.BestCandidate.ValidationMeanFitPercent, 95);
+        testCase.verifyEqual(result.ResidualAdequacy.Status, "NotAssessed");
+        end
+
         function familySpreadPreservesFrequencyGridAndEnvelope(testCase)
         [fit, identification] = testCase.spread_inputs();
-        estimator = model_fitting.LinearModelUncertaintyEstimator();
+        estimator = model_fitting.linear.LinearModelUncertaintyEstimator();
         result = estimator.run(fit, identification);
         testCase.verifyEqual(result.FrequencyRadPerSecond, 2*pi*(1:10).', 'AbsTol', 1e-12);
         testCase.verifyEqual(result.NyquistRadPerSecond, 100*pi, 'AbsTol', 1e-12);
@@ -62,7 +91,7 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
 
         function unsupportedSpreadInputsFailExplicitly(testCase)
         [fit, identification] = testCase.spread_inputs();
-        estimator = model_fitting.LinearModelUncertaintyEstimator();
+        estimator = model_fitting.linear.LinearModelUncertaintyEstimator();
         oneFamily = fit;
         oneFamily.FamilyFinalists = fit.FamilyFinalists(1);
         testCase.verifyError(@() estimator.run(oneFamily, identification), ...

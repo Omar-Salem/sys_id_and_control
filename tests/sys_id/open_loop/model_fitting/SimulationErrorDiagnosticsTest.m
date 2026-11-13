@@ -33,7 +33,7 @@ classdef SimulationErrorDiagnosticsTest < matlab.unittest.TestCase
         candidates = repmat(testCase.candidate(first), 2, 1);
         candidates(2).name = "different noise model";
         candidates(2).model = second;
-        analyzer = model_fitting.SimulationErrorDiagnostics();
+        analyzer = model_fitting.linear.SimulationErrorDiagnostics();
         result = analyzer.run(candidates, iddata(output, input, 0.01), testCase.settings());
         records = result.Records([result.Records.InitialCondition] == "z");
         testCase.verifyEqual(numel(records), 2);
@@ -103,7 +103,7 @@ classdef SimulationErrorDiagnosticsTest < matlab.unittest.TestCase
         testCase.verifyFalse(any(result.Summary.SpectrumAvailable));
         testCase.verifyTrue(all(strlength(result.Summary.CorrelationFailure) > 0));
         candidate = testCase.candidate(nan);
-        analyzer = model_fitting.SimulationErrorDiagnostics();
+        analyzer = model_fitting.linear.SimulationErrorDiagnostics();
         result = analyzer.run(candidate, iddata(input, input, 0.01), testCase.settings());
         testCase.verifyEmpty(result.Records);
         testCase.verifyEqual(height(result.Failures), 2);
@@ -112,7 +112,7 @@ classdef SimulationErrorDiagnosticsTest < matlab.unittest.TestCase
 
     methods (Access = private)
         function result = investigate(testCase, model, data)
-        analyzer = model_fitting.SimulationErrorDiagnostics();
+        analyzer = model_fitting.linear.SimulationErrorDiagnostics();
         result = analyzer.run(testCase.candidate(model), data, testCase.settings());
         end
 

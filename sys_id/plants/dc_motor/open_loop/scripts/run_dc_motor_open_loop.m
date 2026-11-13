@@ -47,7 +47,7 @@ try
     DataRichnessAnalysis.require_usable(richness);
 
     %% Stage 5: fit and rank linear model candidates.
-    modelFitter = model_fitting.LinearModelFitter();
+    modelFitter = model_fitting.linear.LinearModelFitter();
     selectionConfig = cfg.identification.modelSelection;
     modelSelectionSettings = struct( ...
         "MinimumValidationFitPercent", selectionConfig.minimumValidationFitPercent, ...
@@ -60,7 +60,7 @@ try
     best_model = modelFit.BestModel;
 
     %% Stage 6: estimate plant uncertainty across the identified frequency band.
-    uncertaintyEstimator = model_fitting.LinearModelUncertaintyEstimator();
+    uncertaintyEstimator = model_fitting.linear.LinearModelUncertaintyEstimator();
     modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
 

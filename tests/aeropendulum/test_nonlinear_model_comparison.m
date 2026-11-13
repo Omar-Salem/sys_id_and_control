@@ -11,7 +11,7 @@ specifications = [struct('Name', "correct", 'Family', "transfer-function", ...
     'Fit', @(data) other), struct('Name', "broken", 'Family', "test", ...
     'Fit', @(data) fail_fit(data))];
 initialRandomState = rng;
-fitter = model_fitting.NonlinearModelComparison();
+fitter = model_fitting.non_linear.NonlinearModelComparison();
 result = fitter.run(specifications, training, validation, test);
 verifyEqual(testCase, result.BestCandidateName, "correct");
 verifyEqual(testCase, numel(result.Candidates)+numel(result.RejectedCandidates), 2);
@@ -25,7 +25,7 @@ function testAllFailuresAreExplicit(testCase)
 [~, ~, data, ~] = fixture();
 specification = struct('Name', "broken", 'Family', "test", ...
     'Fit', @(data) fail_fit(data));
-fitter = model_fitting.NonlinearModelComparison();
+fitter = model_fitting.non_linear.NonlinearModelComparison();
 verifyError(testCase, @() fitter.run(specification, data, data, data), ...
     'NonlinearComparison:NoCandidates');
 end
@@ -52,7 +52,7 @@ specifications=AeropendulumModelCandidates.candidates(2,struct('maximumFitIterat
 for index=1:numel(specifications)
     specifications(index).Fit=@(~) good;
 end
-result=model_fitting.NonlinearModelComparison().run(specifications,data,data,data, ...
+result=model_fitting.non_linear.NonlinearModelComparison().run(specifications,data,data,data, ...
     struct('MinimumValidationFitPercent',0,'ResidualMaximumLagSamples',10),UseParallel=false);
 families=string({result.FamilyFinalists.Family});
 verifyEqual(testCase,numel(families),6);
@@ -64,7 +64,7 @@ function testAllBelowBaselineCandidatesAreRejected(testCase)
 [~, bad, data, ~] = fixture();
 bad = idtf(1000, [1 -.8], .02);
 spec = struct('Name', "bad", 'Family', "transfer-function", 'Fit', @(~) bad);
-fitter = model_fitting.NonlinearModelComparison();
+fitter = model_fitting.non_linear.NonlinearModelComparison();
 verifyError(testCase, @() fitter.run(spec, data, data, data), ...
     'NonlinearComparison:NoCandidatesPassedScreening');
 end
@@ -86,7 +86,7 @@ specs = [struct('Name', "simple", 'Family', "static", 'Fit', @(~) simple), ...
     struct('Name', "complex", 'Family', "dynamic", 'Fit', @(~) complex)];
 settings = struct('MinimumValidationFitPercent', 0, 'ResidualMaximumLagSamples', 10, ...
     'ValidationPracticalEquivalenceNrmse', 0);
-fitter = model_fitting.NonlinearModelComparison();
+fitter = model_fitting.non_linear.NonlinearModelComparison();
 exact = fitter.run(specs, data, data, data, settings);
 verifyEqual(testCase, exact.BestCandidateName, "complex");
 settings.ValidationPracticalEquivalenceNrmse = .05;
@@ -115,7 +115,7 @@ function testCandidateSeedsAreRepeatableAndDoNotAlterCallerRandomState(testCase)
 specs = [struct('Name',"random A",'Family',"test",'Fit',@random_fit), ...
     struct('Name',"random B",'Family',"test",'Fit',@random_fit)];
 settings = struct('MinimumValidationFitPercent',-1e10,'ResidualMaximumLagSamples',10);
-fitter = model_fitting.NonlinearModelComparison();
+fitter = model_fitting.non_linear.NonlinearModelComparison();
 state = rng;
 first = fitter.run(specs,data,data,data,settings,UseParallel=false);
 verifyEqual(testCase,rng,state);
@@ -133,7 +133,7 @@ specs = [struct('Name',"random A",'Family',"test",'Fit',@random_fit), ...
     struct('Name',"random B",'Family',"test",'Fit',@random_fit), ...
     struct('Name',"failure",'Family',"test",'Fit',@fail_fit)];
 settings = struct('MinimumValidationFitPercent',-1e10,'ResidualMaximumLagSamples',10);
-fitter = model_fitting.NonlinearModelComparison();
+fitter = model_fitting.non_linear.NonlinearModelComparison();
 serial = fitter.run(specs,data,data,data,settings,UseParallel=false);
 parallel = fitter.run(specs,data,data,data,settings,UseParallel=true);
 verifyEqual(testCase,parallel.ExecutionMode,"Parallel");
@@ -154,13 +154,13 @@ settings = struct('MinimumValidationFitPercent',-1e10,'ResidualMaximumLagSamples
 path = [tempname,'.mat'];
 cleanup = onCleanup(@() delete(path)); %#ok<NASGU>
 observer = @(index,outcome) save_observed(path,index,outcome);
-[outcomes,mode] = model_fitting.NonlinearCandidateExecutor.run( ...
+[outcomes,mode] = model_fitting.non_linear.NonlinearCandidateExecutor.run( ...
     spec,data,data,settings,false,Completed=observer,RandomSeeds=17);
 saved = load(path);
 verifyEqual(testCase,saved.index,1);
 verifyEqual(testCase,saved.outcome.RandomSeed,17);
 verifyEqual(testCase,saved.outcome.Row.Validation,outcomes{1}.Row.Validation);
-selection = model_fitting.NonlinearModelComparison().select( ...
+selection = model_fitting.non_linear.NonlinearModelComparison().select( ...
     outcomes,data,[],settings,mode,EvaluateTest=false);
 verifyEqual(testCase,selection.CandidateRandomSeeds,17);
 verifyEqual(testCase,selection.BestCandidateName,"resumed");
@@ -194,7 +194,7 @@ validation = iddata(lsim(tf(truth), input, time), input, 0.02);
 heldOut = iddata(-validation.OutputData, input, 0.02);
 settings = struct('MinimumValidationFitPercent', 0, 'ResidualMaximumLagSamples', 12);
 roundNames = strings(0, 1);
-fitter = model_fitting.NonlinearModelComparison();
+fitter = model_fitting.non_linear.NonlinearModelComparison();
 result = fitter.search_delays(@delay_specifications, [0 1 2 8], @execute_round, ...
     validation, heldOut, settings);
 verifyEqual(testCase, result.DelaySearch.SelectedSamples, 4);
@@ -207,7 +207,7 @@ verifyLessThan(testCase, result.TestMetrics.MeanFitPercent, 0);
 
     function [outcomes, mode] = execute_round(specifications, ~)
         roundNames = [roundNames; string({specifications.Name}).'];
-        [outcomes, mode] = model_fitting.NonlinearCandidateExecutor.run( ...
+        [outcomes, mode] = model_fitting.non_linear.NonlinearCandidateExecutor.run( ...
             specifications, validation, validation, settings, false);
     end
 end
