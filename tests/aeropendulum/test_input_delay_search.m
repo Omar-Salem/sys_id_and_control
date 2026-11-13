@@ -35,3 +35,18 @@ verifyFalse(testCase, model_fitting.InputDelaySearch.report_boundary(4, [0 4 8])
 verifyWarningFree(testCase, @() model_fitting.InputDelaySearch.report_boundary(0, [0 4 8]));
 verifyWarningFree(testCase, @() model_fitting.InputDelaySearch.report_boundary(4, 4));
 end
+
+function testTrainingEvidenceCanExtendBeyondTheProbeInterval(testCase)
+rng(94);
+input = randn(600, 1);
+output = filter([zeros(1, 4) 0.2], [1 -0.7], input);
+data = iddata(output, input, 0.01);
+training = merge(data, data);
+dynamics = struct('InputDelay', 0, 'InputDelayLowerConfidence', 0, ...
+    'InputDelayUpperConfidence', 0, 'SettlingTime', 0.2);
+evidence = model_fitting.InputDelaySearch.plan(dynamics, training, 1);
+verifyEqual(testCase, evidence.ProbeSamples, 0);
+verifyEqual(testCase, evidence.TrainingDelaySamples, [4; 4]);
+verifyTrue(testCase, all(ismember(3:5, evidence.Samples)));
+verifyEqual(testCase, evidence.MaximumDelaySamples, ceil(dynamics.SettlingTime / 0.01));
+end

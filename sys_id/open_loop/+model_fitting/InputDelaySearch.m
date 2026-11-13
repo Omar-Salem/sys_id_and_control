@@ -1,5 +1,38 @@
 classdef InputDelaySearch
     methods (Static)
+        function evidence = plan(dynamics, training, modelOrders)
+        firstExperiment = getexp(training, 1);
+        sampleTimeSeconds = firstExperiment.Ts;
+        probeSamples = model_fitting.InputDelaySearch.from_dynamics(dynamics, sampleTimeSeconds);
+        validateattributes(dynamics.SettlingTime, {'numeric'}, {'scalar','finite','positive'});
+        modelOrder = max(modelOrders);
+        validateattributes(modelOrder, {'numeric'}, {'scalar','integer','positive'});
+        maximumDelay = max(max(probeSamples), ceil(dynamics.SettlingTime / sampleTimeSeconds));
+        experimentCount = numel(training.ExperimentName);
+        inputCount = size(firstExperiment.InputData, 2);
+        outputCount = size(firstExperiment.OutputData, 2);
+        trainingSamples = zeros(experimentCount, outputCount, inputCount);
+        for experimentIndex = 1:experimentCount
+            experiment = getexp(training, experimentIndex);
+            assert(experiment.Ts == sampleTimeSeconds, 'InputDelaySearch:SampleTimeMismatch', ...
+                'Training experiments must share the identification sample time.');
+            for output = 1:outputCount
+                data = iddata(experiment.OutputData(:, output), experiment.InputData, sampleTimeSeconds);
+                estimates = delayest(data, modelOrder, modelOrder, 0, maximumDelay, ...
+                    (maximumDelay + 1)^inputCount);
+                trainingSamples(experimentIndex, output, :) = reshape(estimates, 1, 1, inputCount);
+            end
+        end
+        trainingSeeds = unique(trainingSamples(:).');
+        neighbours = [trainingSeeds - 1, trainingSeeds, trainingSeeds + 1];
+        neighbours = neighbours(neighbours >= 0 & neighbours <= maximumDelay);
+        samples = unique([0, probeSamples, neighbours, maximumDelay]);
+        evidence = struct('Samples', samples, 'ProbeSamples', probeSamples, ...
+            'TrainingDelaySamples', trainingSamples, 'TrainingModelOrder', modelOrder, ...
+            'MaximumDelaySamples', maximumDelay, 'SampleTimeSeconds', sampleTimeSeconds, ...
+            'SettlingTimeSeconds', dynamics.SettlingTime);
+        end
+
         function samples = from_dynamics(dynamics, sampleTimeSeconds)
         validateattributes(sampleTimeSeconds, {'numeric'}, {'scalar','finite','positive'});
         lower = dynamics.InputDelayLowerConfidence;
@@ -7,7 +40,7 @@ classdef InputDelaySearch
         validateattributes(lower, {'numeric'}, {'scalar','finite','nonnegative'});
         validateattributes(upper, {'numeric'}, {'scalar','finite','>=',lower});
         validateattributes(dynamics.InputDelay, {'numeric'}, {'scalar','finite','>=',lower,'<=',upper});
-        % Bound the search by sample-delay bins intersecting the confidence interval.
+        % Form probe seeds from sample-delay bins intersecting its confidence interval.
         % Half a sample accounts for nearest-grid quantization, not extra fit uncertainty.
         lowerBin = lower/sampleTimeSeconds-.5;
         upperBin = upper/sampleTimeSeconds+.5;
@@ -15,7 +48,7 @@ classdef InputDelaySearch
         first = max(0, ceil(lowerBin-roundingTolerance));
         last = max(first, floor(upperBin+roundingTolerance));
         % Search the estimate and adjacent samples, plus uncertainty endpoints.
-        % This caps the expensive nonlinear search at five distinct delays.
+        % At most five probe seeds; training evidence is added separately.
         center = round(dynamics.InputDelay/sampleTimeSeconds);
         local = min(last,max(first,center+(-1:1)));
         samples = unique([first,local,last]);
@@ -38,11 +71,11 @@ classdef InputDelaySearch
         bounds = [min(searched), max(searched)];
         atBoundary = ismember(selected, bounds);
         if ~atBoundary, return; end
-        fprintf('Selected delay %d samples is at the searched confidence boundary [%d, %d].\n', ...
+        fprintf('Selected delay %d samples is at the plant-response search boundary [%d, %d].\n', ...
             selected, bounds(1), bounds(2));
         if bounds(1) < bounds(2) && selected > 0
             warning('ModelFit:DelaySearchBoundary', ...
-                'Selected delay is at a confidence boundary; the best delay may lie outside the searched interval.');
+                'Selected delay is at a plant-response search boundary; the best delay may lie outside the searched interval.');
         end
         end
 

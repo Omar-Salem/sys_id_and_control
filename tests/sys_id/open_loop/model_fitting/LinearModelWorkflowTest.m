@@ -20,12 +20,12 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         set(groot, 'DefaultFigureVisible', 'off');
         fitter = model_fitting.linear.LinearModelFitter(); %#ok<NASGU>
         dynamics = struct('InputDelay', 0.01, 'InputDelayLowerConfidence', 0, ...
-            'InputDelayUpperConfidence', 0.08); %#ok<NASGU> Used by evalc.
+            'InputDelayUpperConfidence', 0.08, 'SettlingTime', 0.2); %#ok<NASGU> Used by evalc.
         captured = evalc("result = fitter.run(identification, struct('CandidateOrders', 1), dynamics, settings, 1e-9);");
         testCase.verifyTrue(all(ismember([0 1 2 4 8], result.InputDelayCandidates)));
-        testCase.verifyEqual(result.DelaySearchBoundsSamples, [0 8]);
+        testCase.verifyEqual(result.DelaySearchBoundsSamples, [0 20]);
         testCase.verifyEqual(result.SelectedDelayAtSearchBoundary, ...
-            ismember(result.BestCandidate.InputDelaySamples, [0 8]));
+            ismember(result.BestCandidate.InputDelaySamples, [0 20]));
         for family = ["tfest", "arx", "ssest"]
             candidates = result.Candidates(string({result.Candidates.family}) == family);
             testCase.verifyEqual(unique([candidates.InputDelaySamples]), result.InputDelayCandidates);
@@ -48,6 +48,37 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         testCase.verifyEqual(numel(setdiff(findall(groot, 'Type', 'figure'), existingFigures)), 5);
         end
 
+        function zeroTransportDelayFitsStrictlyCausalDynamics(testCase)
+        rng(91);
+        input = randn(200, 1);
+        output = filter([0 0.2], [1 -0.7], input) + 0.001 * randn(200, 1);
+        data = iddata(output, input, 0.01);
+        data = merge(data, data);
+        identification = struct('Training', data, 'Validation', data, 'Extrapolation', data, ...
+            'Profile', struct('MaximumExcitationHz', 10, 'SampleTimeSeconds', 0.01));
+        dynamics = struct('InputDelay', 0, 'InputDelayLowerConfidence', 0, 'InputDelayUpperConfidence', 0, 'SettlingTime', 0.2);
+        settings = struct('MinimumValidationFitPercent', 70, 'ResidualSignificanceLevel', 0.01, ...
+            'ResidualMaximumLagSamples', 12);
+        previousVisibility = get(groot, 'DefaultFigureVisible');
+        restoreVisibility = onCleanup(@() set(groot, 'DefaultFigureVisible', previousVisibility));
+        existingFigures = findall(groot, 'Type', 'figure');
+        cleanupFigures = onCleanup(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
+        set(groot, 'DefaultFigureVisible', 'off');
+        fitter = model_fitting.linear.LinearModelFitter();
+        captured = evalc("result = fitter.run(identification, struct('CandidateOrders', 1), dynamics, settings, 1e-9);");
+        testCase.verifySubstring(captured, 'Selected model');
+        testCase.verifyEqual(result.DelaySearch.Evidence.ProbeSamples, 0);
+        testCase.verifyTrue(ismember(0, result.InputDelayCandidates));
+        testCase.verifyFalse(result.BestCandidate.hasDirectFeedthrough);
+        testCase.verifyGreaterThan(result.BestCandidate.ValidationMeanFitPercent, 95);
+        for family = ["tfest", "ssest"]
+            rows = result.Candidates(string({result.Candidates.family}) == family & ...
+                [result.Candidates.InputDelaySamples] == 0);
+            testCase.verifyTrue(any([rows.screenStatus] == "PASS"));
+            testCase.verifyTrue(all([rows.maximumDirectFeedthroughMagnitude] <= 1e-9));
+        end
+        end
+
         function failedEstimationsRemainInTheSavedCandidateReport(testCase)
         rng(86);
         input = randn(200, 1);
@@ -56,7 +87,7 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         data = merge(data, data);
         identification = struct('Training', data, 'Validation', data, 'Extrapolation', data, ...
             'Profile', struct('MaximumExcitationHz', 10, 'SampleTimeSeconds', 0.01));
-        dynamics = struct('InputDelay', 0.01, 'InputDelayLowerConfidence', 0.01, 'InputDelayUpperConfidence', 0.01);
+        dynamics = struct('InputDelay', 0.01, 'InputDelayLowerConfidence', 0.01, 'InputDelayUpperConfidence', 0.01, 'SettlingTime', 0.2);
         settings = struct('MinimumValidationFitPercent', 70, 'ResidualSignificanceLevel', 0.01, ...
             'ResidualMaximumLagSamples', 12);
         previousVisibility = get(groot, 'DefaultFigureVisible');

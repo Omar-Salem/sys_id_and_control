@@ -282,11 +282,14 @@ still checkpointed.
    These candidates are compared with the short-history families using the same
    validation and repeatability rules.
    Safe experiment and protection limits are unchanged.
-   Every family searches the sample-delay bins intersecting the step fit's nominal
-   95% delay confidence interval, using the training data's sample time. Half a
-   sample accounts for nearest-grid quantization; there is no added 1–6-sample
-   heuristic. This interval is conditional on the step model, not a guarantee
-   across all operating points. Bounds and samples are retained in `modelFit.DelaySearch`.
+   Delay candidates combine the step fit's nominal 95% confidence interval with
+   per-run training-data ARX delay estimates and their adjacent sample bins.
+   The search window extends from zero to the measured settling-time horizon
+   (or the probe interval's upper sample bin, if larger), using the training
+   sample time. The probe interval seeds the search; it does not constrain every
+   model structure. Validation-selected family finalists guide further refinement.
+   No held-out test data is used to choose delays. Probe seeds, training estimates,
+   searched delays and plant-derived timing bounds are retained in `modelFit.DelaySearch`.
    EOM candidates preserve the continuous `idnlgrey` plant inside
    `model_fitting.non_linear.DelayedNonlinearModel`. Its stored `DelaySamples` and `InputDelay`
    apply the same zero-padded transport delay during fitting, comparison,

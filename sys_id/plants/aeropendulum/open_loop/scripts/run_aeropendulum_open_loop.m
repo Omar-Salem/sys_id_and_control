@@ -119,9 +119,9 @@ try
         modelData.DeadzoneBoundsUs,deadzone.Source);
     firstTrainingExperiment = getexp(training,1);
     delaySampleTimeSeconds = firstTrainingExperiment.Ts;
-    delaySamples = model_fitting.InputDelaySearch.from_dynamics( ...
-        systemDynamics, delaySampleTimeSeconds);
-    fprintf('Delay search: step %.4f s; %.0f%% CI %.4f to %.4f s; sample delays %s (%d candidates per structure).\n', ...
+    delayEvidence = model_fitting.InputDelaySearch.plan(systemDynamics, training, richness.CandidateOrders);
+    delaySamples = delayEvidence.Samples;
+    fprintf('Delay search: probe %.4f s; %.0f%% probe CI %.4f to %.4f s; measurement-guided sample delays %s (%d candidates per structure).\n', ...
         systemDynamics.InputDelay, 100*systemDynamics.ConfidenceLevel, ...
         systemDynamics.InputDelayLowerConfidence, systemDynamics.InputDelayUpperConfidence, ...
         mat2str(delaySamples), numel(delaySamples));
@@ -153,6 +153,7 @@ try
     fprintf('Deadzone sensitivity: all bracket endpoints represented by eligible finalists: %d.\n', ...
         modelFit.DeadzoneSensitivity.AllEndpointsRepresented);
     fprintf('Samples strictly inside the onset bracket: training %d, validation %d; zero means onset was not directly excited.\n',samplesInsideBracket);
+    modelFit.DelaySearch.Evidence = delayEvidence;
     modelFit.DelaySearch.SampleTimeSeconds = delaySampleTimeSeconds;
     modelFit.DelaySearch.StepDelaySeconds = systemDynamics.InputDelay;
     modelFit.DelaySearch.ConfidenceLevel = systemDynamics.ConfidenceLevel;

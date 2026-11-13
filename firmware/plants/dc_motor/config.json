@@ -31,7 +31,7 @@
       "units": "rad/s",
       "signalType": "differentiated",
       "encoder": {
-        "countsPerRevolution": 495
+        "countsPerRevolution": 102
       }
     },
     {
