@@ -17,3 +17,21 @@ function testZeroDelayIsRetainedWithoutNegativeSamples(testCase)
 dynamics = struct('InputDelay',0,'InputDelayLowerConfidence',0,'InputDelayUpperConfidence',.1);
 verifyEqual(testCase,model_fitting.InputDelaySearch.from_dynamics(dynamics,.005),[0 1 20]);
 end
+
+function testRefinementExploresGapsAndNeighboursWithinBounds(testCase)
+verifyEqual(testCase, model_fitting.InputDelaySearch.refine([0 1 2 8], [0 1 2 8]), [3 5 7]);
+verifyEqual(testCase, model_fitting.InputDelaySearch.refine([0 1 2 3 5 7 8], 3), 4);
+end
+
+function testFullyExploredNeighbourhoodStopsRefinement(testCase)
+verifyEmpty(testCase, model_fitting.InputDelaySearch.refine(0:2, 1));
+verifyEmpty(testCase, model_fitting.InputDelaySearch.refine(5, 5));
+end
+
+function testBoundaryReportingWarnsOnlyAtTruncatedPositiveBounds(testCase)
+verifyWarning(testCase, @() model_fitting.InputDelaySearch.report_boundary(8, [0 4 8]), ...
+    'ModelFit:DelaySearchBoundary');
+verifyFalse(testCase, model_fitting.InputDelaySearch.report_boundary(4, [0 4 8]));
+verifyWarningFree(testCase, @() model_fitting.InputDelaySearch.report_boundary(0, [0 4 8]));
+verifyWarningFree(testCase, @() model_fitting.InputDelaySearch.report_boundary(4, 4));
+end

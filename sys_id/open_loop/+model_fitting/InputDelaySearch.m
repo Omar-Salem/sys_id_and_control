@@ -21,5 +21,30 @@ classdef InputDelaySearch
         samples = unique([first,local,last]);
         end
 
+        function samples = refine(searched, preferred)
+        searched = sort(unique(searched));
+        samples = [];
+        for center = unique(preferred)
+            index = find(searched == center, 1);
+            left = searched(max(1, index - 1));
+            right = searched(min(numel(searched), index + 1));
+            samples = [samples, center - 1, center + 1, ...
+                floor((left + center) / 2), ceil((center + right) / 2)]; %#ok<AGROW>
+        end
+        samples = setdiff(samples(samples >= searched(1) & samples <= searched(end)), searched);
+        end
+
+        function atBoundary = report_boundary(selected, searched)
+        bounds = [min(searched), max(searched)];
+        atBoundary = ismember(selected, bounds);
+        if ~atBoundary, return; end
+        fprintf('Selected delay %d samples is at the searched confidence boundary [%d, %d].\n', ...
+            selected, bounds(1), bounds(2));
+        if bounds(1) < bounds(2) && selected > 0
+            warning('ModelFit:DelaySearchBoundary', ...
+                'Selected delay is at a confidence boundary; the best delay may lie outside the searched interval.');
+        end
+        end
+
     end
 end

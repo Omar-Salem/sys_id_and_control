@@ -25,6 +25,31 @@ classdef NonlinearModelComparison
         result = obj.select(outcomes,validation,test,settings,executionMode);
         end
 
+        function result = search_delays(obj, specificationFactory, initialDelays, executeRound, validation, test, settings)
+        pendingDelays = unique([initialDelays, model_fitting.InputDelaySearch.refine(initialDelays, initialDelays)]);
+        searchedDelays = [];
+        allSpecifications = struct('Name', {}, 'Family', {}, 'InputDelaySamples', {}, 'Fit', {});
+        allOutcomes = cell(0, 1);
+        searchRound = 0;
+        while ~isempty(pendingDelays)
+            searchRound = searchRound + 1;
+            specifications = specificationFactory(pendingDelays);
+            [outcomes, executionMode] = executeRound(specifications, searchRound);
+            allSpecifications = [allSpecifications, specifications]; %#ok<AGROW>
+            allOutcomes = [allOutcomes; outcomes(:)]; %#ok<AGROW>
+            searchedDelays = unique([searchedDelays, pendingDelays]);
+            result = obj.select(allOutcomes, validation, [], settings, executionMode, EvaluateTest=false);
+            [~, finalistIndices] = ismember(string({result.FamilyFinalists.Name}), string({allSpecifications.Name}));
+            preferredDelays = [allSpecifications(finalistIndices).InputDelaySamples];
+            pendingDelays = model_fitting.InputDelaySearch.refine(searchedDelays, preferredDelays);
+        end
+        result = obj.select(allOutcomes, validation, test, settings, executionMode);
+        [~, bestIndex] = ismember(result.BestCandidate.Name, string({allSpecifications.Name}));
+        selectedDelay = allSpecifications(bestIndex).InputDelaySamples;
+        atBoundary = model_fitting.InputDelaySearch.report_boundary(selectedDelay, searchedDelays);
+        result.DelaySearch = struct('Samples', searchedDelays, 'SelectedSamples', selectedDelay, 'AtBoundary', atBoundary);
+        end
+
         function result = select(~, outcomes, validation, test, settings, executionMode, options)
         arguments
             ~

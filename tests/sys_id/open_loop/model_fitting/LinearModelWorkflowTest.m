@@ -3,7 +3,7 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         function fittingRetainsResultsWithoutAutomaticInvestigation(testCase)
         rng(62);
         input = randn(200, 1);
-        output = filter([0 0.2], [1 -0.7], input);
+        output = filter([zeros(1, 4) 0.2], [1 -0.7], input);
         first = iddata(output + 0.005 * randn(200, 1), input, 0.01);
         second = iddata(output + 0.005 * randn(200, 1), input, 0.01);
         data = merge(first, second);
@@ -20,9 +20,20 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         set(groot, 'DefaultFigureVisible', 'off');
         fitter = model_fitting.LinearModelFitter(); %#ok<NASGU>
         dynamics = struct('InputDelay', 0.01, 'InputDelayLowerConfidence', 0, ...
-            'InputDelayUpperConfidence', 0.02); %#ok<NASGU> Used by evalc.
+            'InputDelayUpperConfidence', 0.08); %#ok<NASGU> Used by evalc.
         captured = evalc("result = fitter.run(identification, struct('CandidateOrders', 1), dynamics, settings, 1e-9);");
-        testCase.verifyEqual(result.InputDelayCandidates, 0:2);
+        testCase.verifyTrue(all(ismember([0 1 2 4 8], result.InputDelayCandidates)));
+        testCase.verifyEqual(result.DelaySearchBoundsSamples, [0 8]);
+        testCase.verifyEqual(result.SelectedDelayAtSearchBoundary, ...
+            ismember(result.BestCandidate.InputDelaySamples, [0 8]));
+        for family = ["tfest", "arx", "ssest"]
+            candidates = result.Candidates(string({result.Candidates.family}) == family);
+            testCase.verifyEqual(unique([candidates.InputDelaySamples]), result.InputDelayCandidates);
+        end
+        stateCandidates = result.Candidates(string({result.Candidates.family}) == "ssest");
+        for candidate = stateCandidates(:).'
+            testCase.verifyEqual(candidate.model.InputDelay, candidate.InputDelaySamples);
+        end
         testCase.verifyEqual(result.PolynomialOrders, 1);
         testCase.verifyEqual(result.MaximumSearchOrder, 1);
         testCase.verifySubstring(captured, 'Linear model screening');

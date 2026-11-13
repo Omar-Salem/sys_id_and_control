@@ -6,13 +6,13 @@
     "sampleRateHz": 300,
     "pins": {
 
-    "encoderA1": 16,
-      "encoderA2": 17,
+      "encoderA1": 18,
+      "encoderA2": 19,
 
-      "motorAIn1": 14,
-      "motorAIn2": 12,
+      "motorAIn1": 27,
+      "motorAIn2": 26,
       
-      "motorAPwm": 13
+      "motorAPwm": 25
     }
   },
   "actuators": [
@@ -31,7 +31,7 @@
       "units": "rad/s",
       "signalType": "differentiated",
       "encoder": {
-        "countsPerRevolution": 102
+        "countsPerRevolution": 495
       }
     },
     {

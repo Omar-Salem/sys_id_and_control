@@ -125,20 +125,17 @@ try
         systemDynamics.InputDelay, 100*systemDynamics.ConfidenceLevel, ...
         systemDynamics.InputDelayLowerConfidence, systemDynamics.InputDelayUpperConfidence, ...
         mat2str(delaySamples), numel(delaySamples));
-    specifications = AeropendulumModelCandidates.candidates(richness.CandidateOrders, settings, delaySamples, modelData);
-
     modelFitter = model_fitting.NonlinearModelComparison();
     selectionSettings = struct('MinimumValidationFitPercent', settings.minimumValidationFitPercent, ...
         'ResidualMaximumLagSamples', settings.residualMaximumLagSamples);
-    checkpointPath=fullfile(plantRoot,'data','aeropendulum_candidate_checkpoint.mat');
-    signature=struct('Training',training,'Validation',validation,'Config',cfg, ...
-        'Dynamics',systemDynamics,'ModelData',modelData,'Settings',settings,'Names',string({specifications.Name}), ...
-        'Sources',{AeropendulumModelCandidates.fitting_sources()});
-    checkpoint=execution.CandidateCheckpoint(checkpointPath,signature,numel(specifications));
-    fprintf('Candidate runtime is unlimited; checkpoint: %s\n',checkpointPath);
-    modelFit = modelFitter.run(specifications, training, validation, test, selectionSettings, ...
-        UseParallel=true, ...
-        InitialOutcomes=checkpoint.Outcomes,Completed=@(index,outcome) checkpoint.completed(index,outcome));
+    signature = struct('Training', training, 'Validation', validation, 'Config', cfg, ...
+        'Dynamics', systemDynamics, 'ModelData', modelData, 'Settings', settings, ...
+        'Sources', {AeropendulumModelCandidates.fitting_sources()});
+    specificationFactory = @(delays) AeropendulumModelCandidates.candidates( ...
+        richness.CandidateOrders, settings, delays, modelData);
+    executeRound = @(specifications, searchRound) fit_checkpointed_round( ...
+        plantRoot, signature, specifications, searchRound, training, validation, selectionSettings);
+    modelFit = modelFitter.search_delays(specificationFactory, delaySamples, executeRound, validation, test, selectionSettings);
     trainingInputs=training.InputData;
     validationInputs=validation.InputData;
     trainingInputs=vertcat(trainingInputs{:});
@@ -156,10 +153,11 @@ try
     fprintf('Deadzone sensitivity: all bracket endpoints represented by eligible finalists: %d.\n', ...
         modelFit.DeadzoneSensitivity.AllEndpointsRepresented);
     fprintf('Samples strictly inside the onset bracket: training %d, validation %d; zero means onset was not directly excited.\n',samplesInsideBracket);
-    modelFit.DelaySearch = struct('Samples',delaySamples,'SampleTimeSeconds',delaySampleTimeSeconds, ...
-        'StepDelaySeconds',systemDynamics.InputDelay,'ConfidenceLevel',systemDynamics.ConfidenceLevel, ...
-        'LowerConfidenceSeconds',systemDynamics.InputDelayLowerConfidence, ...
-        'UpperConfidenceSeconds',systemDynamics.InputDelayUpperConfidence);
+    modelFit.DelaySearch.SampleTimeSeconds = delaySampleTimeSeconds;
+    modelFit.DelaySearch.StepDelaySeconds = systemDynamics.InputDelay;
+    modelFit.DelaySearch.ConfidenceLevel = systemDynamics.ConfidenceLevel;
+    modelFit.DelaySearch.LowerConfidenceSeconds = systemDynamics.InputDelayLowerConfidence;
+    modelFit.DelaySearch.UpperConfidenceSeconds = systemDynamics.InputDelayUpperConfidence;
     candidateRows = modelFit.Candidates;
     bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;
@@ -185,6 +183,19 @@ try
 catch scriptError
     print_script_elapsed_time("Aeropendulum open-loop", scriptTimer, "failed");
     rethrow(scriptError);
+end
+
+
+function [outcomes, executionMode] = fit_checkpointed_round( ...
+        plantRoot, signature, specifications, searchRound, training, validation, settings)
+checkpointPath = fullfile(plantRoot, 'data', ...
+    sprintf('aeropendulum_candidate_checkpoint_round_%d.mat', searchRound));
+signature.Names = string({specifications.Name});
+checkpoint = execution.CandidateCheckpoint(checkpointPath, signature, numel(specifications));
+fprintf('Delay refinement round %d; checkpoint: %s\n', searchRound, checkpointPath);
+[outcomes, executionMode] = model_fitting.NonlinearCandidateExecutor.run( ...
+    specifications, training, validation, settings, true, ...
+    InitialOutcomes=checkpoint.Outcomes, Completed=@(index,outcome) checkpoint.completed(index,outcome));
 end
 
 

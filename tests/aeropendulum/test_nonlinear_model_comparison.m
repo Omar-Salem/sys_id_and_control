@@ -34,6 +34,7 @@ function testModelSearchUsesDiscoveredCandidateOrders(testCase)
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
 specifications = AeropendulumModelCandidates.candidates([1 3], cfg.identification.modelSelection, 1, struct('Mechanics',struct('DampingPerSecond',1.2,'GravityPerSecondSquared',24,'SampleTimeSeconds',.02,'Accepted',true),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0],'CommandSpanUs',200));
+verifyEqual(testCase, unique([specifications.InputDelaySamples]), 1);
 verifyEqual(testCase, string({specifications.Name}), ...
     ["Physics-informed NLARX order 2 delay 1 deadzone 0 us above motor-off", "Physics-informed NLARX na 2 nb 4 delay 1 deadzone 0 us above motor-off", ...
     "Physics-informed NLARX na 3 nb 4 delay 1 deadzone 0 us above motor-off", ...
@@ -182,4 +183,43 @@ u = 80 + 40 * sin(2*t);
 validation = iddata(lsim(tf(good),u,t),u,.02);
 % Test favors the other model; selection must still use validation.
 test = iddata(lsim(tf(other),u,t),u,.02);
+end
+
+function testDelayRefinementUsesEligibleFinalistsAndHoldsOutTest(testCase)
+rng(73);
+input = randn(400, 1);
+truth = idtf([0.2 0], [1 -0.7], 0.02, 'InputDelay', 4);
+time = (0:numel(input)-1).' * 0.02;
+validation = iddata(lsim(tf(truth), input, time), input, 0.02);
+heldOut = iddata(-validation.OutputData, input, 0.02);
+settings = struct('MinimumValidationFitPercent', 0, 'ResidualMaximumLagSamples', 12);
+roundNames = strings(0, 1);
+fitter = model_fitting.NonlinearModelComparison();
+result = fitter.search_delays(@delay_specifications, [0 1 2 8], @execute_round, ...
+    validation, heldOut, settings);
+verifyEqual(testCase, result.DelaySearch.SelectedSamples, 4);
+verifyTrue(testCase, ismember(4, result.DelaySearch.Samples));
+verifyFalse(testCase, result.DelaySearch.AtBoundary);
+verifyTrue(testCase, result.TestMetrics.Available);
+verifyEqual(testCase, numel(unique(roundNames)), numel(roundNames));
+verifyFalse(testCase, any(string({result.FamilyFinalists.Family}) == "rejected"));
+verifyLessThan(testCase, result.TestMetrics.MeanFitPercent, 0);
+
+    function [outcomes, mode] = execute_round(specifications, ~)
+        roundNames = [roundNames; string({specifications.Name}).'];
+        [outcomes, mode] = model_fitting.NonlinearCandidateExecutor.run( ...
+            specifications, validation, validation, settings, false);
+    end
+end
+
+function specifications = delay_specifications(delays)
+specifications = struct('Name', {}, 'Family', {}, 'InputDelaySamples', {}, 'Fit', {});
+for delay = delays
+    model = idtf([0.2 0], [1 -0.7], 0.02, 'InputDelay', delay);
+    specifications(end+1) = struct('Name', "delay " + delay, 'Family', "delayed", ...
+        'InputDelaySamples', delay, 'Fit', @(data) model); %#ok<AGROW>
+end
+model = idtf([1e6 0], [1 -0.7], 0.02);
+specifications(end+1) = struct('Name', "rejected at " + delays(1), 'Family', "rejected", ...
+    'InputDelaySamples', delays(1), 'Fit', @(data) model);
 end
