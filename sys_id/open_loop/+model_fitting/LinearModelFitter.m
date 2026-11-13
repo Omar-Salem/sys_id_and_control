@@ -1,6 +1,6 @@
 classdef LinearModelFitter
     methods
-        function result = run(obj, identification, richness, ...
+        function result = run(obj, identification, richness, systemDynamics, ...
                 modelSelectionSettings, directFeedthroughTolerance)
         training = identification.Training;
         validation = identification.Validation;
@@ -22,7 +22,8 @@ classdef LinearModelFitter
             modelSelectionSettings.ValidationPracticalEquivalenceNrmse = ...
                 validationRepeatability.NormalizedOutputSpread;
         end
-        searchSettings = obj.build_search_settings(richness.CandidateOrders);
+        searchSettings = obj.build_search_settings(richness.CandidateOrders, systemDynamics, ...
+            identification.Profile.SampleTimeSeconds);
 
         candidateRows = obj.search_transfer_function_models( ...
             repmat(obj.candidate_template(), 0, 1), ...
@@ -75,10 +76,10 @@ classdef LinearModelFitter
     end
 
     methods (Access = private)
-        function searchSettings = build_search_settings(~, modelOrders)
+        function searchSettings = build_search_settings(~, modelOrders, systemDynamics, sampleTimeSeconds)
         stateSpaceOrders = modelOrders(:).';
-        inputDelayCandidates = model_fitting.InputDelaySearch.candidates(0, 1);
-        polynomialOrders = 1:max(inputDelayCandidates);
+        inputDelayCandidates = model_fitting.InputDelaySearch.from_dynamics(systemDynamics, sampleTimeSeconds);
+        polynomialOrders = modelOrders(:).';
         searchSettings = struct( ...
             "PolynomialOrders", polynomialOrders, ...
             "StateSpaceOrders", stateSpaceOrders, ...

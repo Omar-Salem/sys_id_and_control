@@ -19,7 +19,12 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         cleanupFigures = onCleanup(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
         set(groot, 'DefaultFigureVisible', 'off');
         fitter = model_fitting.LinearModelFitter(); %#ok<NASGU>
-        captured = evalc("result = fitter.run(identification, struct('CandidateOrders', 1), settings, 1e-9);");
+        dynamics = struct('InputDelay', 0.01, 'InputDelayLowerConfidence', 0, ...
+            'InputDelayUpperConfidence', 0.02); %#ok<NASGU> Used by evalc.
+        captured = evalc("result = fitter.run(identification, struct('CandidateOrders', 1), dynamics, settings, 1e-9);");
+        testCase.verifyEqual(result.InputDelayCandidates, 0:2);
+        testCase.verifyEqual(result.PolynomialOrders, 1);
+        testCase.verifyEqual(result.MaximumSearchOrder, 1);
         testCase.verifySubstring(captured, 'Linear model screening');
         testCase.verifyFalse(ismember('SimulationErrorInvestigation', fieldnames(result)));
         testCase.verifyEqual(result.SelectionSettings.ValidationPracticalEquivalenceNrmse, 0.001);

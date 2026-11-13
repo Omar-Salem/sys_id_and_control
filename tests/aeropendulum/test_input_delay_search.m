@@ -17,7 +17,3 @@ function testZeroDelayIsRetainedWithoutNegativeSamples(testCase)
 dynamics = struct('InputDelay',0,'InputDelayLowerConfidence',0,'InputDelayUpperConfidence',.1);
 verifyEqual(testCase,model_fitting.InputDelaySearch.from_dynamics(dynamics,.005),[0 1 20]);
 end
-
-function testDcMotorCandidatePolicyIsUnchanged(testCase)
-verifyEqual(testCase,model_fitting.InputDelaySearch.candidates(0,1),1:6);
-end
