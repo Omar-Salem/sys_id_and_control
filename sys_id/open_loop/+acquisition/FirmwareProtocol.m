@@ -3,8 +3,18 @@ classdef FirmwareProtocol
         function protocol = build_contract(actuatorCfg, outputCfg)
         inputDataType = signals.ActuatorInput.common_input_data_type(actuatorCfg);
         inputByteCount = signals.InputDataType.input_data_type_byte_count(inputDataType);
+        contractParts = inputDataType;
+        for actuator = actuatorCfg(:).'
+            contractParts = [contractParts, string(actuator.name), string(actuator.units)]; %#ok<AGROW>
+        end
+        for output = outputCfg(:).'
+            contractParts = [contractParts, string(output.name), string(output.units), ...
+                string(output.signalType)]; %#ok<AGROW>
+        end
         protocol = struct( ...
-            "protocolVersion", 2, ...
+            "channelContract", join(contractParts, "|"), ...
+            "handshakeHeaderByteCount", 20, ...
+            "protocolVersion", 3, ...
             "requestMagic", hex2dec('53595136'), ...
             "responseMagic", hex2dec('53595236'), ...
             "endianMarker", hex2dec('01020304'), ...
@@ -21,6 +31,52 @@ classdef FirmwareProtocol
             "preResponseCommandSampleCount", 512, ...
             "commandChunkSampleCount", 128, ...
             "resultReadByteCount", 4096);
+        end
+
+        function contractByteCount = validate_handshake_header(headerBytes, protocol, mcu)
+        headerBytes = uint8(headerBytes(:).');
+        if numel(headerBytes) ~= protocol.handshakeHeaderByteCount
+            error("SYSID:BadHandshakeSize", "Firmware handshake header must contain %.0f bytes.", ...
+                protocol.handshakeHeaderByteCount);
+        end
+        magic = double(typecast(headerBytes(1:4), 'uint32'));
+        version = double(typecast(headerBytes(5:6), 'uint16'));
+        commandBytes = double(typecast(headerBytes(7:8), 'uint16'));
+        sampleBytes = double(typecast(headerBytes(9:10), 'uint16'));
+        contractByteCount = double(typecast(headerBytes(11:12), 'uint16'));
+        periodUs = double(typecast(headerBytes(13:16), 'uint32'));
+        endian = double(typecast(headerBytes(17:20), 'uint32'));
+        if magic ~= protocol.responseMagic || version ~= protocol.protocolVersion || ...
+                endian ~= protocol.endianMarker
+            error("SYSID:FirmwareHandshakeMismatch", ...
+                "Firmware handshake protocol does not match MATLAB. Upload matching open-loop firmware.");
+        end
+        expectedPeriodUs = floor(1e6 / mcu.sampleRateHz);
+        if periodUs ~= expectedPeriodUs
+            error("SYSID:FirmwareSamplePeriodMismatch", ...
+                "Firmware sampling period is %.0f us (%.6g Hz); MATLAB expects %.0f us (configured %.6g Hz). Reflash the firmware or correct the plant configuration.", ...
+                periodUs, 1e6 / periodUs, expectedPeriodUs, mcu.sampleRateHz);
+        end
+        if commandBytes ~= protocol.commandByteCount || sampleBytes ~= protocol.sampleByteCount
+            error("SYSID:FirmwareChannelMismatch", ...
+                "Firmware command/sample sizes are %.0f/%.0f bytes; MATLAB expects %.0f/%.0f. Upload matching firmware.", ...
+                commandBytes, sampleBytes, protocol.commandByteCount, protocol.sampleByteCount);
+        end
+        expectedContract = string(mcu.plantIdentity) + "|" + protocol.channelContract;
+        if contractByteCount ~= numel(unicode2native(char(expectedContract), 'UTF-8'))
+            error("SYSID:FirmwareChannelMismatch", ...
+                "Firmware plant or channel contract differs from MATLAB. Upload matching firmware.");
+        end
+        end
+
+        function validate_handshake_contract(contractBytes, protocol, mcu)
+        actual = string(native2unicode(uint8(contractBytes(:).'), 'UTF-8'));
+        expected = string(mcu.plantIdentity) + "|" + protocol.channelContract;
+        if actual ~= expected
+            error("SYSID:FirmwareChannelMismatch", ...
+                "Firmware plant/channel contract '%s' differs from MATLAB '%s'. Upload matching firmware.", ...
+                actual, expected);
+        end
         end
 
         function write_request_header(tcpClient, protocol, commandSampleCount)

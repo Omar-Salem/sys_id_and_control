@@ -72,6 +72,7 @@ classdef Firmware
             firmwareLog = acquisition.FirmwareLog(mcu);
             logCleanup = onCleanup(@() firmwareLog.close());
             tcpClient = acquisition.Firmware.open_mcu_tcp_client(mcu);
+            acquisition.Firmware.validate_handshake(tcpClient, protocol, mcu, runName);
 
             acquisition.FirmwareProtocol.write_request_header( ...
                 tcpClient, ...
@@ -166,6 +167,7 @@ classdef Firmware
             firmwareLog = acquisition.FirmwareLog(mcu);
             logCleanup = onCleanup(@() firmwareLog.close());
             tcpClient = acquisition.Firmware.open_mcu_tcp_client(mcu);
+            acquisition.Firmware.validate_handshake(tcpClient, protocol, mcu, runName);
 
             acquisition.FirmwareProtocol.write_request_header( ...
                 tcpClient, ...
@@ -607,6 +609,17 @@ classdef Firmware
             "%.0f/%.0f commands had been sent.", ...
             sentCommandCount, ...
             commandSampleCount);
+        end
+
+        function validate_handshake(tcpClient, protocol, mcu, runName)
+        headerBytes = acquisition.Firmware.read_exact_bytes( ...
+            tcpClient, protocol.handshakeHeaderByteCount, runName, ...
+            "firmware startup handshake; upload matching firmware if no greeting arrives");
+        contractByteCount = acquisition.FirmwareProtocol.validate_handshake_header( ...
+            headerBytes, protocol, mcu);
+        contractBytes = acquisition.Firmware.read_exact_bytes( ...
+            tcpClient, contractByteCount, runName, "firmware channel contract");
+        acquisition.FirmwareProtocol.validate_handshake_contract(contractBytes, protocol, mcu);
         end
 
         function bytes = read_exact_bytes(tcpClient, byteCount, runName, payloadName)

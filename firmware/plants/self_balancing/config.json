@@ -1,5 +1,6 @@
 {
   "mcu": {
+    "plantIdentity": "self_balancing",
     "host": "self-balancing.local",
     "port": 4210,
     "timeoutSeconds": 5,

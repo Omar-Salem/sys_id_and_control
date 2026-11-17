@@ -1,6 +1,7 @@
 {
   "extends": "../aeropendulum/config.json",
   "mcu": {
+    "plantIdentity": "thrust_stand",
     "host": "thrust-stand.local"
   },
   "outputs": []

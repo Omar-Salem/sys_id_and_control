@@ -46,14 +46,8 @@ public:
 
 private:
   static constexpr uint32_t clientTimeoutMs = 5000;
-  static constexpr uint32_t requestMagic = 0x53595136;
-  static constexpr uint32_t responseMagic = 0x53595236;
-  static constexpr uint16_t protocolVersion = 2;
+  using RequestHeader = OpenLoopBinary::RequestHeader;
   static constexpr uint16_t supportedCommandSampleBytes = sizeof(Command);
-  static constexpr uint32_t endianMarker = 0x01020304;
-  static constexpr uint32_t schemaId = ResultCodec::schemaId;
-  static constexpr size_t requestHeaderSize = 20;
-  static constexpr size_t responseHeaderSize = 20;
   static constexpr size_t commandIngressBatchCount =
     OPEN_LOOP_COMMAND_INGRESS_BATCH_COUNT;
   static constexpr size_t resultBatchSampleCount = 32;
@@ -61,23 +55,8 @@ private:
     ResultCodec::serializedResultSize;
 
   static_assert(
-    requestHeaderSize == 20,
-    "request header must be exactly 20 bytes");
-  static_assert(
-    responseHeaderSize == 20,
-    "response header must be exactly 20 bytes");
-  static_assert(
     serializedResultSize <= UINT16_MAX,
     "serialized response sample size must fit in response header");
-
-  struct RequestHeader {
-    uint32_t magic = 0;
-    uint16_t version = 0;
-    uint16_t commandSampleBytes = 0;
-    uint32_t commandSampleCount = 0;
-    uint32_t endianMarker = 0;
-    uint32_t schemaId = 0;
-  };
 
   WifiTcpServer tcpServer;
   Runner* experimentRunner = nullptr;
@@ -160,56 +139,21 @@ private:
   bool readRequestHeader(
       WiFiClient& client,
       RequestHeader& header) {
-    uint8_t buffer[requestHeaderSize];
-
+    uint8_t buffer[OpenLoopBinary::requestHeaderSize];
     if (!readExactly(client, buffer, sizeof(buffer), "request header")) {
       return false;
     }
-
-    size_t offset = 0;
-
-    header.magic = OpenLoopBinary::decodeUint32(buffer + offset);
-    offset += sizeof(header.magic);
-    header.version = OpenLoopBinary::decodeUint16(buffer + offset);
-    offset += sizeof(header.version);
-    header.commandSampleBytes = OpenLoopBinary::decodeUint16(buffer + offset);
-    offset += sizeof(header.commandSampleBytes);
-    header.commandSampleCount = OpenLoopBinary::decodeUint32(buffer + offset);
-    offset += sizeof(header.commandSampleCount);
-    header.endianMarker = OpenLoopBinary::decodeUint32(buffer + offset);
-    offset += sizeof(header.endianMarker);
-    header.schemaId = OpenLoopBinary::decodeUint32(buffer + offset);
-    offset += sizeof(header.schemaId);
-
-    return offset == sizeof(buffer);
-  }
-
-  bool isValidRequestHeader(const RequestHeader& header) const {
-    return header.magic == requestMagic &&
-      header.version == protocolVersion &&
-      header.commandSampleBytes == supportedCommandSampleBytes &&
-      header.commandSampleCount > 0 &&
-      header.endianMarker == endianMarker &&
-      header.schemaId == schemaId;
+    header = OpenLoopBinary::decodeRequestHeader(buffer);
+    return true;
   }
 
   bool writeResponseHeader(
       WiFiClient& client,
       uint32_t resultCount) {
-    uint8_t buffer[responseHeaderSize];
-    size_t offset = 0;
-
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, responseMagic);
-    offset = OpenLoopBinary::encodeUint16(buffer, offset, protocolVersion);
-    offset = OpenLoopBinary::encodeUint16(
-      buffer,
-      offset,
-      static_cast<uint16_t>(serializedResultSize));
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, resultCount);
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, endianMarker);
-    offset = OpenLoopBinary::encodeUint32(buffer, offset, schemaId);
-
-    return offset == sizeof(buffer) && writeExactly(client, buffer, sizeof(buffer));
+    uint8_t buffer[OpenLoopBinary::responseHeaderSize];
+    const size_t encodedSize = OpenLoopBinary::encodeResponseHeader(
+      buffer, serializedResultSize, resultCount, ResultCodec::schemaId);
+    return encodedSize == sizeof(buffer) && writeExactly(client, buffer, sizeof(buffer));
   }
 
   bool sendEmptyResponse(WiFiClient& client) {
@@ -393,8 +337,23 @@ private:
     return experimentRunner->isComplete();
   }
 
+  bool writeHandshake(WiFiClient& client) {
+    static constexpr uint8_t channelContract[] = {OPEN_LOOP_CHANNEL_CONTRACT_BYTES};
+    static_assert(sizeof(channelContract) <= UINT16_MAX,
+      "channel contract must fit in handshake length");
+    uint8_t buffer[OpenLoopBinary::handshakeHeaderSize];
+    const size_t encodedSize = OpenLoopBinary::encodeHandshakeHeader(
+      buffer, supportedCommandSampleBytes, serializedResultSize,
+      sizeof(channelContract), Runner::samplingPeriodUs);
+    return encodedSize == sizeof(buffer) && writeExactly(client, buffer, sizeof(buffer)) &&
+      writeExactly(client, channelContract, sizeof(channelContract));
+  }
+
   void handleClient(WiFiClient& client) {
     client.setNoDelay(true);
+    if (!writeHandshake(client)) {
+      return;
+    }
 
     RequestHeader requestHeader;
 
@@ -410,7 +369,8 @@ private:
       static_cast<unsigned long>(requestHeader.magic), requestHeader.version,
       requestHeader.commandSampleBytes, static_cast<unsigned long>(requestHeader.commandSampleCount),
       static_cast<unsigned long>(requestHeader.endianMarker), static_cast<unsigned long>(requestHeader.schemaId));
-    if (!isValidRequestHeader(requestHeader)) {
+    if (!OpenLoopBinary::isValidRequestHeader(
+          requestHeader, supportedCommandSampleBytes, ResultCodec::schemaId)) {
       abortRun("invalid request header");
       discardAvailableInput(client);
       sendEmptyResponse(client);
@@ -462,30 +422,9 @@ template <typename Runner, typename ResultCodec>
 constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::clientTimeoutMs;
 
 template <typename Runner, typename ResultCodec>
-constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::requestMagic;
-
-template <typename Runner, typename ResultCodec>
-constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::responseMagic;
-
-template <typename Runner, typename ResultCodec>
-constexpr uint16_t OpenLoopCommandServer<Runner, ResultCodec>::protocolVersion;
-
-template <typename Runner, typename ResultCodec>
 constexpr uint16_t OpenLoopCommandServer<
   Runner,
   ResultCodec>::supportedCommandSampleBytes;
-
-template <typename Runner, typename ResultCodec>
-constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::endianMarker;
-
-template <typename Runner, typename ResultCodec>
-constexpr uint32_t OpenLoopCommandServer<Runner, ResultCodec>::schemaId;
-
-template <typename Runner, typename ResultCodec>
-constexpr size_t OpenLoopCommandServer<Runner, ResultCodec>::requestHeaderSize;
-
-template <typename Runner, typename ResultCodec>
-constexpr size_t OpenLoopCommandServer<Runner, ResultCodec>::responseHeaderSize;
 
 template <typename Runner, typename ResultCodec>
 constexpr size_t OpenLoopCommandServer<

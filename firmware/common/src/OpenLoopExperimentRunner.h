@@ -18,10 +18,13 @@ template <
   size_t CommandBufferCapacity = 1024,
   size_t ResultBufferCapacity = 512>
 class OpenLoopExperimentRunner {
+  static constexpr uint32_t timerBaseClockHz = 1000000;
+
 public:
   using Command = CommandT;
   using Sample = SampleT;
 
+  static constexpr uint32_t samplingPeriodUs = timerBaseClockHz / LoopRateHz;
   static constexpr size_t commandBufferCapacity = CommandBufferCapacity;
   static constexpr size_t resultBufferCapacity = ResultBufferCapacity;
 
@@ -172,9 +175,8 @@ private:
     bool shouldInvalidate = false;
   };
 
-  static constexpr uint32_t timerBaseClockHz = 1000000;
   static constexpr uint32_t loopRateHz = LoopRateHz;
-  static constexpr uint32_t loopPeriodUs = timerBaseClockHz / loopRateHz;
+  static constexpr uint32_t loopPeriodUs = samplingPeriodUs;
   static constexpr uint8_t hardwareTimerIndex = 0;
 
   hw_timer_t* timer = nullptr;

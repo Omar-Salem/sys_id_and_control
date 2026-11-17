@@ -1,5 +1,6 @@
 {
   "mcu": {
+    "plantIdentity": "dc_motor",
     "host": "dc-motor.local",
     "port": 4210,
     "timeoutSeconds": 5,

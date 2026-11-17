@@ -3,6 +3,7 @@
     "maximumAngleDegrees": 70
   },
   "mcu": {
+    "plantIdentity": "aeropendulum",
     "host": "aeropendulum.local",
     "port": 4210,
     "timeoutSeconds": 5,

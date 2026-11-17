@@ -458,4 +458,14 @@ append_actuator_defines(
     actuator_data_type,
     config_file)
 
+
+# Ordered semantic wire contract, independent of network address and input limits.
+contract_parts = [mcu_config["plantIdentity"], actuator_data_type]
+for actuator in actuator_configs:
+    contract_parts.extend([actuator["name"], actuator["units"]])
+for output in project_config["outputs"]:
+    contract_parts.extend([output["name"], output["units"], output["signalType"]])
+contract_bytes = "|".join(contract_parts).encode("utf-8")
+append_define("OPEN_LOOP_CHANNEL_CONTRACT_BYTES", ",".join(str(byte) for byte in contract_bytes))
+
 print(f"Loaded plant firmware config from {config_file}")
