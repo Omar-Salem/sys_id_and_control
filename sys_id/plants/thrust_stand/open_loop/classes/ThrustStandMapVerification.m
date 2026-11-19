@@ -45,10 +45,10 @@ classdef ThrustStandMapVerification
         fprintf('Independent prediction residuals = measured - predicted (%d commands).\n',height(result.Checks));
         disp(result.ErrorStatistics);
         if ~result.Passed
-            fprintf('Prediction diagnostic: errors exceed the combined measurement budgets. Readings saved; this diagnostic does not reject the calibration.\n');
+            fprintf('Independent prediction checks failed: errors exceed the combined measurement budgets. Readings saved; calibration must not be accepted.\n');
         end
             function persist()
-                verificationRecord=result; %#ok<NASGU>
+                verificationRecord=result;
                 save(path,'verificationRecord','-v7.3');
             end
             function check_reference()

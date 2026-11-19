@@ -239,12 +239,10 @@ classdef SopdtStepResponseFitter
             error('SystemDynamics:UncertainSopdtFit', ...
                 'Second-order parameter uncertainty is not identifiable from this capture.');
         end
-        % P2DU parameter order is Kp, Tw, Zeta, Td. Transform gain and its
-        % covariance together, retaining the well-scaled information factor R.
+        % P2DU parameter order is Kp, Tw, Zeta, Td.
         parameterScales = [gainScale; 1; 1; 1];
-        factors.T = diag(parameterScales(factors.Free)) * factors.T;
-        model.Kp = gainScale * model.Kp;
-        model = setcov(model, factors);
+        model = translatecov(@(value) setpvec(value, getpvec(value).*parameterScales), model);
+        factors = getcov(model, 'factors');
         parameters = getpvec(model);
         gradient = zeros(4);
         gradient(1, 1) = 1;

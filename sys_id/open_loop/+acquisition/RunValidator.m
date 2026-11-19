@@ -324,8 +324,7 @@ classdef RunValidator
 
         function spread = calculate_robust_signal_spread(values)
         values = values(:);
-        medianValue = median(values);
-        spread = 1.4826 * median(abs(values - medianValue));
+        spread = 1.4826 * mad(values, 1);
         if spread <= eps
             spread = std(values, 0);
         end

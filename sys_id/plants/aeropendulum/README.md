@@ -224,8 +224,12 @@ still checkpointed.
    Model datasets use command above motor-off and filtered angle relative to the
    powered-step hanging baseline; the original captures remain available.
 4. Richness: use the same `DataRichnessAnalysis` as the DC motor. Discover the
-   order with `n4sid`/Hankel singular values, then check mean-centered input
-   conditioning with twice that order and input power above the fitted bandwidth.
+   order with `n4sid`; use `reducespec`/`getrom(MaxLoss=0.05)` for a balanced
+   reduction diagnostic while retaining every candidate order up to the full N4SID
+   order. Use MATLAB `pexcit` to check
+   mean-centered excitation to twice the largest candidate order. Joint-input
+   rank/conditioning is checked separately for MIMO; input power above the fitted
+   bandwidth remains a separate check.
    A FAIL blocks fitting; MARGINAL is retained as a diagnosis. Results and reasons
    are saved in `richness.CheckTable` and `richness.DiagnosisTable`. This input
    richness check does not infer a noise baseline from the start of a continuous

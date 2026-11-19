@@ -37,6 +37,30 @@ classdef TorqueCharacterizationAnalysisTest < matlab.unittest.TestCase
                 'dc_motor_torque_characterization_fits_test.csv')));
         end
 
+        function velocitySlopeUsesRegressionDegreesOfFreedom(testCase)
+        time = (0:9)';
+        velocity = 2+3*time+[.1;-.2;.3;-.1;.2;-.1;0;.1;-.1;.2];
+        [slope, slopeError, residualStd, duration] = TorqueExperiment.fit_velocity_slope(time, velocity);
+        design = [time, ones(size(time))];
+        coefficients = design\velocity;
+        residual = velocity-design*coefficients;
+        expectedError = sqrt(sum(residual.^2)/(numel(time)-2)/sum((time-mean(time)).^2));
+        testCase.verifyEqual(slope, coefficients(1), 'AbsTol', 1e-12);
+        testCase.verifyEqual(slopeError, expectedError, 'RelTol', 1e-12);
+        testCase.verifyEqual(residualStd, std(residual), 'AbsTol', 1e-12);
+        testCase.verifyEqual(duration, 9);
+        end
+
+        function shortSlopeRecordsRetainUndefinedUncertainty(testCase)
+        [slope, uncertainty, scatter, duration] = TorqueExperiment.fit_velocity_slope([4;5], [2;5]);
+        testCase.verifyEqual(slope, 3, 'AbsTol', 1e-12);
+        testCase.verifyTrue(isnan(uncertainty));
+        testCase.verifyTrue(isnan(scatter));
+        testCase.verifyEqual(duration, 1);
+        [slope, uncertainty, scatter, duration] = TorqueExperiment.fit_velocity_slope(4, 2);
+        testCase.verifyTrue(all(isnan([slope,uncertainty,scatter,duration])));
+        end
+
         function incompleteTierKeepsOnlyApplicableChecks(testCase)
         experiment = testCase.experiment();
         experiment.TorqueResults = experiment.TorqueResults( ...

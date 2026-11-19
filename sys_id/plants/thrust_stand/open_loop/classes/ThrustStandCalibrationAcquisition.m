@@ -1,13 +1,57 @@
 classdef ThrustStandCalibrationAcquisition
     % Manual scale acquisition; callbacks allow deterministic hardware-free tests.
     properties (Constant)
-        SamplesPerLevel = 1
-        MinimumReadingIntervalSeconds = 2
-        MaximumAttempts = 3
-        MaximumRelativeSpread = .02
         ResolutionToleranceMultiples = 2
     end
     methods (Static)
+        function record = run_cycles(commands,resolution,io,path,cfg)
+        validateattributes(commands,{'numeric'},{'vector','finite','increasing'});
+        commands=commands(:);
+        assert(numel(commands)>=2,'ThrustMap:InsufficientCommands','At least two command levels are required.');
+        cycles=cfg.manualThrustMap.cycles;
+        validateattributes(cycles,{'numeric'},{'scalar','integer','positive'});
+        % The peak is shared by the up/down legs; the zero starts the next cycle.
+        cycleCommands=[commands;flipud(commands(2:end-1))];
+        sequence=[repmat(cycleCommands,cycles,1);commands(1)];
+        fprintf('%d powered up/down cycles; minimum dwell %.1f s per level.\n', ...
+            cycles,cfg.manualThrustMap.settlingTimeSeconds);
+        fprintf('Enter a reading only after the scale has settled. Do not tare while powered.\n');
+        record=ThrustStandCalibrationAcquisition.run(sequence,resolution,io,path,cfg);
+        record.SweepCommandLevels=record.CommandLevels;
+        record.SweepThrustGrams=record.ThrustGrams;
+        record.SweepUncertaintyGrams=record.UncertaintyGrams;
+        record.Cycles=cell(cycles,1);
+        levelsPerCycle=numel(cycleCommands);
+        for cycle=1:cycles
+            indices=(cycle-1)*levelsPerCycle+(1:levelsPerCycle+1);
+            record.Cycles{cycle}=struct('CommandLevels',sequence(indices), ...
+                'ThrustGrams',record.SweepThrustGrams(indices), ...
+                'UncertaintyGrams',record.SweepUncertaintyGrams(indices));
+        end
+        record.CommandLevels=commands;
+        record.ThrustGrams=zeros(size(commands));
+        record.UncertaintyGrams=zeros(size(commands));
+        record.RepeatabilityStdGrams=zeros(size(commands));
+        record.DirectionDifferenceGrams=nan(size(commands));
+        stepDirection=[1;sign(diff(sequence))];
+        for level=1:numel(commands)
+            selected=sequence==commands(level);
+            values=record.SweepThrustGrams(selected);
+            centre=mean(values);
+            record.ThrustGrams(level)=centre;
+            % Envelope retains resolution and observed variability rather than shrinking with repeats.
+            record.UncertaintyGrams(level)=max(abs(values-centre)+record.SweepUncertaintyGrams(selected));
+            record.RepeatabilityStdGrams(level)=std(values);
+            up=record.SweepThrustGrams(selected & stepDirection>0);
+            down=record.SweepThrustGrams(selected & stepDirection<0);
+            if ~isempty(up) && ~isempty(down)
+                record.DirectionDifferenceGrams(level)=mean(up)-mean(down);
+            end
+        end
+        acquisitionRecord=record;
+        save(path,'acquisitionRecord','-v7.3');
+        end
+
         function result = run(commands,resolutionGrams,io,path,cfg,options)
         arguments
             commands
@@ -16,16 +60,18 @@ classdef ThrustStandCalibrationAcquisition
             path
             cfg struct
             options.MotorOffCommand (1,1) double = NaN
-            options.ReferenceEveryLevels (1,1) double {mustBeNonnegative,mustBeInteger} = 0
         end
-        validateattributes(commands,{'numeric'},{'vector','finite','increasing'});
+        validateattributes(commands,{'numeric'},{'vector','finite'});
         validateattributes(resolutionGrams,{'numeric'},{'scalar','finite','positive'});
         commands=double(commands(:));
+        assert(all(diff(commands)~=0),'ThrustMap:CommandOrder', ...
+            'Consecutive commands must differ.');
+        settlingSeconds=cfg.manualThrustMap.settlingTimeSeconds;
+        validateattributes(settlingSeconds,{'numeric'},{'scalar','finite','positive'});
         off=options.MotorOffCommand;
-        if isnan(off), off=commands(1); end
+        if isnan(off), off=min(commands); end
         validateattributes(off,{'numeric'},{'scalar','finite','<=',min(commands)});
-        sinceReference=0;
-        cleanup=onCleanup(@() io.SetCommand(off)); %#ok<NASGU>
+        cleanup=onCleanup(@() io.SetCommand(off));
         result=struct('Config',cfg,'CommandLevels',commands,'ScaleResolutionGrams',resolutionGrams, ...
             'Attempts',{{}},'ThrustGrams',nan(size(commands)), ...
             'UncertaintyGrams',nan(size(commands)),'Passed',false, ...
@@ -33,106 +79,62 @@ classdef ThrustStandCalibrationAcquisition
             'ReferenceUncertaintyGrams',NaN,'ReferenceChecks',{{}});
         persist();
         for level=1:numel(commands)
-            accepted=false;
-            for attempt=1:ThrustStandCalibrationAcquisition.MaximumAttempts
-                record=struct('CommandUs',commands(level),'Attempt',attempt, ...
-                    'ReadingsGrams',[], ...
-                    'ReadingTimesSeconds',[],'Accepted',false,'Reason',"Incomplete");
-                result.Attempts{end+1,1}=record;
-                recordIndex=numel(result.Attempts);
-                fprintf('Level %d/%d, %.0f us; attempt %d/%d.\n',level,numel(commands),commands(level), ...
-                    attempt,ThrustStandCalibrationAcquisition.MaximumAttempts);
-                for sample=1:ThrustStandCalibrationAcquisition.SamplesPerLevel
-                    io.SetCommand(commands(level));
-                    io.Wait(ThrustStandCalibrationAcquisition.MinimumReadingIntervalSeconds);
-                    record.ReadingsGrams(end+1,1)=io.ReadReading(sprintf('%.0f us reading %d/%d (g)', ...
-                        commands(level),sample,ThrustStandCalibrationAcquisition.SamplesPerLevel));
-                    record.ReadingTimesSeconds(end+1,1)=io.Clock();
-                    update_record();
-                    io.SetCommand(off);
-                    if record.ReadingsGrams(end)~=0, io.Tare(); end
-                    if sample==1 && record.ReadingsGrams(1)==0, break; end
-                end
-                io.SetCommand(off);
-                [accepted,centre,uncertainty,reason]=ThrustStandCalibrationAcquisition.assess_level(record,resolutionGrams);
-                record.MedianGrams=centre;
-                record.UncertaintyGrams=uncertainty;
-                if accepted && commands(level)==off && centre>ThrustStandCalibrationAcquisition.ResolutionToleranceMultiples*resolutionGrams
-                    accepted=false;
-                    reason="Motor-off thrust exceeds the scale-resolution tolerance";
-                end
-                if accepted && level>1 && centre+uncertainty < ...
-                        result.ThrustGrams(level-1)-result.UncertaintyGrams(level-1)
-                    accepted=false;
-                    reason="Thrust decreased beyond the observed uncertainty; repeat this level";
-                end
-                record.Accepted=accepted;record.Reason=reason;
-                update_record();
-                if accepted
-                    resolvedThrust=centre;
-                    if centre<=uncertainty, resolvedThrust=0; end
-                    result.ThrustGrams(level)=resolvedThrust;
-                    result.UncertaintyGrams(level)=uncertainty;
-                    persist();
-                    if options.ReferenceEveryLevels>0
-                        if isnan(result.ReferenceCommandUs) && ...
-                                ThrustStandCalibrationAcquisition.is_reference_candidate(commands,result.ThrustGrams, ...
-                                level,record.ReadingsGrams,uncertainty)
-                            result.ReferenceCommandUs=commands(level);
-                            result.ReferenceThrustGrams=resolvedThrust;
-                            result.ReferenceUncertaintyGrams=uncertainty;
-                            sinceReference=0;
-                            fprintf('Drift reference selected: %.0f us -> %.3f g.\n',commands(level),resolvedThrust);
-                            persist();
-                        elseif isfinite(result.ReferenceCommandUs)
-                            sinceReference=sinceReference+1;
-                            if sinceReference>=options.ReferenceEveryLevels
-                                check_reference();
-                                sinceReference=0;
-                            end
-                        end
+            record=struct('CommandUs',commands(level), ...
+                'ReadingsGrams',[], ...
+                'ReadingTimesSeconds',[],'Accepted',false,'Reason',"Incomplete");
+            result.Attempts{end+1,1}=record;
+            recordIndex=numel(result.Attempts);
+            fprintf('Level %d/%d, %.0f us.\n',level,numel(commands),commands(level));
+            io.SetCommand(commands(level));
+            io.Wait(settlingSeconds);
+            record.ReadingsGrams=io.ReadReading(sprintf('%.0f us settled thrust (g)',commands(level)));
+            record.ReadingTimesSeconds=io.Clock();
+            update_record();
+            [accepted,centre,uncertainty,reason]=ThrustStandCalibrationAcquisition.assess_level(record,resolutionGrams);
+            record.MedianGrams=centre;
+            record.UncertaintyGrams=uncertainty;
+            if accepted && commands(level)==off && centre>ThrustStandCalibrationAcquisition.ResolutionToleranceMultiples*resolutionGrams
+                accepted=false;
+                reason="Motor-off thrust exceeds the scale-resolution tolerance";
+            end
+            if accepted && level>1 && sign(commands(level)-commands(level-1))*(centre-result.ThrustGrams(level-1)) < ...
+                    -(uncertainty+result.UncertaintyGrams(level-1))
+                accepted=false;
+                reason="Thrust changed against the command direction beyond the observed uncertainty";
+            end
+            record.Accepted=accepted;record.Reason=reason;
+            update_record();
+            if accepted
+                resolvedThrust=centre;
+                if centre<=uncertainty, resolvedThrust=0; end
+                result.ThrustGrams(level)=resolvedThrust;
+                result.UncertaintyGrams(level)=uncertainty;
+                persist();
+                if commands(level)==max(commands) && centre>3*uncertainty
+                    if isnan(result.ReferenceCommandUs)
+                        result.ReferenceCommandUs=commands(level);
+                        result.ReferenceThrustGrams=resolvedThrust;
+                        result.ReferenceUncertaintyGrams=uncertainty;
+                    else
+                        check=ThrustStandCalibrationValidation.reference_check(result.ReferenceThrustGrams, ...
+                            result.ReferenceUncertaintyGrams,resolvedThrust,uncertainty);
+                        result.ReferenceChecks{end+1,1}=check;
+                        persist();
+                        assert(check.Passed,'ThrustMap:ReferenceDrift', ...
+                            'Peak thrust drift exceeds the measurement budgets; readings saved.');
                     end
-                    break
+                    persist();
                 end
-                fprintf('Retry %.0f us: %s\n',commands(level),reason);
             end
             assert(accepted,'ThrustMap:LevelRejected', ...
-                'Command %.0f us failed after %d attempts. Partial readings are saved; the accepted map was not replaced.', ...
-                commands(level),ThrustStandCalibrationAcquisition.MaximumAttempts);
-        end
-        if options.ReferenceEveryLevels>0
-            assert(isfinite(result.ReferenceCommandUs),'ThrustMap:MissingReference', ...
-                'No reliable reference was measured in the upper half of the active command range; all reference readings must exceed three uncertainty budgets.');
-            if sinceReference>0, check_reference(); end
+                'Command %.0f us rejected: %s. Partial readings are saved; the accepted map was not replaced.', ...
+                commands(level),reason);
         end
         result.Passed=true;
         persist();
 
-            function check_reference()
-                [folder,name]=fileparts(path);
-                referencePath=fullfile(folder,[name '_reference.mat']);
-                fprintf('Rechecking drift reference %.0f us.\n',result.ReferenceCommandUs);
-                try
-                    record=ThrustStandCalibrationAcquisition.run(result.ReferenceCommandUs,resolutionGrams,io,referencePath,cfg, ...
-                        MotorOffCommand=off);
-                catch exception
-                    partial=load(referencePath,'acquisitionRecord');
-                    result.ReferenceChecks{end+1,1}=struct('Passed',false,'Reason',string(exception.message), ...
-                        'Acquisition',partial.acquisitionRecord);
-                    persist();
-                    rethrow(exception);
-                end
-                check=ThrustStandCalibrationValidation.reference_check(result.ReferenceThrustGrams, ...
-                    result.ReferenceUncertaintyGrams,record.ThrustGrams(1),record.UncertaintyGrams(1));
-                check.Acquisition=record;
-                result.ReferenceChecks{end+1,1}=check;
-                persist();
-                fprintf('Reference change %.3f g; allowed %.3f g.\n',check.ChangeGrams,check.AllowedChangeGrams);
-                assert(check.Passed,'ThrustMap:ReferenceDrift', ...
-                    'Powered reference drift exceeds the combined measurement budgets. Calibration rejected; readings saved.');
-            end
             function persist()
-                acquisitionRecord=result; %#ok<NASGU>
+                acquisitionRecord=result;
                 save(path,'acquisitionRecord','-v7.3');
             end
             function update_record()
@@ -141,42 +143,24 @@ classdef ThrustStandCalibrationAcquisition
             end
         end
 
-        function eligible = is_reference_candidate(commands,thrust,level,readings,uncertainty)
-        firstPositive=find(thrust(1:level)>0,1);
-        eligible=false;
-        if isempty(firstPositive), return; end
-        activeStart=commands(firstPositive);
-        minimumCommand=activeStart+(commands(end)-activeStart)/2;
-        eligible=commands(level)>=minimumCommand && ...
-            numel(readings)==ThrustStandCalibrationAcquisition.SamplesPerLevel && ...
-            all(readings>3*uncertainty);
-        end
-
         function [passed,centre,uncertainty,reason] = assess_level(record,resolution)
         values=record.ReadingsGrams;
-        singleZero=isscalar(values) && values==0;
-        assert(singleZero || numel(values)==ThrustStandCalibrationAcquisition.SamplesPerLevel, ...
-            'ThrustMap:IncompleteReadings','Expected %d readings unless the first reading is zero.', ...
-            ThrustStandCalibrationAcquisition.SamplesPerLevel);
+        assert(isscalar(values),'ThrustMap:IncompleteReadings','Expected one settled reading per level.');
         validateattributes(values,{'numeric'},{'vector','finite'});
         centre=median(values);
-        uncertainty=max(resolution,range(values)/2);
+        uncertainty=resolution;
         limit=ThrustStandCalibrationAcquisition.ResolutionToleranceMultiples*resolution;
-        spreadLimit=max(limit,ThrustStandCalibrationAcquisition.MaximumRelativeSpread*abs(centre));
         passed=false;
-        reason="Timed readings are missing or too close together";
-        if numel(record.ReadingTimesSeconds)~=numel(values) || any(~isfinite(record.ReadingTimesSeconds)) || ...
-                any(diff(record.ReadingTimesSeconds)<ThrustStandCalibrationAcquisition.MinimumReadingIntervalSeconds)
+        reason="Reading timestamp is missing or invalid";
+        if numel(record.ReadingTimesSeconds)~=numel(values) || any(~isfinite(record.ReadingTimesSeconds))
             return
         end
-        reason=sprintf('Reading spread %.3f g exceeds %.3f g; wait for settling and repeat',range(values),spreadLimit);
-        if range(values)>spreadLimit, return; end
         reason="Negative thrust exceeds the scale-resolution tolerance";
         if centre < -limit, return; end
         centre=max(0,centre);
         passed=true;
         reason="Measurement and timing checks passed";
-        if singleZero, reason="Zero thrust reading"; end
+        if centre==0, reason="Zero thrust reading"; end
         end
     end
 end

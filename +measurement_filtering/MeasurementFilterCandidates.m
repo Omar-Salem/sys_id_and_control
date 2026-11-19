@@ -70,11 +70,8 @@ classdef MeasurementFilterCandidates
     methods (Static, Access = private)
         function cutoff = achieved_cutoff(sections, fs)
         frequency = linspace(0, fs/2, 4097).';
-        response = ones(size(frequency));
-        for index = 1:size(sections, 1)
-            response = response.*freqz(double(sections(index, 1:3)), ...
-                double(sections(index, 4:6)), frequency, fs);
-        end
+        response = freqz(double(sections(:,1:3)), double(sections(:,4:6)), ...
+            "ctf", frequency, fs);
         index = find(abs(response) <= 1/sqrt(2), 1);
         cutoff = NaN;
         if ~isempty(index)

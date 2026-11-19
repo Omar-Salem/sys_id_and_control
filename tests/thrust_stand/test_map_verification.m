@@ -50,23 +50,24 @@ c=calibration();v=struct('CommandLevels',1005,'ThrustGrams',5,'UncertaintyGrams'
 fit=pchip(c.CommandLevels,c.ThrustGrams*9.80665e-3);
 verifyError(testCase,@() ThrustStandMapVerification.prediction_checks(c,fit,v),'ThrustMap:NonIndependentCommands');
 end
-function testPeriodicReferencesRunDuringAcquisitionAndAtEnd(testCase)
+function testNaturalPeakReferencesPreservePoweredSequence(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
 [io,state]=fake_io(@(u,~) max(0,u-1000));
-r=ThrustStandCalibrationAcquisition.run((1000:5:1030)',.1,io,path,struct(),ReferenceEveryLevels=2);
+u=[1000;1010;1020;1010;1000;1010;1020;1010;1000];
+r=ThrustStandCalibrationAcquisition.run(u,.1,io,path,struct('manualThrustMap',struct('settlingTimeSeconds',2)));
 verifyTrue(testCase,r.Passed);
 verifyEqual(testCase,numel(r.ReferenceChecks),1);
-verifyTrue(testCase,all(cellfun(@(c) c.Passed,r.ReferenceChecks)));
 verifyEqual(testCase,r.ReferenceCommandUs,1020);
+verifyEqual(testCase,r.CommandLevels,u);
 verifyEqual(testCase,state(),1000);
 end
-function testReferenceDriftStopsBeforeFinishingSweep(testCase)
+function testPeakDriftRejectsWithoutLosingReadings(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
-[io,state]=fake_io(@(u,v) max(0,u-1000)+2*double(u==1025 && v>=2));
-verifyError(testCase,@() ThrustStandCalibrationAcquisition.run((1000:5:1040)',.1,io,path,struct(),ReferenceEveryLevels=2), ...
-    'ThrustMap:ReferenceDrift');
+[io,state]=fake_io(@(u,v) max(0,u-1000)+double(u==1020 && v>=2));
+u=[1000;1010;1020;1010;1000;1010;1020;1010;1000];
+verifyError(testCase,@() ThrustStandCalibrationAcquisition.run(u,.1,io,path, ...
+    struct('manualThrustMap',struct('settlingTimeSeconds',2))),'ThrustMap:ReferenceDrift');
 saved=load(path);verifyFalse(testCase,saved.acquisitionRecord.Passed);
-verifyTrue(testCase,isnan(saved.acquisitionRecord.ThrustGrams(end)));
 verifyFalse(testCase,saved.acquisitionRecord.ReferenceChecks{1}.Passed);
 verifyEqual(testCase,state(),1000);
 end
@@ -74,7 +75,7 @@ function testEndToEndIndependentVerificationIsSavedSeparately(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
 c=calibration();fit=pchip(c.CommandLevels,c.ThrustGrams*9.80665e-3);
 [io,state]=fake_io(@(u,~) max(0,u-1000));
-r=ThrustStandMapVerification.run(c,fit,.1,io,path,struct());
+r=ThrustStandMapVerification.run(c,fit,.1,io,path,struct('manualThrustMap',struct('settlingTimeSeconds',2)));
 verifyTrue(testCase,r.Passed);verifyTrue(testCase,all(r.Checks.Passed));
 verifyEqual(testCase,numel(r.ReferenceChecks),2);
 verifyEqual(testCase,state(),1000);
@@ -82,23 +83,16 @@ saved=load(path);verifyEqual(testCase,saved.verificationRecord,r);
 verifyEqual(testCase,r.ErrorStatistics.Grams,zeros(5,1),'AbsTol',1e-12);
 verifyFalse(testCase,any(ismember(r.Acquisition.CommandLevels,c.CommandLevels)));
 end
-function testPredictionMismatchIsDiagnosticAndPreservesReadings(testCase)
+function testPredictionMismatchFailsAndPreservesReadings(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
 c=calibration();fit=pchip(c.CommandLevels,2*c.ThrustGrams*9.80665e-3);
 [io,state]=fake_io(@(u,~) max(0,u-1000));
-r=ThrustStandMapVerification.run(c,fit,.1,io,path,struct());
+r=ThrustStandMapVerification.run(c,fit,.1,io,path,struct('manualThrustMap',struct('settlingTimeSeconds',2)));
 verifyFalse(testCase,r.Passed);
 verifyEqual(testCase,r.Stage,"Completed");
 saved=load(path);verifyFalse(testCase,saved.verificationRecord.Passed);
 verifyFalse(testCase,all(saved.verificationRecord.Checks.Passed));
 verifyEqual(testCase,state(),1000);
-end
-function testReferenceExcludesDeadzoneEdgeAndUnresolvedTrials(testCase)
-u=(1000:10:1200)';y=nan(size(u));y(1:9)=0;y(10)=10;
-verifyFalse(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,10,10,1));
-y(11:16)=20;
-verifyFalse(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,16,0,1));
-verifyTrue(testCase,ThrustStandCalibrationAcquisition.is_reference_candidate(u,y,16,20,1));
 end
 function c=calibration()
 c=struct('CommandLevels',(1000:5:1020)','ThrustGrams',(0:5:20)', ...

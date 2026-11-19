@@ -219,11 +219,10 @@ classdef OutputSanityAnalysis
             return
         end
 
-        xCentered = x - mean(x);
-        yCentered = y - mean(y);
-        gain = sum(xCentered .* yCentered) / sum(xCentered .^ 2);
-        intercept = mean(y) - gain * mean(x);
-        residual = y - (intercept + gain * x);
+        coefficients = polyfit(x, y, 1);
+        gain = coefficients(1);
+        intercept = coefficients(2);
+        residual = y - polyval(coefficients, x);
         totalSumSquares = sum((y - mean(y)) .^ 2);
 
         if totalSumSquares <= eps

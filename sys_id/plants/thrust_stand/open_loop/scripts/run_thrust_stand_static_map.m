@@ -29,13 +29,12 @@ end
 
 fprintf("Manual static thrust map: %.0f ESC levels from %.0f to %.0f us.\n", ...
     numel(commandLevels), inputLowerLimit, inputUpperLimit);
-fprintf([ ...
-    'One timed reading is taken per level; repeated readings are temporarily disabled.\n']);
+fprintf('One settled reading per level on each upward and downward sweep.\n');
 fprintf("Connect the thrust-stand firmware at %s:%d.\n", ...
     acquisition.Firmware.describe_mcu_endpoint(cfg.mcu), ...
     cfg.mcu.port);
 
-fprintf('Scale resolution: %.3f g; one reading per level, maximum three attempts.\n',scaleResolutionGrams);
+fprintf('Scale resolution: %.3f g; one reading per level per direction.\n',scaleResolutionGrams);
 acquisitionRecord=acquire_manual_thrust_readings( ...
     cfg,commandLevels,inputLowerLimit,inputUpperLimit,plantRoot,scaleResolutionGrams);
 thrustGrams=acquisitionRecord.ThrustGrams;
@@ -80,6 +79,8 @@ mapTable = table( ...
     'escPulseWidthUs', ...
     'thrustGrams'});
 mapTable.uncertaintyGrams=acquisitionRecord.UncertaintyGrams;
+mapTable.repeatabilityStdGrams=acquisitionRecord.RepeatabilityStdGrams;
+mapTable.directionDifferenceGrams=acquisitionRecord.DirectionDifferenceGrams;
 [thrustMapFitNewton, deadbandUpperCommandUs] = ...
     fit_deadband_aware_thrust_map( ...
         mapTable.escPulseWidthUs, ...
@@ -89,9 +90,11 @@ fprintf('PCHIP is a nominal interpolation; intermediate-command thrust increment
 verificationRecord=verify_manual_thrust_map(cfg,acquisitionRecord,thrustMapFitNewton, ...
     inputLowerLimit,inputUpperLimit,plantRoot,scaleResolutionGrams);
 thrustMapValidation.Checks.PeriodicReferenceStable=all(cellfun(@(check) check.Passed,acquisitionRecord.ReferenceChecks));
-thrustMapValidation.Diagnostics.IndependentPredictions=verificationRecord.Passed;
+thrustMapValidation.Checks.IndependentPredictions=verificationRecord.Passed;
 thrustMapValidation.Passed=thrustMapValidation.Passed && ...
-    thrustMapValidation.Checks.PeriodicReferenceStable;
+    thrustMapValidation.Checks.PeriodicReferenceStable && verificationRecord.Passed;
+assert(thrustMapValidation.Passed,'ThrustMap:IndependentValidationFailed', ...
+    'Independent verification failed. Readings saved; the accepted map was not replaced.');
 
 mapFigure = plot_manual_thrust_map(mapTable, thrustMapFitNewton,verificationRecord);
 
@@ -128,16 +131,18 @@ end
 
 function record = acquire_manual_thrust_readings(cfg,commands,lower,upper,plantRoot,resolution)
 tcpClient=open_thrust_stand_command_client(cfg.mcu,lower,upper);
-cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower)); %#ok<NASGU>
+cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower));
 io=manual_scale_io(tcpClient);
 path=fullfile(plantRoot,'static_thrust_map_acquisition.mat');
-record=ThrustStandCalibrationAcquisition.run(commands,resolution,io,path,cfg,ReferenceEveryLevels=5);
+record=ThrustStandCalibrationAcquisition.run_cycles(commands,resolution,io,path,cfg);
 record.RecordedAtUTC=datetime('now','TimeZone','UTC');
+acquisitionRecord=record;
+save(path,'acquisitionRecord','-v7.3');
 end
 
 function result = verify_manual_thrust_map(cfg,calibration,fit,lower,upper,plantRoot,resolution)
 tcpClient=open_thrust_stand_command_client(cfg.mcu,lower,upper);
-cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower)); %#ok<NASGU>
+cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower));
 io=manual_scale_io(tcpClient);
 path=fullfile(plantRoot,'static_thrust_map_verification.mat');
 result=ThrustStandMapVerification.run(calibration,fit,resolution,io,path,cfg);
@@ -146,8 +151,7 @@ end
 function io = manual_scale_io(tcpClient)
 started=tic;
 io=struct('SetCommand',@(command) send_esc_command(tcpClient,command), ...
-    'ReadReading',@read_scale_reading,'Wait',@pause,'Clock',@() toc(started), ...
-    'Tare',@() []);
+    'ReadReading',@read_scale_reading,'Wait',@pause,'Clock',@() toc(started));
 end
 
 function value = read_scale_reading(prompt)

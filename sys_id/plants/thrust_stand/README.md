@@ -24,7 +24,9 @@ In MATLAB, set the current folder to the repository root and run:
 run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_static_map.m")
 ```
 
-On connection, MATLAB checks that the firmware's compiled ESC limits match `config.json` and stops before the sweep if they differ. One timed reading is taken per level; repeated readings are temporarily disabled. After each entered reading, MATLAB returns the ESC to minimum and advances without another Enter confirmation. Enter `q` to stop. Monotonicity and powered reference-drift checks remain active; per-level uncertainty uses the scale resolution.
+On connection, MATLAB checks that the firmware's compiled ESC limits match `config.json`. Acquisition runs five powered minimum-to-maximum-to-minimum cycles, configured by `manualThrustMap.cycles`. The motor stays powered between levels; it stops on completion, cancellation or failure. Do not tare while powered. Enter `q` to stop. Enter each reading only after the scale has settled. `manualThrustMap.settlingTimeSeconds` is a minimum dwell (initially 2 seconds), not an automatically verified settling time: establish an appropriate value experimentally before collecting calibration data.
+
+Each cycle and every entered reading is saved. The nominal map uses the mean at each command; its uncertainty envelope includes the scale resolution and the maximum observed deviation from that mean. Repeatability standard deviation and the signed upward-minus-downward difference are exported. Peak readings provide drift checks without interrupting the sweeps. Independent intermediate-command prediction checks must pass before the accepted map is replaced.
 
 Equal thrust at adjacent commands is allowed. The resolution report lists observed powered plateaus, including saturation, without attributing them to the ESC or scale. A usable map requires at least three positive thrust levels distinguishable at the configured scale resolution. Small differences within that resolution do not count as separate levels.
 

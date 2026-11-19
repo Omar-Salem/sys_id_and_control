@@ -126,14 +126,8 @@ classdef TorqueCharacterizationAnalysis
                 continue
             end
 
-            slopeDenominator = sum(loadedTorqueNm .^ 2);
-            if slopeDenominator <= 0
-                continue
-            end
-
-            slope = sum(loadedTorqueNm .* ...
-                (loadedSpeedRadPerSec - noLoadSpeedRadPerSec)) / ...
-                slopeDenominator;
+            slope = loadedTorqueNm(:) \ ...
+                (loadedSpeedRadPerSec(:)-noLoadSpeedRadPerSec);
             torqueNm = [0; loadedTorqueNm(:)];
             speedRadPerSec = [noLoadSpeedRadPerSec; loadedSpeedRadPerSec(:)];
             fittedSpeed = noLoadSpeedRadPerSec + slope * torqueNm;

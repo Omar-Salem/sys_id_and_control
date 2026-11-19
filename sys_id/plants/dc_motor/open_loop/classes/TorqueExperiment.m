@@ -348,7 +348,7 @@ classdef TorqueExperiment
         analysis = obj.analyze_run_from_time(run, run.TimeSeconds(1));
         end
 
-        function analysis = analyze_run_from_time(obj, run, startTimeSeconds)
+        function analysis = analyze_run_from_time(~, run, startTimeSeconds)
         sampleIndices = find(run.TimeSeconds >= startTimeSeconds);
         if isempty(sampleIndices)
             sampleIndices = numel(run.TimeSeconds);
@@ -358,7 +358,7 @@ classdef TorqueExperiment
         velocity = run.VelocityRadPerSec(sampleIndices);
         sampleCount = numel(velocity);
         [terminalSlope, terminalSlopeStdError, terminalResidualStd, ...
-            terminalDurationSeconds] = obj.fit_velocity_slope( ...
+            terminalDurationSeconds] = TorqueExperiment.fit_velocity_slope( ...
             timeSeconds, ...
             velocity);
         slope = terminalSlope;
@@ -378,37 +378,6 @@ classdef TorqueExperiment
             "TerminalVelocityDriftLimit", NaN, ...
             "TerminalVelocityResidualStd", terminalResidualStd, ...
             "VelocitySteadyStateReached", false);
-        end
-
-        function [slope, slopeStdError, residualStd, durationSeconds] = fit_velocity_slope( ...
-                ~, timeSeconds, velocity)
-        slope = NaN;
-        slopeStdError = NaN;
-        residualStd = NaN;
-        durationSeconds = NaN;
-        if numel(velocity) < 2
-            return
-        end
-
-        timeSeconds = timeSeconds(:) - timeSeconds(1);
-        velocity = velocity(:);
-        durationSeconds = timeSeconds(end) - timeSeconds(1);
-        coefficients = polyfit(timeSeconds, velocity, 1);
-        slope = coefficients(1);
-
-        if numel(velocity) < 3
-            return
-        end
-
-        residual = velocity - polyval(coefficients, timeSeconds);
-        residualStd = std(residual, 0);
-        centeredTime = timeSeconds - mean(timeSeconds);
-        timeEnergy = sum(centeredTime .^ 2);
-        if timeEnergy <= 0
-            return
-        end
-
-        slopeStdError = residualStd / sqrt(timeEnergy);
         end
 
         function analysis = apply_steady_drift_limit( ...
@@ -890,6 +859,37 @@ classdef TorqueExperiment
 
         tableValue = struct2table(rows);
         end
+    end
+
+    methods (Static)
+        function [slope, slopeStdError, residualStd, durationSeconds] = fit_velocity_slope( ...
+                timeSeconds, velocity)
+        slope = NaN;
+        slopeStdError = NaN;
+        residualStd = NaN;
+        durationSeconds = NaN;
+        if numel(velocity) < 2
+            return
+        end
+
+        timeSeconds = timeSeconds(:) - timeSeconds(1);
+        velocity = velocity(:);
+        durationSeconds = timeSeconds(end) - timeSeconds(1);
+        design = [timeSeconds, ones(size(timeSeconds))];
+        if numel(velocity) < 3
+            coefficients = design\velocity;
+        else
+            [coefficients, standardErrors] = lscov(design, velocity);
+            slopeStdError = standardErrors(1);
+        end
+        slope = coefficients(1);
+        if numel(velocity) < 3
+            return
+        end
+        residual = velocity-design*coefficients;
+        residualStd = std(residual, 0);
+        end
+
     end
 
     methods (Static, Access = private)

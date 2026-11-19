@@ -11,18 +11,45 @@ end
 
 function testContinuousChirpsAndImmediateTestChangesNeedNoPulseBaseline(testCase)
 [data, dynamics] = fixture();
+profileFigure = figure('Name', 'Identification Profile Canvas', 'NumberTitle', 'off');
+layout = tiledlayout(profileFigure, 3, 1);
+names = ["Training", "Validation", "Extrapolation"];
+profileLines = gobjects(3, 1);
+profileAxes = gobjects(3, 1);
+for index = 1:numel(names)
+    dataset = data.(names(index));
+    profileAxes(index) = nexttile(layout, index);
+    yyaxis left;
+    plot(dataset.InputData{1});
+    yyaxis right;
+    profileLines(index) = plot(dataset.OutputData{1});
+    title(names(index));
+end
 analysis = DataRichnessAnalysis();
 result = analysis.run(data, dynamics);
+% The extrapolation tile was current when the reduction plot was requested.
+assertTrue(testCase, all(isgraphics(profileAxes)));
+assertTrue(testCase, all(isgraphics(profileLines)));
+verifyNumElements(testCase, findall(profileFigure, 'Type', 'axes'), 3);
+for index = 1:numel(names)
+    dataset = data.(names(index));
+    verifyEqual(testCase, profileLines(index).YData(:), dataset.OutputData{1});
+    verifyEqual(testCase, profileAxes(index).Title.String, char(names(index)));
+end
+reductionFigure = findall(groot, 'Type', 'figure', 'Name', 'Model Order Reduction');
+assertNumElements(testCase, reductionFigure, 1);
+verifyNotEqual(testCase, reductionFigure, profileFigure);
+verifyNotEmpty(testCase, reductionFigure.Children);
 verifyFalse(testCase, any(result.CheckTable.OverallCheck == "FAIL"));
 verifyEqual(testCase, result.EstimatedOrder, 1);
 verifyTrue(testCase, all(result.CandidateOrders >= 1));
 verifyClass(testCase, result.OrderDiscoveryModel, 'idss');
-verifyEqual(testCase, result.HankelRows, 2*max(result.CandidateOrders));
+verifyEqual(testCase, result.RequiredExcitationOrder, 2*max(result.CandidateOrders));
 verifyEqual(testCase, numel(unique(cellfun(@range, data.Validation.InputData))), 1);
 verifyNotEqual(testCase, data.Extrapolation.InputData{1}(1), data.Extrapolation.InputData{1}(2));
 end
 
-function testRichnessCoversOrdersAboveTheDominantOrder(testCase)
+function testRichnessRetainsFullN4sidCandidateRange(testCase)
 [data, dynamics] = fixture();
 for name = ["Training", "Validation", "Extrapolation"]
     dataset = data.(name);
@@ -37,9 +64,10 @@ for name = ["Training", "Validation", "Extrapolation"]
 end
 analysis = DataRichnessAnalysis();
 result = analysis.run(data, dynamics);
-verifyGreaterThan(testCase, max(result.CandidateOrders), result.EstimatedOrder);
-verifyEqual(testCase, result.HankelRows, 2 * max(result.CandidateOrders));
-verifyEqual(testCase, result.CheckTable.HankelRows, repmat(result.HankelRows, 3, 1));
+verifyEqual(testCase, result.CandidateOrders, (1:result.OriginalOrder)');
+verifyLessThanOrEqual(testCase, result.EstimatedOrder, result.OriginalOrder);
+verifyEqual(testCase, result.RequiredExcitationOrder, 2 * max(result.CandidateOrders));
+verifyEqual(testCase, result.CheckTable.RequiredExcitationOrder, repmat(result.RequiredExcitationOrder, 3, 1));
 end
 
 function testConstantValidationStillFails(testCase)
@@ -50,7 +78,7 @@ end
 analysis = DataRichnessAnalysis();
 result = analysis.run(data, dynamics);
 verifyEqual(testCase, result.CheckTable.OverallCheck(2), "FAIL");
-verifyEqual(testCase, result.CheckTable.MatrixCheck(2), "FAIL");
+verifyEqual(testCase, result.CheckTable.ExcitationCheck(2), "FAIL");
 verifyError(testCase, @() DataRichnessAnalysis.require_usable(result), 'SYSID:InsufficientRichness');
 end
 

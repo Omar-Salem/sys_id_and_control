@@ -47,9 +47,9 @@ classdef SampleRateAuditTest < matlab.unittest.TestCase
         result = [];
         captured = evalc('result = audit.run();');
 
-        testCase.verifyClass(dynamics.Model, 'tf');
+        testCase.verifyClass(dynamics.Model, 'idproc');
         testCase.verifyEqual(dcgain(dynamics.Model), dynamics.Gain, 'AbsTol', 1e-12);
-        testCase.verifyEqual(dynamics.Model.InputDelay, dynamics.InputDelay);
+        testCase.verifyEqual(dynamics.Model.Td, dynamics.InputDelay);
         testCase.verifyTrue(result.Passed, captured);
         testCase.verifyEqual(result.Metrics.RiseTimeSeconds, log(9) * dynamics.Tau, ...
             'RelTol', .01);

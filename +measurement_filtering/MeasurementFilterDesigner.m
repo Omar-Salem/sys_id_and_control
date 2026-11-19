@@ -193,15 +193,14 @@ classdef MeasurementFilterDesigner
         end
 
         function [gainError, phaseLag, stable] = band_response(sos, frequencyHz, sampleRateHz)
-        response = ones(size(frequencyHz));
+        response = freqz(double(sos(:,1:3)), double(sos(:,4:6)), ...
+            "ctf", frequencyHz, sampleRateHz);
         stable = all(isfinite(sos), 'all');
         dcGain = single(1);
         for index = 1:size(sos, 1)
-            b = double(sos(index, 1:3));
             a = double(sos(index, 4:6));
             stable = stable && all(abs(roots(a)) < 1);
             dcGain = dcGain * sum(sos(index, 1:3)) / sum(sos(index, 4:6));
-            response = response .* freqz(b, a, frequencyHz, sampleRateHz);
         end
         stable = stable && abs(double(dcGain) - 1) <= 1e-4;
         gainError = max(abs(20*log10(abs(response))));
