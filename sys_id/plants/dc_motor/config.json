@@ -14,6 +14,8 @@
     }
   },
   "identification": {
+    "uncertaintyShapingFilterOrder": 2,
+    "uncertaintyShapingFilterOrderComment": "Order of the ucover multiplicative uncertainty weight; inspect coverage and conservatism over the identification band.",
     "modelSelection": {
       "minimumValidationFitPercent": 0.0,
       "minimumValidationFitPercentComment": "Hard screening baseline: compare fit of 0% matches the validation output mean; reject any candidate that performs worse on any repeated validation run.",

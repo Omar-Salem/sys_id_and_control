@@ -291,14 +291,22 @@ classdef ModelFitMetrics
             return
         end
 
-        frequencyHz = logspace( ...
-            log10(supportedMaximumHz), log10(nyquistHz), 256).';
-        response = freqresp(model, 2 * pi * frequencyHz);
-        frequencyCount = numel(frequencyHz);
-        gainByFrequency = max(reshape(abs(response), [], frequencyCount), [], 1);
-        [peakGain, peakIndex] = max(gainByFrequency, [], 2);
+        relativePeakTolerance = 1e-6;
+        peakGain = -Inf;
+        peakFrequency = nan;
+        % Preserve the existing maximum-entry metric for multi-channel models.
+        for output = 1:size(model, 1)
+            for input = 1:size(model, 2)
+                [channelGain, channelFrequency] = getPeakGain(ss(model(output, input)), ...
+                    relativePeakTolerance, 2*pi*[supportedMaximumHz, nyquistHz]);
+                if channelGain > peakGain
+                    peakGain = channelGain;
+                    peakFrequency = channelFrequency;
+                end
+            end
+        end
         diagnostics.OutOfBandPeakGain = peakGain;
-        diagnostics.OutOfBandPeakFrequencyHz = frequencyHz(peakIndex);
+        diagnostics.OutOfBandPeakFrequencyHz = peakFrequency / (2*pi);
         diagnostics.OutOfBandPeakToEdgeGainRatio = peakGain / max(edgeGain, eps);
         if peakGain > edgeGain
             diagnostics.OutOfBandBehavior = ...

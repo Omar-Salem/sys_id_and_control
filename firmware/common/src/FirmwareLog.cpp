@@ -10,6 +10,12 @@ FirmwareLog& FirmwareLog::instance() {
 
 void FirmwareLog::begin(uint16_t acquisitionPort) {
   port = acquisitionPort + 1;
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+    FirmwareLog::instance().printf(
+      "[SYSID] Wi-Fi disconnected uptime_ms=%lu reason=%u\n",
+      static_cast<unsigned long>(millis()),
+      static_cast<unsigned>(info.wifi_sta_disconnected.reason));
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   if (messages == nullptr) {
     Serial.println("[SYSID] Wi-Fi log queue allocation failed");
     return;

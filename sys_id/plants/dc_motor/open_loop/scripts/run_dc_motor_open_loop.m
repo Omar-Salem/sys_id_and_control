@@ -61,7 +61,8 @@ try
 
     %% Stage 6: estimate plant uncertainty across the identified frequency band.
     uncertaintyEstimator = model_fitting.linear.LinearModelUncertaintyEstimator();
-    modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
+    modelUncertainty = uncertaintyEstimator.run(modelFit, identification, ...
+        cfg.identification.uncertaintyShapingFilterOrder);
     worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
 
     %% Stage 7: tune the linear PIDF controller.

@@ -111,13 +111,31 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         function familySpreadPreservesFrequencyGridAndEnvelope(testCase)
         [fit, identification] = testCase.spread_inputs();
         estimator = model_fitting.linear.LinearModelUncertaintyEstimator();
-        result = estimator.run(fit, identification);
+        result = estimator.run(fit, identification, 2);
         testCase.verifyEqual(result.FrequencyRadPerSecond, 2*pi*(1:10).', 'AbsTol', 1e-12);
         testCase.verifyEqual(result.NyquistRadPerSecond, 100*pi, 'AbsTol', 1e-12);
         testCase.verifyEqual(result.CandidateRelativeErrors(:, 1), zeros(10, 1), 'AbsTol', 1e-12);
-        testCase.verifyEqual(result.RelativeErrorEnvelope, 0.2*ones(10, 1), 'AbsTol', 1e-12);
-        testCase.verifyEqual(result.WorstCaseRelativeError, 0.2, 'AbsTol', 1e-12);
+        testCase.verifyGreaterThanOrEqual(result.RelativeErrorEnvelope, ...
+            max(result.CandidateRelativeErrors, [], 2) - 1e-6);
+        testCase.verifyClass(result.UncertainPlant, 'uss');
+        testCase.verifyEqual(result.RelativeErrorEnvelope, ...
+            abs(reshape(freqresp(result.UncertaintyWeight, result.FrequencyRadPerSecond), [], 1)));
+        testCase.verifyEqual(result.WorstCaseRelativeError, max(result.RelativeErrorEnvelope));
         testCase.verifyEqual(numel(result.FamilyBestCandidates), 2);
+        end
+
+        function uncertaintyWeightCoversFrequencyDependentSpread(testCase)
+        [fit, identification] = testCase.spread_inputs();
+        fit.FamilyFinalists(2).model = tf(0.3, [1 -0.6], 0.01);
+        estimator = model_fitting.linear.LinearModelUncertaintyEstimator();
+        result = estimator.run(fit, identification, 2);
+        spread = max(result.CandidateRelativeErrors, [], 2);
+        testCase.verifyGreaterThan(max(spread) - min(spread), 0.1);
+        testCase.verifyGreaterThanOrEqual(result.RelativeErrorEnvelope, spread - 1e-6);
+        testCase.verifyTrue(isstable(result.UncertaintyWeight));
+        testCase.verifyEqual( ...
+            freqresp(result.UncertainPlant.NominalValue, result.FrequencyRadPerSecond), ...
+            freqresp(fit.BestModel, result.FrequencyRadPerSecond), 'AbsTol', 1e-12);
         end
 
         function unsupportedSpreadInputsFailExplicitly(testCase)
@@ -125,14 +143,14 @@ classdef LinearModelWorkflowTest < matlab.unittest.TestCase
         estimator = model_fitting.linear.LinearModelUncertaintyEstimator();
         oneFamily = fit;
         oneFamily.FamilyFinalists = fit.FamilyFinalists(1);
-        testCase.verifyError(@() estimator.run(oneFamily, identification), ...
+        testCase.verifyError(@() estimator.run(oneFamily, identification, 2), ...
             'ModelUncertainty:InsufficientModelFamilies');
         narrow = identification;
         narrow.Profile.MaximumExcitationHz = 0.5;
-        testCase.verifyError(@() estimator.run(fit, narrow), ...
+        testCase.verifyError(@() estimator.run(fit, narrow, 2), ...
             'ModelUncertainty:InsufficientFrequencyRange');
         fit.BestModel = [fit.BestModel; fit.BestModel];
-        testCase.verifyError(@() estimator.run(fit, identification), ...
+        testCase.verifyError(@() estimator.run(fit, identification, 2), ...
             'ModelUncertainty:MimoPlantUnsupported');
         end
     end

@@ -1,34 +1,42 @@
 classdef LinearModelUncertaintyEstimator
     methods
-        function result = run(obj, modelFit, identification)
+        function result = run(obj, modelFit, identification, shapingFilterOrder)
+        validateattributes(shapingFilterOrder, {'numeric'}, {'scalar', 'integer', 'positive'});
         frequency = obj.identification_frequency_grid(identification);
         candidates = modelFit.FamilyFinalists;
         [~, indices] = unique([candidates.family], "stable");
         candidates = candidates(indices);
         if numel(candidates) < 2
             error("ModelUncertainty:InsufficientModelFamilies", ...
-                "At least two fitted model families are required to report plant-family spread.");
+                "At least two fitted model families are required to fit an uncertainty cover.");
         end
         nominal = obj.model_response(modelFit.BestModel, frequency);
         errors = zeros(numel(frequency), numel(candidates));
+        responses = zeros(1, 1, numel(frequency), numel(candidates));
         for index = 1:numel(candidates)
             response = obj.model_response(candidates(index).model, frequency);
+            responses(1, 1, :, index) = response;
             errors(:, index) = abs(response - nominal) ./ max(abs(nominal), eps);
         end
-        envelope = max(errors, [], 2);
+        familyResponses = frd(responses, frequency, modelFit.BestModel.Ts);
+        [uncertainPlant, coverInfo] = ucover(familyResponses, ...
+            ss(modelFit.BestModel), shapingFilterOrder, 'InputMult');
+        weight = coverInfo.W1;
+        envelope = abs(reshape(freqresp(weight, frequency), [], 1));
         [worstError, position] = max(envelope);
         result = struct( ...
-            "Interpretation", "Descriptive family spread, not a probabilistic or robust uncertainty bound; no guarantee between grid points.", ...
+            "Interpretation", "ucover multiplicative cover of fitted model families over the identification band; coverage of the real plant and frequencies outside this band is not established.", ...
             "FrequencyRadPerSecond", frequency, ...
             "SupportedFrequencyMinimumRadPerSecond", frequency(1), ...
             "SupportedFrequencyMaximumRadPerSecond", frequency(end), ...
             "NyquistRadPerSecond", pi / identification.Profile.SampleTimeSeconds, ...
             "CandidateNames", [candidates.name].', "CandidateRelativeErrors", errors, ...
+            "UncertainPlant", uncertainPlant, "UncertaintyWeight", weight, ...
             "RelativeErrorEnvelope", envelope, "WorstCaseRelativeError", worstError, ...
             "WorstCaseFrequencyRadPerSecond", frequency(position), ...
             "FamilyBestCandidates", candidates);
         [peakErrors, peakIndices] = max(errors, [], 1);
-        fprintf("\nPlant-family spread over %.4g to %.4g rad/s (Nyquist %.4g rad/s):\n", ...
+        fprintf("\nMultiplicative uncertainty cover over %.4g to %.4g rad/s (Nyquist %.4g rad/s):\n", ...
             frequency(1), frequency(end), result.NyquistRadPerSecond);
         fprintf("  %s\n", result.Interpretation);
         disp(table(result.CandidateNames, 100 * peakErrors.', frequency(peakIndices(:)), ...
@@ -58,7 +66,7 @@ classdef LinearModelUncertaintyEstimator
         function response = model_response(~, model, frequency)
         if ~isequal(size(ss(model)), [1 1])
             error("ModelUncertainty:MimoPlantUnsupported", ...
-                "Plant-family spread supports SISO models only.");
+                "Multiplicative uncertainty estimation supports SISO models only.");
         end
         response = reshape(freqresp(model, frequency), [], 1);
         if any(~isfinite(response))

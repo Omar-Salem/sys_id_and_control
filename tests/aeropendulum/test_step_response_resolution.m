@@ -31,6 +31,7 @@ for gain=[.004,-.004]
     verifyEqual(testCase,result.Gain,gain,'RelTol',.02);
     verifyEqual(testCase,result.InputDelay,.12,'AbsTol',.01);
     verifyEqual(testCase,result.Tau,.3,'RelTol',.03);
+    verifyEqual(testCase,result.SettlingTime,.12-log(.02)*.3,'AbsTol',.02);
     verifyGreaterThan(testCase,result.FitQuality.RSquared,.99);
     [parameters,errors]=getpvec(result.Model);
     multiplier=norminv((1+result.ConfidenceLevel)/2);

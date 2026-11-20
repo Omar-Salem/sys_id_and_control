@@ -272,6 +272,18 @@ classdef LinearModelSelectionDiagnosticsTest < matlab.unittest.TestCase
         testCase.verifyEqual(diagnostics.NyquistFrequencyHz, 50);
         testCase.verifyTrue(isfinite(diagnostics.OutOfBandPeakGain));
         end
+        function outOfBandPeakPreservesMaximumEntryForMimo(testCase)
+        resonanceHz = 17.3;
+        plant = c2d(tf((2*pi*resonanceHz)^2, ...
+            [1 0.002*(2*pi*resonanceHz) (2*pi*resonanceHz)^2]), 0.001, 'tustin');
+        siso = model_fitting.ModelFitMetrics.frequency_support_diagnostics(plant, 5);
+        mimo = model_fitting.ModelFitMetrics.frequency_support_diagnostics([plant plant], 5);
+        testCase.verifyGreaterThan(siso.OutOfBandPeakGain, 400);
+        testCase.verifyEqual(mimo.OutOfBandPeakGain, siso.OutOfBandPeakGain, 'RelTol', 1e-6);
+        expectedHz = atan(pi*resonanceHz*0.001)/(pi*0.001);
+        testCase.verifyEqual(siso.OutOfBandPeakFrequencyHz, expectedHz, 'AbsTol', 0.01);
+        end
+
         function equalComplexityPreservesValidationAdvantage(testCase)
         % Exercise both within-family selection and cross-family ranking with
         % the reported fits, even when a broad band admits all three models.

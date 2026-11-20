@@ -46,6 +46,7 @@ public:
 
 private:
   static constexpr uint32_t clientTimeoutMs = 5000;
+  static constexpr uint32_t transportLogIntervalMs = 1000;
   using RequestHeader = OpenLoopBinary::RequestHeader;
   static constexpr uint16_t supportedCommandSampleBytes = sizeof(Command);
   static constexpr size_t commandIngressBatchCount =
@@ -60,6 +61,20 @@ private:
 
   WifiTcpServer tcpServer;
   Runner* experimentRunner = nullptr;
+  uint32_t writeCallCount = 0;
+  uint64_t totalWriteTimeUs = 0;
+  uint32_t maxWriteTimeUs = 0;
+
+  void logTransport(WiFiClient& client) {
+    FirmwareLog::instance().printf(
+      "[SYSID] transport uptime_ms=%lu wifi_status=%d rssi_dbm=%ld tcp_connected=%d queued_results=%u write_calls=%lu write_total_us=%llu write_max_us=%lu\n",
+      static_cast<unsigned long>(millis()), static_cast<int>(WiFi.status()),
+      static_cast<long>(WiFi.RSSI()), client.connected(),
+      static_cast<unsigned>(experimentRunner->getReadableResultCount()),
+      static_cast<unsigned long>(writeCallCount),
+      static_cast<unsigned long long>(totalWriteTimeUs),
+      static_cast<unsigned long>(maxWriteTimeUs));
+  }
 
   bool readExactly(
       WiFiClient& client,
@@ -112,8 +127,13 @@ private:
         return false;
       }
 
+      const uint32_t writeStartUs = micros();
       const size_t writtenByteCount =
         client.write(buffer + totalWritten, byteCount - totalWritten);
+      const uint32_t writeTimeUs = micros() - writeStartUs;
+      ++writeCallCount;
+      totalWriteTimeUs += writeTimeUs;
+      maxWriteTimeUs = max(maxWriteTimeUs, writeTimeUs);
 
       if (writtenByteCount > 0) {
         totalWritten += writtenByteCount;
@@ -290,8 +310,14 @@ private:
     Command commandBuffer[commandIngressBatchCount];
     uint32_t sentResultCount = 0;
     uint32_t lastProgressTimeMs = millis();
+    uint32_t lastTransportLogTimeMs = millis();
+    logTransport(client);
 
     while (sentResultCount < expectedCommandCount) {
+      if (millis() - lastTransportLogTimeMs >= transportLogIntervalMs) {
+        logTransport(client);
+        lastTransportLogTimeMs = millis();
+      }
       if (!client.connected()) {
         abortRun("TCP client disconnected");
         return false;
@@ -350,6 +376,9 @@ private:
   }
 
   void handleClient(WiFiClient& client) {
+    writeCallCount = 0;
+    totalWriteTimeUs = 0;
+    maxWriteTimeUs = 0;
     client.setNoDelay(true);
     if (!writeHandshake(client)) {
       return;
@@ -409,6 +438,7 @@ private:
       client,
       requestHeader.commandSampleCount,
       static_cast<uint32_t>(initialCommandCount));
+    logTransport(client);
   }
 
   void handleWifiEvent(WifiTcpServerEvent event) {

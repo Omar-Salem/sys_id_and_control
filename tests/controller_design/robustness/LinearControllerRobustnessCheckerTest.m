@@ -4,7 +4,8 @@ classdef LinearControllerRobustnessCheckerTest < matlab.unittest.TestCase
         analyzer = controller_design.robustness.LinearRobustnessAnalyzer();
         loops = {tf(2, [1 2 1]), tf(0.1, [1 -0.8], 0.01, 'InputDelay', 3)};
         frequency = logspace(-2, 1, 50).';
-        envelope = linspace(0.1, 0.3, numel(frequency)).';
+        weight = tf(0.3);
+        envelope = 0.3*ones(numel(frequency), 1);
         for index = 1:numel(loops)
             loop = loops{index};
             metrics = analyzer.loop_metrics(loop);
@@ -21,13 +22,27 @@ classdef LinearControllerRobustnessCheckerTest < matlab.unittest.TestCase
             loopResponse = reshape(freqresp(loop, frequency), [], 1);
             expectedIndex = envelope .* abs(loopResponse ./ (1 + loopResponse));
             result = analyzer.evaluate_multiplicative_uncertainty(loop, ...
-                struct('FrequencyRadPerSecond', frequency, 'RelativeErrorEnvelope', envelope));
+                struct('FrequencyRadPerSecond', frequency, 'RelativeErrorEnvelope', envelope, 'UncertaintyWeight', weight));
             testCase.verifyEqual(result.robustStabilityIndex, expectedIndex, 'AbsTol', 1e-10);
-            [expectedWorst, worstIndex] = max(expectedIndex);
+            [expectedWorst, expectedFrequency] = getPeakGain(weight*expectedClosedLoop, ...
+                1e-6, frequency([1 end]));
             testCase.verifyEqual(result.worstCaseIndex, expectedWorst, 'AbsTol', 1e-10);
-            testCase.verifyEqual(result.worstCaseFrequencyRadPerSecond, frequency(worstIndex));
+            testCase.verifyEqual(result.worstCaseFrequencyRadPerSecond, expectedFrequency);
             testCase.verifyEqual(result.isRobustlyStable, expectedWorst < 1);
         end
+        end
+
+        function uncertaintyPeakBetweenDiagnosticSamplesRejectsController(testCase)
+        analyzer = controller_design.robustness.LinearRobustnessAnalyzer();
+        % Complementary sensitivity has a narrow resonance near 10 rad/s.
+        loop = tf(100, [1 0.02 0]);
+        uncertainty = struct('FrequencyRadPerSecond', [1; 100], ...
+            'RelativeErrorEnvelope', [0.1; 0.1], 'UncertaintyWeight', tf(0.1));
+        result = analyzer.evaluate_multiplicative_uncertainty(loop, uncertainty);
+        testCase.verifyLessThan(max(result.robustStabilityIndex), 1);
+        testCase.verifyGreaterThan(result.worstCaseIndex, 40);
+        testCase.verifyEqual(result.worstCaseFrequencyRadPerSecond, 10, 'AbsTol', 0.01);
+        testCase.verifyFalse(result.isRobustlyStable);
         end
 
         function feedthroughCheckUsesCompleteDiscreteResponse(testCase)
@@ -73,7 +88,7 @@ classdef LinearControllerRobustnessCheckerTest < matlab.unittest.TestCase
             'diskGainMarginDb', -Inf, 'diskPhaseMarginDeg', -Inf, ...
             'directFeedthroughTolerance', 1e-9);
         uncertainty = struct('FamilyBestCandidates', struct('name', "delayed", 'model', plant), ...
-            'FrequencyRadPerSecond', [0.1; 1; 10], 'RelativeErrorEnvelope', zeros(3, 1));
+            'FrequencyRadPerSecond', [0.1; 1; 10], 'RelativeErrorEnvelope', zeros(3, 1), 'UncertaintyWeight', tf(0));
         checker = controller_design.robustness.LinearControllerRobustnessChecker();
         result = checker.run(controller, requirements, uncertainty);
         testCase.verifyTrue(result.PlantDelayCheck.Passed);
@@ -101,7 +116,7 @@ classdef LinearControllerRobustnessCheckerTest < matlab.unittest.TestCase
                 "name", "unstable family", ...
                 "model", tf(1, [1 -2])), ...
             "FrequencyRadPerSecond", [0.1; 1; 10], ...
-            "RelativeErrorEnvelope", zeros(3, 1));
+            "RelativeErrorEnvelope", zeros(3, 1), "UncertaintyWeight", tf(0));
 
         checker = ...
             controller_design.robustness.LinearControllerRobustnessChecker();
