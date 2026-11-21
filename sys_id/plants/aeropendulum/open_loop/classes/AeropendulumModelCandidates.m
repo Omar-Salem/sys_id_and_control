@@ -28,7 +28,7 @@ classdef AeropendulumModelCandidates
         for threshold=unique(modelData.DeadzoneBoundsUs(:).','stable')
             candidateData=struct('MotorOffCommandUs',modelData.MotorOffCommandUs, ...
                 'CommandSpanUs',modelData.CommandSpanUs,'DeadzoneCommandUs',threshold, ...
-                'Mechanics',modelData.Mechanics);
+                'Mechanics',modelData.Mechanics,'ThrustMapNewton',modelData.ThrustMapNewton);
             scenario=" deadzone "+threshold+" us above motor-off";
             % Mechanics need at least the angle/rate state pair.
             for order=unique(max(2,candidateOrders(:).'))

@@ -16,15 +16,16 @@ classdef PidControllerCodeGenerator
         fprintf("Controller codegen: running Simulink Coder PID Controller block...\n");
 
         builder = controller_design.codegen.SimulinkPidBuilder();
-        builder.run(controllerData, codegenPath);
-        adapterWriter = controller_design.codegen.PidFirmwareAdapterWriter();
-        adapterWriter.write(codegenPath, controllerData.modelName);
+        limits=[signals.ActuatorInput.lower_limit(cfg.actuators), ...
+            signals.ActuatorInput.upper_limit(cfg.actuators)];
+        verification=builder.run(controllerData,codegenPath,limits, ...
+            cfg.controller.generatedCodeVerification);
 
         fprintf("Generated Simulink PID controller C sources in:\n");
         fprintf("  %s\n", char(codegenPath));
         result = struct( ...
             "Path", codegenPath, ...
-            "Data", controllerData);
+            "Data", controllerData,"Verification",verification);
         end
     end
 

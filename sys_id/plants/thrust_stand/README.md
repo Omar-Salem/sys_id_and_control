@@ -34,7 +34,9 @@ The fit is a deadband-aware PCHIP mapping pulse width (us) to nominal thrust (N)
 
 The script saves a MAT file with the fit and validation details, a CSV measurement table, and a PNG plot in `sys_id/plants/thrust_stand/`. Initial zero readings establish a flat deadband through the last zero command. A positive first reading does not establish a deadband. All-zero data is rejected as unresolved.
 
-The aeropendulum uses the static thrust map only for conservative experiment
-bounds and the operating-limit audit. Nonlinear model fitting estimates the
-actuator response from pendulum captures independently of this map; see the
-[aeropendulum workflow](../aeropendulum/README.md).
+The aeropendulum physics-informed NLARX consumes the accepted static map as
+its fixed command-to-thrust relationship. Pendulum captures identify the thrust
+history gains and delay; the settled scale readings do not identify actuator
+transients. Complete calibration and independent verification before running the
+[aeropendulum workflow](../aeropendulum/README.md). Use the same motor, propeller
+and ESC settings under comparable supply conditions.

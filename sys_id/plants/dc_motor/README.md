@@ -36,6 +36,20 @@ run("sys_id/plants/dc_motor/open_loop/scripts/run_dc_motor_open_loop.m")
 ```
 
 This runs the open-loop experiments and readiness checks, then generates the dynamics cache, deadzone parameters, and closed-loop controller code. Controller code generation proceeds only when deployment readiness passes.
+Set up a supported host C compiler with `mex -setup C` before generation.
+Before replacing the firmware's generated sources, the pipeline compiles the generated
+C and firmware adapter on the host and compares every output sample with normal-mode
+single-precision Simulink. The test covers baseline, upper/lower saturation holds,
+reversal and recovery, and fails if those scenarios are not reached or the generated
+output leaves the configured limits. Each sample must satisfy
+`abs(generated - simulink) <= absoluteToleranceOutputSpanFraction * actuatorSpan + relativeTolerance * abs(simulink)`.
+The tolerances, phase duration and demand levels are under
+`controller.generatedCodeVerification` in the plant configuration. The report,
+inputs and both output traces are saved as `controller_verification.mat` alongside
+the exported sources; a failed report remains in the temporary build's
+`verified_sources` directory. A failure stops the pipeline before export and leaves
+`controller_is_deployment_ready` false. This checks the tested host execution;
+it does not establish processor timing or equivalence over every operating condition.
 
 ## 4. Upload and run closed-loop firmware
 

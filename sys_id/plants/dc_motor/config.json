@@ -26,6 +26,15 @@
     }
   },
   "controller": {
+    "generatedCodeVerification": {
+      "phaseDurationSeconds": 2.0,
+      "phaseDurationSecondsComment": "Duration of each baseline, saturation, reversal or recovery phase in host replay; coverage must prove sustained limiting and return to an interior output.",
+      "relativeTolerance": 1e-5,
+      "absoluteToleranceOutputSpanFraction": 1e-6,
+      "toleranceComment": "Each generated output must agree with normal-mode single-precision Simulink within absoluteToleranceOutputSpanFraction times actuator span plus relativeTolerance times absolute Simulink output. These are verification requirements, not fitted parameters.",
+      "saturationDemandFactor": 4.0,
+      "recoveryErrorFraction": 0.01
+    },
     "tuning": {
       "closedLoopBandwidthToPlantBandwidthRatio": 0.50,
       "closedLoopBandwidthToPlantBandwidthRatioComment": "The PIDF target crossover is derived from systemDynamics.BandwidthHz. 0.50 keeps the closed-loop target below the fitted open-loop bandwidth instead of tuning from an absolute magic frequency."

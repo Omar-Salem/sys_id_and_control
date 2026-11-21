@@ -17,9 +17,19 @@ try
     readFromRest = @(runCfg, runProtocol, input, runName) ...
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
+    thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
+    thrustCalibration=load(thrustMapPath,'thrustMapFitNewton','thrustMapValidation');
+    assert(thrustCalibration.thrustMapValidation.Passed,'Aeropendulum:ThrustMapValidation', ...
+        'Complete and validate the thrust-stand static map before pendulum acquisition.');
+    thrustMapNewton=thrustCalibration.thrustMapFitNewton;
+    commandLimits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
+    AeropendulumPhysicsNlarx.thrust_values(commandLimits,thrustMapNewton);
+    assert(ppval(thrustMapNewton,commandLimits(1))==0,'Aeropendulum:MotorOffThrust', ...
+        'The calibrated map must measure zero thrust at the pendulum motor-off command.');
+
     % Validate search settings and available estimator interfaces before hardware use.
     preflightNormalization = struct('Mechanics',struct(),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0], ...
-        'CommandSpanUs',diff(signals.ActuatorInput.configured_input_limits(cfg.actuators)));
+        'CommandSpanUs',diff(commandLimits),'ThrustMapNewton',thrustMapNewton);
     AeropendulumModelCandidates.candidates(1, settings, 0, preflightNormalization);
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
@@ -112,9 +122,12 @@ try
     training = identification.Training;
     validation = identification.Validation;
     test = identification.Test;
+    % Identification commands are relative to motor-off; preserve the calibrated shape.
+    modelThrustMap=thrustMapNewton;
+    modelThrustMap.breaks=modelThrustMap.breaks-identification.Coordinates.InputOffsetUs;
     modelData = struct("Mechanics",mechanics,"MotorOffCommandUs", 0, ...
         "DeadzoneBoundsUs", deadzone.OnsetBoundsUs-identification.Coordinates.InputOffsetUs, ...
-        "CommandSpanUs", diff(identification.CommandLimits));
+        "CommandSpanUs", diff(identification.CommandLimits),"ThrustMapNewton",modelThrustMap);
     fprintf('Model threshold scenarios: %.0f..%.0f us above motor-off. %s\n', ...
         modelData.DeadzoneBoundsUs,deadzone.Source);
     firstTrainingExperiment = getexp(training,1);

@@ -94,8 +94,7 @@ try
     readinessChecker = controller_design.ControllerDeploymentReadinessChecker();
     deploymentReadiness = readinessChecker.run( ...
         cfg, controller, controllerRobustness, controllerImplementation);
-    controller_is_deployment_ready = ...
-        deploymentReadiness.ControllerIsDeploymentReady;
+    controller_is_deployment_ready = false;
 
     %% Stage 10: generate firmware controller code after readiness passes.
     if ~deploymentReadiness.ControllerIsDeploymentReady
@@ -106,6 +105,13 @@ try
     controllerCodegen = controllerCodeGenerator.run(cfg, controllerImplementation);
     controller_codegen_path = controllerCodegen.Path;
     controller_codegen = controllerCodegen.Data;
+    generatedCodeVerification=controllerCodegen.Verification;
+    deploymentReadiness.Checks(end+1)=struct( ...
+        'Name',"generated-code numerical agreement", ...
+        'Passed',generatedCodeVerification.Passed, ...
+        'Context',"host-compiled firmware API agrees with Simulink during limiting, reversal and recovery");
+    deploymentReadiness.ControllerIsDeploymentReady=all([deploymentReadiness.Checks.Passed]);
+    controller_is_deployment_ready=deploymentReadiness.ControllerIsDeploymentReady;
 
     print_script_elapsed_time("DC motor open-loop", scriptTimer, "completed");
 catch scriptError

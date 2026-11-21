@@ -12,13 +12,10 @@ classdef AeropendulumPhysicsNlarx
         regressors = seed.Regressors;
         weights = seed.OutputFcn.LinearFcn.Value;
         free = seed.OutputFcn.LinearFcn.Free;
-        for power = 1:2
-            force = str2func(sprintf('@(command) (%.17g)*max(0,(command-(%.17g))/(%.17g)).^%d', ...
-                first.Ts^2,modelData.DeadzoneCommandUs,modelData.CommandSpanUs,power));
-            regressors = [regressors;customRegressor(data.InputName,{lags},force)]; %#ok<AGROW>
-            weights = [weights zeros(1,numel(lags))]; %#ok<AGROW>
-            free = [free true(1,numel(lags))]; %#ok<AGROW>
-        end
+        regressors = [regressors;AeropendulumPhysicsNlarx.thrust_regressor( ...
+            data.InputName,lags,first.Ts,modelData.ThrustMapNewton)];
+        weights = [weights zeros(1,numel(lags))];
+        free = [free true(1,numel(lags))];
         initial = idnlarx(data.OutputName,data.InputName,regressors,idLinear,'Ts',first.Ts);
         count = numel(weights);
         initial.Normalization = struct('RegressorCenter',zeros(1,count), ...
@@ -74,18 +71,19 @@ classdef AeropendulumPhysicsNlarx
         initial.OutputFcn=mapping;
         options.Normalize=false;
         model=nlarx(data,initial,options);
-        model.UserData=struct('DeadzoneCommandUs',modelData.DeadzoneCommandUs,'Mechanics',mechanics);
+        model.UserData=struct('DeadzoneCommandUs',modelData.DeadzoneCommandUs,'Mechanics',mechanics, ...
+            'ThrustMapNewton',modelData.ThrustMapNewton);
         model.Notes = {'Torque-balance regressors: fixed inertia and ringdown-constrained motor-off damping and sine gravity.'; ...
             'Additional angle/rate history terms are gated by powered command; motor-off dynamics retain the ringdown coefficients.'; ...
             'Motor-off coefficients are sampled filtered ratios, not separate continuous inertia, mgl or friction estimates.'; ...
-            'The deadzone is a fixed candidate assumption, not a threshold estimated or validated by the powered fit.'};
+            'Measured static thrust shape is fixed; thrust-history gains and delay are fitted to filtered pendulum data.'; ...
+            'The arm-response threshold gates powered mechanical corrections, not the measured thrust map.'};
         end
 
         function regressors = regressors(data, order, delay, modelData, inputOrder)
         validateattributes(order,{'numeric'},{'scalar','finite','integer','>=',2});
         validateattributes(inputOrder,{'numeric'},{'scalar','finite','integer','positive'});
         validateattributes(delay,{'numeric'},{'scalar','finite','integer','nonnegative'});
-        validateattributes(modelData.CommandSpanUs,{'numeric'},{'scalar','finite','positive'});
         validateattributes(modelData.MotorOffCommandUs,{'numeric'},{'scalar','finite'});
         validateattributes(modelData.DeadzoneCommandUs,{'numeric'}, ...
             {'scalar','finite','>=',modelData.MotorOffCommandUs});
@@ -117,15 +115,24 @@ classdef AeropendulumPhysicsNlarx
                 {lag,delay},poweredGravity)]; %#ok<AGROW>
         end
         inputLags=delay+(0:inputOrder-1);
-        threshold=modelData.DeadzoneCommandUs;
-        span=modelData.CommandSpanUs;
-        onset=str2func(sprintf('@(command) (%.17g)*(command>(%.17g))',sampleTime^2,threshold));
-        effective=str2func(sprintf('@(command) (%.17g)*max(0,(command-(%.17g))/(%.17g))',sampleTime^2,threshold,span));
-        squared=str2func(sprintf('@(command) (%.17g)*max(0,(command-(%.17g))/(%.17g)).^2',sampleTime^2,threshold,span));
-        regressors=[regressors; ...
-            customRegressor(data.InputName,{inputLags},onset); ...
-            customRegressor(data.InputName,{inputLags},effective); ...
-            customRegressor(data.InputName,{inputLags},squared)];
+        regressors=[regressors;AeropendulumPhysicsNlarx.thrust_regressor( ...
+            data.InputName,inputLags,sampleTime,modelData.ThrustMapNewton)];
+        end
+
+        function regressor = thrust_regressor(inputName,lags,sampleTime,thrustMap)
+        % Embed numeric calibration in the function so saved models are self-contained.
+        force=str2func(sprintf( ...
+            '@(command) (%.17g)*AeropendulumPhysicsNlarx.thrust_values(command,mkpp(%s,%s))', ...
+            sampleTime^2,mat2str(thrustMap.breaks,17),mat2str(thrustMap.coefs,17)));
+        regressor=customRegressor(inputName,{lags},force);
+        end
+
+        function thrust = thrust_values(command,thrustMap)
+        assert(all(isfinite(command(:))) && all(command(:)>=thrustMap.breaks(1)) && ...
+            all(command(:)<=thrustMap.breaks(end)), ...
+            'AeropendulumPhysicsNlarx:ThrustMapRange', ...
+            'Commands must remain inside the calibrated thrust-map range.');
+        thrust=ppval(thrustMap,command);
         end
     end
 end

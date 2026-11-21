@@ -4,7 +4,7 @@ classdef SimulinkPidBuilder
     end
 
     methods
-        function run(obj, controllerData, codegenPath)
+        function verification = run(obj, controllerData, codegenPath, limits, settings)
         obj.require_codegen_products();
         temporaryBuildRoot = fullfile(tempdir, obj.TemporaryBuildFolderName);
         modelFolder = fullfile(temporaryBuildRoot, "model");
@@ -34,7 +34,15 @@ classdef SimulinkPidBuilder
             "ForceTopModelBuild", true);
 
         buildFolders = RTW.getBuildDir(char(controllerData.modelName));
-        obj.copy_generated_sources(buildFolders, codegenPath);
+        stagedSources=fullfile(temporaryBuildRoot,"verified_sources");
+        obj.copy_generated_sources(buildFolders, stagedSources);
+        adapterWriter=controller_design.codegen.PidFirmwareAdapterWriter();
+        adapterWriter.write(stagedSources,controllerData.modelName);
+        verification=controller_design.codegen.PidGeneratedCodeVerifier.run( ...
+            controllerData,stagedSources,limits,settings);
+        obj.prepare_empty_folder(codegenPath);
+        obj.copy_c_family_files(stagedSources,codegenPath);
+        copyfile(fullfile(stagedSources,'controller_verification.mat'),codegenPath);
         end
     end
 

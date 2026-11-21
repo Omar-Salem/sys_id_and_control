@@ -259,9 +259,16 @@ still checkpointed.
    acceleration fitting initialize the powered coefficients before free-run refinement.
    Passive damping and sine-gravity coefficients are fixed from accepted training
    ringdowns and cannot be changed by the powered optimizer.
-   Measured deadzone bounds define `effective=max(0,(command-deadzone)/commandSpan)`.
-   Thrust features are the active-motor indicator, effective command and its
-   square, all zero at/below the assumed deadzone. The pipeline passes both
+   The accepted thrust-stand PCHIP map supplies thrust in newtons at each delayed
+   command. Its shape is fixed; fitted history gains map thrust to sampled angular
+   acceleration because ringdowns identify mechanical ratios rather than inertia
+   separately. The calibration is embedded in the saved model and checkpoint
+   signature. Missing/rejected maps, nonzero motor-off thrust and commands outside
+   the calibrated range block use; extrapolation is rejected. Command coordinates
+   are shifted by the identification motor-off offset. Complete and independently
+   validate `thrust_stand/static_thrust_map.mat` before acquisition.
+   Arm-response thresholds gate extra powered mechanical corrections and do not
+   redefine the measured thrust curve. The pipeline passes both
    endpoints of the confirmed ascending quiet-to-moving bracket, in command-above-
    motor-off coordinates. Each endpoint is a fixed fitting assumption, identified in
    candidate names and `BestModel.UserData.DeadzoneCommandUs`. Structure/scenario
@@ -273,14 +280,14 @@ still checkpointed.
    excite onset; good fits cannot independently validate the threshold. These are
    observed repeated-sweep envelopes, not confidence intervals or guaranteed bounds
    between endpoints. Extra angular-rate and sine-history terms are gated by the
-   delayed powered command; all vanish at motor-off. Delayed thrust taps also
-   vanish below their assumed threshold. The passive recurrence therefore retains
+   delayed powered command; all vanish at motor-off. Measured thrust taps vanish
+   where the calibration measures zero thrust. The passive recurrence retains
    the fixed ringdown damping and gravity at every candidate order. Powered history
    terms approximate actuator/aerodynamic effects and do not impose all coefficient
    couplings of a continuous actuator EOM. Global extrapolation accuracy is not
    established by this structure. Coefficients apply to filtered measurements.
    Spaced command-memory candidates first fit the short-history model, then add
-   effective-command and squared-command taps at 1, 2.5, 5 and 10 times its input
+   measured-thrust taps at 1, 2.5, 5 and 10 times its input
    order beyond the searched delay. The new weights start at zero; simulation
    refinement retains the fixed passive mechanics and zero motor-off thrust.
    These candidates are compared with the short-history families using the same
