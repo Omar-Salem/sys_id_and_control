@@ -47,8 +47,8 @@ The tolerances, phase duration and demand levels are under
 `controller.generatedCodeVerification` in the plant configuration. The report,
 inputs and both output traces are saved as `controller_verification.mat` alongside
 the exported sources; a failed report remains in the temporary build's
-`verified_sources` directory. A failure stops the pipeline before export and leaves
-`controller_is_deployment_ready` false. This checks the tested host execution;
+`verified_sources` directory. A failure stops the pipeline before export. Final readiness is recorded in
+`deploymentReadiness.ControllerIsDeploymentReady` after replay passes. This checks the tested host execution;
 it does not establish processor timing or equivalence over every operating condition.
 
 ## 4. Upload and run closed-loop firmware

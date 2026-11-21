@@ -753,8 +753,6 @@ classdef NoiseProfileAnalysis
         end
         dynamics = obj.SystemDynamics;
         capture = NoiseProfileAnalysis.step_capture(dynamics);
-        fs = obj.Config.mcu.sampleRateHz;
-        bandHz = min(max([dynamics.BandwidthHz, dynamics.BandwidthUpperConfidenceHz]), fs/2);
         profile = obj.Policy.build_free_profile(obj.Config,dynamics);
         if numel(capture.SettledIndices) >= obj.FreeWindowCount*profile.WindowSampleCount
             existing = NoiseProfileAnalysis.analyze_captures(obj.Config, dynamics, capture);

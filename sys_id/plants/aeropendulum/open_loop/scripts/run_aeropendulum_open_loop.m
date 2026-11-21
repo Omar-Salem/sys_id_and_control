@@ -101,10 +101,6 @@ try
     savedCaptures=load(outputPath,'captures');
     identification=AeropendulumIdentificationDataset.prepare( ...
         cfg,equilibriumEvidence,identification,savedCaptures.captures);
-    training = identification.Training;
-    validation = identification.Validation;
-    test = identification.Test;
-    coverage = identification.Coverage;
     save(outputPath, "identification", "-append");
 
     %% Stage 4: verify dataset richness and discover the model order candidate.

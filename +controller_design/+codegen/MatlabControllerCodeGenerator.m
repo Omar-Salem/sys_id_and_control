@@ -10,14 +10,14 @@ classdef MatlabControllerCodeGenerator
         cleanup=onCleanup(@() cleanup_verification(folder,name));
         codegen('-config:mex',entry,'-args',entryArguments,'-o',name,'-d',folder);
         addpath(folder);
-        [off,actualState]=feval(name,state,0,0,true,inputs{:});
+        [off,actualState]=controller_verify_mex(state,0,0,true,inputs{:});
         assert(off==resetCommand && isequal(actualState,state), ...
             'ControllerCodegen:ResetMismatch','Generated reset must reproduce the MATLAB initial state.');
         expectedState=state;
         errors=zeros(size(references)); seconds=errors;
         for index=1:numel(references)
             started=tic;
-            [actual,actualState]=feval(name,actualState,references(index),outputs(index),false,inputs{:});
+            [actual,actualState]=controller_verify_mex(actualState,references(index),outputs(index),false,inputs{:});
             seconds(index)=toc(started);
             [expected,expectedState]=expectedStep(expectedState,references(index),outputs(index));
             errors(index)=abs(actual-expected);

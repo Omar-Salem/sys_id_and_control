@@ -46,7 +46,7 @@ classdef PidGeneratedCodeVerifier
             ['-I' char(sourceFolder)],wrapper,sourcePaths{:});
         addpath(sourceFolder);
         cleanup=onCleanup(@() controller_design.codegen.PidGeneratedCodeVerifier.unload(sourceFolder,replayName));
-        actual=feval(replayName,inputs);
+        actual=controller_verification_replay(inputs);
         report=controller_design.codegen.PidGeneratedCodeVerifier.compare( ...
             expected,actual,limits,settings);
         phase=repelem(phaseNames(:),phaseSamples);

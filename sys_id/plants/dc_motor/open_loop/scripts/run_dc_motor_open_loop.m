@@ -34,16 +34,10 @@ try
     identificationAcquirer = IdentificationDataAcquirer( ...
         DcMotorIdentificationPolicy(), cfg, protocol, systemDynamics);
     identification = identificationAcquirer.run();
-    training = identification.Training;
-    validation = identification.Validation;
-    extrapolation = identification.Extrapolation;
 
     %% Stage 4: verify dataset richness and discover the model order candidate.
     richnessAnalysis = DataRichnessAnalysis();
     richness = richnessAnalysis.run(identification, systemDynamics);
-    estimated_order = richness.EstimatedOrder;
-    richness_check_table = richness.CheckTable;
-    richness_diagnosis_table = richness.DiagnosisTable;
     DataRichnessAnalysis.require_usable(richness);
 
     %% Stage 5: fit and rank linear model candidates.
@@ -55,35 +49,20 @@ try
         "ResidualMaximumLagSamples", selectionConfig.residualMaximumLagSamples);
     modelFit = modelFitter.run(identification, richness, systemDynamics, modelSelectionSettings, ...
         cfg.controller.robustnessRequirements.directFeedthroughTolerance);
-    candidateRows = modelFit.Candidates;
-    bestCandidate = modelFit.BestCandidate;
-    best_model = modelFit.BestModel;
 
     %% Stage 6: estimate plant uncertainty across the identified frequency band.
     uncertaintyEstimator = model_fitting.linear.LinearModelUncertaintyEstimator();
     modelUncertainty = uncertaintyEstimator.run(modelFit, identification, ...
         cfg.identification.uncertaintyShapingFilterOrder);
-    worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
 
     %% Stage 7: tune the linear PIDF controller.
     controllerTuner = controller_design.LinearControllerTuner();
     controller = controllerTuner.run(modelFit, systemDynamics, cfg.controller.tuning);
-    plant = controller.Plant;
-    pidController = controller.PidController;
-    loop = controller.Loop;
-    controller_tuning_target = controller.TuningTarget;
 
     %% Stage 8: check mathematical controller robustness.
     robustnessChecker = controller_design.robustness.LinearControllerRobustnessChecker();
     controllerRobustness = robustnessChecker.run( ...
         controller, cfg.controller.robustnessRequirements, modelUncertainty);
-    plant_is_stable = controllerRobustness.PlantIsStable;
-    plant_has_direct_feedthrough = controllerRobustness.PlantHasDirectFeedthrough;
-    nominal_metrics = controllerRobustness.NominalMetrics;
-    nominal_is_robust = controllerRobustness.NominalIsRobust;
-    model_family_result = controllerRobustness.ModelFamilyResult;
-    disk_metrics = controllerRobustness.DiskMetrics;
-    controller_is_robust = controllerRobustness.ControllerIsRobust;
 
     %% Stage 9: check the implemented controller against MCU constraints.
     controllerCodeGenerator = ...
@@ -94,7 +73,6 @@ try
     readinessChecker = controller_design.ControllerDeploymentReadinessChecker();
     deploymentReadiness = readinessChecker.run( ...
         cfg, controller, controllerRobustness, controllerImplementation);
-    controller_is_deployment_ready = false;
 
     %% Stage 10: generate firmware controller code after readiness passes.
     if ~deploymentReadiness.ControllerIsDeploymentReady
@@ -103,15 +81,12 @@ try
     end
 
     controllerCodegen = controllerCodeGenerator.run(cfg, controllerImplementation);
-    controller_codegen_path = controllerCodegen.Path;
-    controller_codegen = controllerCodegen.Data;
     generatedCodeVerification=controllerCodegen.Verification;
     deploymentReadiness.Checks(end+1)=struct( ...
         'Name',"generated-code numerical agreement", ...
         'Passed',generatedCodeVerification.Passed, ...
         'Context',"host-compiled firmware API agrees with Simulink during limiting, reversal and recovery");
     deploymentReadiness.ControllerIsDeploymentReady=all([deploymentReadiness.Checks.Passed]);
-    controller_is_deployment_ready=deploymentReadiness.ControllerIsDeploymentReady;
 
     print_script_elapsed_time("DC motor open-loop", scriptTimer, "completed");
 catch scriptError
