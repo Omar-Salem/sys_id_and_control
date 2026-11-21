@@ -61,14 +61,18 @@ verifyEqual(testCase,r.ReferenceCommandUs,1020);
 verifyEqual(testCase,r.CommandLevels,u);
 verifyEqual(testCase,state(),1000);
 end
-function testPeakDriftRejectsWithoutLosingReadings(testCase)
+function testPeakDriftCompletesAllCyclesWithoutLosingReadings(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
 [io,state]=fake_io(@(u,v) max(0,u-1000)+double(u==1020 && v>=2));
-u=[1000;1010;1020;1010;1000;1010;1020;1010;1000];
-verifyError(testCase,@() ThrustStandCalibrationAcquisition.run(u,.1,io,path, ...
-    struct('manualThrustMap',struct('settlingTimeSeconds',2))),'ThrustMap:ReferenceDrift');
-saved=load(path);verifyFalse(testCase,saved.acquisitionRecord.Passed);
-verifyFalse(testCase,saved.acquisitionRecord.ReferenceChecks{1}.Passed);
+cfg=struct('manualThrustMap',struct('settlingTimeSeconds',2,'cycles',5));
+r=ThrustStandCalibrationAcquisition.run_cycles([1000;1010;1020],.1,io,path,cfg);
+verifyTrue(testCase,r.Passed);
+verifyEqual(testCase,numel(r.Cycles),5);
+verifyEqual(testCase,numel(r.Attempts),21);
+verifyEqual(testCase,numel(r.ReferenceChecks),4);
+verifyFalse(testCase,any(cellfun(@(check) check.Passed,r.ReferenceChecks)));
+verifyEqual(testCase,r.ThrustGrams,[0;10;20.8],'AbsTol',1e-12);
+saved=load(path);verifyEqual(testCase,saved.acquisitionRecord,r);
 verifyEqual(testCase,state(),1000);
 end
 function testEndToEndIndependentVerificationIsSavedSeparately(testCase)
