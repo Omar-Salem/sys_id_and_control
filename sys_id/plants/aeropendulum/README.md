@@ -185,7 +185,8 @@ Validation checks output direction, powered dynamics, noise, filtering and repea
 The first stage is guided motor-off ringdown discovery, mechanical fitting and
 held-out validation. The subsequent powered stages follow the shared plant pattern.
 
-1. Plant dynamics: apply increasing command steps from motor-off, confirming hanging
+1. Plant dynamics: skip commands at or below the validated thrust map’s deadband upper
+   command, then apply increasing command steps from motor-off, confirming hanging
    rest before every attempt. Reuse the shared step planner and acquisition dataset;
    fit the delayed underdamped SOPDT response. An unresolved response or SOPDT quality rejection advances
    to the next command after hanging rest; protection, transport and other failures stop acquisition.

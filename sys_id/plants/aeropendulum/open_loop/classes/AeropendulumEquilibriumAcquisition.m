@@ -1,11 +1,13 @@
 classdef AeropendulumEquilibriumAcquisition
     % Host-side sequencing with a short live queue; filtered measurements only.
     methods (Static)
-        function [stepDataset,systemDynamics]=fit_step(cfg,protocol,guard,path,readRun,analyze)
+        function [stepDataset,systemDynamics]=fit_step(cfg,protocol,guard,path,readRun,analyze,deadbandUpperCommandUs)
         limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
         settings=AeropendulumEquilibriumMap.settings();
         increment=settings.commandStepUs;
         commands=unique([(limits(1)+increment:increment:limits(2))';limits(2)]);
+        validateattributes(deadbandUpperCommandUs,{'numeric'},{'scalar','finite','>=',limits(1),'<',limits(2)});
+        commands=commands(commands>deadbandUpperCommandUs);
         stepAttempts=cell(0,1);
         reuseBaseline=false;
         acquirer=SystemDynamicsAcquisition(cfg,protocol,@acquire);

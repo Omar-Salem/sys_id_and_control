@@ -350,6 +350,15 @@ for identifier=["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMi
 end
 end
 
+function testDiscoverySkipsCalibratedZeroThrustCommands(testCase)
+[result,evidence,commands,rests,failure]=retry_fixture("calibrated transition");
+verifyEmpty(testCase,failure);
+verifyEqual(testCase,commands,1010);
+verifyEqual(testCase,result.StepCommand,1010);
+verifyEqual(testCase,rests,1);
+verifyEqual(testCase,evidence.stepAttempts{1}.RawRun.u(1),1000);
+end
+
 function [result,evidence,commands,rests,failure]=retry_fixture(mode)
 [cfg,protocol,~,~]=fixture();
 cfg.actuators.upperLimit=1015;
@@ -359,8 +368,10 @@ save(path,'cfg');
 cleanup=onCleanup(@() delete(path));
 commands=zeros(0,1);rests=0;analyses=0;result=[];failure='';
 guard=AeropendulumBaselineGuard(deg2rad(.5),60,@rest);
+deadbandUpperCommandUs=1000;
+if mode=="calibrated transition", deadbandUpperCommandUs=1005; end
 try
-    [result,~]=AeropendulumEquilibriumAcquisition.fit_step(cfg,protocol,guard,path,@read,@analyze);
+    [result,~]=AeropendulumEquilibriumAcquisition.fit_step(cfg,protocol,guard,path,@read,@analyze,deadbandUpperCommandUs);
 catch trialError
     failure=trialError.identifier;
 end

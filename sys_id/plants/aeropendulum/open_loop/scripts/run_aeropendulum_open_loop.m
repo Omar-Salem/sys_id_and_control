@@ -18,7 +18,7 @@ try
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
     thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
-    thrustCalibration=load(thrustMapPath,'thrustMapFitNewton','thrustMapValidation');
+    thrustCalibration=load(thrustMapPath,'thrustMapFitNewton','thrustMapValidation','deadbandUpperCommandUs');
     assert(thrustCalibration.thrustMapValidation.Passed,'Aeropendulum:ThrustMapValidation', ...
         'Complete and validate the thrust-stand static map before pendulum acquisition.');
     thrustMapNewton=thrustCalibration.thrustMapFitNewton;
@@ -49,7 +49,7 @@ try
     dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter(cfg.validation.sopdt));
     [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,outputPath, ...
-        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset));
+        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
     stepCommandUs=stepDataset.StepCommand;
     baselineAngleRadians=restGuard.BaselineOutput;
     save(outputPath,'stepDataset','systemDynamics','stepCommandUs','baselineAngleRadians','-append');

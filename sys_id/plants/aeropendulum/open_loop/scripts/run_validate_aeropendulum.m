@@ -18,6 +18,10 @@ aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', NaN, ...
 workflowTimer = tic;
 currentStage = "SystemDynamics";
 try
+    thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
+    thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs');
+    assert(thrustCalibration.thrustMapValidation.Passed,'Aeropendulum:ThrustMapValidation', ...
+        'Complete and validate the thrust-stand static map before pendulum acquisition.');
     %% Stage 1: discover an accepted powered step, as in open-loop identification.
     dataRoot = fullfile(plantRoot, 'data');
     if ~isfolder(dataRoot)
@@ -28,7 +32,7 @@ try
     analysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter(cfg.validation.sopdt));
     [stepDataset,systemDynamics] = AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,dynamicsPath, ...
-        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) analysis.run(dataset));
+        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) analysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
     aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineOutput;
     stepCommandUs = stepDataset.StepCommand;
     aeropendulumValidation.StepCommandUs = stepCommandUs;
