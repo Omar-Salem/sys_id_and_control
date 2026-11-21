@@ -79,6 +79,13 @@ classdef ThrustStandCalibrationAcquisition
             'ReferenceUncertaintyGrams',NaN,'ReferenceChecks',{{}});
         persist();
         for level=1:numel(commands)
+            if level>1 && commands(level)<commands(level-1) && result.ThrustGrams(level-1)==0
+                % Lower commands remain in the map as inferred zeros, without readings.
+                result.ThrustGrams(level)=0;
+                result.UncertaintyGrams(level)=result.UncertaintyGrams(level-1);
+                persist();
+                continue
+            end
             record=struct('CommandUs',commands(level), ...
                 'ReadingsGrams',[], ...
                 'ReadingTimesSeconds',[],'Accepted',false,'Reason',"Incomplete");
@@ -110,6 +117,10 @@ classdef ThrustStandCalibrationAcquisition
                 result.ThrustGrams(level)=resolvedThrust;
                 result.UncertaintyGrams(level)=uncertainty;
                 persist();
+                if level>1 && commands(level)<commands(level-1) && resolvedThrust==0 && commands(level)>off
+                    io.SetCommand(off);
+                    fprintf('Zero thrust reached at %.0f us; skipping remaining lower levels.\n',commands(level));
+                end
                 if commands(level)==max(commands) && centre>3*uncertainty
                     if isnan(result.ReferenceCommandUs)
                         result.ReferenceCommandUs=commands(level);

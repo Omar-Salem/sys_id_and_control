@@ -83,6 +83,22 @@ verifyEqual(testCase,result.CommandLevels,[1010;1005;1000]);
 verifyEqual(testCase,result.ThrustGrams,[20;10;0]);
 state=readState();verifyEqual(testCase,state.Command,1000);
 end
+function testDescendingZeroSkipsLowerCommandsAndPersists(testCase)
+[path,cleanup]=checkpoint(); %#ok<ASGLU>
+[io,readState]=fake_io([8,0]);
+commands=[1090;1080;1070;1060];
+result=ThrustStandCalibrationAcquisition.run(commands,1,io,path, ...
+    struct('manualThrustMap',struct('settlingTimeSeconds',2)));
+verifyTrue(testCase,result.Passed);
+verifyEqual(testCase,result.CommandLevels,commands);
+verifyEqual(testCase,result.ThrustGrams,[8;0;0;0]);
+verifyEqual(testCase,result.UncertaintyGrams,ones(4,1));
+verifyEqual(testCase,numel(result.Attempts),2);
+state=readState();
+verifyEqual(testCase,state.Commands,[1090;1080;1060;1060]);
+verifyEqual(testCase,state.TimeSeconds,4);
+saved=load(path);verifyEqual(testCase,saved.acquisitionRecord,result);
+end
 function testDescendingSweepRejectsIncreasingThrust(testCase)
 [path,cleanup]=checkpoint(); %#ok<ASGLU>
 [io,~]=fake_io([10,20]);
@@ -109,6 +125,18 @@ verifyEqual(testCase,state.Commands,[expected;1000]);
 verifyEqual(testCase,state.TimeSeconds,3*numel(expected));
 verifyEqual(testCase,state.TareCount,0);
 saved=load(path);verifyEqual(testCase,saved.acquisitionRecord,result);
+end
+
+function testCyclesContinueAfterDescendingZero(testCase)
+[path,cleanup]=checkpoint(); %#ok<ASGLU>
+[io,readState]=fake_io([0,0,10,20,30,20,10,0,0,10,20,30,20,10,0]);
+cfg=struct('manualThrustMap',struct('settlingTimeSeconds',2,'cycles',2));
+result=ThrustStandCalibrationAcquisition.run_cycles((1000:5:1020)',1,io,path,cfg);
+verifyTrue(testCase,result.Passed);
+verifyEqual(testCase,result.ThrustGrams,[0;0;10;20;30]);
+verifyEqual(testCase,numel(result.Attempts),15);
+verifyEqual(testCase,numel(result.Cycles),2);
+state=readState();verifyEqual(testCase,state.Command,1000);
 end
 
 function r=record(values)

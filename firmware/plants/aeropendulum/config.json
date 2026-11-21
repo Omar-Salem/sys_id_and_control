@@ -19,7 +19,7 @@
       "dataType": "uint16",
       "fullScaleLowerLimit": 1000,
       "fullScaleUpperLimit": 2000,
-      "operatingLimitPercent": 20
+      "operatingLimitPercent": 15
     }
   ],
   "outputs": [
