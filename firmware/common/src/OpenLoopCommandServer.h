@@ -254,6 +254,7 @@ private:
   bool sendReadableResults(
       WiFiClient& client,
       uint32_t expectedResultCount,
+      uint32_t receivedCommandCount,
       uint32_t& sentResultCount) {
     if (sentResultCount >= expectedResultCount) {
       return true;
@@ -263,10 +264,13 @@ private:
       min(
         resultBatchSampleCount,
         min(
-          experimentRunner->getReadableResultCount(),
+          static_cast<size_t>(receivedCommandCount - sentResultCount),
           static_cast<size_t>(expectedResultCount - sentResultCount)));
 
-    if (resultCount == 0) {
+    // Coalesce samples instead of issuing a TCP write for each timer tick.
+    // Flush a shorter batch when it exhausts the commands already accepted,
+    // so a live host waiting for results can supply the next commands.
+    if (resultCount == 0 || experimentRunner->getReadableResultCount() < resultCount) {
       return true;
     }
 
@@ -338,6 +342,7 @@ private:
       if (!sendReadableResults(
             client,
             expectedCommandCount,
+            receivedCommandCount,
             sentResultCount)) {
         abortRun("result transmission failed");
         return false;
