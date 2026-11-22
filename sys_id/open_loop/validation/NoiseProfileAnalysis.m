@@ -708,7 +708,7 @@ classdef NoiseProfileAnalysis
                     signals.RunData.operational_outputs(run, cfg), 'y', 'adaptive noise hold');
             end
         end
-        function result = acquire_dynamic(cfg, protocol, dynamics, acquireRun)
+        function result = acquire_dynamic(cfg, protocol, dynamics, acquireRun, excitationPolicy)
         settings = cfg.validation.noiseProfile.dynamic;
         validateattributes(settings.runCount, {'numeric'}, {'scalar', 'integer', '>=', 3});
         validateattributes(settings.minimumCycles, {'numeric'}, {'scalar', 'finite', 'positive'});
@@ -717,8 +717,8 @@ classdef NoiseProfileAnalysis
         lowFrequency = frequencies(1);
         activeCount = ceil(settings.minimumCycles/lowFrequency*fs);
         time = (0:activeCount-1).'/fs;
-        resetCommand = signals.ActuatorInput.lower_limit(cfg.actuators);
-        active = signals.TwoToneInput.bounded(cfg, time, dynamics, fs, resetCommand, dynamics.StepCommand);
+        resetCommand = excitationPolicy.reset_command(cfg);
+        active = excitationPolicy.active_input(cfg, time, dynamics, fs);
         resetCount = max(2, ceil(dynamics.SettlingTime*fs));
         reset = repmat(resetCommand, resetCount, 1);
         commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, [reset; active; reset]);

@@ -19,9 +19,16 @@ workflowTimer = tic;
 currentStage = "SystemDynamics";
 try
     thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
-    thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs');
+    thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs','thrustMapFitNewton','mapTable');
     assert(thrustCalibration.thrustMapValidation.Passed,'Aeropendulum:ThrustMapValidation', ...
         'Complete and validate the thrust-stand static map before pendulum acquisition.');
+    commandLimits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
+    AeropendulumPhysicsNlarx.thrust_values(commandLimits,thrustCalibration.thrustMapFitNewton);
+    assert(ppval(thrustCalibration.thrustMapFitNewton,commandLimits(1))==0, ...
+        'Aeropendulum:MotorOffThrust','The calibrated map must measure zero thrust at motor-off.');
+    powered=thrustCalibration.mapTable.thrustGrams>thrustCalibration.mapTable.uncertaintyGrams;
+    firstPoweredCommandUs=thrustCalibration.mapTable.escPulseWidthUs(find(powered,1));
+    validateattributes(firstPoweredCommandUs,{'numeric'},{'scalar','finite','>=',commandLimits(1),'<=',commandLimits(2)});
     %% Stage 1: discover an accepted powered step, as in open-loop identification.
     dataRoot = fullfile(plantRoot, 'data');
     if ~isfolder(dataRoot)
@@ -35,6 +42,8 @@ try
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) analysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
     aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineOutput;
     stepCommandUs = stepDataset.StepCommand;
+    assert(stepCommandUs>firstPoweredCommandUs,'Aeropendulum:InsufficientPoweredSpan', ...
+        'The accepted step must exceed the first resolved thrust command for powered noise and repeatability excitation.');
     aeropendulumValidation.StepCommandUs = stepCommandUs;
     aeropendulumValidation.SystemDynamics = systemDynamics;
     rawRuns.SystemDynamics{end + 1, 1} = stepDataset.RawRun;
@@ -81,8 +90,10 @@ try
             reporting.StatusText.pass_fail(noiseProfile.Checks.InBandNoiseClean));
     end
 
+    repeatabilityPolicy = AeropendulumRepeatabilityPolicy( ...
+        firstPoweredCommandUs,stepCommandUs,signals.ActuatorInput.lower_limit(cfg.actuators));
     dynamicNoise = NoiseProfileAnalysis.acquire_dynamic( ...
-        cfg, protocol, aeropendulumValidation.SystemDynamics, readFromRest);
+        cfg, protocol, aeropendulumValidation.SystemDynamics, readFromRest, repeatabilityPolicy);
     rawRuns.NoiseProfile = [rawRuns.NoiseProfile; dynamicNoise.RawRuns];
     noiseProfile.DynamicCapture = dynamicNoise;
     aeropendulumValidation.RawRuns = rawRuns;
@@ -142,7 +153,6 @@ try
 
     %% Stage 5: independent repeatability acceptance with fresh captures.
     currentStage = "Repeatability";
-    repeatabilityPolicy = TwoToneRepeatabilityPolicy(stepCommandUs,signals.ActuatorInput.lower_limit(cfg.actuators));
     readRepeat = @(runCfg, runProtocol, commands, runName) capture_repeatability_run( ...
         runCfg, runProtocol, commands, runName, repeatabilityCaptures, ...
         readFromRest);

@@ -48,6 +48,16 @@ end
     end
 end
 
+function testPoweredExcitationKeepsMotorOffReset(testCase)
+[cfg,~,dynamics]=fixture();
+policy=AeropendulumRepeatabilityPolicy(1100,1133,1000);
+time=(0:5*cfg.mcu.sampleRateHz-1).'/cfg.mcu.sampleRateHz;
+active=policy.active_input(cfg,time,dynamics,cfg.mcu.sampleRateHz);
+verifyEqual(testCase,min(double(active)),1100);
+verifyEqual(testCase,max(double(active)),1133);
+verifyEqual(testCase,policy.reset_command(cfg),1000);
+end
+
 function testExcessiveRunScatterFailsSharedRepeatabilityGate(testCase)
 [cfg, protocol, dynamics] = fixture();
 calls = 0;

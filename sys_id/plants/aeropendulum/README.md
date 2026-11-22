@@ -74,6 +74,9 @@ reuse one baseline throughout their respective sessions; results retain it.
    Noise profiling then acquires its own moving-operation trials through
    `NoiseProfileAnalysis.acquire_dynamic`: five bounded two-tone captures by default,
    each covering two cycles of the lower bandwidth-scaled tone. Motor-off resets
+   surround active commands from the first calibrated level with thrust exceeding
+   its uncertainty to the accepted dynamics step command. The calibration must
+   cover the configured actuator range and measure zero thrust at motor-off. Resets
    use fitted settling time, and the rest guard runs before every trial. Trial
    count, cycle coverage and the dynamic noise limit belong to
    `validation.noiseProfile.dynamic`. Time-local robust residuals across these
@@ -588,10 +591,9 @@ calibration and timing. Shared `OutputSanityAnalysis` retains its generic
 validation path.
 Equilibrium discovery owns its independent discovery timing settings.
 
-Repeatability uses shared `TwoToneRepeatabilityPolicy` for both plants. Aeropendulum
-supplies the mapped step ceiling and motor-off reset command; DC motor uses the
-configured full input range and zero reset. Plant-specific repeatability policy
-classes are no longer needed.
+Aeropendulum uses `AeropendulumRepeatabilityPolicy` with the calibrated powered
+floor, accepted step ceiling and motor-off reset. DC motor retains the shared
+`TwoToneRepeatabilityPolicy` with its configured full input range and zero reset.
 
 Rest verification uses plant-local `AeropendulumBaselineGuard`. The plant supplies the
 allowed filtered-output span/baseline offset in native units and the wait budget.
