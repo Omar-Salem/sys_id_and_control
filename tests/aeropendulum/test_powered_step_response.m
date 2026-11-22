@@ -26,6 +26,20 @@ for direction=[-1 1]
 end
 end
 
+function testLocalUpAndDownStepsRetainPoweredBaseline(testCase)
+cfg=fixture();dt=1/cfg.mcu.sampleRateHz;t=(0:dt:7)';start=1;
+plant=tf(.003*6^2,[1 2*.15*6 6^2])*tf(1,[.3 1]);plant.InputDelay=.12;
+for delta=[-5 5]
+    y=-.9+lsim(plant,delta*double(t>=start),t,'zoh')+.000002*sin(2*pi*17*t);
+    raw=struct('t',t*1e6,'y',[y,50*cos(t)]);
+    result=AeropendulumStepResponseFitter(cfg).run(raw,delta,start,6,dt);
+    verifyEqual(testCase,result.YInitial,-.9,'AbsTol',1e-6);
+    verifyEqual(testCase,result.Gain,.003,'RelTol',.03);
+    verifyEqual(testCase,sign(result.YDelta),sign(delta));
+    verifyTrue(testCase,all(result.ShapeDiagnostics.Comparison.Passed));
+end
+end
+
 function testNoResolvedResponseIsRejected(testCase)
 cfg=fixture();dt=1/cfg.mcu.sampleRateHz;t=(0:dt:6)';
 raw=struct('t',t*1e6,'y',ones(size(t)));

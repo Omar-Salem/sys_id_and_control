@@ -89,6 +89,17 @@ try
     save(equilibriumMapPath,'equilibriumMap','-append');
     save(outputPath,'equilibriumMap','equilibriumMapPath','-append');
 
+    %% Paired local probes around measured powered equilibria.
+    localDynamicsPath=fullfile(outputDirectory,"aeropendulum_local_dynamics_"+ ...
+        string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");
+    save(outputPath,'localDynamicsPath','-append');
+    localDynamics=AeropendulumLocalDynamics.run(cfg,protocol,equilibriumMap,systemDynamics, ...
+        restGuard,localDynamicsPath,@acquisition.Firmware.read_interactive_hardware_run, ...
+        @(dataset) dynamicsAnalysis.run(dataset));
+    save(outputPath,'localDynamics','-append');
+    assert(localDynamics.Passed,'LocalDynamics:IncompleteEnvelope', ...
+        'Local dynamics coverage is incomplete. Review the saved captures and envelope report before identification.');
+
     %% Stage 3: acquire mapped identification experiments.
     identificationPolicy=AeropendulumIdentificationPolicy( ...
         equilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);

@@ -135,6 +135,8 @@ classdef Firmware
                 commandLeadSampleCount, commandProvider, stopCondition, ...
                 recoveryCommandProvider, runName, reportProgress, closeOnStop)
         firmwareLog=[];
+        hostTiming = zeros(0, 8);
+        timingCount = 0;
         try
             maximumSampleCount = acquisition.Firmware.validate_positive_integer( ...
                 maximumSampleCount, ...
@@ -199,9 +201,18 @@ classdef Firmware
             stoppedByCondition = false;
             recoveryStartSampleIndex = NaN;
             recoveryTargetSampleCount = Inf;
+            % Retain a bounded in-memory trace; disk I/O follows socket closure.
+            hostTiming = NaN(maximumSampleCount, 8);
+            timingClock = tic;
             lastProgressTimer = tic;
 
             while numel(rawRun.t) < maximumSampleCount
+                timingCount = timingCount + 1;
+                timingRow = mod(timingCount - 1, size(hostTiming, 1)) + 1;
+                hostTiming(timingRow, :) = NaN;
+                hostTiming(timingRow, 1:3) = ...
+                    [toc(timingClock), sentCommandCount, numel(rawRun.t)];
+                phaseClock = tic;
                 previousSentCommandCount = sentCommandCount;
                 previousReceivedSampleCount = numel(rawRun.t);
                 [rawRun, pendingPayloadBytes] = ...
@@ -222,6 +233,8 @@ classdef Firmware
                 acquisition.RunValidator.validate_command_echo( ...
                     rawRun.u(receivedIndices,:),requestedInput(receivedIndices,:),runName);
 
+                hostTiming(timingRow, 4) = toc(phaseClock);
+                phaseClock = tic;
                 if ~recoveryStarted && stopCondition(rawRun)
                     if closeOnStop
                         stoppedByCondition = true;
@@ -236,6 +249,8 @@ classdef Firmware
                     recoveryStartSampleIndex = sentCommandCount + 1;
                 end
 
+                hostTiming(timingRow, 5) = toc(phaseClock);
+                phaseClock = tic;
                 if recoveryStarted
                     [sentCommandCount, recoveryCommandIndex, requestedInput] = ...
                         acquisition.Firmware.write_interactive_recovery_commands( ...
@@ -261,6 +276,9 @@ classdef Firmware
                         runName);
                 end
 
+                hostTiming(timingRow, 6) = toc(phaseClock);
+                hostTiming(timingRow, 2:3) = [sentCommandCount, numel(rawRun.t)];
+                phaseClock = tic;
                 if sentCommandCount ~= previousSentCommandCount || ...
                         numel(rawRun.t) ~= previousReceivedSampleCount
                     lastProgressTimer = tic;
@@ -281,6 +299,8 @@ classdef Firmware
 
                 drawnow limitrate
                 pause(0.001);
+                hostTiming(timingRow, 7:8) = ...
+                    [toc(phaseClock), toc(timingClock)];
             end
 
             receivedSampleCount = numel(rawRun.t);
@@ -298,6 +318,7 @@ classdef Firmware
             rawRun.FirmwareLogPath = firmwareLog.Path;
         catch runError
             clear tcpClient
+            save_host_timing();
             if ~isempty(firmwareLog)
                 fprintf(2,'Acquisition failed (%s). Firmware Wi-Fi log: %s\n',runName,firmwareLog.Path);
             end
@@ -305,6 +326,26 @@ classdef Firmware
         end
 
         clear tcpClient
+        save_host_timing();
+
+        function save_host_timing()
+            if timingCount == 0
+                return
+            end
+            timingPath = replace(firmwareLog.Path, "_firmware.log", "_host_timing.csv");
+            retainedCount = min(timingCount, size(hostTiming, 1));
+            indices = mod((timingCount-retainedCount:timingCount-1), ...
+                size(hostTiming, 1)) + 1;
+            trace = array2table(hostTiming(indices, :), 'VariableNames', ...
+                {'start_s','sent_commands','received_samples','read_validate_s', ...
+                 'observer_recovery_s','command_refill_s','progress_yield_s','end_s'});
+            try
+                writetable(trace, timingPath);
+                fprintf('Host acquisition timing: %s\n', timingPath);
+            catch loggingError
+                fprintf(2, 'Could not save host timing: %s\n', loggingError.message);
+            end
+        end
         end
 
         function tcpClient = open_mcu_tcp_client(mcu)

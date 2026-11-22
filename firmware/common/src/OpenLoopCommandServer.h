@@ -65,6 +65,12 @@ private:
   uint64_t totalWriteTimeUs = 0;
   uint32_t maxWriteTimeUs = 0;
 
+  uint32_t maxWriteStartMs = 0;
+  uint32_t lastIngressMs = 0;
+  uint32_t ingressedCommandCount = 0;
+  uint32_t maxPollGapMs = 0;
+  uint32_t maxPollGapAtMs = 0;
+
   void logTransport(WiFiClient& client) {
     FirmwareLog::instance().printf(
       "[SYSID] transport uptime_ms=%lu wifi_status=%d rssi_dbm=%ld tcp_connected=%d queued_results=%u write_calls=%lu write_total_us=%llu write_max_us=%lu\n",
@@ -74,6 +80,15 @@ private:
       static_cast<unsigned long>(writeCallCount),
       static_cast<unsigned long long>(totalWriteTimeUs),
       static_cast<unsigned long>(maxWriteTimeUs));
+    FirmwareLog::instance().printf(
+      "[SYSID] timing uptime_ms=%lu write_max_start_ms=%lu last_ingress_ms=%lu ingressed_commands=%lu writable_commands=%u poll_gap_max_ms=%lu poll_gap_at_ms=%lu\n",
+      static_cast<unsigned long>(millis()),
+      static_cast<unsigned long>(maxWriteStartMs),
+      static_cast<unsigned long>(lastIngressMs),
+      static_cast<unsigned long>(ingressedCommandCount),
+      static_cast<unsigned>(experimentRunner->getWritableCommandCount()),
+      static_cast<unsigned long>(maxPollGapMs),
+      static_cast<unsigned long>(maxPollGapAtMs));
   }
 
   bool readExactly(
@@ -127,13 +142,17 @@ private:
         return false;
       }
 
+      const uint32_t writeStartMs = millis();
       const uint32_t writeStartUs = micros();
       const size_t writtenByteCount =
         client.write(buffer + totalWritten, byteCount - totalWritten);
       const uint32_t writeTimeUs = micros() - writeStartUs;
       ++writeCallCount;
       totalWriteTimeUs += writeTimeUs;
-      maxWriteTimeUs = max(maxWriteTimeUs, writeTimeUs);
+      if (writeTimeUs > maxWriteTimeUs) {
+        maxWriteTimeUs = writeTimeUs;
+        maxWriteStartMs = writeStartMs;
+      }
 
       if (writtenByteCount > 0) {
         totalWritten += writtenByteCount;
@@ -248,6 +267,8 @@ private:
     }
 
     receivedCommandCount += static_cast<uint32_t>(acceptedCommandCount);
+    lastIngressMs = millis();
+    ingressedCommandCount = receivedCommandCount;
     return true;
   }
 
@@ -315,9 +336,19 @@ private:
     uint32_t sentResultCount = 0;
     uint32_t lastProgressTimeMs = millis();
     uint32_t lastTransportLogTimeMs = millis();
+    ingressedCommandCount = receivedCommandCount;
+    lastIngressMs = millis();
+    uint32_t previousPollMs = millis();
     logTransport(client);
 
     while (sentResultCount < expectedCommandCount) {
+      const uint32_t pollMs = millis();
+      const uint32_t pollGapMs = pollMs - previousPollMs;
+      if (pollGapMs > maxPollGapMs) {
+        maxPollGapMs = pollGapMs;
+        maxPollGapAtMs = pollMs;
+      }
+      previousPollMs = pollMs;
       if (millis() - lastTransportLogTimeMs >= transportLogIntervalMs) {
         logTransport(client);
         lastTransportLogTimeMs = millis();
@@ -384,6 +415,11 @@ private:
     writeCallCount = 0;
     totalWriteTimeUs = 0;
     maxWriteTimeUs = 0;
+    maxWriteStartMs = 0;
+    lastIngressMs = 0;
+    ingressedCommandCount = 0;
+    maxPollGapMs = 0;
+    maxPollGapAtMs = 0;
     client.setNoDelay(true);
     if (!writeHandshake(client)) {
       return;

@@ -1458,6 +1458,13 @@
                                     </Category>
                                 </Info>
                             </File>
+                            <File Location="AeropendulumLocalDynamics.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
                             <File Location="AeropendulumIdentificationDataset.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
@@ -1885,6 +1892,13 @@
                     </Info>
                 </File>
                 <File Location="test_live_equilibrium_acquisition.m">
+                    <Info>
+                        <Category UUID="FileClassCategory">
+                            <Label UUID="test"/>
+                        </Category>
+                    </Info>
+                </File>
+                <File Location="test_local_dynamics.m">
                     <Info>
                         <Category UUID="FileClassCategory">
                             <Label UUID="test"/>

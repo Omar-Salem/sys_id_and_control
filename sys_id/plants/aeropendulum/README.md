@@ -225,6 +225,24 @@ DC motor starts at the first sample. Plotting does not trim identification data.
 Candidate fitting has no per-candidate runtime timeout; completed results are
 still checkpointed.
 
+Before broad identification, `AeropendulumLocalDynamics` probes three interior
+operating points selected from stable ascending equilibrium holds. Each point
+uses separate upward and downward steps to its adjacent measured commands.
+Every capture establishes its own hanging baseline and direction, waits for a
+stable powered baseline, measures the perturbation, and returns to stable rest.
+Only the final powered baseline and perturbation enter the fitter; motor startup
+and motor-off return are excluded. Filtered angle protection stays active throughout.
+
+Captures and fit rejections are saved to `data/aeropendulum_local_dynamics_*.mat`;
+the CSV beside it reports both directions, observed versus mapped operating
+angles, fit status, gain, actuator lag, delay, decay time, settling time and bandwidth. The
+summary reports the measured timing envelope and its settling-time ratio to the
+startup model. Incomplete local coverage stops broad identification for review;
+it does not relax the fit criteria or silently discard a failed operating point.
+Complete coverage means all six planned probes passed, not validation of every
+intermediate condition. This report diagnoses operating-point variation; it
+does not retune a controller.
+
 3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
    slew-limited extrapolation runs used as the independent test set. Frequency,
