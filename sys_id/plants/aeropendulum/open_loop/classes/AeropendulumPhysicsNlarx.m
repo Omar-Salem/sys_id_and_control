@@ -34,6 +34,10 @@ classdef AeropendulumPhysicsNlarx
         end
 
         function model = fit(data, order, delay, modelData, options, inputOrder)
+        for experiment=1:numel(data.ExperimentName)
+            record=getexp(data,experiment);
+            AeropendulumPhysicsNlarx.thrust_values(record.InputData,modelData.ThrustMapNewton);
+        end
         regressors = AeropendulumPhysicsNlarx.regressors(data,order,delay,modelData,inputOrder);
         first=getexp(data,1);
         initial=idnlarx(data.OutputName,data.InputName,regressors,idLinear,'Ts',first.Ts);
@@ -120,9 +124,12 @@ classdef AeropendulumPhysicsNlarx
         end
 
         function regressor = thrust_regressor(inputName,lags,sampleTime,thrustMap)
-        % Embed numeric calibration in the function so saved models are self-contained.
+        % Recorded commands are range-checked before fitting. The estimator
+        % perturbs boundary inputs for numerical derivatives; evaluate the
+        % polynomial directly here so those probes retain the endpoint slope.
+        % Embed calibration so saved models are self-contained.
         force=str2func(sprintf( ...
-            '@(command) (%.17g)*AeropendulumPhysicsNlarx.thrust_values(command,mkpp(%s,%s))', ...
+            '@(command) (%.17g)*ppval(mkpp(%s,%s),command)', ...
             sampleTime^2,mat2str(thrustMap.breaks,17),mat2str(thrustMap.coefs,17)));
         regressor=customRegressor(inputName,{lags},force);
         end
@@ -131,7 +138,8 @@ classdef AeropendulumPhysicsNlarx
         assert(all(isfinite(command(:))) && all(command(:)>=thrustMap.breaks(1)) && ...
             all(command(:)<=thrustMap.breaks(end)), ...
             'AeropendulumPhysicsNlarx:ThrustMapRange', ...
-            'Commands must remain inside the calibrated thrust-map range.');
+            'Commands %.17g..%.17g must remain inside the calibrated thrust-map range %.17g..%.17g.', ...
+            min(command(:)),max(command(:)),thrustMap.breaks(1),thrustMap.breaks(end));
         thrust=ppval(thrustMap,command);
         end
     end

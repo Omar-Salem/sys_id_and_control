@@ -27,9 +27,13 @@ try
     assert(ppval(thrustMapNewton,commandLimits(1))==0,'Aeropendulum:MotorOffThrust', ...
         'The calibrated map must measure zero thrust at the pendulum motor-off command.');
 
+    modelThrustMap=thrustMapNewton;
+    modelThrustMap.breaks=modelThrustMap.breaks-commandLimits(1);
+    AeropendulumPhysicsNlarx.thrust_values(commandLimits-commandLimits(1),modelThrustMap);
+
     % Validate search settings and available estimator interfaces before hardware use.
     preflightNormalization = struct('Mechanics',struct(),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0], ...
-        'CommandSpanUs',diff(commandLimits),'ThrustMapNewton',thrustMapNewton);
+        'CommandSpanUs',diff(commandLimits),'ThrustMapNewton',modelThrustMap);
     AeropendulumModelCandidates.candidates(1, settings, 0, preflightNormalization);
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
@@ -121,8 +125,8 @@ try
     validation = identification.Validation;
     test = identification.Test;
     % Identification commands are relative to motor-off; preserve the calibrated shape.
-    modelThrustMap=thrustMapNewton;
-    modelThrustMap.breaks=modelThrustMap.breaks-identification.Coordinates.InputOffsetUs;
+    assert(identification.Coordinates.InputOffsetUs==commandLimits(1), ...
+        'Aeropendulum:ModelInputCoordinates','Identification and thrust-map motor-off coordinates must agree.');
     modelData = struct("Mechanics",mechanics,"MotorOffCommandUs", 0, ...
         "DeadzoneBoundsUs", deadzone.OnsetBoundsUs-identification.Coordinates.InputOffsetUs, ...
         "CommandSpanUs", diff(identification.CommandLimits),"ThrustMapNewton",modelThrustMap);

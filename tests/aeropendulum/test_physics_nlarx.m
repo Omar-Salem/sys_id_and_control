@@ -155,6 +155,20 @@ verifyError(testCase,@() AeropendulumPhysicsNlarx.thrust_values([0 201],map), ..
     'AeropendulumPhysicsNlarx:ThrustMapRange');
 end
 
+function testEstimatorBoundaryPerturbationPreservesPolynomialSlope(testCase)
+map=thrust_map(200);
+commands=[0;40;60;100;200];
+data=iddata(zeros(size(commands)),commands,.02);
+modelData=struct('MotorOffCommandUs',0,'DeadzoneCommandUs',100,'ThrustMapNewton',map);
+regressors=AeropendulumPhysicsNlarx.regressors(data,2,0,modelData,1);
+force=regressors(end).VariablesToRegressorFcn;
+probe=200*(1+sqrt(eps));
+verifyEqual(testCase,force(probe),data.Ts^2*ppval(map,probe),'AbsTol',1e-12);
+verifyGreaterThan(testCase,force(probe),force(200));
+verifyError(testCase,@() AeropendulumPhysicsNlarx.thrust_values(probe,map), ...
+    'AeropendulumPhysicsNlarx:ThrustMapRange');
+end
+
 function testSavedModelRetainsCalibration(testCase)
 [model,data]=fit_fixture(2,2,0);
 path=[tempname '.mat'];
