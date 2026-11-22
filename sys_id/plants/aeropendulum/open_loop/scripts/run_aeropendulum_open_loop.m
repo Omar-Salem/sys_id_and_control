@@ -45,8 +45,8 @@ try
     fprintf('Ringdown mechanics: damping/inertia %.5g 1/s, gravity/inertia %.5g 1/s^2.\n', ...
         mechanics.DampingPerSecond,mechanics.GravityPerSecondSquared);
     fprintf('Ringdown mechanical validation PASSED for all training and held-out releases.\n');
-    %% Stage 1: incremental protected SOPDT steps from hanging rest.
-    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter(cfg.validation.sopdt));
+    %% Stage 1: incremental protected powered steps from hanging rest.
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, AeropendulumStepResponseFitter(cfg));
     [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,outputPath, ...
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
@@ -71,7 +71,7 @@ try
     fprintf('Deadzone command: first measurable response %.0f + %.0f us margin = %.0f us. Mapping floor: %.0f us.\n', ...
         firstResponseCommandUs,margin,deadzoneCommandUs,firstPoweredCommand);
 
-    %% Equilibrium coverage for identification, timed from the accepted SOPDT fit.
+    %% Equilibrium coverage for identification, timed from the accepted arm-plus-actuator fit.
     restGuard.wait(cfg,protocol);
     equilibriumMapPath=fullfile(outputDirectory,"aeropendulum_equilibrium_map_"+ ...
         string(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))+".mat");

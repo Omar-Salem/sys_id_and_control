@@ -225,5 +225,5 @@ end
 function settings=fit_settings()
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
-settings=cfg.validation.sopdt;
+settings=cfg.validation.stepResponse;
 end

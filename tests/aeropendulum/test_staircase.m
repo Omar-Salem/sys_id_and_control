@@ -86,6 +86,32 @@ verifyGreaterThan(testCase, max(result.Excursions), result.MovementThreshold);
 verifyLessThan(testCase, max(result.Excursions), pi/4);
 end
 
+function testSanityDiscoversEitherDirectionFromFilteredMeasurement(testCase)
+[cfg,protocol]=fixture();
+for direction=[-1 1]
+    analysis=AeropendulumOutputSanityPolicy(cfg,protocol,@acquire);
+    result=analysis.run();
+    verifyTrue(testCase,result.Passed);
+    verifyEqual(testCase,result.OutputDirection,direction);
+end
+    function raw=acquire(actualCfg,actualProtocol,input,name)
+        raw=response(actualCfg,actualProtocol,input,name);
+        raw.y(:,1)=1.6+direction*.0002*(double(input)-1000);
+        raw.y(:,2)=1.6-direction*(double(input)-1000);
+    end
+end
+
+function testSanityRejectsDirectionReversalAfterDiscovery(testCase)
+[cfg,protocol]=fixture();
+analysis=AeropendulumOutputSanityPolicy(cfg,protocol,@acquire);
+verifyError(testCase,@() analysis.run(),'OutputSanity:ChecksFailed');
+    function raw=acquire(actualCfg,actualProtocol,input,name)
+        raw=response(actualCfg,actualProtocol,input,name);
+        reverse=double(input)>mean(signals.ActuatorInput.configured_input_limits(actualCfg.actuators));
+        raw.y(reverse,1)=1.6+.0002*(double(input(reverse))-1000);
+    end
+end
+
 function testSanityRejectsNoResponse(testCase)
 [cfg, protocol] = fixture();
 analysis = AeropendulumOutputSanityPolicy(cfg,protocol,@flat_response);
@@ -150,6 +176,9 @@ end
 function [cfg, protocol] = fixture()
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'aeropendulum', 'config.json'));
+% Fixed synthetic range for the staircase expectations in this fixture.
+cfg.actuators.lowerLimit=1000;
+cfg.actuators.upperLimit=1200;
 cfg.mcu.sampleRateHz = 100;
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
 end

@@ -37,7 +37,7 @@ reuse one baseline throughout their respective sessions; results retain it.
    increment above motor-off. The first powered-stage log is
    `Protected dynamics step 1/...`.
    Quiet commands end early; movement or fit rejection requires hanging rest
-   before the next increment. Stop at the first accepted SOPDT fit. Protection
+   before the next increment. Stop at the first accepted powered-step fit. Protection
    and transport failures stop discovery without increasing the command.
    Attempts and the accepted result are saved in
    `data/aeropendulum_validation_dynamics.mat`; the accepted command also drives
@@ -185,20 +185,31 @@ Validation checks output direction, powered dynamics, noise, filtering and repea
 
 ## Open-loop identification
 
+The arm mechanics remain second order. Powered command-to-angle fitting uses
+`AeropendulumStepResponseFitter`: the oscillatory mechanical pair is in series
+with one effective actuator lag and a delay (`P3DU`). This lag is not part of
+motor-off ringdown mechanics. Fit, first-period and peak-shape limits are unchanged.
+The shared `SopdtStepResponseFitter` remains available for second-order models.
+
+Direction is observed separately for each equilibrium capture and each manual
+ringdown release. Reported direction is evidence from that capture, not a saved
+configuration value used to orient later experiments. Signed filtered angle is
+preserved for mechanics and identification; protection uses absolute excursion.
+
 The first stage is guided motor-off ringdown discovery, mechanical fitting and
 held-out validation. The subsequent powered stages follow the shared plant pattern.
 
 1. Plant dynamics: skip commands at or below the validated thrust map’s deadband upper
    command, then apply increasing command steps from motor-off, confirming hanging
    rest before every attempt. Reuse the shared step planner and acquisition dataset;
-   fit the delayed underdamped SOPDT response. An unresolved response or SOPDT quality rejection advances
+   fit second-order arm dynamics in series with an effective actuator lag and delay. An unresolved response or powered-step quality rejection advances
    to the next command after hanging rest; protection, transport and other failures stop acquisition.
-   Every attempt is saved before fitting. Stop increasing once SOPDT passes.
+   Every attempt is saved before fitting. Stop increasing once powered-step passes.
 2. There is no separate deadzone acquisition stage. The deadzone command is the
    first measurable arm response in stage 1 plus
    `identification.minimumPoweredCommandMarginUs` (10 us). This uses the first
-   responding attempt, even if its SOPDT fit was rejected. Equilibrium mapping
-   starts at the larger of this deadzone command and the accepted SOPDT step
+   responding attempt, even if its powered-step fit was rejected. Equilibrium mapping
+   starts at the larger of this deadzone command and the accepted powered step
    command, which demonstrated a response from rest.
    Descending mapping returns directly to motor-off below this floor.
    Identification targets come from stable ascending holds within the configured
@@ -510,7 +521,7 @@ The angle-reference client lives in `control/plants/aeropendulum/scripts`,
 following the DC motor reference-client layout. Offline design runs from the
 plant's `open_loop/scripts`.
 
-The open-loop workflow fits SOPDT using incremental steps above the calibrated
+The open-loop workflow fits powered-step dynamics using incremental steps above the calibrated
 thrust deadband, within configured actuator limits. Each capture uses live
 filtered excursion protection and starts from guarded hanging rest. The first
 measurable arm response plus the configured margin supplies the mapping floor;
@@ -587,6 +598,11 @@ Mapped output-sanity staircases are owned by plant-local
 `AeropendulumOutputSanityPolicy`, including capture, response direction, baseline
 calibration and timing. Shared `OutputSanityAnalysis` retains its generic
 validation path.
+Output direction is discovered from a filtered displacement exceeding the baseline
+movement threshold and saved as `OutputDirection`; it is not a fixed mounting sign.
+Staircase holds must remain consistent with the first resolved direction. Validation
+uses the measured step displacement and checks that the fitted gain has the same sign.
+
 Equilibrium discovery owns its independent discovery timing settings.
 
 Aeropendulum uses `AeropendulumRepeatabilityPolicy` with the calibrated powered
@@ -807,16 +823,16 @@ or the powered excursion ceiling do not require new ringdowns. Delete this file
 when the physical pendulum or flashed sensor firmware changes to force fresh releases;
 the source comparison cannot identify what firmware is actually flashed.
 
-SOPDT acceptance uses `validation.sopdt`: post-step data and the first fitted
+Powered-step acceptance uses `validation.stepResponse`: post-step data and the first fitted
 natural period must each have R-squared >= 0.98 and response-normalized RMSE <=
 0.05. These are explicit engineering acceptance limits, not physical constants.
 Pre-step baseline samples do not improve these scores. Existing signal, sampling,
-window and covariance checks remain required. Responses below noise and SOPDT
+window and covariance checks remain required. Responses below noise and powered-step
 quality rejections advance to the next bounded command from hanging rest. Passing fits resume the normal
 pipeline without a separate review stop. Model confidence intervals remain
-conditional on the assumed SOPDT structure.
+conditional on the assumed powered-step structure.
 
-During incremental SOPDT discovery, quiet captures reuse the hanging reference
+During incremental powered-step discovery, quiet captures reuse the hanging reference
 without another baseline capture or rest-check message. Every two-second block
 must pass the same filtered P95–P5 span and median-offset criteria as the baseline
 guard, using the configured hanging-rest tolerance. This avoids treating normal
@@ -824,16 +840,16 @@ sensor variation as movement merely because the initial noise estimate was tiny.
 Movement requires the normal motor-off rest check before retrying; acquisition
 and protection failures remain fatal.
 
-Incremental SOPDT commands with no filtered movement use the existing equilibrium
+Incremental powered-step commands with no filtered movement use the existing equilibrium
 discovery hold (currently 0.4 s after the echoed powered step, plus the shared
 pre-step baseline). Movement detection uses that capture's filtered pre-step
-noise. Quiet partial captures are saved and skip SOPDT fitting; moving captures
+noise. Quiet partial captures are saved and skip powered-step fitting; moving captures
 retain the full step duration and angle protection. These short probes establish
 only that no response was detected during the discovery hold, not zero delayed
 response at that command.
 
 Dynamics discovery has no minimum angle target. Moving captures proceed directly
-to SOPDT fitting, which retains response-to-noise and fit-quality checks alongside
+to powered-step fitting, which retains response-to-noise and fit-quality checks alongside
 live angle protection.
 
 Equilibrium mapping starts at the larger of the first measurable arm response
@@ -846,16 +862,16 @@ powered settling time is a minimum hold, not evidence of motor-off settling.
 Failure to return within the existing rest-wait sample budget rejects the capture
 with the return-to-rest reason retained in acquisition status.
 
-### SOPDT shape acceptance
+### Powered-step shape acceptance
 
-Accepted SOPDT fits retain `ShapeDiagnostics` and print a measured/fitted feature
+Accepted powered-step fits retain `ShapeDiagnostics` and print a measured/fitted feature
 comparison. Response direction is normalized by the measured steady displacement.
 The first significant overshoot, opposite-side rebound, and second overshoot
 provide amplitudes, times after the applied step, measured period, and same-side
 decay ratio. Extrema come from each response independently, not the fitted period.
 
 Prominence and displacement from equilibrium must exceed
-`validation.sopdt.featureNoiseSigmaMultiplier` times the larger robust baseline
+`validation.stepResponse.featureNoiseSigmaMultiplier` times the larger robust baseline
 or final-tail scatter, with a numerical floor. This is a noise heuristic, not a
 confidence interval; unsettled tails can inflate it and powered transient noise
 may differ from tail noise. Missing features are reported as NaN; three-extrema
@@ -864,7 +880,7 @@ extrema and decaying same-side amplitudes are required in measurement and fit.
 Amplitude errors must be within 5% of measured step displacement, extrema timing
 within 10% of measured period (with a one-sample floor), period within 10%, and
 absolute decay-ratio error within 0.15. These are explicit engineering tolerances
-in `validation.sopdt`, not confidence bounds. Unresolved measured shape raises
+in `validation.stepResponse`, not confidence bounds. Unresolved measured shape raises
 `SystemDynamics:UnresolvedStepShape`; missing or mismatched fitted features raise
 `SystemDynamics:StepShapeMismatch`. Both advance discovery to the next configured command increment after the
 hanging-rest check, until a fit passes or the actuator upper bound is exhausted.

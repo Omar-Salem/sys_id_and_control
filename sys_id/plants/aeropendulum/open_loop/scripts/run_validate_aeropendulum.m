@@ -36,10 +36,10 @@ try
     end
     dynamicsPath = fullfile(dataRoot, 'aeropendulum_validation_dynamics.mat');
     save(dynamicsPath, 'cfg');
-    analysis = SystemDynamicsAnalysis(cfg, SopdtStepResponseFitter(cfg.validation.sopdt));
+    analysis = SystemDynamicsAnalysis(cfg, AeropendulumStepResponseFitter(cfg));
     [stepDataset,systemDynamics] = AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,dynamicsPath, ...
-        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) analysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
+        @acquisition.Firmware.read_interactive_hardware_run,@(dataset) analysis.run(dataset),firstPoweredCommandUs);
     aeropendulumValidation.HangingBaselineRadians = restGuard.BaselineOutput;
     stepCommandUs = stepDataset.StepCommand;
     assert(stepCommandUs>firstPoweredCommandUs,'Aeropendulum:InsufficientPoweredSpan', ...
@@ -52,13 +52,17 @@ try
     % Check output sanity on the accepted step; do not acquire another sweep.
     currentStage = "OutputSanity";
     acquisition.RunValidator.validate_output_sanity(stepDataset.RawRun,'accepted validation step',cfg);
-    correctDirection = AeropendulumOutputSanityPolicy.OutputDirection*systemDynamics.Gain>0;
+    baseline=systemDynamics.Output(systemDynamics.TimeSeconds<systemDynamics.StepStartTime);
+    baselineLimits=AeropendulumEquilibriumMap.baseline_limits(cfg,baseline);
+    outputDirection=AeropendulumOutputSanityPolicy.discover_direction( ...
+        systemDynamics.YDelta,baselineLimits.MovementThresholdRadians);
+    correctDirection = outputDirection*systemDynamics.Gain>0;
     aeropendulumValidation.OutputSanity = struct('Passed',correctDirection, ...
-        'CorrectDirection',correctDirection,'DataSource',"Accepted dynamics step");
+        'CorrectDirection',correctDirection,'OutputDirection',outputDirection,'DataSource',"Accepted dynamics step");
     rawRuns.OutputSanity = {stepDataset.RawRun};
     assert(correctDirection,'OutputSanity:ChecksFailed', ...
-        'Accepted step moved in the wrong direction relative to hanging. Evidence saved: %s',dynamicsPath);
-    fprintf('Output sanity passed using the accepted dynamics capture; no additional powered sweep.\n');
+        'Measured output direction is unresolved or disagrees with the fitted gain. Evidence saved: %s',dynamicsPath);
+    fprintf('Output sanity passed: discovered output direction %+.0f from the accepted dynamics capture.\n',outputDirection);
 
     %% Stage 2: sample-rate checks use the fitted step dynamics.
     currentStage = "SampleRateAudit";

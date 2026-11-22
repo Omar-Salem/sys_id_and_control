@@ -19,6 +19,19 @@ verifyGreaterThanOrEqual(testCase,result.NegativePeakCount,2);
 verifyEqual(testCase,unique(raw.u),capture.Plan.MotorOff);
 end
 
+function testEveryReleaseObservesItsOwnDirection(testCase)
+for direction=[-1 1]
+    [capture,raw,~]=fixture("normal",18.5);
+    raw.y(:,1)=1.6+direction*(1.6-raw.y(:,1));
+    raw=replay(capture,raw);
+    result=capture.analyze(raw);
+    verifyTrue(testCase,result.Usable,result.Reason);
+    verifyEqual(testCase,result.OutputDirection,direction);
+    dynamics=capture.discover_dynamics(raw);
+    verifyEqual(testCase,dynamics.NaturalFrequencyRadPerSecond,5,'RelTol',.03);
+end
+end
+
 function testSlowRetreatAfterMaximumIsExcludedFromFit(testCase)
 [capture,raw,releaseTime]=fixture("normal",85);
 time=signals.RunData.elapsed_time_seconds(raw.t);

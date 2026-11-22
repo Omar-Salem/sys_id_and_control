@@ -1,13 +1,13 @@
 classdef AeropendulumEquilibriumAcquisition
     % Host-side sequencing with a short live queue; filtered measurements only.
     methods (Static)
-        function [stepDataset,systemDynamics]=fit_step(cfg,protocol,guard,path,readRun,analyze,deadbandUpperCommandUs)
+        function [stepDataset,systemDynamics]=fit_step(cfg,protocol,guard,path,readRun,analyze,commandFloorUs)
         limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
         settings=AeropendulumEquilibriumMap.settings();
         increment=settings.commandStepUs;
         commands=unique([(limits(1)+increment:increment:limits(2))';limits(2)]);
-        validateattributes(deadbandUpperCommandUs,{'numeric'},{'scalar','finite','>=',limits(1),'<',limits(2)});
-        commands=commands(commands>deadbandUpperCommandUs);
+        validateattributes(commandFloorUs,{'numeric'},{'scalar','finite','>=',limits(1),'<',limits(2)});
+        commands=commands(commands>commandFloorUs);
         stepAttempts=cell(0,1);
         reuseBaseline=false;
         acquirer=SystemDynamicsAcquisition(cfg,protocol,@acquire);
@@ -28,9 +28,9 @@ classdef AeropendulumEquilibriumAcquisition
                 stepAttempts{attempt}.Failure=struct('Identifier',fitError.identifier,'Message',fitError.message);
                 save(path,'stepAttempts','-append');
                 retryable=ismember(string(fitError.identifier), ...
-                    ["SystemDynamics:StepResponseTooSmall","SystemDynamics:PoorSopdtFit", ...
+                    ["SystemDynamics:StepResponseTooSmall","AeropendulumDynamics:PoorFit", ...
                     "SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch", ...
-                    "SystemDynamics:SopdtUnderSampled","SystemDynamics:SopdtWindowTooShort"]);
+                    "AeropendulumDynamics:UnderSampledFit","AeropendulumDynamics:UnresolvedFitWindow"]);
                 if ~retryable || attempt==numel(commands)
                     rethrow(fitError);
                 end
@@ -75,17 +75,26 @@ classdef AeropendulumEquilibriumAcquisition
                     settings=AeropendulumEquilibriumMap.settings();
                     window=ceil(settings.discoveryWindowSeconds*mcu.sampleRateHz);
                     required=max(ceil(settings.discoveryHoldSeconds*mcu.sampleRateHz),2*window);
+                    observedSampleCount=0;
+                    baselineCentre=NaN;
+                    movementThreshold=NaN;
                     captured=readRun(mcu,contract,initial,total,lead,command,@observe_step,recover, ...
                         runName,progress,optionName,closeOnStop);
                     function stop=observe_step(run)
                         stop=observe(run);
-                        if stop, return; end
+                        sampleCount=numel(run.t);
+                        if stop || sampleCount==observedSampleCount, return; end
+                        observedSampleCount=sampleCount;
                         powered=find(double(run.u(:,1))~=double(signals.ActuatorInput.lower_limit(runCfg.actuators)),1);
                         if isempty(powered) || numel(run.t)-powered+1<required, return; end
                         output=double(signals.RunData.primary_output(run));
-                        preStep=output(1:powered-1);
-                        limits=AeropendulumEquilibriumMap.baseline_limits(runCfg,preStep);
-                        noMovement=all(abs(output(powered:end)-median(preStep))<=limits.MovementThresholdRadians);
+                        if isnan(movementThreshold)
+                            preStep=output(1:powered-1);
+                            limits=AeropendulumEquilibriumMap.baseline_limits(runCfg,preStep);
+                            baselineCentre=median(preStep);
+                            movementThreshold=limits.MovementThresholdRadians;
+                        end
+                        noMovement=all(abs(output(powered:end)-baselineCentre)<=movementThreshold);
                         stop=noMovement;
                     end
                 end

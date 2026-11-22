@@ -303,12 +303,12 @@ verifyEmpty(testCase,failure);
 verifyEqual(testCase,commands,[1005;1010]);
 verifyEqual(testCase,rests,2);
 verifyEqual(testCase,result.StepCommand,1010);
-verifyEqual(testCase,evidence.stepAttempts{1}.Failure.Identifier,'SystemDynamics:PoorSopdtFit');
+verifyEqual(testCase,evidence.stepAttempts{1}.Failure.Identifier,'AeropendulumDynamics:PoorFit');
 end
 
 function testPoorFitStopsAtConfiguredUpperCommand(testCase)
 [~,evidence,commands,rests,failure]=retry_fixture("all poor");
-verifyEqual(testCase,failure,'SystemDynamics:PoorSopdtFit');
+verifyEqual(testCase,failure,'AeropendulumDynamics:PoorFit');
 verifyEqual(testCase,commands,[1005;1010;1015]);
 verifyEqual(testCase,rests,3);
 verifyEqual(testCase,numel(evidence.stepAttempts),3);
@@ -331,7 +331,7 @@ end
 
 function testUnresolvedFitRetriesThroughConfiguredCommandRange(testCase)
 for identifier=["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch", ...
-    "SystemDynamics:SopdtUnderSampled","SystemDynamics:SopdtWindowTooShort"]
+    "AeropendulumDynamics:UnderSampledFit","AeropendulumDynamics:UnresolvedFitWindow"]
     [~,evidence,commands,~,failure]=retry_fixture(identifier);
     verifyEqual(testCase,string(failure),identifier);
     verifyEqual(testCase,commands,[1005;1010;1015]);
@@ -402,6 +402,7 @@ evidence=load(path,'stepAttempts');
             raw.u(end+1,1)=value;
             raw.y(end+1,:)=[output NaN];
             if observe(raw), return; end
+            assert(~observe(raw),'Fixture:RepeatedObservation','An unchanged capture must not change the stop decision.');
         end
     end
     function dynamics=analyze(dataset)
@@ -409,10 +410,10 @@ evidence=load(path,'stepAttempts');
         if mode=="all small" || (mode=="small" && numel(commands)==1)
             error('SystemDynamics:StepResponseTooSmall','Synthetic unresolvable response.');
         elseif mode=="all poor" || (ismember(mode,["poor fit","moving poor fit","quiet variation"]) && numel(commands)==1)
-            error('SystemDynamics:PoorSopdtFit','Synthetic poor fit.');
+            error('AeropendulumDynamics:PoorFit','Synthetic poor fit.');
         end
         if ismember(mode,["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch", ...
-                "SystemDynamics:SopdtUnderSampled","SystemDynamics:SopdtWindowTooShort"])
+                "AeropendulumDynamics:UnderSampledFit","AeropendulumDynamics:UnresolvedFitWindow"])
             error(char(mode),'Synthetic shape validation failure.');
         end
         dynamics=struct('StepCommand',dataset.StepCommand);

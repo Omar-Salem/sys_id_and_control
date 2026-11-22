@@ -16,6 +16,20 @@ verifyTrue(testCase,result.Deadzone.Confirmed);
 verifyTrue(testCase,all(result.Holds.Stable(result.Holds.CommandUs>1100)));
 end
 
+function testEachCaptureDiscoversItsOwnOutputDirection(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1005);
+raw=response(cfg,plan);
+negative=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+raw.y(:,1)=2*1.6-raw.y(:,1);
+positive=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
+verifyEqual(testCase,negative.OutputDirection,-1);
+verifyEqual(testCase,positive.OutputDirection,1);
+verifyTrue(testCase,negative.Deadzone.Confirmed && positive.Deadzone.Confirmed);
+verifyEqual(testCase,positive.Targets.AscendingCommandUs,negative.Targets.AscendingCommandUs);
+verifyEqual(testCase,positive.Targets.TargetFromHangingDegrees,negative.Targets.TargetFromHangingDegrees,'AbsTol',1e-10);
+end
+
 function testLinearDriftCannotIncreasePoweredStabilityLimit(testCase)
 [cfg,dynamics]=fixture();
 plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics, ...

@@ -5,7 +5,7 @@
     "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase. Transient crossings do not reject dynamics steps; supervised finite sequences use the controller maximum angle as their live excursion limit. Dynamics excitation increases in command increments above the calibrated thrust deadband, with hanging rest before each step."
   },
   "validation": {
-    "sopdt": {
+    "stepResponse": {
       "featureNoiseSigmaMultiplier": 5,
       "featureNoiseSigmaMultiplierComment": "Required peak prominence relative to the larger robust baseline/tail scatter. A noise heuristic, not a confidence bound.",
       "maximumFeatureAmplitudeError": 0.05,

@@ -4,7 +4,6 @@ classdef AeropendulumOutputSanityPolicy
         PlateauDurationSeconds = 0.4
         MeasurementWindowSeconds = 0.2
         MotorOffTailSeconds = SystemDynamicsPlanner.DefaultPreStepDurationSeconds
-        OutputDirection = -1
     end
     properties (Access=private)
         Config
@@ -81,13 +80,25 @@ classdef AeropendulumOutputSanityPolicy
             for index = 1:numel(commands)
                 last = ends(index);
                 stats=PlateauAnalysis.summarize(reshape(output(last-2*windowCount+1:last),windowCount,2));
-                windows(index,:)=obj.OutputDirection*(stats.Median-baselineOutput);
+                windows(index,:)=stats.Median-baselineOutput;
             end
+            outputDirection=AeropendulumOutputSanityPolicy.discover_direction(windows(:,2),threshold);
+            windows=outputDirection*windows;
             result = struct('Commands', commands, 'Excursions', windows(:, 2), ...
+                'OutputDirection',outputDirection, ...
                 'WindowExcursions', windows, 'BaselineOutput', baselineOutput, ...
                 'BaselineNoiseSigma', noiseSigma, 'MovementThreshold', threshold, ...
                 'PlateauStarts', starts, 'PlateauEnds', ends, 'StepCommand', stepCommandUs, ...
                 'InputVector', input, 'RawRun', rawRun);
+        end
+    end
+    methods (Static)
+        function direction=discover_direction(displacement,threshold)
+        validateattributes(displacement,{'numeric'},{'vector','finite'});
+        validateattributes(threshold,{'numeric'},{'scalar','positive','finite'});
+        first=find(abs(displacement)>threshold,1);
+        direction=0;
+        if ~isempty(first), direction=sign(displacement(first)); end
         end
     end
 

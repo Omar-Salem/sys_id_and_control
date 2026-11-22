@@ -46,10 +46,11 @@ classdef AeropendulumRingdown < handle
         function dynamics=discover_dynamics(obj,run)
         assert(obj.Phase=="Complete",'Ringdown:DiscoveryIncomplete','Finish the motor-off discovery release first.');
         time=signals.RunData.elapsed_time_seconds(run.t);
-        output=obj.BaselineRadians-unwrap(double(signals.RunData.primary_output(run)));
+        output=unwrap(double(signals.RunData.primary_output(run)))-obj.BaselineRadians;
         first=obj.ReleaseIndex;
         elapsed=time(first:end)-time(first);
         decay=output(first:end);
+        decay=sign(decay(1))*decay;
         prominence=max(obj.MovementNoiseRatio*obj.NoiseSigmaRadians,sqrt(eps));
         [peaks,locations]=findpeaks(decay,elapsed,'MinPeakProminence',prominence);
         positive=peaks>prominence;
@@ -82,7 +83,7 @@ classdef AeropendulumRingdown < handle
             stop=true; return
         end
         if isfinite(obj.BaselineRadians)
-            angle=obj.BaselineRadians-filtered;
+            angle=filtered-obj.BaselineRadians;
         end
         switch obj.Phase
             case "Baseline"
@@ -134,12 +135,12 @@ classdef AeropendulumRingdown < handle
 
         function result = analyze(obj,run)
         result=struct('Usable',false,'Reason',obj.Reason,'Phase',obj.Phase, ...
-            'BaselineRadians',obj.BaselineRadians, ...
+            'BaselineRadians',obj.BaselineRadians,'OutputDirection',0, ...
             'ReleaseIndex',obj.ReleaseIndex,'InwardIndex',obj.InwardIndex,'FitStartIndex',NaN,'ReleaseAngleRadians',NaN, ...
             'PositivePeakCount',0,'NegativePeakCount',0,'ReturnShiftRadians',NaN);
         if obj.Phase~="Complete", return; end
         time=signals.RunData.elapsed_time_seconds(run.t);
-        angle=obj.BaselineRadians-unwrap(double(signals.RunData.primary_output(run)));
+        angle=unwrap(double(signals.RunData.primary_output(run)))-obj.BaselineRadians;
         first=obj.ReleaseIndex;
         elapsed=time(first:end)-time(first);
         decay=angle(first:end);
@@ -155,6 +156,7 @@ classdef AeropendulumRingdown < handle
             'The decay must extend beyond the excluded release region.');
         result.FitStartIndex=max(fitStart,obj.InwardIndex);
         result.ReleaseAngleRadians=releaseAngle;
+        result.OutputDirection=sign(releaseAngle);
         result.PositivePeakCount=summary.PositivePeakCount;
         result.NegativePeakCount=summary.NegativePeakCount;
         result.ReturnShiftRadians=summary.ReturnShiftRadians;
@@ -162,6 +164,7 @@ classdef AeropendulumRingdown < handle
     end
     methods (Access=private)
         function summary=decay_summary(obj,time,decay)
+        decay=sign(decay(1))*decay;
         prominence=max(obj.MovementNoiseRatio*obj.NoiseSigmaRadians,sqrt(eps));
         separation=max(1,floor(obj.Plan.CycleSeconds*obj.Plan.SampleRateHz/2));
         summary=struct('PositivePeakCount',0,'NegativePeakCount',0, ...
@@ -285,7 +288,7 @@ classdef AeropendulumRingdown < handle
 
         function plot_capture(raw,baseline,result,path)
         time=signals.RunData.elapsed_time_seconds(raw.t);
-        angle=rad2deg(baseline-unwrap(double(signals.RunData.primary_output(raw))));
+        angle=rad2deg(unwrap(double(signals.RunData.primary_output(raw)))-baseline);
         window=figure('Name','Motor-off ringdown','NumberTitle','off');
         axesHandle=axes(window);
         plot(axesHandle,time,angle,'DisplayName','Filtered angle');hold(axesHandle,'on');
@@ -466,7 +469,7 @@ classdef AeropendulumRingdown < handle
                 if isgraphics(axesHandle) && isfinite(capture.BaselineRadians) && ...
                         ~isempty(run.t) && (stop || toc(lastRefresh)>=.1)
                     time=signals.RunData.elapsed_time_seconds(run.t);
-                    angle=rad2deg(capture.BaselineRadians-unwrap(double(signals.RunData.primary_output(run))));
+                    angle=rad2deg(unwrap(double(signals.RunData.primary_output(run)))-capture.BaselineRadians);
                     set(trace,'XData',time,'YData',angle);
                     if isfinite(capture.ReleaseIndex)
                         set(turningPoint,'XData',time(capture.ReleaseIndex),'YData',angle(capture.ReleaseIndex));

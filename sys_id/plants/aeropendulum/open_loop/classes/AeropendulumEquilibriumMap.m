@@ -73,6 +73,7 @@ classdef AeropendulumEquilibriumMap
         movementConfirmed = false(numel(plan.LevelsUs),1);
         quiet = false(numel(plan.LevelsUs),1);
         holds = table;
+        outputDirection=0;
         for index = 1:numel(plan.LevelsUs)
             holdCount=holdEnds(index)-holdStarts(index)+1;
             width=min(plan.WindowSampleCount,floor(holdCount/settings.settledWindowCount));
@@ -90,16 +91,18 @@ classdef AeropendulumEquilibriumMap
                     cfg.validation.movementDiscovery.minimumResponseToNoiseRatio*poweredNoise);
             end
             means=statistics.Mean;
-            % Confirm sustained movement toward horizontal in every settled window.
-            excursions = -deg2rad(means);
-            movementConfirmed(index) = all(excursions>=movementThreshold);
-            quiet(index) = all(abs(excursions)<movementThreshold);
+            excursions=deg2rad(means);
+            quiet(index)=all(abs(excursions)<movementThreshold);
             drift = max(statistics.DriftSpan);
             meanChange = range(means);
             fullWindow=PlateauAnalysis.summarize(values);
             span=fullWindow.Span;
             stable = drift<=stabilityDegrees && ...
                 meanChange<=stabilityDegrees && span<=stabilityDegrees;
+            if outputDirection==0 && stable && plan.LevelsUs(index)~=plan.LevelsUs(1)
+                outputDirection=AeropendulumOutputSanityPolicy.discover_direction(excursions,movementThreshold);
+            end
+            movementConfirmed(index)=outputDirection~=0 && all(outputDirection*excursions>=movementThreshold);
             quiet(index)=quiet(index) && stable;
             % Short discovery holds bracket deadzone but do not certify equilibria.
             stable=stable && holdCount>=plan.SamplesPerLevel;
@@ -152,7 +155,7 @@ classdef AeropendulumEquilibriumMap
                 'AscendingStatus','DescendingStatus','HysteresisCommandDifferenceUs'})]; %#ok<AGROW>
         end
         result = struct('Holds',holds,'Targets',targets,'BaselinePitchRadians',baseline, ...
-            'ReturnShiftDegrees',shift,'ReferenceStable',referenceStable,'Deadzone',deadzone);
+            'OutputDirection',outputDirection,'ReturnShiftDegrees',shift,'ReferenceStable',referenceStable,'Deadzone',deadzone);
         end
     end
     methods (Static,Access=private)

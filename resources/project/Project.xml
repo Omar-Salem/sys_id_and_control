@@ -1493,6 +1493,13 @@
                                     </Category>
                                 </Info>
                             </File>
+                            <File Location="AeropendulumStepResponseFitter.m">
+                                <Info>
+                                    <Category UUID="FileClassCategory">
+                                        <Label UUID="design"/>
+                                    </Category>
+                                </Info>
+                            </File>
                             <File Location="AeropendulumPhysicsNlarx.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
@@ -1934,6 +1941,13 @@
                     </Info>
                 </File>
                 <File Location="test_second_order_step_response.m">
+                    <Info>
+                        <Category UUID="FileClassCategory">
+                            <Label UUID="test"/>
+                        </Category>
+                    </Info>
+                </File>
+                <File Location="test_powered_step_response.m">
                     <Info>
                         <Category UUID="FileClassCategory">
                             <Label UUID="test"/>
