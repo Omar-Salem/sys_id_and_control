@@ -293,6 +293,7 @@ classdef AeropendulumRingdown < handle
         axesHandle=axes(window);
         plot(axesHandle,time,angle,'DisplayName','Filtered angle');hold(axesHandle,'on');
         grid(axesHandle,'on');
+        ylim(axesHandle,[-90 90]);
         xlabel(axesHandle,'Seconds');ylabel(axesHandle,'Angle from hanging (degrees)');
         title(axesHandle,result.Reason,'Interpreter','none');
         if isfinite(result.ReleaseIndex)
@@ -451,6 +452,7 @@ classdef AeropendulumRingdown < handle
         axesHandle=axes(window);
         trace=plot(axesHandle,NaN,NaN);hold(axesHandle,'on');
         turningPoint=plot(axesHandle,NaN,NaN,'o');grid(axesHandle,'on');
+        ylim(axesHandle,[-90 90]);
         xlabel(axesHandle,'Seconds');ylabel(axesHandle,'Filtered angle from hanging (degrees)');
         title(axesHandle,capture.Reason,'Interpreter','none');
         drawnow;
