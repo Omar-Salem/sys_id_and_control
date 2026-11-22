@@ -17,6 +17,14 @@ class OpenLoopProtectionTest(unittest.TestCase):
 #include <array>
 #include <cstdint>
 #include <cmath>
+inline uint32_t fakeMicros=0;
+inline uint32_t micros() {return fakeMicros;}
+using portMUX_TYPE=int;
+#define portMUX_INITIALIZER_UNLOCKED 0
+class OpenLoopCriticalSection {
+public:
+  explicit OpenLoopCriticalSection(portMUX_TYPE&) {}
+};
 #define AEROPENDULUM_CONTROL_LOOP_RATE_HZ 200
 #define AEROPENDULUM_ACTUATOR_1_INPUT_LOWER_LIMIT 1000
 #define AEROPENDULUM_MAXIMUM_ANGLE_RAD 1.5707963268f
@@ -31,7 +39,8 @@ class Bmi160AngleSensor {
 public:
   float pitch=1.6f;
   unsigned reads=0;
-  float readPitchRad() { ++reads; return pitch; }
+  uint32_t durationUs=0;
+  float readPitchRad() { ++reads; fakeMicros+=durationUs; return pitch; }
 };
 inline float filtered=1.6f;
 class MeasurementFilter {
@@ -103,6 +112,26 @@ int main() {
   filtered=std::numeric_limits<float>::quiet_NaN();
   release.readSample(5000,{1100},5000);
   assert(release.aborts==1 && actuator.input==1000);
+  // Timing diagnostics retain the read preceding the longest sample interval.
+  ExperimentRunner timed(actuator,sensor);
+  filtered=1.6f;
+  timed.begin();
+  timed.primeSensor(5000);
+  sensor.durationUs=9000;
+  timed.readSample(10000,{1000},5000);
+  sensor.durationUs=300;
+  timed.readSample(24000,{1000},14000);
+  sensor.durationUs=200;
+  timed.readSample(29000,{1000},5000);
+  assert(timed.samplingTiming.samples==3);
+  assert(timed.samplingTiming.maximumReadUs==9000);
+  assert(timed.samplingTiming.maximumReadAtUs==10000);
+  assert(timed.samplingTiming.maximumIntervalUs==14000);
+  assert(timed.samplingTiming.maximumIntervalAtUs==24000);
+  assert(timed.samplingTiming.precedingReadUs==9000);
+  timed.primeSensor(5000);
+  assert(timed.samplingTiming.samples==0);
+  assert(timed.samplingTiming.maximumReadUs==0);
 }
 ''')
             binary = path / 'test'

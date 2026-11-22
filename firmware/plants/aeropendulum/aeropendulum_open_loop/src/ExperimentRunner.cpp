@@ -19,6 +19,10 @@ void ExperimentRunner::begin() {
 }
 
 void ExperimentRunner::primeSensor(uint32_t) {
+  {
+    OpenLoopCriticalSection lock(timingMux);
+    samplingTiming = SamplingTiming{};
+  }
   const float initialPitchRad = angleSensor.readPitchRad();
   measurementFilter.reset(initialPitchRad);
 }
@@ -26,8 +30,24 @@ void ExperimentRunner::primeSensor(uint32_t) {
 ExperimentRunner::Sample ExperimentRunner::readSample(
     uint32_t timestampUs,
     Command,
-    uint32_t) {
+    uint32_t elapsedSinceLastTickUs) {
+  const uint32_t readStartUs = micros();
   const float rawPitchAngleRad = angleSensor.readPitchRad();
+  const uint32_t readDurationUs = micros() - readStartUs;
+  {
+    OpenLoopCriticalSection lock(timingMux);
+    ++samplingTiming.samples;
+    if (readDurationUs > samplingTiming.maximumReadUs) {
+      samplingTiming.maximumReadUs = readDurationUs;
+      samplingTiming.maximumReadAtUs = timestampUs;
+    }
+    if (elapsedSinceLastTickUs > samplingTiming.maximumIntervalUs) {
+      samplingTiming.maximumIntervalUs = elapsedSinceLastTickUs;
+      samplingTiming.maximumIntervalAtUs = timestampUs;
+      samplingTiming.precedingReadUs = samplingTiming.lastReadUs;
+    }
+    samplingTiming.lastReadUs = readDurationUs;
+  }
   const float filteredPitchAngleRad = measurementFilter.update(rawPitchAngleRad);
   const Sample sample = {
     timestampUs,
@@ -59,4 +79,17 @@ void ExperimentRunner::applyCommand(Command command) {
 
 void ExperimentRunner::stopActuator() {
   actuator.stop();
+  SamplingTiming timing;
+  {
+    OpenLoopCriticalSection lock(timingMux);
+    timing = samplingTiming;
+  }
+  FirmwareLog::instance().printf(
+    "[aeropendulum] sampling samples=%lu read_max_us=%lu read_max_at_us=%lu interval_max_us=%lu interval_max_at_us=%lu preceding_read_us=%lu\n",
+    static_cast<unsigned long>(timing.samples),
+    static_cast<unsigned long>(timing.maximumReadUs),
+    static_cast<unsigned long>(timing.maximumReadAtUs),
+    static_cast<unsigned long>(timing.maximumIntervalUs),
+    static_cast<unsigned long>(timing.maximumIntervalAtUs),
+    static_cast<unsigned long>(timing.precedingReadUs));
 }

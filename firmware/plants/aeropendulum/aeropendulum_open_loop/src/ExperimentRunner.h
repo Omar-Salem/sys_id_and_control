@@ -39,6 +39,17 @@ private:
   MeasurementFilter measurementFilter;
   float hangingPitchRad = 0.0f;
   bool protectionTripped = false;
+  struct SamplingTiming {
+    uint32_t samples = 0;
+    uint32_t maximumReadUs = 0;
+    uint32_t maximumReadAtUs = 0;
+    uint32_t maximumIntervalUs = 0;
+    uint32_t maximumIntervalAtUs = 0;
+    uint32_t precedingReadUs = 0;
+    uint32_t lastReadUs = 0;
+  };
+  portMUX_TYPE timingMux = portMUX_INITIALIZER_UNLOCKED;
+  SamplingTiming samplingTiming;
 
   void primeSensor(uint32_t loopPeriodUs);
   Sample readSample(

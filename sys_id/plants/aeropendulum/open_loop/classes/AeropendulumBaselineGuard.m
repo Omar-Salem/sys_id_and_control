@@ -60,30 +60,23 @@ classdef AeropendulumBaselineGuard < handle
                 rawRun = obj.AcquireRun(cfg, protocol, input, ...
                     "baseline rest check");
                 output = double(signals.RunData.primary_output(rawRun));
-                [current,span,stable,atBaseline]=AeropendulumBaselineGuard.rest_status( ...
-                    output,obj.BaselineOutput,tolerance);
-                if toc(waitTimer) <= obj.MaximumWaitSeconds && stable && atBaseline
-                    if isnan(obj.BaselineOutput)
-                        obj.BaselineOutput = current;
-                        obj.BaselineNoiseSigma=1.4826*mad(output,1);
-                        fprintf('Baseline output: %s.\n',format_output(current,units));
-                    end
-                    baseline = obj.BaselineOutput;
+                [current,span,stable]=AeropendulumBaselineGuard.rest_status( ...
+                    output,NaN,tolerance);
+                if toc(waitTimer) <= obj.MaximumWaitSeconds && stable
+                    obj.BaselineOutput = current;
+                    obj.BaselineNoiseSigma=1.4826*mad(output,1);
+                    fprintf('Baseline output: %s.\n',format_output(current,units));
+                    baseline = current;
                     return
                 end
-                offsetText = 'not established';
-                if ~isnan(obj.BaselineOutput)
-                    offset = current - obj.BaselineOutput;
-                    offsetText = format_output(offset,units);
-                end
                 fprintf(['Rest check %d/%d, %.1f/%.0f s elapsed: output %s; ' ...
-                    'span %s; baseline offset %s; limit %s. Stable=%d, at baseline=%d.\n'], ...
+                    'span %s; limit %s. Stable=%d.\n'], ...
                     attempt,maximumAttempts,toc(waitTimer),obj.MaximumWaitSeconds, ...
-                    format_output(current,units),format_output(span,units),offsetText, ...
-                    format_output(tolerance,units),stable,atBaseline);
+                    format_output(current,units),format_output(span,units), ...
+                    format_output(tolerance,units),stable);
             end
             error('AeropendulumBaselineGuard:Timeout', ...
-                'Baseline rest was not confirmed after %.1f seconds elapsed (limit %.0f seconds); motor remains off. Inspect the reported filtered span and baseline offset.', ...
+                'Baseline rest was not confirmed after %.1f seconds elapsed (limit %.0f seconds); motor remains off. Inspect the reported filtered span.', ...
                 toc(waitTimer),obj.MaximumWaitSeconds);
         end
 

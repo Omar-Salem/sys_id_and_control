@@ -20,7 +20,7 @@
     "movementDiscovery": {
       "maximumRestSpanDegrees": 0.5,
       "maximumRestWaitSeconds": 60,
-      "maximumRestWaitSecondsComment": "Elapsed-time budget, including acquisition overhead, for confirming stable return to the session's original hanging baseline. Checks use two-second captures; an in-flight capture must return or hit its transport timeout before this budget is checked.",
+      "maximumRestWaitSecondsComment": "Elapsed-time budget, including acquisition overhead, for confirming stable motor-off rest and refreshing the current hanging baseline. Checks use two-second captures; an in-flight capture must return or hit its transport timeout before this budget is checked.",
       "minimumResponseToNoiseRatio": 12
     },
     "outputSanity": {

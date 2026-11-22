@@ -27,21 +27,22 @@ verifyEqual(testCase, guard.BaselineOutput, baseline);
     end
 end
 
-function testStableDisplacementRetriesWithoutChangingInitialBaseline(testCase)
+function testStableDisplacementRefreshesBaselineWithoutRetrying(testCase)
 [cfg, protocol] = fixture();
 calls = 0;
 guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 guard.wait(cfg, protocol);
 baseline = guard.wait(cfg, protocol);
 
-verifyEqual(testCase, calls, 3);
-verifyEqual(testCase, baseline, 1.6, 'AbsTol', 1e-12);
-verifyEqual(testCase, guard.BaselineOutput, 1.6, 'AbsTol', 1e-12);
+verifyEqual(testCase, calls, 2);
+verifyEqual(testCase, baseline, 1.5, 'AbsTol', 1e-12);
+verifyEqual(testCase, guard.BaselineOutput, 1.5, 'AbsTol', 1e-12);
+verifyEqual(testCase, guard.BaselineNoiseSigma, 0);
 
     function rawRun = acquire(~, ~, input, ~)
         calls = calls + 1;
         verify_motor_off(testCase, cfg, input);
-        levels = [1.6, 1.5, 1.602];
+        levels = [1.6, 1.5];
         pitch = levels(calls) * ones(size(input));
         rawRun = response(cfg, input, pitch, pitch);
     end
@@ -130,14 +131,18 @@ calls = 0;
 guard = AeropendulumBaselineGuard(deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees),cfg.validation.movementDiscovery.maximumRestWaitSeconds,@acquire);
 guard.wait(cfg, protocol);
 text = evalc('guard.wait(cfg, protocol);');
-verifyTrue(testCase, contains(text, 'baseline offset'));
-verifyTrue(testCase, contains(text, 'Stable=1, at baseline=0'));
+verifyTrue(testCase, contains(text, 'span'));
+verifyTrue(testCase, contains(text, 'Stable=0'));
+verifyFalse(testCase, contains(text, 'baseline offset'));
 verifyTrue(testCase, contains(text, '° ('));
 verifyTrue(testCase, contains(text, 'rad)'));
 
     function rawRun = acquire(~, ~, input, ~)
         calls = calls + 1;
-        pitch = (1.6 - .1 * double(calls == 2)) * ones(size(input));
+        pitch = 1.6 * ones(size(input));
+        if calls == 2
+            pitch = pitch + .03 * sin((1:numel(input)).');
+        end
         rawRun = response(cfg, input, pitch, pitch);
     end
 end

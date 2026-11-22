@@ -628,9 +628,10 @@ floor, accepted step ceiling and motor-off reset. DC motor retains the shared
 `TwoToneRepeatabilityPolicy` with its configured full input range and zero reset.
 
 Rest verification uses plant-local `AeropendulumBaselineGuard`. The plant supplies the
-allowed filtered-output span/baseline offset in native units and the wait budget.
-The guard freezes the first accepted session baseline and blocks later captures
-until output is stable near that same reference. Angle diagnostics print both
+allowed filtered-output span in native units and the wait budget.
+The guard checks for stable motor-off output and refreshes the baseline and noise
+estimate from each accepted capture; displacement from an earlier baseline does
+not block acquisition. Angle diagnostics print both
 ° and rad; other outputs use their configured units.
 
 All plant-specific controller-design classes live under `open_loop/classes`,
@@ -702,9 +703,9 @@ rest-wait budget as its timeout; its resolved peaks supply period and decay-rate
 estimates for later timeout planning. Capture completes as soon as at least three
 positive and two negative peaks are resolved and the filtered angle has returned
 to stable hanging over the plant’s two-second `AeropendulumBaselineGuard`
-observation window. Baseline acquisition and ringdown reuse its `rest_status`
-criterion: filtered P95–P5 span and median distance from hanging must both fit
-the configured rest tolerance. The same test is used for completion and quality acceptance;
+observation window. Baseline acquisition checks the filtered P95–P5 span.
+Ringdown additionally checks median distance from its own pre-release hanging
+reference; both must fit the configured rest tolerance. The same test is used for completion and quality acceptance;
 a brief hanging crossing cannot complete the capture. An expired timeout rejects
 the capture instead of treating it as complete.
 Later timeout planning conservatively allows a release up to half a rotation;

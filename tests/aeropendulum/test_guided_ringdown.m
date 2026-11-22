@@ -2,6 +2,25 @@ function tests=test_guided_ringdown
 tests=functiontests(localfunctions);
 end
 
+function testSavedResultsIgnoreUnrelatedSettingsAndComments(testCase)
+root=fileparts(fileparts(fileparts(mfilename('fullpath'))));
+cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
+folder=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+directory=folder.Folder;
+trials=repmat(struct('Path',"saved trial",'Role',"training"),cfg.validation.ringdown.trialCount,1);
+mechanics=struct('Accepted',true,'NormalizedRmseByTrial',zeros(numel(trials),1), ...
+    'HeldOutTrials',numel(trials));
+AeropendulumRingdown.save_results(cfg,trials,mechanics,directory);
+cfg.validation.movementDiscovery.maximumRestWaitSeconds=30;
+cfg.validation.ringdown.trialCountComment='Changed description';
+cfg.measurementFilter.maximumPhaseLagDegrees=10;
+[actualTrials,actualMechanics]=AeropendulumRingdown.run(cfg,struct(),directory, ...
+    @(varargin) error('Test:UnexpectedAcquisition','Saved releases should be reused.'), ...
+    @(varargin) error('Test:UnexpectedPrompt','Saved releases should be reused.'));
+verifyEqual(testCase,actualTrials,trials);
+verifyEqual(testCase,actualMechanics,mechanics);
+end
+
 function testPullAndReleaseUsesMeasuredTurningPointWithoutHold(testCase)
 [capture,raw,releaseTime]=fixture("normal",18.5);
 [raw,phases]=replay(capture,raw);

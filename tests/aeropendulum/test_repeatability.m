@@ -109,7 +109,7 @@ verifyGreaterThan(testCase, diagnosticMetrics.RepeatabilityNoisePercent, 5);
     end
 end
 
-function testEachPulseWaitsForOriginalHangingBaseline(testCase)
+function testEachPulseWaitsForStableRest(testCase)
 [cfg, protocol, dynamics] = fixture();
 restChecks = 0;
 pulses = 0;
@@ -120,12 +120,11 @@ analysis = RepeatabilityAnalysis(TwoToneRepeatabilityPolicy(1133,signals.Actuato
 result = analysis.run();
 
 verifyEqual(testCase, pulses, 5);
-verifyEqual(testCase, restChecks, 8);
+verifyEqual(testCase, restChecks, 6);
 verifyEqual(testCase, numel(result.RawRuns), 5);
 verifyEqual(testCase, guard.BaselineOutput, 1.6, 'AbsTol', eps);
 verifyEqual(testCase, events, ["rest"; "pulse"; "rest"; "rest"; ...
-    "rest"; "pulse"; "rest"; "rest"; "pulse"; "rest"; "pulse"; ...
-    "rest"; "pulse"]);
+    "pulse"; "rest"; "pulse"; "rest"; "pulse"; "rest"; "pulse"]);
 
     function rawRun = acquire(actualCfg, actualProtocol, input, runName)
         verifyEqual(testCase, actualCfg, cfg);
