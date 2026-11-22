@@ -29,7 +29,8 @@ classdef AeropendulumEquilibriumAcquisition
                 save(path,'stepAttempts','-append');
                 retryable=ismember(string(fitError.identifier), ...
                     ["SystemDynamics:StepResponseTooSmall","SystemDynamics:PoorSopdtFit", ...
-                    "SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch"]);
+                    "SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch", ...
+                    "SystemDynamics:SopdtUnderSampled","SystemDynamics:SopdtWindowTooShort"]);
                 if ~retryable || attempt==numel(commands)
                     rethrow(fitError);
                 end

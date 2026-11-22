@@ -329,8 +329,9 @@ verifyEqual(testCase,rests,1);
 verifyEqual(testCase,numel(evidence.stepAttempts),3);
 end
 
-function testShapeFailureRetriesThroughConfiguredCommandRange(testCase)
-for identifier=["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch"]
+function testUnresolvedFitRetriesThroughConfiguredCommandRange(testCase)
+for identifier=["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch", ...
+    "SystemDynamics:SopdtUnderSampled","SystemDynamics:SopdtWindowTooShort"]
     [~,evidence,commands,~,failure]=retry_fixture(identifier);
     verifyEqual(testCase,string(failure),identifier);
     verifyEqual(testCase,commands,[1005;1010;1015]);
@@ -410,7 +411,8 @@ evidence=load(path,'stepAttempts');
         elseif mode=="all poor" || (ismember(mode,["poor fit","moving poor fit","quiet variation"]) && numel(commands)==1)
             error('SystemDynamics:PoorSopdtFit','Synthetic poor fit.');
         end
-        if ismember(mode,["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch"])
+        if ismember(mode,["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMismatch", ...
+                "SystemDynamics:SopdtUnderSampled","SystemDynamics:SopdtWindowTooShort"])
             error(char(mode),'Synthetic shape validation failure.');
         end
         dynamics=struct('StepCommand',dataset.StepCommand);
