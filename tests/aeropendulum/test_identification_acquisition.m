@@ -200,6 +200,9 @@ end
 function [cfg,protocol,evidence,dynamics]=fixture()
 root=fileparts(which('setup_sys_id_paths'));
 cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
+% Fixed synthetic range for the command and response expectations in this fixture.
+cfg.actuators.lowerLimit=1000;
+cfg.actuators.upperLimit=1200;
 cfg.mcu.sampleRateHz=100;
 cfg.safeStep.maximumExcursionFromHangingDegrees=60;
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);

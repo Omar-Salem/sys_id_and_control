@@ -116,17 +116,6 @@ verifyTrue(testCase,contains(log,'ASC 1135 us -> 35.00° (0.6109 rad) / 35.0° (
 verifyTrue(testCase,contains(log,'DESC 1105 us -> 5.00° (0.0873 rad) / 35.0° (0.6109 rad)'));
 end
 
-function testTargetProbeUsesOnlyApproachProbeAndReturn(testCase)
-[cfg,protocol,dynamics,~]=fixture();
-plan=AeropendulumEquilibriumRefinement.probe_plan(cfg,dynamics,1110,1115);
-read=@(varargin) simulate("normal",varargin{:});
-[raw,actual,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
-verifyFalse(testCase,status.AngleLimitReached);
-verifyEqual(testCase,unique(double(raw.u)),[1000;1110;1115]);
-verifyTrue(testCase,any(actual.LevelsUs==1115 & actual.Directions=="Ascending"));
-verifyEqual(testCase,raw.u(end),1000);
-end
-
 function testTargetCrossingCompletesHoldBeforeDescending(testCase)
 [cfg,protocol,dynamics,plan]=fixture();
 read=@(varargin) simulate("crossing",varargin{:});

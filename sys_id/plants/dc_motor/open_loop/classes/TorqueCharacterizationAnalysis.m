@@ -577,4 +577,67 @@ classdef TorqueCharacterizationAnalysis
         rSquared = 1 - residualSumSquares / totalSumSquares;
         end
     end
+    methods (Static)
+        function analysis = analyze_run_from_time(run, startTimeSeconds)
+        sampleIndices = find(run.TimeSeconds >= startTimeSeconds);
+        if isempty(sampleIndices)
+            sampleIndices = numel(run.TimeSeconds);
+        end
+
+        timeSeconds = run.TimeSeconds(sampleIndices);
+        velocity = run.VelocityRadPerSec(sampleIndices);
+        sampleCount = numel(velocity);
+        [terminalSlope, terminalSlopeStdError, terminalResidualStd, ...
+            terminalDurationSeconds] = TorqueCharacterizationAnalysis.fit_velocity_slope( ...
+            timeSeconds, ...
+            velocity);
+        slope = terminalSlope;
+        slopeStdError = terminalSlopeStdError;
+        terminalVelocityDrift = abs(terminalSlope) * terminalDurationSeconds;
+
+        analysis = struct( ...
+            "SampleCount", sampleCount, ...
+            "StartTimeSeconds", timeSeconds(1), ...
+            "VelocityMean", mean(velocity), ...
+            "VelocityStd", std(velocity, 0), ...
+            "VelocitySlope", slope, ...
+            "VelocitySlopeStdError", slopeStdError, ...
+            "TerminalVelocitySlope", terminalSlope, ...
+            "TerminalVelocitySlopeStdError", terminalSlopeStdError, ...
+            "TerminalVelocityDrift", terminalVelocityDrift, ...
+            "TerminalVelocityDriftLimit", NaN, ...
+            "TerminalVelocityResidualStd", terminalResidualStd, ...
+            "VelocitySteadyStateReached", false);
+        end
+
+        function [slope, slopeStdError, residualStd, durationSeconds] = fit_velocity_slope( ...
+                timeSeconds, velocity)
+        slope = NaN;
+        slopeStdError = NaN;
+        residualStd = NaN;
+        durationSeconds = NaN;
+        if numel(velocity) < 2
+            return
+        end
+
+        timeSeconds = timeSeconds(:) - timeSeconds(1);
+        velocity = velocity(:);
+        durationSeconds = timeSeconds(end) - timeSeconds(1);
+        design = [timeSeconds, ones(size(timeSeconds))];
+        if numel(velocity) < 3
+            coefficients = design\velocity;
+        else
+            [coefficients, standardErrors] = lscov(design, velocity);
+            slopeStdError = standardErrors(1);
+        end
+        slope = coefficients(1);
+        if numel(velocity) < 3
+            return
+        end
+        residual = velocity-design*coefficients;
+        residualStd = std(residual, 0);
+        end
+
+    end
+
 end

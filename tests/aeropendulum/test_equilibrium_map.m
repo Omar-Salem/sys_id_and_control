@@ -247,6 +247,9 @@ end
 function [cfg,dynamics] = fixture()
 root = fileparts(which('setup_sys_id_paths'));
 cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
+% Fixed synthetic range for the command and response expectations in this fixture.
+cfg.actuators.lowerLimit=1000;
+cfg.actuators.upperLimit=1200;
 cfg.mcu.sampleRateHz = 50;
 dynamics = struct('Tau',.1,'SettlingTime',.4,'BandwidthHz',2,'BandwidthUpperConfidenceHz',2);
 end

@@ -482,9 +482,9 @@ adaptive holds and dynamic trials; noise analysis owns steady-window selection.
 The equilibrium map derives identification targets from measured holds while its
 acquisition class owns live capture state. Model fitting owns initialization and candidate construction.
 Policy subclasses remain separate where they implement shared plant interfaces.
-Repeated deadzone discovery reuses the shared DC motor planner, acquisition and
-analysis. The aeropendulum policy supplies ESC bounds, baseline normalization and
-filtered-angle supervision; manual passive decay is a guided stage in the main open-loop workflow.
+Manual passive decay is a guided stage in the main open-loop workflow.
+Arm-response discovery reuses the protected dynamics steps; there is no separate
+deadzone acquisition stage.
 
 The equilibrium ODE is seeded directly from powered-step dynamics and training
 holds. There is no intermediate command-polynomial model. Noise acquisition
@@ -510,18 +510,18 @@ The angle-reference client lives in `control/plants/aeropendulum/scripts`,
 following the DC motor reference-client layout. Offline design runs from the
 plant's `open_loop/scripts`.
 
-The open-loop workflow fits SOPDT before dedicated deadzone discovery. Steps
-increase by the plant command increment (currently 5 us), starting above motor-off
-and remaining within configured actuator limits. Each capture uses live filtered
-excursion protection and each attempt starts from guarded hanging rest. The
-accepted fit supplies timing for subsequent deadzone and equilibrium experiments.
+The open-loop workflow fits SOPDT using incremental steps above the calibrated
+thrust deadband, within configured actuator limits. Each capture uses live
+filtered excursion protection and starts from guarded hanging rest. The first
+measurable arm response plus the configured margin supplies the mapping floor;
+the accepted fit supplies equilibrium experiment timing.
 
 Movement detection and equilibrium stability use the filtered motor-off baseline's
 robust noise scale multiplied by `minimumResponseToNoiseRatio`. This threshold is
 frozen per capture for movement detection. Powered equilibrium stability also
 uses local vibration estimated after removing each window's fitted linear drift;
-drift, mean changes and span must pass that noise envelope. Reference return and
-refinement reference shifts use the configured hanging-rest tolerance.
+drift, mean changes and span must pass that noise envelope. Reference return
+uses the configured hanging-rest tolerance.
 `maximumRestSpanDegrees` remains an explicit baseline acceptance requirement.
 There is no fixed minimum movement angle. Without sensor-resolution metadata,
 noiseless captures use a numerical precision floor rather than an assumed sensor
@@ -539,10 +539,9 @@ and included in checkpoint signatures; saved-data design requires `systemDynamic
 These values initialize the search; robustness and deployment gates still decide
 whether a resulting controller is acceptable.
 
-`run_validate_aeropendulum` uses the equilibrium map saved in
-`data/aeropendulum_open_loop.mat` to select the same lower-angle step as the
-identification workflow. It stops before acquisition if the map is missing or
-cannot provide stable ascending coverage; validation records the map used.
+`run_validate_aeropendulum` discovers its powered step using the validated
+thrust-map deadband and protected incremental dynamics steps. It does not
+require a prior equilibrium map.
 
 The open-loop script exposes controller stages 8–11 explicitly through
 `AeropendulumControllerTuner.tune`, `AeropendulumControllerRobustness.evaluate_candidates`,
@@ -553,8 +552,7 @@ capture. Readiness includes verification builds when enabled; firmware staging
 and qualified generation occur in stage 11. There is no separate function-based
 design coordinator. `AeropendulumModelBuilder` owns Simulink model construction.
 
-`AeropendulumEquilibriumRefinement.run` owns targeted probe retries, evidence
-persistence and checkpoint resumption. `AeropendulumEquilibriumMap` retains filtered-output analysis and map lookup;
+`AeropendulumEquilibriumMap` owns filtered-output analysis and map lookup;
 staircase planning and live sequencing stay in
 `AeropendulumEquilibriumAcquisition`. Runnable scripts orchestrate these classes.
 
@@ -607,10 +605,9 @@ plant controller package folder. Required MATLAB EOM, Simulink and Coder entry
 functions remain at the plant root; shared infrastructure stays in
 `+controller_design`. Reference-client scripts remain under `control/plants`.
 
-After dynamics and dedicated deadzone discovery, the workflow plans, captures, saves, validates and analyzes the equilibrium
+After dynamics discovery, the workflow plans, captures, saves, validates and analyzes the equilibrium
 experiment in the main script. `AeropendulumEquilibriumAcquisition.plan` owns the
-staircase plan; `AeropendulumEquilibriumRefinement.probe_plan` owns follow-up probe
-plans. `AeropendulumEquilibriumMap` has no acquisition or persistence wrapper.
+staircase plan. `AeropendulumEquilibriumMap` has no acquisition or persistence wrapper.
 Rejected-capture evidence is saved before the main script's acceptance checks.
 
 DC motor output validation, mapped sanity checks and aeropendulum equilibrium
@@ -719,29 +716,7 @@ sets generated C type names. Host parity replay calls the same class method.
 Simulation update timings include quantization and fault handling. DC motor uses
 the native Simulink PID block and generates that block's implementation.
 
-### Repeated ESC onset discovery and serial diagnostics
-
-After the powered-step fit, the main workflow runs the shared
-DC motor search followed by five ascending/descending sweeps. Three consecutive
-levels must confirm movement or stopping. Stage 1 supplies its highest validated
-no-movement command: only the last three quiet levels are retained to confirm descending dropout,
-while motor-off remains the baseline and final descending level. A poor fit does not establish a quiet command. The accepted step dataset carries all `DiscoveryAttempts` into deadzone
-discovery automatically; both stage evidence files retain that dataset. Each level settles for the fitted delay
-plus four time constants, then measures for four time constants. The configured actuator
-upper bound limits the search independently of the accepted dynamics-step command;
-the controller angle limit remains active.
-The first capture confirms hanging rest. Subsequent captures reuse that reference
-without a separate rest capture only when every filtered observation window in
-the preceding capture stayed stable at the hanging baseline; movement requires
-a fresh rest check. Decisions use filtered
-pitch, normalized to that reference; the raw auxiliary channel is diagnostic only.
-
-These are arm-response onset/hold/dropout thresholds, not direct rotor spin
-measurements. All five repeated sweeps
-must resolve onset and hold before identification proceeds. The saved deadzone MAT
-file contains captures and the repeated result, including rejected angle captures.
-The main result stores each ascending onset bracket and their observed envelope
-for model sensitivity; this envelope is not a confidence interval.
+### Firmware diagnostics
 
 The open-loop firmware prints event logs at **115200 baud**: boot reset reason
 (including brownout, panic and watchdog indicators), initialization failures, run
@@ -787,7 +762,7 @@ nonfinite sample, controller angle violation, or expired settling budget. It
 never waits for queued powered commands or a motor-off observation hold on these
 fault paths. The 37° settled turnaround target remains separate.
 
-The main open-loop dynamics step and repeated deadzone trials share
+The main open-loop dynamics steps use
 `AeropendulumEquilibriumAcquisition.capture_sequence`. It checks every newly received
 filtered sample against the session hanging reference and closes the acquisition
 socket immediately on nonfinite output or the controller angle limit (currently 90°).
@@ -798,8 +773,7 @@ drain. Communication latency and momentum still permit overshoot, so this is not
 a guaranteed mechanical angle bound. Rejected captures are saved before raising
 an error; the dynamics evidence is `stepAttempts` in the main MAT file. Fit
 acceptance limits are unchanged. The smaller equilibrium target is a cautious
-excitation choice, not proof of safe transient behavior. Deadzone search uses configured actuator bounds rather than inheriting the
-accepted dynamics-step command.
+excitation choice, not proof of safe transient behavior.
 
 Interactive captures intentionally close their acquisition socket once their
 completion condition is met. Firmware records motor-off ABORT and TCP-client
@@ -862,16 +836,15 @@ Dynamics discovery has no minimum angle target. Moving captures proceed directly
 to SOPDT fitting, which retains response-to-noise and fit-quality checks alongside
 live angle protection.
 
-Equilibrium mapping consumes the repeated deadzone onset envelope automatically.
-Its first powered level is the highest confirmed ascending onset across repeats;
-it retains motor-off baseline/return holds and does not replay lower dead commands.
-Refinement probes start at their explicitly selected approach command.
+Equilibrium mapping starts at the larger of the first measurable arm response
+plus its configured margin and the accepted dynamics-step command. It retains
+motor-off baseline/return holds and does not replay commands below that floor.
 
 The final motor-off mapping hold extends until filtered window medians return to
 hanging rest and window spans/drifts meet the configured rest tolerance. Fitted
 powered settling time is a minimum hold, not evidence of motor-off settling.
 Failure to return within the existing rest-wait sample budget rejects the capture
-before refinement, with the return-to-rest reason retained in acquisition status.
+with the return-to-rest reason retained in acquisition status.
 
 ### SOPDT shape acceptance
 

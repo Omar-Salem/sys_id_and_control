@@ -2,7 +2,7 @@
   "extends": "../../../firmware/plants/aeropendulum/config.json",
   "safeStep": {
     "maximumExcursionFromHangingDegrees": 45.0,
-    "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase. Transient crossings do not reject dynamics steps or repeated deadzone trials; supervised finite sequences use the controller maximum angle as their live excursion limit. Dynamics excitation increases in command increments from motor-off, with hanging rest before each step."
+    "maximumExcursionFromHangingDegreesComment": "Settled turnaround target for the equilibrium staircase. Transient crossings do not reject dynamics steps; supervised finite sequences use the controller maximum angle as their live excursion limit. Dynamics excitation increases in command increments above the calibrated thrust deadband, with hanging rest before each step."
   },
   "validation": {
     "sopdt": {

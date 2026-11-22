@@ -228,6 +228,9 @@
             <File Location="StatusText.m">
                 <Info/>
             </File>
+            <File Location="NoiseProfileReport.m">
+                <Info/>
+            </File>
         </File>
         <File Location="+signals">
             <Info/>
@@ -247,6 +250,13 @@
                 <Info/>
             </File>
             <File Location="TwoToneInput.m">
+                <Info>
+                    <Category UUID="FileClassCategory">
+                        <Label UUID="design"/>
+                    </Category>
+                </Info>
+            </File>
+            <File Location="IdentificationInput.m">
                 <Info>
                     <Category UUID="FileClassCategory">
                         <Label UUID="design"/>
@@ -309,6 +319,13 @@
                             <Info/>
                         </DIR_SIGNIFIER>
                         <File Location="run_dc_motor_velocity_reference.m">
+                            <Info>
+                                <Category UUID="FileClassCategory">
+                                    <Label UUID="design"/>
+                                </Category>
+                            </Info>
+                        </File>
+                        <File Location="DcMotorReferenceUi.m">
                             <Info>
                                 <Category UUID="FileClassCategory">
                                     <Label UUID="design"/>
@@ -1427,13 +1444,6 @@
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="AeropendulumDeadzonePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
                             <File Location="AeropendulumEquilibriumAcquisition.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
@@ -1447,9 +1457,6 @@
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
-                            </File>
-                            <File Location="AeropendulumEquilibriumRefinement.m">
-                                <Info/>
                             </File>
                             <File Location="AeropendulumIdentificationDataset.m">
                                 <Info>
@@ -1835,13 +1842,6 @@
                         </Category>
                     </Info>
                 </File>
-                <File Location="test_equilibrium_refinement.m">
-                    <Info>
-                        <Category UUID="FileClassCategory">
-                            <Label UUID="test"/>
-                        </Category>
-                    </Info>
-                </File>
                 <File Location="test_filter_design.m">
                     <Info>
                         <Category UUID="FileClassCategory">
@@ -1913,13 +1913,6 @@
                     </Info>
                 </File>
                 <File Location="test_repeatability.m">
-                    <Info>
-                        <Category UUID="FileClassCategory">
-                            <Label UUID="test"/>
-                        </Category>
-                    </Info>
-                </File>
-                <File Location="test_repeated_deadzone.m">
                     <Info>
                         <Category UUID="FileClassCategory">
                             <Label UUID="test"/>
@@ -2213,6 +2206,13 @@
                             </Info>
                         </File>
                         <File Location="TorqueCharacterizationAnalysisTest.m">
+                            <Info>
+                                <Category UUID="FileClassCategory">
+                                    <Label UUID="test"/>
+                                </Category>
+                            </Info>
+                        </File>
+                        <File Location="DcMotorReferenceUiTest.m">
                             <Info>
                                 <Category UUID="FileClassCategory">
                                     <Label UUID="test"/>
