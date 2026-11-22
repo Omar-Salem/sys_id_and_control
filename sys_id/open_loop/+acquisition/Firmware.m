@@ -201,14 +201,18 @@ classdef Firmware
             stoppedByCondition = false;
             recoveryStartSampleIndex = NaN;
             recoveryTargetSampleCount = Inf;
-            % Retain a bounded in-memory trace; disk I/O follows socket closure.
+            % Preserve the full trace, including timeout polling. Grow in
+            % request-sized blocks; disk I/O follows socket closure.
             hostTiming = NaN(maximumSampleCount, 8);
             timingClock = tic;
             lastProgressTimer = tic;
 
             while numel(rawRun.t) < maximumSampleCount
                 timingCount = timingCount + 1;
-                timingRow = mod(timingCount - 1, size(hostTiming, 1)) + 1;
+                timingRow = timingCount;
+                if timingRow > size(hostTiming, 1)
+                    hostTiming = [hostTiming; NaN(maximumSampleCount, 8)]; %#ok<AGROW>
+                end
                 hostTiming(timingRow, :) = NaN;
                 hostTiming(timingRow, 1:3) = ...
                     [toc(timingClock), sentCommandCount, numel(rawRun.t)];
@@ -333,10 +337,7 @@ classdef Firmware
                 return
             end
             timingPath = replace(firmwareLog.Path, "_firmware.log", "_host_timing.csv");
-            retainedCount = min(timingCount, size(hostTiming, 1));
-            indices = mod((timingCount-retainedCount:timingCount-1), ...
-                size(hostTiming, 1)) + 1;
-            trace = array2table(hostTiming(indices, :), 'VariableNames', ...
+            trace = array2table(hostTiming(1:timingCount, :), 'VariableNames', ...
                 {'start_s','sent_commands','received_samples','read_validate_s', ...
                  'observer_recovery_s','command_refill_s','progress_yield_s','end_s'});
             try
