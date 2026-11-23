@@ -340,18 +340,30 @@ for identifier=["SystemDynamics:UnresolvedStepShape","SystemDynamics:StepShapeMi
 end
 end
 
-function testDiscoverySkipsCalibratedZeroThrustCommands(testCase)
+function testDiscoveryStartsConfiguredMarginAboveThrustDeadzone(testCase)
 [result,evidence,commands,rests,failure]=retry_fixture("calibrated transition");
 verifyEmpty(testCase,failure);
-verifyEqual(testCase,commands,1010);
-verifyEqual(testCase,result.StepCommand,1010);
+verifyEqual(testCase,commands,1025);
+verifyEqual(testCase,result.StepCommand,1025);
 verifyEqual(testCase,rests,1);
 verifyEqual(testCase,evidence.stepAttempts{1}.RawRun.u(1),1000);
+end
+
+function testDiscoveryMarginBeyondCommandLimitFailsBeforeAcquisition(testCase)
+[cfg,protocol,~,~]=fixture();
+cfg.actuators.upperLimit=1015;
+verifyError(testCase,@() AeropendulumEquilibriumAcquisition.fit_step( ...
+    cfg,protocol,[],"",[],[],1000),'Aeropendulum:DiscoveryCommandRange');
 end
 
 function [result,evidence,commands,rests,failure]=retry_fixture(mode)
 [cfg,protocol,~,~]=fixture();
 cfg.actuators.upperLimit=1015;
+cfg.safeStep.thrustDeadzoneStartMarginUs=5;
+if mode=="calibrated transition"
+    cfg.actuators.upperLimit=1040;
+    cfg.safeStep.thrustDeadzoneStartMarginUs=20;
+end
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
 path=string(tempname)+".mat";
 save(path,'cfg');

@@ -33,8 +33,8 @@ reuse one baseline throughout their respective sessions; results retain it.
 `validate_aeropendulum` collects steady and dynamic noise evidence before conditional filter design:
 
 1. Step dynamics uses the same incremental protected discovery as open-loop
-   identification, starting one plant staircase
-   increment above motor-off. The first powered-stage log is
+   identification, starting `safeStep.thrustDeadzoneStartMarginUs` (20 us)
+   above the thrust map's deadband upper command. The first powered-stage log is
    `Protected dynamics step 1/...`.
    Quiet commands end early; movement or fit rejection requires hanging rest
    before the next increment. Stop at the first accepted powered-step fit. Protection
@@ -205,43 +205,13 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    fit second-order arm dynamics in series with an effective actuator lag and delay. An unresolved response or powered-step quality rejection advances
    to the next command after hanging rest; protection, transport and other failures stop acquisition.
    Every attempt is saved before fitting. Stop increasing once powered-step passes.
-2. There is no separate deadzone acquisition stage. The deadzone command is the
-   first measurable arm response in stage 1 plus
-   `identification.minimumPoweredCommandMarginUs` (10 us). This uses the first
-   responding attempt, even if its powered-step fit was rejected. Equilibrium mapping
-   starts at the larger of this deadzone command and the accepted powered step
-   command, which demonstrated a response from rest.
-   Descending mapping returns directly to motor-off below this floor.
-   Identification targets come from stable ascending holds within the configured
-   excursion ceiling, retaining measured plateaus and reversals. Excitation uses
-   command coordinates without inverting the angle response; at least two
-   distinct measured commands are required. The derived deadzone command is an
-   arm-response policy, not a direct measurement of zero-thrust onset.
-The shared identification canvas plots the policy-selected excitation segment
-with time reset to zero, separate command/output axes, and native dataset units.
-Aeropendulum policy supplies the excitation start after baseline and preparation;
-DC motor starts at the first sample. Plotting does not trim identification data.
-
-Candidate fitting has no per-candidate runtime timeout; completed results are
-still checkpointed.
-
-Before broad identification, `AeropendulumLocalDynamics` probes three interior
-operating points selected from stable ascending equilibrium holds. Each point
-uses separate upward and downward steps to its adjacent measured commands.
-Every capture establishes its own hanging baseline and direction, waits for a
-stable powered baseline, measures the perturbation, and returns to stable rest.
-Only the final powered baseline and perturbation enter the fitter; motor startup
-and motor-off return are excluded. Filtered angle protection stays active throughout.
-
-Captures and fit rejections are saved to `data/aeropendulum_local_dynamics_*.mat`;
-the CSV beside it reports both directions, observed versus mapped operating
-angles, fit status, gain, actuator lag, delay, decay time, settling time and bandwidth. The
-summary reports the measured timing envelope and its settling-time ratio to the
-startup model. Incomplete local coverage stops broad identification for review;
-it does not relax the fit criteria or silently discard a failed operating point.
-Complete coverage means all six planned probes passed, not validation of every
-intermediate condition. This report diagnoses operating-point variation; it
-does not retune a controller.
+2. There is no separate deadzone acquisition stage or additional powered-command
+   margin. Equilibrium mapping starts at the accepted dynamics-step command and
+   uses the shared settled-window checks and command-step policy.
+   Mapping is one protected live capture with ascending and descending holds within
+   the configured excursion ceiling, retaining measured plateaus and reversals.
+   Excitation uses command coordinates without inverting the angle response;
+   at least two distinct measured commands are required.
 
 3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
@@ -493,9 +463,9 @@ plant's `open_loop/scripts`.
 
 The open-loop workflow fits powered-step dynamics using incremental steps above the calibrated
 thrust deadband, within configured actuator limits. Each capture uses live
-filtered excursion protection and starts from guarded hanging rest. The first
-measurable arm response plus the configured margin supplies the mapping floor;
-the accepted fit supplies equilibrium experiment timing.
+filtered excursion protection and starts from guarded hanging rest. The accepted
+dynamics-step command supplies the mapping floor; the accepted fit supplies
+equilibrium experiment timing.
 
 Movement detection and equilibrium stability use the filtered motor-off baseline's
 robust noise scale multiplied by `minimumResponseToNoiseRatio`. This threshold is
@@ -783,7 +753,9 @@ establish whether clipping occurred because raw gyro counts were not logged.
 Upload the rebuilt firmware before acquiring fresh ringdowns. Changing the range
 does not retroactively repair recorded angles or validate the mechanical model.
 
-The protected dynamics step starts one plant command increment above motor-off.
+The protected dynamics step starts `safeStep.thrustDeadzoneStartMarginUs` (20 us)
+above the thrust map's deadband upper command, then advances by the normal
+plant command increment.
 `SystemDynamics:StepResponseTooSmall` and `SystemDynamics:PoorSopdtFit` advance
 to the next command within configured ESC bounds. Each attempt starts from
 confirmed hanging rest and uses live filtered-angle protection. Protection,
@@ -829,8 +801,7 @@ Dynamics discovery has no minimum angle target. Moving captures proceed directly
 to powered-step fitting, which retains response-to-noise and fit-quality checks alongside
 live angle protection.
 
-Equilibrium mapping starts at the larger of the first measurable arm response
-plus its configured margin and the accepted dynamics-step command. It retains
+Equilibrium mapping starts at the accepted dynamics-step command. It retains
 motor-off baseline/return holds and does not replay commands below that floor.
 
 The final motor-off mapping hold extends until filtered window medians return to

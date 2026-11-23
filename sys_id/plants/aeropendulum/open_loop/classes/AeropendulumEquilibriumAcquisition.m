@@ -5,9 +5,13 @@ classdef AeropendulumEquilibriumAcquisition
         limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
         settings=AeropendulumEquilibriumMap.settings();
         increment=settings.commandStepUs;
-        commands=unique([(limits(1)+increment:increment:limits(2))';limits(2)]);
         validateattributes(commandFloorUs,{'numeric'},{'scalar','finite','>=',limits(1),'<',limits(2)});
-        commands=commands(commands>commandFloorUs);
+        margin=cfg.safeStep.thrustDeadzoneStartMarginUs;
+        validateattributes(margin,{'numeric'},{'scalar','finite','integer','positive'});
+        firstCommand=commandFloorUs+margin;
+        assert(firstCommand<=limits(2),'Aeropendulum:DiscoveryCommandRange', ...
+            'Thrust-map deadzone plus discovery margin exceeds the configured command upper limit.');
+        commands=unique([(firstCommand:increment:limits(2))';limits(2)]);
         stepAttempts=cell(0,1);
         reuseBaseline=false;
         acquirer=SystemDynamicsAcquisition(cfg,protocol,@acquire);

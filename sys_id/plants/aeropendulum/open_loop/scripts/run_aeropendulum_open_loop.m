@@ -58,22 +58,9 @@ try
     baselineAngleRadians=restGuard.BaselineOutput;
     save(outputPath,'stepDataset','systemDynamics','stepCommandUs','baselineAngleRadians','-append');
 
-    attempts=stepDataset.DiscoveryAttempts;
-    firstResponse=find(cellfun(@(attempt) ~attempt.NoMovement,attempts),1);
-    firstResponseCommandUs=attempts{firstResponse}.StepCommandUs;
-    margin=cfg.identification.minimumPoweredCommandMarginUs;
-    validateattributes(margin,{'numeric'},{'scalar','integer','positive','finite'});
-    deadzoneCommandUs=firstResponseCommandUs+margin;
-    limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
-    assert(deadzoneCommandUs<limits(2),'Aeropendulum:DeadzoneCommandRange', ...
-        'First measurable response plus margin must leave powered command coverage.');
-    deadzone=struct('OnsetBoundsUs',repmat(deadzoneCommandUs,1,2), ...
-        'FirstResponseCommandUs',firstResponseCommandUs,'MarginUs',margin, ...
-        'Source',"Stage 1 first measurable arm response plus configured margin");
-    firstPoweredCommand = deadzoneCommandUs;
-    save(outputPath,'deadzone','firstPoweredCommand','-append');
-    fprintf('Deadzone command: first measurable response %.0f + %.0f us margin = %.0f us. Mapping floor: %.0f us.\n', ...
-        firstResponseCommandUs,margin,deadzoneCommandUs,firstPoweredCommand);
+    firstPoweredCommand=stepCommandUs;
+    save(outputPath,'firstPoweredCommand','-append');
+    fprintf('Equilibrium mapping starts at the accepted dynamics command: %.0f us.\n',firstPoweredCommand);
 
     %% Equilibrium coverage for identification, timed from the accepted arm-plus-actuator fit.
     restGuard.wait(cfg,protocol);
