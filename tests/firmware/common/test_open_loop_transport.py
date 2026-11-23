@@ -27,7 +27,8 @@ class OpenLoopTransportTest(unittest.TestCase):
 #include <vector>
 using std::min;
 using std::max;
-inline uint32_t millis() {return 0;}
+inline uint32_t testMillis=0;
+inline uint32_t millis() {return testMillis;}
 inline uint32_t micros() {return 0;}
 inline void delay(unsigned) {}
 ''')
@@ -41,6 +42,7 @@ public:
   size_t maximumWrite=10000;
   std::vector<uint8_t> bytes;
   size_t write(const uint8_t* data,size_t count) {
+    ++testMillis;
     count=min(count,maximumWrite);
     bytes.insert(bytes.end(),data,data+count);
     return count;
@@ -63,6 +65,8 @@ inline Wifi WiFi;
 #include "Arduino.h"
 #include "WiFi.h"
 #include <cassert>
+#include <cstdarg>
+#include <cstdio>
 #define SYS_ID_WIFI_SSID "test"
 #define SYS_ID_WIFI_PASSWORD "test"
 #define SYS_ID_WIFI_HOSTNAME "test"
@@ -71,6 +75,16 @@ inline Wifi WiFi;
 #define private public
 #include "OpenLoopCommandServer.h"
 #undef private
+std::vector<std::string> logMessages;
+FirmwareLog& FirmwareLog::instance() {static FirmwareLog log; return log;}
+void FirmwareLog::printf(const char* format, ...) {
+  char message[320];
+  va_list arguments;
+  va_start(arguments,format);
+  vsnprintf(message,sizeof(message),format,arguments);
+  va_end(arguments);
+  logMessages.emplace_back(message);
+}
 struct Runner {
   using Command=uint16_t;
   using Sample=uint16_t;
@@ -100,6 +114,9 @@ int main() {
     if(sample<31) assert(client.bytes.empty());
   }
   assert(sent==70 && runner.queue.empty() && server.writeCallCount==3);
+  assert(logMessages.size()==3);
+  assert(logMessages.front()=="[SYSID] result_batch start_ms=0 end_ms=1 submitted_samples=32 batch_samples=32\n");
+  assert(logMessages.back()=="[SYSID] result_batch start_ms=2 end_ms=3 submitted_samples=70 batch_samples=6\n");
   for(size_t sample=0; sample<70; ++sample) {
     assert(client.bytes[2*sample]==sample && client.bytes[2*sample+1]==0);
   }
@@ -113,10 +130,12 @@ int main() {
   runner.queue={200,201,202,203,204};
   assert(server.sendReadableResults(client,5,5,sent));
   assert(sent==5 && client.bytes.size()==10);
+  assert(logMessages.back()=="[SYSID] result_batch start_ms=4 end_ms=14 submitted_samples=5 batch_samples=5\n");
   for(size_t sample=0; sample<5; ++sample) assert(client.bytes[2*sample]==200+sample);
   // Do not block waiting for a batch when no accepted commands remain.
   assert(server.sendReadableResults(client,1000,5,sent));
   assert(sent==5);
+  assert(logMessages.size()==5);
 }
 ''')
             binary = path / 'test'

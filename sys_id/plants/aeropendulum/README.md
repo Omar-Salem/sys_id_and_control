@@ -716,6 +716,12 @@ saves incoming messages to the printed `_firmware.log` path without echoing
 firmware chatter to the console. Experiment instructions and phase changes remain
 visible.
 Returned captures expose `FirmwareLogPath`; the file survives acquisition errors.
+Each completed result-batch write logs `result_batch` with MCU uptime at write
+start/end, batch size and cumulative `submitted_samples`. Compare those sample
+counts with the host timing CSV's `received_samples` to locate delivery stalls;
+the two clocks have different origins. Submission means the firmware socket
+accepted the bytes, not that MATLAB received them. These events are per batch,
+including the final partial batch, rather than per sample.
 Both fixed and interactive acquisitions use this connection. The binary sample
 stream remains on `mcu.port`. A separate low-priority firmware task drains a bounded
 32-event queue, so network log writes do not run in the acquisition task. Events

@@ -315,11 +315,18 @@ private:
       bufferOffset += serializedByteCount;
     }
 
+    const uint32_t submitStartMs = millis();
     if (!writeExactly(client, writeBuffer, bufferOffset)) {
       return false;
     }
 
     sentResultCount += static_cast<uint32_t>(resultCount);
+    FirmwareLog::instance().printf(
+      "[SYSID] result_batch start_ms=%lu end_ms=%lu submitted_samples=%lu batch_samples=%u\n",
+      static_cast<unsigned long>(submitStartMs),
+      static_cast<unsigned long>(millis()),
+      static_cast<unsigned long>(sentResultCount),
+      static_cast<unsigned>(resultCount));
     return true;
   }
 
