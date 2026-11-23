@@ -37,6 +37,37 @@ classdef AeropendulumIdentificationDataset
             'TestAngleRangeRadians',IdentificationDataset.output_range(identification.Test));
         end
 
+        function prepared=decimate(data,factor)
+        validateattributes(factor,{'numeric'},{'scalar','integer','positive','finite'});
+        output=cellfun(@(y)resample(y,1,factor),data.OutputData,'UniformOutput',false);
+        input=cellfun(@(u)u(1:factor:end,:),data.InputData,'UniformOutput',false);
+        first=getexp(data,1);
+        prepared=iddata(output,input,first.Ts*factor);
+        prepared.InputName=data.InputName;prepared.OutputName=data.OutputName;
+        prepared.InputUnit=data.InputUnit;prepared.OutputUnit=data.OutputUnit;
+        prepared.ExperimentName=data.ExperimentName;prepared.TimeUnit=data.TimeUnit;
+        end
+
+        function [prediction,fitPercent]=replay_original_rate(model,original,prepared)
+        output=cell(size(original.OutputData));fitPercent=zeros(1,numel(output));
+        for experiment=1:numel(output)
+            measured=getexp(original,experiment);fitting=getexp(prepared,experiment);
+            simulated=compare(fitting,model,Inf,compareOptions('InitialCondition','z'));
+            time=(0:size(measured.OutputData,1)-1).'*measured.Ts;
+            modelTime=(0:size(simulated.OutputData,1)-1).'*simulated.Ts;
+            % Extend only the final partial output interval, never the command map.
+            output{experiment}=interp1(modelTime,simulated.OutputData,time,'linear','extrap');
+            fitPercent(experiment)=100*(1-norm(measured.OutputData-output{experiment})/ ...
+                norm(measured.OutputData-mean(measured.OutputData)));
+        end
+        first=getexp(original,1);
+        prediction=iddata(output,original.InputData,first.Ts);
+        prediction.InputName=original.InputName;prediction.OutputName=original.OutputName;
+        prediction.InputUnit=original.InputUnit;prediction.OutputUnit=original.OutputUnit;
+        prediction.TimeUnit=original.TimeUnit;
+        prediction.ExperimentName=original.ExperimentName;
+        end
+
         function record_capture(path,rawRun)
         saved=load(path,'captures');
         captures=saved.captures;

@@ -10,6 +10,39 @@ testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
 testCase.addTeardown(@() close('all'));
 end
 
+function testDecimationRejectsAliasingAndPreservesCommands(testCase)
+t=(0:1999)'/200;
+u=100+5*(t>=4);
+y=sin(2*pi*t)+sin(2*pi*70*t);
+one=iddata(y,u,1/200,'InputName','command','OutputName','angle', ...
+    'InputUnit','us','OutputUnit','rad');
+data=merge(one,one);
+prepared=AeropendulumIdentificationDataset.decimate(data,5);
+verifyEqual(testCase,prepared.Ts,{.025 .025});
+verifyEqual(testCase,prepared.InputData{1},u(1:5:end));
+verifyEqual(testCase,prepared.OutputUnit,data.OutputUnit);
+expected=sin(2*pi*t(1:5:end));
+verifyLessThan(testCase,rms(prepared.OutputData{1}(21:end-20)-expected(21:end-20)),.01);
+end
+
+function testOriginalRateReplayUsesCompleteRecord(testCase)
+model=idtf(1,1,.025);
+u=sin((0:99)'*.1);
+one=iddata(u,u,.025,'InputName','command','OutputName','angle', ...
+    'InputUnit','us','OutputUnit','rad');
+prepared=merge(one,one);
+t=(0:498)'*.005;
+y=interp1((0:99)'*.025,u,t,'linear','extrap');
+one=iddata(y,y,.005,'InputName','command','OutputName','angle', ...
+    'InputUnit','us','OutputUnit','rad');
+original=merge(one,one);
+[prediction,fit]=AeropendulumIdentificationDataset.replay_original_rate(model,original,prepared);
+verifyEqual(testCase,fit,[100 100],'AbsTol',1e-10);
+verifyEqual(testCase,prediction.OutputData,original.OutputData);
+verifyEqual(testCase,prediction.OutputUnit,original.OutputUnit);
+verifyEqual(testCase,prediction.Ts,original.Ts);
+end
+
 function testMappedExperimentsKeepHeldOutSplitsSeparate(testCase)
 [cfg,protocol,evidence,dynamics]=fixture();path=checkpoint(testCase);
 result=prepare_identification(cfg,protocol,evidence,dynamics,path);

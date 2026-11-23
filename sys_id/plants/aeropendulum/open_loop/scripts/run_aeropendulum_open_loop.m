@@ -32,9 +32,9 @@ try
     AeropendulumPhysicsNlarx.thrust_values(commandLimits-commandLimits(1),modelThrustMap);
 
     % Validate search settings and available estimator interfaces before hardware use.
-    preflightNormalization = struct('Mechanics',struct(),'MotorOffCommandUs',0,'DeadzoneBoundsUs',[0 0], ...
+    preflightNormalization = struct('Mechanics',struct(),'MotorOffCommandUs',0, ...
         'CommandSpanUs',diff(commandLimits),'ThrustMapNewton',modelThrustMap);
-    AeropendulumModelCandidates.candidates(1, settings, 0, preflightNormalization);
+    AeropendulumModelCandidates.candidates(settings, 0, preflightNormalization);
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
         mkdir(outputDirectory);
@@ -121,21 +121,26 @@ try
     estimated_order = richness.EstimatedOrder;
 
     %% Stage 5: fit and rank nonlinear model candidates.
-    training = identification.Training;
-    validation = identification.Validation;
-    test = identification.Test;
+    sampleRateAudit=SampleRateAudit(cfg,systemDynamics).run();
+    fittingFactor=max(1,floor(cfg.mcu.sampleRateHz/sampleRateAudit.Metrics.RecommendedSampleRateHz));
+    training=AeropendulumIdentificationDataset.decimate(identification.Training,fittingFactor);
+    validation=AeropendulumIdentificationDataset.decimate(identification.Validation,fittingFactor);
+    test=AeropendulumIdentificationDataset.decimate(identification.Test,fittingFactor);
+    fittingData=struct('Training',training,'Validation',validation,'Test',test, ...
+        'DecimationFactor',fittingFactor,'LoggingSampleRateHz',cfg.mcu.sampleRateHz);
+    save(outputPath,'fittingData','sampleRateAudit','-append');
+    fprintf('Fitting at %.2f Hz; logging at %.2f Hz; filtered output anti-aliased before decimation.\n', ...
+        cfg.mcu.sampleRateHz/fittingFactor,cfg.mcu.sampleRateHz);
     % Identification commands are relative to motor-off; preserve the calibrated shape.
     assert(identification.Coordinates.InputOffsetUs==commandLimits(1), ...
         'Aeropendulum:ModelInputCoordinates','Identification and thrust-map motor-off coordinates must agree.');
     modelData = struct("Mechanics",mechanics,"MotorOffCommandUs", 0, ...
-        "DeadzoneBoundsUs", deadzone.OnsetBoundsUs-identification.Coordinates.InputOffsetUs, ...
         "CommandSpanUs", diff(identification.CommandLimits),"ThrustMapNewton",modelThrustMap);
-    fprintf('Model threshold scenarios: %.0f..%.0f us above motor-off. %s\n', ...
-        modelData.DeadzoneBoundsUs,deadzone.Source);
     firstTrainingExperiment = getexp(training,1);
     delaySampleTimeSeconds = firstTrainingExperiment.Ts;
-    delayEvidence = model_fitting.InputDelaySearch.plan(systemDynamics, training, richness.CandidateOrders);
-    delaySamples = delayEvidence.Samples;
+    delaySamples=max(0,round(systemDynamics.InputDelayLowerConfidence/delaySampleTimeSeconds)): ...
+        max(0,round(systemDynamics.InputDelayUpperConfidence/delaySampleTimeSeconds));
+    delayEvidence=struct('Samples',delaySamples,'Source',"Startup-fit confidence interval quantized to fitting sample time");
     fprintf('Delay search: probe %.4f s; %.0f%% probe CI %.4f to %.4f s; measurement-guided sample delays %s (%d candidates per structure).\n', ...
         systemDynamics.InputDelay, 100*systemDynamics.ConfidenceLevel, ...
         systemDynamics.InputDelayLowerConfidence, systemDynamics.InputDelayUpperConfidence, ...
@@ -146,28 +151,14 @@ try
     signature = struct('Training', training, 'Validation', validation, 'Config', cfg, ...
         'Dynamics', systemDynamics, 'ModelData', modelData, 'Settings', settings, ...
         'Sources', {AeropendulumModelCandidates.fitting_sources()});
-    specificationFactory = @(delays) AeropendulumModelCandidates.candidates( ...
-        richness.CandidateOrders, settings, delays, modelData);
-    executeRound = @(specifications, searchRound) fit_checkpointed_round( ...
-        plantRoot, signature, specifications, searchRound, training, validation, selectionSettings);
-    modelFit = modelFitter.search_delays(specificationFactory, delaySamples, executeRound, validation, test, selectionSettings);
-    trainingInputs=training.InputData;
-    validationInputs=validation.InputData;
-    trainingInputs=vertcat(trainingInputs{:});
-    validationInputs=vertcat(validationInputs{:});
-    bracket=modelData.DeadzoneBoundsUs;
-    samplesInsideBracket=[nnz(trainingInputs>bracket(1) & trainingInputs<bracket(2)), ...
-        nnz(validationInputs>bracket(1) & validationInputs<bracket(2))];
-    acceptedThresholds=arrayfun(@(candidate) candidate.Model.UserData.DeadzoneCommandUs,modelFit.FamilyFinalists);
-    modelFit.DeadzoneSensitivity=struct('RequestedBoundsUs',modelData.DeadzoneBoundsUs, ...
-        'AcceptedThresholdsUs',unique(acceptedThresholds), ...
-        'TrainingSamplesInsideBracket',samplesInsideBracket(1), ...
-        'ValidationSamplesInsideBracket',samplesInsideBracket(2), ...
-        'AllEndpointsRepresented',all(ismember(modelData.DeadzoneBoundsUs,acceptedThresholds)), ...
-        'Interpretation',deadzone.Source);
-    fprintf('Deadzone sensitivity: all bracket endpoints represented by eligible finalists: %d.\n', ...
-        modelFit.DeadzoneSensitivity.AllEndpointsRepresented);
-    fprintf('Samples strictly inside the onset bracket: training %d, validation %d; zero means onset was not directly excited.\n',samplesInsideBracket);
+    specifications=AeropendulumModelCandidates.candidates(settings,delaySamples,modelData);
+    [outcomes,executionMode]=fit_checkpointed_round( ...
+        plantRoot,signature,specifications,1,training,validation,selectionSettings);
+    modelFit=modelFitter.select(outcomes,validation,test,selectionSettings,executionMode);
+    selected=find(string({specifications.Name})==modelFit.BestCandidate.Name,1);
+    modelFit.DelaySearch=struct('Samples',delaySamples, ...
+        'SelectedSamples',specifications(selected).InputDelaySamples, ...
+        'AtBoundary',ismember(specifications(selected).InputDelaySamples,delaySamples([1 end])));
     modelFit.DelaySearch.Evidence = delayEvidence;
     modelFit.DelaySearch.SampleTimeSeconds = delaySampleTimeSeconds;
     modelFit.DelaySearch.StepDelaySeconds = systemDynamics.InputDelay;
@@ -177,22 +168,27 @@ try
     candidateRows = modelFit.Candidates;
     bestCandidate = modelFit.BestCandidate;
     best_model = modelFit.BestModel;
-    save(outputPath, "best_model", "modelData", "modelFit", "-append");
+    [~,originalValidationFit]=AeropendulumIdentificationDataset.replay_original_rate( ...
+        best_model,identification.Validation,validation);
+    modelFit.OriginalRateValidationFit=originalValidationFit;
+    save(outputPath,"best_model","modelData","modelFit",'-append');
+    assert(all(originalValidationFit>=settings.minimumValidationFitPercent), ...
+        'Aeropendulum:OriginalRateValidationFit','Original-rate validation failed the %.2f%% minimum.', ...
+        settings.minimumValidationFitPercent);
 
     % Plot independent test diagnostics for the selected model without refitting.
     comparisonOptions = compareOptions("InitialCondition", "z");
-    [prediction, testFit] = compare(test, best_model, comparisonOptions);
+    [prediction,testFit]=AeropendulumIdentificationDataset.replay_original_rate( ...
+        best_model,identification.Test,test);
+    fprintf('Original-rate saved test fits (%%): %s\n',mat2str(testFit,4));
     save(outputPath, "prediction", "testFit", "-append");
     figure("Name", "Aeropendulum nonlinear test response");
     compare(test, best_model, comparisonOptions);
     figure("Name", "Aeropendulum nonlinear test residuals");
     resid(test, best_model);
 
-    %% Stage 6: estimate plant uncertainty across the identified frequency band.
-    uncertaintyEstimator = model_fitting.non_linear.NonlinearModelUncertaintyEstimator();
-    modelUncertainty = uncertaintyEstimator.run(modelFit, identification);
-    worst_case_relative_model_error = modelUncertainty.WorstCaseRelativeError;
-    save(outputPath, "modelUncertainty", "worst_case_relative_model_error", "-append");
+    % A single retained structure cannot establish model-family uncertainty.
+    fprintf('Model-family uncertainty unavailable: only one model family is fitted.\n');
 
     fprintf("Saved nonlinear model and measured coverage to %s\n", outputPath);
     print_script_elapsed_time("Aeropendulum open-loop", scriptTimer, "completed");

@@ -270,94 +270,46 @@ does not retune a controller.
    Output validation remains separate. The discovered linear order guides
    nonlinear candidate complexity over the captured range. Experiment coverage must be established from measured responses
    for both APRBS and chirp excitation.
-5. Models: fit the equilibrium-curve ODE, physics-informed NLARX (same or
-   doubled input history, with an additional output-history candidate), and Hammerstein-Wiener candidates. Training fits parameters; every accepted model
-   must meet `minimumValidationFitPercent` on every validation run. Within each
-   family and then across family finalists, paired per-run NRMSE equivalence uses
-   the measured repeated-validation spread. Within that band, prefer available
-   residual diagnostics and fewer parameters before actual loss and residual
-   tie-breakers. Residual correlations are diagnostics, not whiteness guarantees
-   for chirps. `BestCandidate`, `FamilyFinalists`, rejected candidates and the
-   measured equivalence margin are retained. Independent test data evaluates the
-   winner without refitting or reselection. Candidate orders come
-   from richness analysis; nonlinear network size and iteration limits are under
-   `identification.modelSelection`, matching the DC motor configuration structure.
-   Physics-informed NLARX discretizes the torque balance in filtered radians
-   relative to hanging. Its minimum mechanical order is two. The basic update is
-   `y(k) = 2*y(k-1)-y(k-2) - damping*Ts*(y(k-1)-y(k-2))`
-   `- gravity*Ts^2*sin(y(k-1)) + Ts^2*thrust(command history)`.
-   The inertial coefficient is fixed at one; there is no free linear-angle
-   stiffness or output bias. Regressor/output centering is disabled so these
-   constraints retain their physical meaning. Native `getreg` and least-squares
-   acceleration fitting initialize the powered coefficients before free-run refinement.
-   Passive damping and sine-gravity coefficients are fixed from accepted training
-   ringdowns and cannot be changed by the powered optimizer.
-   The accepted thrust-stand PCHIP map supplies thrust in newtons at each delayed
-   command. Its shape is fixed; fitted history gains map thrust to sampled angular
-   acceleration because ringdowns identify mechanical ratios rather than inertia
-   separately. The calibration is embedded in the saved model and checkpoint
-   signature. Missing/rejected maps, nonzero motor-off thrust and commands outside
-   the calibrated range block use; extrapolation is rejected. Command coordinates
-   are shifted by the identification motor-off offset. Complete and independently
-   validate `thrust_stand/static_thrust_map.mat` before acquisition.
-   Arm-response thresholds gate extra powered mechanical corrections and do not
-   redefine the measured thrust curve. The pipeline passes both
-   endpoints of the confirmed ascending quiet-to-moving bracket, in command-above-
-   motor-off coordinates. Each endpoint is a fixed fitting assumption, identified in
-   candidate names and `BestModel.UserData.DeadzoneCommandUs`. Structure/scenario
-   groups retain a finalist per endpoint, so the empirical spectral spread includes
-   both assumptions when both produce eligible models. Collapsed bounds generate
-   one scenario. `modelFit.DeadzoneSensitivity` records requested bounds, accepted
-   endpoints, endpoint completeness and training/validation samples strictly inside
-   the bracket. With no samples inside it, the powered records do not directly
-   excite onset; good fits cannot independently validate the threshold. These are
-   observed repeated-sweep envelopes, not confidence intervals or guaranteed bounds
-   between endpoints. Extra angular-rate and sine-history terms are gated by the
-   delayed powered command; all vanish at motor-off. Measured thrust taps vanish
-   where the calibration measures zero thrust. The passive recurrence retains
-   the fixed ringdown damping and gravity at every candidate order. Powered history
-   terms approximate actuator/aerodynamic effects and do not impose all coefficient
-   couplings of a continuous actuator EOM. Global extrapolation accuracy is not
-   established by this structure. Coefficients apply to filtered measurements.
-   Spaced command-memory candidates first fit the short-history model, then add
-   measured-thrust taps at 1, 2.5, 5 and 10 times its input
-   order beyond the searched delay. The new weights start at zero; simulation
-   refinement retains the fixed passive mechanics and zero motor-off thrust.
-   These candidates are compared with the short-history families using the same
-   validation and repeatability rules.
-   Safe experiment and protection limits are unchanged.
-   Delay candidates combine the step fit's nominal 95% confidence interval with
-   per-run training-data ARX delay estimates and their adjacent sample bins.
-   The search window extends from zero to the measured settling-time horizon
-   (or the probe interval's upper sample bin, if larger), using the training
-   sample time. The probe interval seeds the search; it does not constrain every
-   model structure. Validation-selected family finalists guide further refinement.
-   No held-out test data is used to choose delays. Probe seeds, training estimates,
-   searched delays and plant-derived timing bounds are retained in `modelFit.DelaySearch`.
-   EOM candidates preserve the continuous `idnlgrey` plant inside
-   `model_fitting.non_linear.DelayedNonlinearModel`. Its stored `DelaySamples` and `InputDelay`
-   apply the same zero-padded transport delay during fitting, comparison,
-   simulation and residual analysis, independently for each experiment. Outputs
-   are never shifted or cropped; zero prehistory represents motor off in the
-   normalized command. The inner physical model is available as `.Plant`.
-   Actuator lag and transport delay remain separate. EOM parameters stay free.
-   Independent candidates run on a process pool when Parallel Computing Toolbox
-   is installed and licensed (parallel execution is always requested). Pool startup
-   failure or an existing thread pool falls back to serial execution. No filter
-   candidate search is parallelized by this setting. Each specification has a
-   deterministic seed (`modelFit.CandidateRandomSeeds`); candidate order and
-   ranking do not depend on completion order. Workers receive training and
-   validation data only. The selected model is evaluated on held-out test data
-   afterward. `modelFit.ExecutionMode` reports the actual execution mode.
-6. Uncertainty: compare the best candidate from each family on the same validation
-   inputs. `modelUncertainty` reports model-family spread and measured residuals
-   over sufficiently excited spectral bins, with per-experiment input/angle ranges.
-   Unsupported bins remain NaN. These are empirical discrepancies, not global
-   nonlinear frequency responses or certified uncertainty bounds.
+5. Models: fit one bounded physics-informed native `idnlarx` structure, with
+   only the startup-fit delay confidence interval quantized to the fitting sample
+   time. There is no automatic delay expansion or structure search.
+   The shared sample-rate audit determines an integer decimation factor, retaining
+   at least its recommended identification rate. Filtered angles are anti-aliased
+   with `resample`; commands retain their actual sampled calibration values.
+   Original 200 Hz records remain archived unchanged.
+
+   The arm recurrence fixes kinematics, damping and sine gravity from accepted
+   motor-off ringdowns. Fourteen nonlinear regressors feed `idLinear`, with eleven
+   free coefficients and zero output bias. Powered terms describe directional
+   thrust-dependent damping, angular torque, motor/damping memory, and bounded
+   angle/rate interactions (including squared bounded rate). All powered terms
+   vanish at zero calibrated thrust. Training-only angle/rate scales are embedded
+   in the saved regressors. These terms approximate powered behavior; they do not
+   establish global physical validity.
+
+   The accepted static thrust PCHIP calibration is embedded in the model. Actual
+   recorded commands are range-checked before estimation; internal numerical
+   derivative probes evaluate the smooth map directly. Arm-motion deadzone
+   estimates guide acquisition but do not create duplicate fitting scenarios.
+   Least-squares initialization is followed by simulation-focused continuation:
+   motor terms, damping memory, bounded interactions, then squared bounded rate.
+   Each stage uses `maximumFitIterations`; no temporary model seed is required.
+
+   Every validation run must meet `minimumValidationFitPercent` (70%). The chosen
+   model is also simulated and interpolated onto original measurement timestamps;
+   every original-rate validation score must pass the same limit. Only the final
+   fractional output interval is linearly extended. The command map is never
+   extrapolated for actual records. Original-rate validation and saved-test scores
+   are archived alongside fitting-rate diagnostics. Test records do not fit
+   coefficients or select workflow candidates. However, the existing saved test
+   set was examined repeatedly during model development: it is development
+   evidence, and fresh independent captures are required for confirmation.
+6. Model-family uncertainty is reported unavailable because only one family is
+   fitted. A single model cannot establish between-family spread.
 
 The main artifact in `data/` is `aeropendulum_open_loop.mat`. It includes settings,
 raw data and analysis. Model outputs follow the DC motor names: `modelFit`,
-`candidateRows`, `bestCandidate`, `best_model` and `worst_case_relative_model_error`.
+`candidateRows`, `bestCandidate`, `best_model` and `fittingData`.
 Compare/residual plots support review; model ranking is not automatic acceptance.
 Controller design follows model fitting and uncertainty evaluation in the full
 pipeline. The dedicated controller-design script reuses the
