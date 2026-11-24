@@ -115,8 +115,12 @@ classdef AeropendulumEquilibriumMap
         end
         for direction = ["Ascending","Descending"]
             branch=sortrows(holds(holds.Direction==direction & holds.Stable,:), 'CommandUs');
-            reversal=diff(branch.AngleFromHangingDegrees)< ...
-                -(branch.StabilityLimitDegrees(1:end-1)+branch.StabilityLimitDegrees(2:end));
+            signedAngles=outputDirection*rad2deg(branch.MedianPitchRadians-baseline);
+            assert(all(signedAngles>=-branch.StabilityLimitDegrees), ...
+                'EquilibriumMap:WrongResponseDirection', ...
+                '%s settled response crossed hanging against the discovered output direction.',direction);
+            lowerBounds=cummax(signedAngles-branch.StabilityLimitDegrees);
+            reversal=lowerBounds(1:end-1)>signedAngles(2:end)+branch.StabilityLimitDegrees(2:end);
             assert(~any(reversal),'EquilibriumMap:NonmonotonicResponse', ...
                 '%s settled angles decrease as command increases beyond measured noise limits.',direction);
         end

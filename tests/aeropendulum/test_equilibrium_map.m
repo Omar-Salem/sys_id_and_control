@@ -188,6 +188,33 @@ verifyError(testCase,@() AeropendulumEquilibriumMap.analyze(cfg,plan,raw), ...
     'EquilibriumMap:NonmonotonicResponse');
 end
 
+function testCumulativeDeclineRejectsMap(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1120);
+raw=response(cfg,plan);
+off=raw.u==1000;
+raw.y(off,1)=raw.y(off,1)+1e-4*sin((1:nnz(off))');
+limits=AeropendulumEquilibriumMap.baseline_limits(cfg,raw.y(1:plan.SamplesPerLevel,1));
+tolerance=rad2deg(limits.MovementThresholdRadians);
+for index=0:3
+    row=find(plan.Directions=="Ascending" & plan.LevelsUs==1120+5*index);
+    indices=(row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
+    raw.y(indices,1)=1.6-deg2rad(20-.75*index*tolerance);
+end
+verifyError(testCase,@() AeropendulumEquilibriumMap.analyze(cfg,plan,raw), ...
+    'EquilibriumMap:NonmonotonicResponse');
+end
+
+function testCrossingHangingRejectsMap(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1120);
+raw=response(cfg,plan);
+wrong=raw.u>=1125;
+raw.y(wrong,1)=3.2-raw.y(wrong,1);
+verifyError(testCase,@() AeropendulumEquilibriumMap.analyze(cfg,plan,raw), ...
+    'EquilibriumMap:WrongResponseDirection');
+end
+
 function testDescendingReversalRejectsMap(testCase)
 [cfg,dynamics]=fixture();
 plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1120);

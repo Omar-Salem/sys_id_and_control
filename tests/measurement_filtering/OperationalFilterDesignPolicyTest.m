@@ -19,6 +19,26 @@ classdef OperationalFilterDesignPolicyTest < matlab.unittest.TestCase
         testCase.verifyTrue(any(result.Candidates.OperationalNoiseUtilization > 1));
         end
 
+        function oneBadTrialCannotHideBehindFourMatchingTrials(testCase)
+        [~,~,~,repeated]=fixture(.8);
+        responses=repmat(sin((0:1499)'/100),1,5);
+        responses(:,5)=responses(:,5)+1;
+        metrics=measurement_filtering.OperationalNoiseAnalysis.measure(responses);
+        testCase.verifyEqual(metrics.ResidualP95,0);
+        testCase.verifyGreaterThan(metrics.NoiseRatio,.05);
+        for index=1:5
+            repeated.RawRuns{index}.y(repeated.ActiveIndices,:)=repmat(responses(:,index),1,2);
+        end
+        repeated.OutputMatrix=responses;
+        limits=struct('maximumRmsNoiseToResponseSpanRatio',.05, ...
+            'maximumInBandNoiseToResponseSpanRatio',.01);
+        time=(0:5999)'/300;
+        steady=GenericFilterReplayPolicy(double(time>=5),300,limits);
+        policy=measurement_filtering.OperationalFilterDesignPolicy(steady,repeated,2,.05);
+        evidence=policy.prepare();
+        testCase.verifyFalse(evidence.Assessment.Checks.DynamicNoiseClean);
+        end
+
         function inBandRunDifferencesCannotBeHiddenByFilter(testCase)
         [policy, settings, requirements] = fixture(.8);
         result = measurement_filtering.MeasurementFilterDesigner(settings, requirements, policy).run();

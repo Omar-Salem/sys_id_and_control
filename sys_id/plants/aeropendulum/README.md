@@ -75,8 +75,8 @@ reuse one baseline throughout their respective sessions; results retain it.
    Noise profiling then acquires its own moving-operation trials through
    `NoiseProfileAnalysis.acquire_dynamic`: five bounded two-tone captures by default,
    each covering two cycles of the lower bandwidth-scaled tone. Motor-off resets
-   surround active commands from the first calibrated level with thrust exceeding
-   its uncertainty to the accepted dynamics step command. The calibration must
+   surround active commands across the measured safe equilibrium-map envelope.
+   The calibration must
    cover the configured actuator range and measure zero thrust at motor-off. Resets
    use fitted settling time, and the rest guard runs before every trial. Trial
    count, cycle coverage and the dynamic noise limit belong to
@@ -91,9 +91,10 @@ reuse one baseline throughout their respective sessions; results retain it.
    residual spectra also contribute notch candidates. Candidate reports include
    dynamic noise headroom. Reduced RMS does not demonstrate correction of bias,
    aliasing or performance outside the captured operating conditions.
-5. Repeatability: after noise profiling and filter validation pass, the unchanged
-   shared `RepeatabilityAnalysis` acquires five fresh 5-second bounded two-tone
-   runs. It enforces its own 5% threshold immediately. Its captures are never
+5. Repeatability: after noise profiling and filter validation pass, the shared
+   `RepeatabilityAnalysis` acquires five fresh 5-second bounded two-tone runs
+   across the same measured envelope. It enforces its 5% limits on robust scatter
+   and the worst trial's P95 deviation immediately. Its captures are never
    inputs to filter design. Diagnostics report starting conditions, command
    mismatches, cadence, peak deviations and descriptive lag/gain/offset fits;
    these fits never alter acceptance. Results are saved before the gate to
@@ -166,10 +167,17 @@ fresh steady and dynamic measurements. The stage does not flash firmware.
 Output sanity reuses `AeropendulumEquilibriumAcquisition` for dynamics-based hold
 timing, live angle protection and motor-off return. It requires at least two stable
 powered measurements with a resolved response span and a stable hanging reference.
-A settled reversal exceeding the sum of the two holds' measured stability limits
-stops acquisition at motor-off. Saved equilibrium analysis also rejects such
-reversals on either sweep branch. Plateaus and noise-sized changes remain valid.
+Each settled hold must agree with the capture's discovered response direction.
+Noise intervals must remain consistent with all earlier holds in the same branch;
+a cumulative reversal or crossing to the opposite side of hanging stops acquisition
+at motor-off. Saved equilibrium analysis applies the same checks. Plateaus and
+noise-sized changes remain valid.
 Evidence is saved before acceptance checks to `data/aeropendulum_output_sanity.mat`.
+Dynamic noise and repeatability excitation use the measured safe ascending command
+envelope, including coverage above the initial accepted dynamics step. Dynamic noise
+acceptance checks both robust ensemble scatter and the worst trial's P95 absolute
+residual from the ensemble median. Repeatability also rejects any trial with P95 absolute deviation above the existing
+5% response-span acceptance limit. Peak deviations remain diagnostic.
 
 Results are exposed as `outputSanity`, `systemDynamics` and
 `aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`
@@ -205,7 +213,7 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    margin. Equilibrium mapping starts at the accepted dynamics-step command and
    uses the shared settled-window checks and command-step policy.
    Mapping is one protected live capture with ascending and descending holds within
-   the configured excursion ceiling, retaining measured plateaus and reversals.
+   the configured excursion ceiling, retaining measured plateaus within noise limits.
    Excitation uses command coordinates without inverting the angle response;
    at least two distinct measured commands are required.
 

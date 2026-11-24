@@ -115,8 +115,10 @@ try
             reporting.StatusText.pass_fail(noiseProfile.Checks.InBandNoiseClean));
     end
 
+    coveragePolicy=AeropendulumIdentificationPolicy(equilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);
+    validationBounds=coveragePolicy.operating_envelope_limits(cfg,systemDynamics);
     repeatabilityPolicy = AeropendulumRepeatabilityPolicy( ...
-        firstPoweredCommandUs,stepCommandUs,signals.ActuatorInput.lower_limit(cfg.actuators));
+        validationBounds(1),validationBounds(2),signals.ActuatorInput.lower_limit(cfg.actuators));
     dynamicNoise = NoiseProfileAnalysis.acquire_dynamic( ...
         cfg, protocol, aeropendulumValidation.SystemDynamics, readFromRest, repeatabilityPolicy);
     rawRuns.NoiseProfile = [rawRuns.NoiseProfile; dynamicNoise.RawRuns];

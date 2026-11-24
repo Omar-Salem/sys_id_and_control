@@ -1,4 +1,8 @@
 classdef RepeatabilityAnalysis
+    properties (Constant)
+        MaximumDeviationPercent = 5
+    end
+
     properties (Access = private)
         Policy
         Config
@@ -217,6 +221,8 @@ classdef RepeatabilityAnalysis
             config.SignalConfig.primary_output_units(cfg));
         fprintf('Repeatability noise       : %.2f%% of response span\n', ...
             metrics.RepeatabilityNoisePercent);
+        fprintf('Worst-run P95 deviation   : %.2f%% of response span\n', ...
+            metrics.WorstRunDeviationP95Percent);
         fprintf('Peak deviation            : %.2f %s at %.2f s (%.2f%%)\n', ...
             metrics.PeakDeviation, ...
             config.SignalConfig.primary_output_units(cfg), ...
@@ -232,20 +238,27 @@ classdef RepeatabilityAnalysis
                 config.SignalConfig.primary_output_units(cfg));
         end
 
+        if ~isfinite(metrics.WorstRunDeviationP95Percent) || ...
+                metrics.WorstRunDeviationP95Percent>obj.MaximumDeviationPercent
+            error('SYSID:RepeatabilityCriticalFailure', ...
+                'A repeatability run has P95 deviation %.2f%% of response span; limit %.2f%%.', ...
+                metrics.WorstRunDeviationP95Percent,obj.MaximumDeviationPercent);
+        end
+
         if metrics.RepeatabilityNoisePercent <= 2.0
             verdict = "EXCELLENT " + result.Settings.ProfileName + " REPEATABILITY";
             fprintf('Verdict                   : %s\n', ...
                 reporting.StatusText.format(verdict));
-        elseif metrics.RepeatabilityNoisePercent <= 5.0
+        elseif metrics.RepeatabilityNoisePercent <= obj.MaximumDeviationPercent
             verdict = "MARGINAL " + result.Settings.ProfileName + " REPEATABILITY";
             fprintf('Verdict                   : %s\n', ...
                 reporting.StatusText.format(verdict));
         else
             fprintf('===================================================\n');
             error('SYSID:RepeatabilityCriticalFailure', ...
-                'The %s repeatability profile failed: P95 noise is %.2f%%, above the 5%% modeling threshold.', ...
+                'The %s repeatability profile failed: P95 noise is %.2f%%, above the %.2f%% modeling threshold.', ...
                 result.Settings.ProfileName, ...
-                metrics.RepeatabilityNoisePercent);
+                metrics.RepeatabilityNoisePercent,obj.MaximumDeviationPercent);
         end
 
         fprintf('===================================================\n');
@@ -258,7 +271,14 @@ classdef RepeatabilityAnalysis
         yStdProfile = 1.4826 * mad(yMatrix, 1, 2);
         responseSpan = max(ensembleCenter) - min(ensembleCenter);
         stdP95 = RepeatabilityAnalysis.local_percentile(yStdProfile, 95);
-        worstCaseDeviations = max(abs(yMatrix - ensembleCenter), [], 2);
+        residuals=abs(yMatrix-ensembleCenter);
+        runP95=zeros(1,size(yMatrix,2));
+        for run=1:size(yMatrix,2)
+            runP95(run)=RepeatabilityAnalysis.local_percentile(residuals(:,run),95);
+        end
+        worstRunP95=max(runP95);
+        if any(~isfinite(runP95)), worstRunP95=NaN; end
+        worstCaseDeviations = max(residuals, [], 2);
         [peakDeviation, peakDeviationIndex] = max(worstCaseDeviations);
 
         metrics = struct( ...
@@ -273,6 +293,8 @@ classdef RepeatabilityAnalysis
             "TimeLocalStdMaximum", max(yStdProfile), ...
             "RepeatabilityNoisePercent", ...
                 100 * signals.RunData.calculate_safe_ratio(stdP95, responseSpan), ...
+            "WorstRunDeviationP95Percent", ...
+                100 * signals.RunData.calculate_safe_ratio(worstRunP95,responseSpan), ...
             "PeakDeviationPercent", ...
                 100 * signals.RunData.calculate_safe_ratio(peakDeviation, responseSpan));
         end

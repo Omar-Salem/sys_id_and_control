@@ -58,6 +58,40 @@ verifyEqual(testCase,max(double(active)),1133);
 verifyEqual(testCase,policy.reset_command(cfg),1000);
 end
 
+function testOneBadRunCannotHideBehindFourMatchingRuns(testCase)
+[cfg,protocol,dynamics]=fixture();
+calls=0;
+analysis=RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1100,1133,1000), ...
+    cfg,protocol,dynamics,@acquire);
+verifyError(testCase,@() analysis.run(),'SYSID:RepeatabilityCriticalFailure');
+    function raw=acquire(actualCfg,~,input,~)
+        calls=calls+1;
+        raw=step_response(actualCfg,input,3,0);
+        if calls==5
+            active=double(input)>1000;
+            raw.y(active,1)=raw.y(active,1)+.2;
+        end
+    end
+end
+
+function testBriefPeakDoesNotUseP95AcceptanceLimit(testCase)
+[cfg,protocol,dynamics]=fixture();
+calls=0;
+analysis=RepeatabilityAnalysis(AeropendulumRepeatabilityPolicy(1100,1133,1000), ...
+    cfg,protocol,dynamics,@acquire);
+result=analysis.run();
+verifyGreaterThan(testCase,result.Metrics.PeakDeviationPercent,5);
+verifyLessThan(testCase,result.Metrics.WorstRunDeviationP95Percent,5);
+    function raw=acquire(actualCfg,~,input,~)
+        calls=calls+1;
+        raw=step_response(actualCfg,input,3,0);
+        if calls==5
+            active=find(double(input)>1000);
+            raw.y(active(round(end/2)),1)=raw.y(active(round(end/2)),1)+.06;
+        end
+    end
+end
+
 function testExcessiveRunScatterFailsSharedRepeatabilityGate(testCase)
 [cfg, protocol, dynamics] = fixture();
 calls = 0;

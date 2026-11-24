@@ -34,6 +34,25 @@ verifyEqual(testCase, size(longer.OutputMatrix,1), 2*size(result.OutputMatrix,1)
     end
 end
 
+function testValidationExcitationUsesMeasuredEnvelopeAboveDiscoveryStep(testCase)
+[cfg,dynamics]=fixture();
+map=struct('ReferenceStable',true,'Targets',table([10;25;40;50], ...
+    [1110;1125;1140;1150],'VariableNames',{'TargetFromHangingDegrees','AscendingCommandUs'}));
+coverage=AeropendulumIdentificationPolicy(map,cfg.safeStep.maximumExcursionFromHangingDegrees);
+bounds=coverage.operating_envelope_limits(cfg,dynamics);
+policy=AeropendulumRepeatabilityPolicy(bounds(1),bounds(2),1000);
+noise=NoiseProfileAnalysis.acquire_dynamic(cfg,struct(),dynamics,@acquire,policy);
+plan=RepeatabilityAnalysis(policy,cfg,struct(),dynamics,@acquire).plan();
+verifyEqual(testCase,min(noise.AppliedInput(noise.ActiveIndices)),1110);
+verifyEqual(testCase,max(noise.AppliedInput),1140);
+verifyEqual(testCase,max(plan.ActiveInput),1140);
+verifyGreaterThan(testCase,double(max(plan.ActiveInput)),dynamics.StepCommand);
+    function raw=acquire(actualCfg,~,input,~)
+        raw=struct('t',(0:numel(input)-1)'/actualCfg.mcu.sampleRateHz*1e6, ...
+            'u',double(input),'y',1.6-.001*(double(input)-1000));
+    end
+end
+
 function testInvalidOperationalMeasurementStopsNoiseAcquisition(testCase)
 [cfg, dynamics] = fixture();
 policy=AeropendulumRepeatabilityPolicy(1100,dynamics.StepCommand,1000);

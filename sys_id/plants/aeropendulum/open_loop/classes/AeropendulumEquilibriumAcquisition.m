@@ -203,8 +203,8 @@ classdef AeropendulumEquilibriumAcquisition
         movementThreshold=Inf;
         lastChange = 1;
         previousCount = 0;
-        previousAngle=NaN;
-        previousTolerance=NaN;
+        responseBound=-Inf;
+        outputDirection=0;
         status = struct('AngleLimitReached',false,'Reason',"Configured command ceiling reached");
         raw = readRun(cfg.mcu,protocol,off,maximum,lead,@command,@observe,@recover, ...
             'aeropendulum live deadzone/equilibrium map',@(received,total) [],CloseOnStop=true);
@@ -281,6 +281,7 @@ classdef AeropendulumEquilibriumAcquisition
                     width=min(n-lastChange+1,settings.settledWindowCount*plan.WindowSampleCount);
                     values=rad2deg(output(n-width+1:n)-baseline);
                     angle=abs(mean(values));
+                    tolerance=rad2deg(movementThreshold);
                     if required==plan.SamplesPerLevel && branch~="Return"
                         statistics=PlateauAnalysis.summarize(reshape(values,plan.WindowSampleCount,settings.settledWindowCount));
                         tolerance=max(rad2deg(movementThreshold), ...
@@ -297,16 +298,30 @@ classdef AeropendulumEquilibriumAcquisition
                         end
                     end
                     if required==plan.SamplesPerLevel && ismember(branch,["Ascending","Descending"])
-                        change=angle-previousAngle;
-                        if branch=="Descending", change=-change; end
-                        if change<-(previousTolerance+tolerance)
+                        if outputDirection==0
+                            outputDirection=AeropendulumOutputSanityPolicy.discover_direction( ...
+                                statistics.Mean,rad2deg(movementThreshold));
+                        end
+                        signedAngle=outputDirection*mean(values);
+                        if signedAngle < -tolerance
+                            current=off; stop=true;
+                            status.AngleLimitReached=true;
+                            status.Reason="Settled response crossed hanging against the discovered output direction; motor-off";
+                            return
+                        end
+                        if branch=="Ascending"
+                            reversed=responseBound>signedAngle+tolerance;
+                            responseBound=max(responseBound,signedAngle-tolerance);
+                        else
+                            reversed=responseBound<signedAngle-tolerance;
+                            responseBound=min(responseBound,signedAngle+tolerance);
+                        end
+                        if reversed
                             current=off; stop=true;
                             status.AngleLimitReached=true;
                             status.Reason="Settled equilibrium response reversed beyond measured noise limits; motor-off";
                             return
                         end
-                        previousAngle=angle;
-                        previousTolerance=tolerance;
                     end
                     AeropendulumEquilibriumAcquisition.report(direction,double(run.u(end,1)),angle,ceiling);
                 end
@@ -322,6 +337,7 @@ classdef AeropendulumEquilibriumAcquisition
                     case "Ascending"
                         next=find(ascending>current,1);
                         if angle>=ceiling || isempty(next)
+                            responseBound=angle+tolerance;
                             descend();
                             status.Reason="Reached configured target after complete hold; staircase descending";
                         else

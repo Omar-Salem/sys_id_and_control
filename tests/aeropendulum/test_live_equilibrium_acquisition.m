@@ -21,6 +21,24 @@ verifyTrue(testCase,contains(status.Reason,"response reversed"));
 verifyEqual(testCase,max(actual.LevelsUs),1125);
 end
 
+function testCrossingHangingStopsLiveSweep(testCase)
+[cfg,protocol,dynamics,plan]=fixture();
+read=@(varargin) simulate("wrongDirection",varargin{:});
+[~,actual,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
+verifyTrue(testCase,status.AngleLimitReached);
+verifyTrue(testCase,contains(status.Reason,"discovered output direction"));
+verifyEqual(testCase,max(actual.LevelsUs),1125);
+end
+
+function testCumulativeDeclineStopsLiveSweep(testCase)
+[cfg,protocol,dynamics,plan]=fixture();
+read=@(varargin) simulate("cumulative",varargin{:});
+[~,actual,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
+verifyTrue(testCase,status.AngleLimitReached);
+verifyTrue(testCase,contains(status.Reason,"response reversed"));
+verifyLessThanOrEqual(testCase,max(actual.LevelsUs),1140);
+end
+
 function testMappingStartsAtEstablishedOnset(testCase)
 [cfg,protocol,dynamics,~]=fixture();
 onset=1100;
@@ -169,6 +187,9 @@ for k=1:maximum
         u=recovery(1); recovery(1)=[];
     end
     angle=max(0,double(u)-1100);
+    if mode=="wrongDirection" && u>=1125, angle=-max(0,double(u)-1100); end
+    if mode=="cumulative" && u>=1120, angle=20-.002*(double(u)-1120); end
+    if mode=="cumulative" && u==off, angle=.001*sin(k); end
     if mode=="reversal" && u>=1125, angle=10; end
     if mode=="crossing" && u>=1120, angle=50.5; end
     if mode=="earlyRest" && any(raw.u>=1150) && u<=1130, angle=.3; end
