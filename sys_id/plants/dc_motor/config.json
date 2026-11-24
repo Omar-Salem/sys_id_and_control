@@ -26,6 +26,10 @@
     }
   },
   "controller": {
+    "performance": {
+      "trackingBandFraction": 0.02,
+      "trackingBandFractionComment": "Tracking tolerance as a fraction of the calibrated full operating speed span."
+    },
     "generatedCodeVerification": {
       "phaseDurationSeconds": 2.0,
       "phaseDurationSecondsComment": "Duration of each baseline, saturation, reversal or recovery phase in host replay; coverage must prove sustained limiting and return to an interior output.",

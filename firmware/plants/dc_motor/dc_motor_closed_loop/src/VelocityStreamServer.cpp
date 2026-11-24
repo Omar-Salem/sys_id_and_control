@@ -177,10 +177,13 @@ bool VelocityStreamServer::writeErrorHeader(
 
 size_t VelocityStreamServer::serializeSample(
     uint8_t* buffer,
-    float velocityRadPerSec) const {
+    const VelocityController::Telemetry& sample) const {
   size_t offset = 0;
 
-  writeValue(buffer, offset, velocityRadPerSec);
+  writeValue(buffer, offset, sample.timestampUs);
+  writeValue(buffer, offset, sample.velocityRadPerSec);
+  writeValue(buffer, offset, sample.referenceRadPerSec);
+  writeValue(buffer, offset, sample.pwmCommand);
 
   return offset;
 }
@@ -192,6 +195,7 @@ bool VelocityStreamServer::sendRunSamples(WiFiClient& client) {
   }
 
   uint8_t writeBuffer[serializedResultSize];
+  uint32_t lastTimestampUs = 0;
 
   while (client.connected()) {
     applyPendingReferenceUpdates(client);
@@ -201,8 +205,13 @@ bool VelocityStreamServer::sendRunSamples(WiFiClient& client) {
       return false;
     }
 
-    const float velocityRadPerSec = velocityController->readVelocity();
-    const size_t byteCount = serializeSample(writeBuffer, velocityRadPerSec);
+    const auto sample = velocityController->readTelemetry();
+    if (sample.timestampUs == lastTimestampUs) {
+      delay(1);
+      continue;
+    }
+    lastTimestampUs = sample.timestampUs;
+    const size_t byteCount = serializeSample(writeBuffer, sample);
 
     if (!writeExactly(client, writeBuffer, byteCount)) {
       velocityController->setReference(0.0f);

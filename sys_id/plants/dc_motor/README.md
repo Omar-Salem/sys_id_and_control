@@ -65,6 +65,34 @@ Then run the reference UI in MATLAB:
 run("control/plants/dc_motor/scripts/run_dc_motor_velocity_reference.m")
 ```
 
+The slider, Stop button, response plot and performance summary share one window.
+Release the slider to apply a new reference; dragging previews the value. On Stop,
+`closedLoopRun` and `performance` remain in the workspace and are saved with the
+configuration and calibrated reference limits to `data/dc_motor_closed_loop.mat`.
+
+The **Trajectory tracking** summary supports frequent changes. The whole recording is scored
+without shifting or discarding transients: time within a fixed speed-error tolerance,
+RMS error normalized by the calibrated full operating speed span, time-weighted
+95th-percentile absolute error, average absolute error, IAE and PWM saturation.
+`controller.performance.trackingBandFraction` sets the fixed tolerance (2% of that
+span by default); the panel shows its value explicitly in rad/s. No time-in-band
+acceptance percentage is imposed.
+Tracking lag is a diagnostic delay-only correlation estimate over a fixed common
+interior. Only recorded measurements are interpolated onto the median telemetry
+cadence for that calculation. The search extends to the measured open-loop settling
+time; a boundary estimate is flagged, and unresolved lag is unavailable. It is not a
+physical transport-delay estimate and never shifts the error-scoring traces.
+
+The MATLAB client and firmware use telemetry protocol version 2, schema `CLD2`:
+each 16-byte record contains a uint32 MCU timestamp in microseconds followed by
+single-precision filtered velocity, applied reference and commanded PWM. All four
+values are captured from the same controller tick. The UI and metrics use actual
+MCU time, including timestamp rollover, rather than treating telemetry as 300 Hz.
+The network stream reports snapshots at roughly 100 Hz; maximum telemetry gaps are
+reported and events between snapshots are not observable. Rebuild/upload the
+closed-loop firmware before using this client. A completed run on the intended
+hardware and load is required to assess actual controller performance.
+
 Velocity estimator diagnostics use the separate [dc_motor_velocity_diagnostics plant](../dc_motor_velocity_diagnostics/README.md).
 
 ### Controller-facing velocity comparison

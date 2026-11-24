@@ -95,9 +95,9 @@ void VelocityController::setReference(float newReferenceRadPerSec) {
   referenceRadPerSec = newReferenceRadPerSec;
 }
 
-float VelocityController::readVelocity() {
+VelocityController::Telemetry VelocityController::readTelemetry() {
   CriticalSection lock(stateMux);
-  return latestVelocityRadPerSec;
+  return latestTelemetry;
 }
 
 void ARDUINO_ISR_ATTR VelocityController::onControlTimer() {
@@ -129,6 +129,7 @@ void VelocityController::controlTask() {
 }
 
 void VelocityController::tick() {
+  const uint32_t timestampUs = micros();
   const ControlStateSnapshot controlState = readControlStateForTick();
   const float estimatedVelocityRadPerSec =
     velocityEstimator.estimateAngularVelocity(
@@ -139,7 +140,7 @@ void VelocityController::tick() {
 
   if (controlState.referenceRadPerSec == 0.0f) {
     actuator.setInput(0.0f);
-    writeLatestVelocity(velocityRadPerSec);
+    writeTelemetry(timestampUs, velocityRadPerSec, controlState.referenceRadPerSec, 0.0f);
     return;
   }
 
@@ -161,8 +162,8 @@ void VelocityController::tick() {
     GeneratedController::minimumActuatorInput,
     GeneratedController::maximumActuatorInput);
 
-  writeLatestVelocity(velocityRadPerSec);
   actuator.setInput(motorOutput);
+  writeTelemetry(timestampUs, velocityRadPerSec, controlState.referenceRadPerSec, motorOutput);
 }
 
 VelocityController::ControlStateSnapshot
@@ -177,9 +178,13 @@ VelocityController::readControlStateForTick() {
   return snapshot;
 }
 
-void VelocityController::writeLatestVelocity(float velocityRadPerSec) {
+void VelocityController::writeTelemetry(
+    uint32_t timestampUs, float velocity, float reference, float pwm) {
   CriticalSection lock(stateMux);
-  latestVelocityRadPerSec = velocityRadPerSec;
+  latestTelemetry.timestampUs = timestampUs;
+  latestTelemetry.velocityRadPerSec = velocity;
+  latestTelemetry.referenceRadPerSec = reference;
+  latestTelemetry.pwmCommand = pwm;
 }
 
 float VelocityController::applyFrictionCompensation(

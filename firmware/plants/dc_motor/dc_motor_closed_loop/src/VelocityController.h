@@ -22,7 +22,13 @@ public:
 
   void begin();
   void setReference(float referenceRadPerSec);
-  float readVelocity();
+  struct Telemetry {
+    uint32_t timestampUs = 0;
+    float velocityRadPerSec = 0.0f;
+    float referenceRadPerSec = 0.0f;
+    float pwmCommand = 0.0f;
+  };
+  Telemetry readTelemetry();
 
 private:
   static constexpr uint32_t timerBaseClockHz = 1000000;
@@ -42,7 +48,7 @@ private:
   portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
 
   float referenceRadPerSec = 0.0f;
-  float latestVelocityRadPerSec = 0.0f;
+  Telemetry latestTelemetry;
   bool resetControllerOnNextTick = false;
 
   struct ControlStateSnapshot {
@@ -56,7 +62,7 @@ private:
   void controlTask();
   void tick();
   ControlStateSnapshot readControlStateForTick();
-  void writeLatestVelocity(float velocityRadPerSec);
+  void writeTelemetry(uint32_t timestampUs, float velocity, float reference, float pwm);
   float applyFrictionCompensation(
     float referenceRadPerSec,
     float velocityRadPerSec,

@@ -1,11 +1,11 @@
-% clear; clc; close all;
+clear; clc; close all;
 
 scriptRoot = fileparts(mfilename("fullpath"));
 repoRoot = fileparts(fileparts(fileparts(fileparts(scriptRoot))));
 sysIdRoot = fullfile(repoRoot, "sys_id");
 addpath(fullfile(repoRoot, "sys_id", "open_loop"));
 configPath = fullfile( ...
-    repoRoot, "firmware", "plants", "dc_motor", "config.json");
+    sysIdRoot, "plants", "dc_motor", "config.json");
 cfg = config.ProjectConfig.build_cfg(configPath);
 
 referenceProfile = discover_reference_profile(cfg, sysIdRoot);
@@ -22,13 +22,12 @@ validate_reference_limits( ...
     referenceVelocityLimitsRadPerSec);
 mcuHost = read_required_mcu_host(cfg.mcu);
 mcuPort = cfg.mcu.port;
-sampleRateHz = cfg.mcu.sampleRateHz;
 referenceCommandDeadbandRadPerSec = 0.01;
 
 headerTimeoutSeconds = cfg.mcu.timeoutSeconds;
-controlUi = DcMotorReferenceUi.make_reference_control_ui( ...
-    initialReferenceVelocityRadPerSec, ...
-    referenceVelocityLimitsRadPerSec);
+telemetryUi = DcMotorReferenceUi.make_live_telemetry_ui( ...
+    referenceVelocityLimitsRadPerSec, ...
+    initialReferenceVelocityRadPerSec);
 
 client = connect_to_mcu(mcuHost, mcuPort, headerTimeoutSeconds);
 requestBytes = build_closed_loop_request( ...
@@ -45,22 +44,26 @@ end
 
 validate_response_header(responseHeader);
 
-telemetryUi = DcMotorReferenceUi.make_live_telemetry_ui( ...
-    referenceVelocityLimitsRadPerSec, ...
-    initialReferenceVelocityRadPerSec);
-velocityRadPerSec = read_velocity_response_with_runtime_reference( ...
+closedLoopRun = read_velocity_response_with_runtime_reference( ...
     client, ...
-    controlUi, ...
     telemetryUi, ...
-    sampleRateHz, ...
+    cfg.mcu.timeoutSeconds, ...
     initialReferenceVelocityRadPerSec, ...
     referenceCommandDeadbandRadPerSec);
 clear client
 
-fprintf("Received %d velocity samples.\n", numel(velocityRadPerSec));
-if ~isempty(velocityRadPerSec)
-    fprintf("Final velocity: %.6g rad/s\n", velocityRadPerSec(end));
-end
+velocityRadPerSec=closedLoopRun.FilteredVelocityRadPerSec;
+dataRoot=fullfile(sysIdRoot,'plants','dc_motor','data');
+if ~isfolder(dataRoot), mkdir(dataRoot); end
+closedLoopSavedAt=datetime('now','TimeZone','UTC');
+closedLoopPath=fullfile(dataRoot,'dc_motor_closed_loop.mat');
+save(closedLoopPath,'cfg','closedLoopRun','closedLoopSavedAt','referenceVelocityLimitsRadPerSec');
+performance=DcMotorControllerPerformance.analyze(cfg,closedLoopRun, ...
+    referenceProfile.SystemDynamics.SettlingTime,referenceVelocityLimitsRadPerSec);
+save(closedLoopPath,'performance','-append');
+DcMotorReferenceUi.show_performance(telemetryUi,performance);
+fprintf('Stop reason: %s\nSaved hardware performance evidence: %s\n', ...
+    closedLoopRun.StopReason,closedLoopPath);
 
 function client = connect_to_mcu(endpoint, port, timeoutSeconds)
 endpoint = strtrim(string(endpoint));
@@ -104,6 +107,7 @@ initialReferenceVelocity = calculate_initial_reference_velocity( ...
     referenceVelocityLimits);
 
 referenceProfile = struct( ...
+    "SystemDynamics",systemDynamics, ...
     "InitialReferenceVelocityRadPerSec", initialReferenceVelocity, ...
     "MinimumReferenceVelocityRadPerSec", referenceVelocityLimits(1), ...
     "MaximumReferenceVelocityRadPerSec", referenceVelocityLimits(2));
@@ -289,10 +293,10 @@ end
 
 function requestBytes = build_closed_loop_request(referenceVelocityRadPerSec)
 requestMagic = uint32(hex2dec("434C5131"));
-protocolVersion = uint16(1);
+protocolVersion = uint16(2);
 runConfigBytes = uint16(4);
 endianMarker = uint32(hex2dec("01020304"));
-schemaId = uint32(hex2dec("434C4431"));
+schemaId = uint32(hex2dec("434C4432"));
 
 requestBytes = [
     encode_uint32(requestMagic)
@@ -319,10 +323,10 @@ end
 
 function validate_response_header(header)
 responseMagic = uint32(hex2dec("434C5231"));
-protocolVersion = uint16(1);
-velocitySampleBytes = uint16(4);
+protocolVersion = uint16(2);
+velocitySampleBytes = uint16(16);
 endianMarker = uint32(hex2dec("01020304"));
-schemaId = uint32(hex2dec("434C4431"));
+schemaId = uint32(hex2dec("434C4432"));
 
 if header.magic ~= responseMagic
     error("ClosedLoopClient:InvalidResponseMagic", ...
@@ -345,79 +349,62 @@ if header.endianMarker ~= endianMarker || header.schemaId ~= schemaId
 end
 end
 
-function velocityRadPerSec = read_velocity_response_with_runtime_reference( ...
-    client, controlUi, telemetryUi, sampleRateHz, ...
-    lastSentReference, commandDeadband)
-velocityRadPerSec = zeros(4096, 1);
-receivedSampleCount = 0;
-plottedSampleCount = 0;
-
+function run = read_velocity_response_with_runtime_reference( ...
+    client, telemetryUi, timeoutSeconds, lastSentReference, commandDeadband)
+sampleByteCount=16;
+samples=zeros(4096,4);
+received=0;
+plotted=0;
+lastData=tic;
+stopReason="User stopped";
 while true
     drawnow;
-
-    if ~isvalid(controlUi.figure) || ...
-            ~isvalid(telemetryUi.figure) || ...
-            getappdata(controlUi.figure, "stopRequested")
+    if ~isvalid(telemetryUi.figure) || ...
+            getappdata(telemetryUi.figure,"stopRequested")
         break
     end
-
-    currentReference = getappdata(controlUi.figure, "referenceVelocityRadPerSec");
-
-    if abs(currentReference - lastSentReference) >= commandDeadband
-        write(client, encode_single(currentReference), "uint8");
-        referenceChangeTimeSeconds = ...
-            DcMotorReferenceUi.sample_boundary_time_seconds(receivedSampleCount, sampleRateHz);
-        DcMotorReferenceUi.update_reference_trace( ...
-            telemetryUi.referenceLine, ...
-            referenceChangeTimeSeconds, ...
-            currentReference, ...
-            referenceChangeTimeSeconds);
-        lastSentReference = currentReference;
+    currentReference=single(getappdata(telemetryUi.figure,"referenceVelocityRadPerSec"));
+    try
+        if abs(currentReference-lastSentReference)>=commandDeadband
+            write(client,encode_single(currentReference),"uint8");
+            lastSentReference=currentReference;
+        end
+        count=floor(client.NumBytesAvailable/sampleByteCount);
+        if count>0
+            bytes=reshape(uint8(read(client,count*sampleByteCount,"uint8")),sampleByteCount,count);
+            indices=received+(1:count);
+            if indices(end)>size(samples,1), samples(2*indices(end),4)=0; end
+            samples(indices,1)=double(typecast(reshape(bytes(1:4,:),[],1),'uint32'));
+            for channel=2:4
+                rows=(channel-1)*4+(1:4);
+                samples(indices,channel)=double(typecast(reshape(bytes(rows,:),[],1),'single'));
+            end
+            received=received+count;
+            lastData=tic;
+            times=telemetry_time_seconds(samples(1:received,1));
+            plotted=DcMotorReferenceUi.update_live_velocity_plot( ...
+                telemetryUi,samples(1:received,2),times,samples(1:received,3),plotted);
+        elseif toc(lastData)>timeoutSeconds
+            stopReason="Telemetry timed out";
+            break
+        else
+            pause(.002);
+        end
+    catch streamError
+        stopReason=string(streamError.identifier)+": "+string(streamError.message);
+        break
     end
-
-    availableByteCount = client.NumBytesAvailable;
-
-    if availableByteCount >= 4
-        [velocityRadPerSec, receivedSampleCount] = ...
-            read_available_velocity_samples( ...
-                client, ...
-                velocityRadPerSec, ...
-                receivedSampleCount);
-        plottedSampleCount = DcMotorReferenceUi.update_live_velocity_plot( ...
-            telemetryUi, ...
-            velocityRadPerSec, ...
-            receivedSampleCount, ...
-            plottedSampleCount, ...
-            sampleRateHz);
-        continue
-    end
-
-    pause(0.002);
+end
+samples=samples(1:received,:);
+run=struct('TimestampUs',uint32(samples(:,1)), ...
+    'TimeSeconds',telemetry_time_seconds(samples(:,1)), ...
+    'FilteredVelocityRadPerSec',samples(:,2),'ReferenceRadPerSec',samples(:,3), ...
+    'PwmCommand',samples(:,4),'StopReason',stopReason);
 end
 
-velocityRadPerSec = velocityRadPerSec(1:receivedSampleCount);
-if isvalid(telemetryUi.figure)
-    latestMeasuredTimeSeconds = ...
-        DcMotorReferenceUi.latest_sample_time_seconds(receivedSampleCount, sampleRateHz);
-    DcMotorReferenceUi.extend_reference_trace(telemetryUi.referenceLine, latestMeasuredTimeSeconds);
-end
-end
-
-function [velocityRadPerSec, receivedSampleCount] = ...
-    read_available_velocity_samples(client, velocityRadPerSec, receivedSampleCount)
-sampleByteCount = 4;
-
-while client.NumBytesAvailable >= sampleByteCount
-    receivedSampleCount = receivedSampleCount + 1;
-
-    if receivedSampleCount > numel(velocityRadPerSec)
-        velocityRadPerSec(2 * numel(velocityRadPerSec), 1) = 0;
-    end
-
-    sampleBytes = uint8(read(client, sampleByteCount, "uint8"));
-    velocityRadPerSec(receivedSampleCount) = ...
-        cast(typecast(sampleBytes(:).', "single"), "double");
-end
+function time = telemetry_time_seconds(timestampUs)
+if isempty(timestampUs), time=zeros(0,1); return; end
+time=[0;cumsum(mod(diff(timestampUs),2^32))]*1e-6;
 end
 
 function bytes = read_exactly(client, byteCount, timeoutSeconds)

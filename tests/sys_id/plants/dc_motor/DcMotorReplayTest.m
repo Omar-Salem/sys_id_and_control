@@ -14,6 +14,49 @@ classdef DcMotorReplayTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function recordedClosedLoopRunUsesOneFigureForControlsAndMetrics(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        evidence=load(fullfile(root,'sys_id','plants','dc_motor','data','dc_motor_closed_loop.mat'), ...
+            'cfg','closedLoopRun');
+        run=evidence.closedLoopRun;
+        requirements=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor','config.json'));
+        evidence.cfg.controller.performance=requirements.controller.performance;
+        dynamics=testCase.Replay.systemDynamics;
+        actuatorLimits=signals.ActuatorInput.configured_input_limits(evidence.cfg.actuators);
+        referenceLimits=sort(dynamics.YInitial+dynamics.Gain*(actuatorLimits-dynamics.BaselineCommand));
+        performance=DcMotorControllerPerformance.analyze(evidence.cfg,run, ...
+            dynamics.SettlingTime,referenceLimits);
+        figures=findall(groot,'Type','figure');
+        visibility=get(groot,'DefaultFigureVisible');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        limits=referenceLimits;
+        ui=DcMotorReferenceUi.make_live_telemetry_ui(limits,run.ReferenceRadPerSec(1));
+        testCase.verifyNumElements(setdiff(findall(groot,'Type','figure'),figures),1);
+        testCase.verifyEqual(ui.slider.Parent,ui.figure);
+        ui.slider.Value=min(run.ReferenceRadPerSec);
+        ui.slider.Callback(ui.slider,[]);
+        testCase.verifyEqual(getappdata(ui.figure,'referenceVelocityRadPerSec'),min(run.ReferenceRadPerSec));
+        testCase.verifyNumElements(findobj(ui.figure,'Style','pushbutton','String','Stop'),1);
+        DcMotorReferenceUi.show_performance(ui,performance);
+        testCase.verifySubstring(join(string(ui.summary.String),newline),"TRAJECTORY TRACKING");
+        testCase.verifySubstring(join(string(ui.summary.String),newline),"Normalized RMS error");
+        testCase.verifySubstring(join(string(ui.summary.String),newline), ...
+            sprintf('for %.1f%% of the run',performance.InTolerancePercent));
+        testCase.verifyEmpty(findobj(ui.figure,'Style','popupmenu'));
+        testCase.verifySubstring(join(string(ui.summary.String),newline), ...
+            sprintf('IAE   %.3g rad',performance.IAE));
+        testCase.verifyGreaterThanOrEqual(performance.InTolerancePercent,0);
+        testCase.verifyLessThanOrEqual(performance.InTolerancePercent,100);
+        testCase.verifyGreaterThanOrEqual(performance.TrackingLagSeconds,0);
+        testCase.verifyLessThanOrEqual(performance.TrackingLagSeconds,performance.LagSearchMaximumSeconds);
+        testCase.verifyEqual(performance.SampleCount,numel(run.FilteredVelocityRadPerSec));
+        testCase.verifyEqual(performance.AverageAbsoluteErrorRadPerSec, ...
+            performance.IAE/performance.DurationSeconds);
+        testCase.verifyEqual(performance.TrackingBandFraction,requirements.controller.performance.trackingBandFraction);
+        end
+
         function selectionMatchesSavedDecision(testCase)
         replay = testCase.Replay;
         selector = model_fitting.linear.LinearModelSelector();

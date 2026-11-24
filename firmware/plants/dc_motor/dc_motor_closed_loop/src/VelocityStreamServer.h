@@ -28,17 +28,17 @@ private:
   static constexpr uint32_t responseMagic = 0x434C5231;
   static constexpr uint32_t errorMagic = 0x434C4531;
   static constexpr uint32_t endianMarker = 0x01020304;
-  static constexpr uint32_t schemaId = 0x434C4431;
-  static constexpr uint16_t protocolVersion = 1;
+  static constexpr uint32_t schemaId = 0x434C4432;
+  static constexpr uint16_t protocolVersion = 2;
   static constexpr uint32_t clientTimeoutMs = 5000;
   static constexpr size_t requestHeaderSize = 20;
   static constexpr size_t responseHeaderSize = 20;
   static constexpr size_t runConfigSize = sizeof(float);
-  static constexpr size_t serializedResultSize = sizeof(float);
+  static constexpr size_t serializedResultSize = sizeof(uint32_t) + 3 * sizeof(float);
   static_assert(requestHeaderSize == 20, "Request header must stay 20 bytes");
   static_assert(responseHeaderSize == 20, "Response header must stay 20 bytes");
   static_assert(runConfigSize == 4, "Run config must stay 4 bytes");
-  static_assert(serializedResultSize == 4, "Result sample must stay 4 bytes");
+  static_assert(serializedResultSize == 16, "Telemetry sample must stay 16 bytes");
 
   WifiTcpServer tcpServer;
   VelocityController* velocityController = nullptr;
@@ -62,7 +62,7 @@ private:
   bool writeErrorHeader(WiFiClient& client);
   size_t serializeSample(
     uint8_t* buffer,
-    float velocityRadPerSec) const;
+    const VelocityController::Telemetry& sample) const;
   bool sendRunSamples(WiFiClient& client);
   void applyPendingReferenceUpdates(WiFiClient& client);
   void handleClient(WiFiClient& client);
