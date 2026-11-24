@@ -113,6 +113,13 @@ classdef AeropendulumEquilibriumMap
                 'SettledSpanDegrees','StabilityLimitDegrees','Stable'});
             holds = [holds;row]; %#ok<AGROW>
         end
+        for direction = ["Ascending","Descending"]
+            branch=sortrows(holds(holds.Direction==direction & holds.Stable,:), 'CommandUs');
+            reversal=diff(branch.AngleFromHangingDegrees)< ...
+                -(branch.StabilityLimitDegrees(1:end-1)+branch.StabilityLimitDegrees(2:end));
+            assert(~any(reversal),'EquilibriumMap:NonmonotonicResponse', ...
+                '%s settled angles decrease as command increases beyond measured noise limits.',direction);
+        end
         shift = rad2deg(holds.MedianPitchRadians(end)-baseline);
         referenceStable = holds.Stable(1) && holds.Stable(end) && ...
             abs(shift)<=referenceToleranceDegrees;

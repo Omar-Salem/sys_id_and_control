@@ -45,9 +45,10 @@ reuse one baseline throughout their respective sessions; results retain it.
    MATLAB `procest` fits a second-order underdamped model with delay (`P2DU`)
    to capture overshoot and ringing. Its reported `Tau` is the oscillation's
    decay-envelope time constant. The DC motor keeps its first-order fitter.
-   Output sanity reuses that accepted capture: shared finite/spike checks run on
-   operational filtered channels, and the fitted gain must have the expected
-   pendulum response direction. There is no additional output-sanity staircase.
+   Output sanity checks the accepted capture for finite values, spikes and response
+   direction, then runs the supervised equilibrium staircase from the first resolved
+   thrust command. Settled filtered angles must increase with command within measured
+   noise limits on each branch; linear proportionality is not required.
 2. Sample-rate audit: reuse the shared audit against the fitted model before
    noise profiling. Acquisition already checks timestamps and sample-period
    tolerance. This audit checks plant-dynamics resolution; it does not establish
@@ -162,18 +163,13 @@ The current run returns with `RequiresFirmwareValidation = true` and `Passed = f
 Rebuild and deploy firmware, then rerun validation to refit dynamics and verify
 fresh steady and dynamic measurements. The stage does not flash firmware.
 
-The complete input vector is built before acquisition, using the same normal
-acquisition path as the DC motor. It starts with a 1-second motor-off baseline,
-increases by 1% full scale (10 us), includes the exact selected final command,
-then returns to motor-off for 1 second. Each powered plateau lasts 0.4 seconds.
-There are no intermediate motor-off resets or live command decisions.
-
-Output sanity checks for movement in the expected direction. Reaching or exceeding
-the configured excursion angle is accepted; the staircase ends at its selected
-command ceiling. Timing defaults live in
-`AeropendulumOutputSanityPolicy`, as experiment defaults do in the DC motor
-classes. `validation.movementDiscovery`
-contains the movement/noise and resting-stability thresholds.
+Output sanity reuses `AeropendulumEquilibriumAcquisition` for dynamics-based hold
+timing, live angle protection and motor-off return. It requires at least two stable
+powered measurements with a resolved response span and a stable hanging reference.
+A settled reversal exceeding the sum of the two holds' measured stability limits
+stops acquisition at motor-off. Saved equilibrium analysis also rejects such
+reversals on either sweep branch. Plateaus and noise-sized changes remain valid.
+Evidence is saved before acceptance checks to `data/aeropendulum_output_sanity.mat`.
 
 Results are exposed as `outputSanity`, `systemDynamics` and
 `aeropendulumValidation`, including `aeropendulumValidation.SampleRateAudit`

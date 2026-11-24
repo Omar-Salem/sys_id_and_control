@@ -49,7 +49,7 @@ try
     rawRuns.SystemDynamics{end + 1, 1} = stepDataset.RawRun;
     save(dynamicsPath, 'stepDataset', 'systemDynamics', 'stepCommandUs', '-append');
 
-    % Check output sanity on the accepted step; do not acquire another sweep.
+    % Check the accepted step and settled response across powered command levels.
     currentStage = "OutputSanity";
     acquisition.RunValidator.validate_output_sanity(stepDataset.RawRun,'accepted validation step',cfg);
     baseline=systemDynamics.Output(systemDynamics.TimeSeconds<systemDynamics.StepStartTime);
@@ -57,12 +57,33 @@ try
     outputDirection=AeropendulumOutputSanityPolicy.discover_direction( ...
         systemDynamics.YDelta,baselineLimits.MovementThresholdRadians);
     correctDirection = outputDirection*systemDynamics.Gain>0;
-    aeropendulumValidation.OutputSanity = struct('Passed',correctDirection, ...
-        'CorrectDirection',correctDirection,'OutputDirection',outputDirection,'DataSource',"Accepted dynamics step");
-    rawRuns.OutputSanity = {stepDataset.RawRun};
     assert(correctDirection,'OutputSanity:ChecksFailed', ...
         'Measured output direction is unresolved or disagrees with the fitted gain. Evidence saved: %s',dynamicsPath);
-    fprintf('Output sanity passed: discovered output direction %+.0f from the accepted dynamics capture.\n',outputDirection);
+    restGuard.wait(cfg,protocol);
+    plan=AeropendulumEquilibriumAcquisition.plan(cfg,systemDynamics,firstPoweredCommandUs);
+    sanityPath=fullfile(dataRoot,'aeropendulum_output_sanity.mat');
+    save(sanityPath,'cfg','systemDynamics','plan');
+    [rawRun,plan,acquisitionStatus]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,systemDynamics);
+    rawRuns.OutputSanity={stepDataset.RawRun;rawRun};
+    save(sanityPath,'rawRun','plan','acquisitionStatus','-append');
+    assert(~acquisitionStatus.AngleLimitReached,'OutputSanity:ChecksFailed', ...
+        'Output sanity stopped: %s. Evidence saved: %s',acquisitionStatus.Reason,sanityPath);
+    acquisition.RunValidator.validate_output_sanity(rawRun,'settled output sanity staircase',cfg);
+    equilibriumMap=AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
+    poweredHolds=equilibriumMap.Holds.Direction=="Ascending" & equilibriumMap.Holds.Stable & ...
+        equilibriumMap.Holds.CommandUs>=equilibriumMap.Deadzone.BreakawayCommandUs;
+    responseObserved=nnz(poweredHolds)>=2 && ...
+        range(equilibriumMap.Holds.AngleFromHangingDegrees(poweredHolds))> ...
+        rad2deg(equilibriumMap.Deadzone.MovementThresholdRadians);
+    checks=struct('CorrectDirection',correctDirection,'ReferenceStable',equilibriumMap.ReferenceStable, ...
+        'ResponseObserved',responseObserved,'DeadzoneConfirmed',equilibriumMap.Deadzone.Confirmed);
+    aeropendulumValidation.OutputSanity=struct('Passed',all(structfun(@logical,checks)), ...
+        'Checks',checks,'OutputDirection',outputDirection,'EquilibriumMap',equilibriumMap);
+    outputSanity=aeropendulumValidation.OutputSanity;
+    save(sanityPath,'outputSanity','-append');
+    assert(outputSanity.Passed,'OutputSanity:ChecksFailed', ...
+        'Output sanity requires a stable reference and resolved response across powered levels. Evidence saved: %s',sanityPath);
+    fprintf('Output sanity passed: settled filtered response increases with command within measured noise limits.\n');
 
     %% Stage 2: sample-rate checks use the fitted step dynamics.
     currentStage = "SampleRateAudit";

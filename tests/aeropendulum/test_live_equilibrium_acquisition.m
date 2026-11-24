@@ -12,6 +12,15 @@ verifyEqual(testCase,up(up>=1145),(1145:step:1150)');
 verifyEqual(testCase,diff(up(up<=1145)),repmat(5,nnz(up<=1145)-1,1));
 end
 
+function testSettledReversalStopsBeforeNextCommand(testCase)
+[cfg,protocol,dynamics,plan]=fixture();
+read=@(varargin) simulate("reversal",varargin{:});
+[~,actual,status]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,dynamics,read);
+verifyTrue(testCase,status.AngleLimitReached);
+verifyTrue(testCase,contains(status.Reason,"response reversed"));
+verifyEqual(testCase,max(actual.LevelsUs),1125);
+end
+
 function testMappingStartsAtEstablishedOnset(testCase)
 [cfg,protocol,dynamics,~]=fixture();
 onset=1100;
@@ -160,6 +169,7 @@ for k=1:maximum
         u=recovery(1); recovery(1)=[];
     end
     angle=max(0,double(u)-1100);
+    if mode=="reversal" && u>=1125, angle=10; end
     if mode=="crossing" && u>=1120, angle=50.5; end
     if mode=="earlyRest" && any(raw.u>=1150) && u<=1130, angle=.3; end
     if mode=="settling" && u==1120 && nnz(raw.u==u)<70

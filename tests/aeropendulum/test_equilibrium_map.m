@@ -176,7 +176,7 @@ verifyEqual(testCase,result.Targets.DescendingCommandUs,1098+expected,'AbsTol',1
 verifyTrue(testCase,all(contains(result.Targets.AscendingStatus,"Measured")));
 end
 
-function testTargetsRetainMeasuredPlateausAndReversals(testCase)
+function testSettledReversalRejectsMap(testCase)
 [cfg,dynamics]=fixture();
 cfg.safeStep.maximumExcursionFromHangingDegrees=43;
 plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1120);
@@ -184,9 +184,34 @@ raw=response(cfg,plan);
 row=find(plan.Directions=="Ascending" & ismember(plan.LevelsUs,[1130 1135]));
 indices=reshape(((row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel))',[],1);
 raw.y(indices,1)=1.6-deg2rad(24);
+verifyError(testCase,@() AeropendulumEquilibriumMap.analyze(cfg,plan,raw), ...
+    'EquilibriumMap:NonmonotonicResponse');
+end
+
+function testDescendingReversalRejectsMap(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1120);
+raw=response(cfg,plan);
+row=find(plan.Directions=="Descending" & plan.LevelsUs==1130);
+indices=(row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
+raw.y(indices,1)=1.6-deg2rad(10);
+verifyError(testCase,@() AeropendulumEquilibriumMap.analyze(cfg,plan,raw), ...
+    'EquilibriumMap:NonmonotonicResponse');
+end
+
+function testPlateausAndNoiseSizedReversalsRemainUsable(testCase)
+[cfg,dynamics]=fixture();
+plan=AeropendulumEquilibriumAcquisition.plan(cfg,dynamics,1120);
+raw=response(cfg,plan);
+for command=[1125 1130]
+    row=find(plan.Directions=="Ascending" & plan.LevelsUs==command);
+    indices=(row-1)*plan.SamplesPerLevel+(1:plan.SamplesPerLevel);
+    raw.y(indices,1)=1.6-deg2rad(20)+ ...
+        1e-5*sin((1:numel(indices))');
+end
 result=AeropendulumEquilibriumMap.analyze(cfg,plan,raw);
-verifyEqual(testCase,result.Targets.TargetFromHangingDegrees,[20;25;24;24;40],'AbsTol',1e-9);
-verifyEqual(testCase,result.Targets.AscendingCommandUs,[1120;1125;1130;1135;1140]);
+verifyTrue(testCase,result.ReferenceStable);
+verifyTrue(testCase,all(result.Holds.Stable(ismember(result.Holds.CommandUs,[1125 1130]))));
 end
 
 function testUnstableHoldsCannotBracketATarget(testCase)

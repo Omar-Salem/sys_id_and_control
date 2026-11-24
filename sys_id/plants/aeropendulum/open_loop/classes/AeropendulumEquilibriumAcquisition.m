@@ -203,6 +203,8 @@ classdef AeropendulumEquilibriumAcquisition
         movementThreshold=Inf;
         lastChange = 1;
         previousCount = 0;
+        previousAngle=NaN;
+        previousTolerance=NaN;
         status = struct('AngleLimitReached',false,'Reason',"Configured command ceiling reached");
         raw = readRun(cfg.mcu,protocol,off,maximum,lead,@command,@observe,@recover, ...
             'aeropendulum live deadzone/equilibrium map',@(received,total) [],CloseOnStop=true);
@@ -293,6 +295,18 @@ classdef AeropendulumEquilibriumAcquisition
                             stop=true;
                             return
                         end
+                    end
+                    if required==plan.SamplesPerLevel && ismember(branch,["Ascending","Descending"])
+                        change=angle-previousAngle;
+                        if branch=="Descending", change=-change; end
+                        if change<-(previousTolerance+tolerance)
+                            current=off; stop=true;
+                            status.AngleLimitReached=true;
+                            status.Reason="Settled equilibrium response reversed beyond measured noise limits; motor-off";
+                            return
+                        end
+                        previousAngle=angle;
+                        previousTolerance=tolerance;
                     end
                     AeropendulumEquilibriumAcquisition.report(direction,double(run.u(end,1)),angle,ceiling);
                 end
