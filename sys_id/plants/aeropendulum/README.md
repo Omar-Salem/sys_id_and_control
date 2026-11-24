@@ -356,7 +356,9 @@ transport delay. Candidate-generation scripts are retained in the archive's
 
 The plant uses `open_loop/scripts/` for entry points and `open_loop/classes/`
 for active acquisition/analysis. The EOM stays at the plant root for `idnlgrey`.
-Run hardware-free regression tests with `runtests('tests/aeropendulum')` after setup.
+Aeropendulum regression tests require recorded aeropendulum hardware experiments.
+The fabricated-data tests have been removed; DC motor captures do not establish
+aeropendulum validation coverage.
 
 Free-step noise captures retain three consecutive settled analysis windows. Each
 window spans at least three cycles at the upper-confidence bandwidth; the powered

@@ -81,3 +81,12 @@ The threshold is editable in the script. Missing detections or output already
 above threshold at command onset are marked explicitly, with NaN delay.
 These are command-relative observations, not physical motion detection accuracy.
 Captures and the small report are saved to `data/velocity_comparison.mat`.
+
+## Recorded experiment evidence
+
+`run_dc_motor_validation.m` saves configuration, raw captures, metrics and its
+save timestamp to `data/dc_motor_validation.mat`, including failed validation runs.
+A completed `run_dc_motor_open_loop.m` saves acquisitions, fitted models, uncertainty
+and controller readiness to `data/dc_motor_open_loop.mat`. Both files are tracked.
+Run `runtests('tests','IncludeSubfolders',true)` after project setup to replay these
+real records. Replaying saved measurements does not run a fresh hardware experiment.

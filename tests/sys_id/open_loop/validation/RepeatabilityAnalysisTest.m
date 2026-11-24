@@ -1,45 +1,58 @@
 classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
     methods (Test)
-        function preservesInclusivePercentilesAndPeakLocation(testCase)
-        time = (0:3).' / 10;
-        center = [10; 20; 30; 40];
-        scatter = [1; 2; 3; 4];
-        output = center + scatter * [-2 -1 0 1 2];
-        metrics = RepeatabilityAnalysis.calculate_metrics(time, output);
-        testCase.verifyEqual(metrics.EnsembleCenter, center);
-        testCase.verifyEqual(metrics.StandardDeviationProfile, 1.4826 * scatter, ...
-            'AbsTol', 1e-12);
-        testCase.verifyEqual(metrics.TimeLocalStdP95, 1.4826 * 3.85, 'AbsTol', 1e-12);
-        testCase.verifyEqual(metrics.TimeLocalStdP99, 1.4826 * 3.97, 'AbsTol', 1e-12);
-        testCase.verifyEqual(metrics.TimeLocalStdMaximum, 1.4826 * 4, 'AbsTol', 1e-12);
-        testCase.verifyEqual(metrics.ResponseSpan, 30);
-        testCase.verifyEqual(metrics.PeakDeviation, 8);
-        testCase.verifyEqual(metrics.PeakDeviationIndex, 4);
-        testCase.verifyEqual(metrics.PeakDeviationTimeSeconds, 0.3, 'AbsTol', 1e-12);
-        testCase.verifyEqual(metrics.RepeatabilityNoisePercent, 100 * 1.4826 * 3.85 / 30, ...
-            'AbsTol', 1e-12);
-        testCase.verifyEqual(metrics.PeakDeviationPercent, 100 * 8 / 30, 'AbsTol', 1e-12);
+        function recordedMotorMeasurementsPreserveP95AndPeakEvidence(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        evidence=load(fullfile(root,'sys_id','plants','dc_motor','data','dc_motor_validation.mat'), ...
+            'motorValidation');
+        recorded=evidence.motorValidation.Repeatability;
+        count=numel(recorded.RawRuns);
+        outputs=zeros(size(recorded.OutputMatrix));
+        active=numel(recorded.ResetInput)+(1:numel(recorded.ActiveInput));
+        for run=1:count
+            measured=signals.RunData.primary_output(recorded.RawRuns{run});
+            outputs(:,run)=measured(active);
+        end
+        testCase.verifyEqual(outputs,recorded.OutputMatrix);
+        metrics=RepeatabilityAnalysis.calculate_metrics(recorded.TimeSeconds,outputs);
+        testCase.verifyEqual(metrics,recorded.Metrics);
+        testCase.verifyLessThanOrEqual(metrics.RepeatabilityNoisePercent, ...
+            RepeatabilityAnalysis.MaximumDeviationPercent);
+        testCase.verifyLessThanOrEqual(metrics.WorstRunDeviationP95Percent, ...
+            RepeatabilityAnalysis.MaximumDeviationPercent);
+        testCase.verifyGreaterThan(metrics.PeakDeviationPercent, ...
+            RepeatabilityAnalysis.MaximumDeviationPercent);
         end
 
-        function unusableResponseRetainsNonfiniteRatios(testCase)
-        metrics = RepeatabilityAnalysis.calculate_metrics((0:2).', ones(3, 5));
-        testCase.verifyEqual(metrics.ResponseSpan, 0);
-        testCase.verifyTrue(isnan(metrics.RepeatabilityNoisePercent));
-        testCase.verifyTrue(isnan(metrics.PeakDeviationPercent));
+        function recordedMotorRunsPassAcceptanceDespiteBriefPeaks(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        evidence=load(fullfile(root,'sys_id','plants','dc_motor','data','dc_motor_validation.mat'), ...
+            'cfg','motorValidation');
+        validation=evidence.motorValidation;
+        recorded=validation.Repeatability;
+        cfg=evidence.cfg;
+        cfg.actuators=cfg.actuators(validation.ActuatorIndices);
+        cfg.outputs=cfg.outputs(validation.ValidatedOutputIndices);
+        protocol=validation.Protocol;
+        dynamics=struct('BandwidthHz',max([validation.SystemDynamics.BandwidthHz]), ...
+            'SettlingTime',max([validation.SystemDynamics.SettlingTime]));
+        previousVisibility=get(groot,'DefaultFigureVisible');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',previousVisibility));
+        previousFigures=findall(groot,'Type','figure');
+        testCase.addTeardown(@() delete(setdiff(findall(groot,'Type','figure'),previousFigures)));
+        calls=0;
+        analysis=RepeatabilityAnalysis(TwoToneRepeatabilityPolicy(),cfg,protocol,dynamics,@replay);
+        result=analysis.run();
+        testCase.verifyEqual(calls,numel(recorded.RawRuns));
+        testCase.verifyEqual(result.Metrics,recorded.Metrics);
+            function raw=replay(~,~,commands,~)
+                calls=calls+1;
+                raw=recorded.RawRuns{calls};
+                testCase.assertEqual(double(commands),double(raw.u));
+                acquisition.RunValidator.validate_acquisition(raw,commands,protocol, ...
+                    cfg.mcu.sampleRateHz,'recorded motor hardware capture');
+            end
         end
 
-        function nonfiniteScatterIsNotSilentlyOmitted(testCase)
-        output = (1:4).' + [-2 -1 0 1 2];
-        output(end, :) = NaN;
-        metrics = RepeatabilityAnalysis.calculate_metrics((0:3).', output);
-        testCase.verifyTrue(isnan(metrics.TimeLocalStdP95));
-        testCase.verifyTrue(isnan(metrics.TimeLocalStdP99));
-        end
-
-        function oneSamplePreservesScalarPercentiles(testCase)
-        metrics = RepeatabilityAnalysis.calculate_metrics(0, [-2 -1 0 1 2]);
-        testCase.verifyEqual(metrics.TimeLocalStdP95, 1.4826, 'AbsTol', 1e-12);
-        testCase.verifyEqual(metrics.TimeLocalStdP99, 1.4826, 'AbsTol', 1e-12);
-        end
     end
 end

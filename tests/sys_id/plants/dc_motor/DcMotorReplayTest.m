@@ -6,11 +6,10 @@ classdef DcMotorReplayTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function loadSavedAcquisition(testCase)
         repositoryRoot = fileparts(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath'))))));
-        fixturePath = fullfile(repositoryRoot, 'sys_id', 'open_loop', 'resources', ...
-            'dc_motor', 'dc_motor_replay.mat');
-        testCase.assumeTrue(isfile(fixturePath), ...
-            'Save the acquired DC motor workspace fixture to run this optional replay.');
-        testCase.Replay = load(fixturePath, 'cfg', 'identification', 'modelFit', 'systemDynamics', 'richness');
+        evidencePath = fullfile(repositoryRoot, 'sys_id', 'plants', 'dc_motor', 'data', 'dc_motor_open_loop.mat');
+        testCase.assertTrue(isfile(evidencePath), ...
+            'Recorded DC motor open-loop evidence is required.');
+        testCase.Replay = load(evidencePath, 'cfg', 'identification', 'modelFit', 'systemDynamics', 'richness');
         end
     end
 

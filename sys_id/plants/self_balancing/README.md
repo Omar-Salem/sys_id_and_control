@@ -54,11 +54,6 @@ are skipped, and the third output contains a **zero placeholder**, not a pitch
 measurement. Set the flag to `1`, rebuild, and flash to restore pitch sensing.
 The two-input, three-output wire format stays the same in either mode.
 
-The integration tests use simulated acquisition and do not contact hardware:
-
-```matlab
-setup_sys_id_paths;
-addpath("tests/sys_id/open_loop/validation");
-results = run(matlab.unittest.TestSuite.fromClass(?MotorValidationWorkflowTest));
-assertSuccess(results);
-```
+Self-balancing regression tests require recorded measurements from both motors.
+The current repository replay suite uses recorded single DC motor experiments;
+it does not establish self-balancing two-motor validation coverage.

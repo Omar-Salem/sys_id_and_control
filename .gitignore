@@ -80,3 +80,7 @@ firmware/plants/aeropendulum/aeropendulum_common/src/generated_measurement_filte
 *.mat
 *.pyc
 *.csv
+
+# Retain the latest DC motor hardware experiment evidence.
+!sys_id/plants/dc_motor/data/dc_motor_validation.mat
+!sys_id/plants/dc_motor/data/dc_motor_open_loop.mat

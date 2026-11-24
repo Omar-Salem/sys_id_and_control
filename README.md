@@ -57,3 +57,15 @@ Follow these steps once, then use the guide for the plant you want to run.
    - **Quadrature encoder:** the [quadrature encoder guide](sys_id/plants/quadrature_encoder/README.md) covers upload and MATLAB monitoring.
 
 Firmware and shared hardware configurations are under `firmware/plants/`; MATLAB workflows and plant guides are under `sys_id/plants/`.
+
+## Recorded hardware regression tests
+
+Run `setup_sys_id_paths`, then `runtests('tests','IncludeSubfolders',true)`.
+Tests load the tracked DC motor experiments from
+`sys_id/plants/dc_motor/data/dc_motor_validation.mat` and
+`sys_id/plants/dc_motor/data/dc_motor_open_loop.mat`. They replay unchanged measured
+samples through validation, model evaluation, selection and controller readiness.
+These replays do not acquire new hardware data or validate a different plant.
+The two DC motor entry scripts save their real experiment results automatically.
+No fabricated responses, sensor records or synthetic fixtures are used. Tests for
+other plants require their own recorded experiments before they can be restored.

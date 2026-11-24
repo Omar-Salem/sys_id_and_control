@@ -19,3 +19,5 @@ Prefer deletion and reuse over abstraction.
 - Remove superseded code in the same change.
 - Before finishing, review the diff and delete anything unnecessary.
 -No "magic numbers", all should be driven from plant whenever possible
+
+- Never use synthetic data, fabricated measurements, simulated sensor records, or synthetic fixtures in this repository. Tests must use recorded real hardware experiment data. Missing captures must fail explicitly; do not generate substitutes or silently skip tests.

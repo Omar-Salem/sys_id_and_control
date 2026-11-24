@@ -88,6 +88,15 @@ try
         'Context',"host-compiled firmware API agrees with Simulink during limiting, reversal and recovery");
     deploymentReadiness.ControllerIsDeploymentReady=all([deploymentReadiness.Checks.Passed]);
 
+    dataRoot=fullfile(plantRoot,'data');
+    if ~isfolder(dataRoot), mkdir(dataRoot); end
+    validationSavedAt=datetime('now','TimeZone','UTC');
+    evidencePath=fullfile(dataRoot,'dc_motor_open_loop.mat');
+    save(evidencePath,'cfg','protocol','systemDynamics','deadzone','identification', ...
+        'richness','modelFit','modelUncertainty','controller','controllerRobustness', ...
+        'deploymentReadiness','validationSavedAt');
+    fprintf('Saved hardware open-loop evidence: %s\n',evidencePath);
+
     print_script_elapsed_time("DC motor open-loop", scriptTimer, "completed");
 catch scriptError
     print_script_elapsed_time("DC motor open-loop", scriptTimer, "failed");
