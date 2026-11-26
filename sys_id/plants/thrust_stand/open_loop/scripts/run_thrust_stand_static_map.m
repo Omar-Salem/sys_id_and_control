@@ -180,7 +180,7 @@ tcpClient = tcpclient( ...
     "Timeout", ...
     handshakeTimeoutSeconds);
 try
-    write(tcpClient, uint8('TSC2'), "uint8");
+    write(tcpClient, uint8('TSC3'), "uint8");
     response = uint8(read(tcpClient, 8, "uint8"));
 catch connectionError
     clear tcpClient
@@ -190,11 +190,11 @@ catch connectionError
 end
 
 responseBytes = response(:).';
-expectedHandshake = uint8('TSA2');
+expectedHandshake = uint8('TSA3');
 if ~isequal(responseBytes(1:4), expectedHandshake)
     clear tcpClient
     error("SYSID:ThrustStandHandshakeFailed", ...
-        "Expected a TSA2 handshake but received bytes %s. Rebuild and upload the current thrust-stand firmware.", ...
+        "Expected a TSA3 handshake but received bytes %s. Rebuild and upload the current thrust-stand firmware.", ...
         mat2str(responseBytes(1:4)));
 end
 
@@ -219,7 +219,13 @@ end
 function send_esc_command(tcpClient, command)
 write(tcpClient, uint16(command), "uint16");
 acknowledgement = read(tcpClient, 1, "uint8");
+measurements = read(tcpClient, 2, "single");
+assert(numel(measurements) == 2 && all(isfinite(measurements)), ...
+    'SYSID:ThrustStandInvalidMeasurements', ...
+    'Expected finite INA226 current and shunt-voltage measurements.');
 if acknowledgement == 1
+    fprintf('INA226: current %.1f mA, shunt voltage %.2f mV (command acknowledgement).\n', ...
+        measurements(1), measurements(2));
     return
 end
 

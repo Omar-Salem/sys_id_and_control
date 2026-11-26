@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Actuator.h>
 #include <EscActuator.h>
+#include <Ina226Sensor.h>
 #include <WifiTcpServer.h>
 
 #include "ThrustStandCommandServer.h"
@@ -34,6 +35,12 @@ EscActuator esc(
   THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT,
   THRUST_STAND_ACTUATOR_1_FULL_SCALE_LOWER_LIMIT,
   THRUST_STAND_ACTUATOR_1_FULL_SCALE_UPPER_LIMIT);
+Ina226Sensor electricalSensor({
+  THRUST_STAND_SDA_PIN,
+  THRUST_STAND_SCL_PIN,
+  THRUST_STAND_INA226_I2C_ADDRESS,
+  THRUST_STAND_INA226_MAX_CURRENT_AMPS,
+  THRUST_STAND_INA226_SHUNT_RESISTANCE_OHMS});
 ThrustStandCommandServer commandServer;
 
 void halt() {
@@ -50,9 +57,11 @@ extern "C" bool btInUse() {
 }
 
 void setup() {
-  Serial.begin(115200);
-
   if (!esc.begin()) {
+    halt();
+  }
+
+  if (!electricalSensor.begin()) {
     halt();
   }
 
@@ -60,6 +69,7 @@ void setup() {
     WifiTcpServer::buildConfigFromDefines(),
     wifiConnectTimeoutMs,
     esc,
+    electricalSensor,
     THRUST_STAND_ACTUATOR_1_INPUT_LOWER_LIMIT,
     THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT);
 }

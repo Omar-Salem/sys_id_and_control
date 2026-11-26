@@ -6,6 +6,8 @@ Complete the [shared project setup](../../../../README.md) first. Run shell comm
 
 Set the MCU host, ESC pin and operating limit in `firmware/plants/thrust_stand/config.json`. Set `manualThrustMap.commandIncrementUs` and `manualThrustMap.scaleResolutionGrams` in `sys_id/plants/thrust_stand/config.json`.
 
+The INA226 uses SDA 21, SCL 22, address `0x40`, an 8 A calibration range and a 0.01 ohm shunt, configured in the firmware plant config. Initialization or calibration failure leaves the ESC stopped. Current (mA) and shunt voltage (mV) use 16-sample on-chip averaging. Each command acknowledgement carries those two measurements, which MATLAB displays; these snapshots are taken when the command is acknowledged, before the settling dwell, and are not saved in the thrust map. Rebuild the firmware and use the updated MATLAB script together (TSC3/TSA3 protocol).
+
 ## 2. Upload the mapper firmware
 
 Connect the ESP32 over USB and run this after changing the thrust-stand configuration, including ESC limits:

@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <Actuator.h>
+#include <Ina226Sensor.h>
 #include <WifiTcpServer.h>
 
 class ThrustStandCommandServer final {
@@ -10,9 +11,11 @@ public:
       const WifiTcpServerConfig& serverConfig,
       uint32_t connectionTimeoutMs,
       Actuator& newActuator,
+      Ina226Sensor& newElectricalSensor,
       uint16_t newInputLowerLimitUs,
       uint16_t newInputUpperLimitUs) {
     actuator = &newActuator;
+    electricalSensor = &newElectricalSensor;
     inputLowerLimitUs = newInputLowerLimitUs;
     inputUpperLimitUs = newInputUpperLimitUs;
     tcpServer.begin(serverConfig, connectionTimeoutMs);
@@ -81,6 +84,7 @@ private:
   WifiTcpServer tcpServer;
   WiFiClient client;
   Actuator* actuator = nullptr;
+  Ina226Sensor* electricalSensor = nullptr;
   uint16_t inputLowerLimitUs = 0;
   uint16_t inputUpperLimitUs = 0;
   uint8_t handshakeBytes[4] = {};
@@ -103,8 +107,14 @@ private:
       actuator->stop();
     }
 
+    // Both channels use the INA226's configured on-chip averaging.
+    const float measurements[] = {
+      electricalSensor->readCurrentMilliamps(),
+      electricalSensor->readShuntVoltageMillivolts()};
     return client.write(&acknowledgement, sizeof(acknowledgement)) ==
-      sizeof(acknowledgement);
+        sizeof(acknowledgement) &&
+      client.write(reinterpret_cast<const uint8_t*>(measurements),
+                   sizeof(measurements)) == sizeof(measurements);
   }
 
   bool completeHandshake() {
@@ -112,11 +122,11 @@ private:
       handshakeBytes[0] == 'T' &&
       handshakeBytes[1] == 'S' &&
       handshakeBytes[2] == 'C' &&
-      handshakeBytes[3] == '2';
+      handshakeBytes[3] == '3';
     const uint8_t response[] = {
       'T', 'S', handshakeIsValid ? static_cast<uint8_t>('A') :
                                    static_cast<uint8_t>('E'),
-      '2',
+      '3',
       static_cast<uint8_t>(inputLowerLimitUs & 0xFF),
       static_cast<uint8_t>(inputLowerLimitUs >> 8),
       static_cast<uint8_t>(inputUpperLimitUs & 0xFF),

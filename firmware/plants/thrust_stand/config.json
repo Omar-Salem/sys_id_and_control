@@ -2,7 +2,27 @@
   "extends": "../aeropendulum/config.json",
   "mcu": {
     "plantIdentity": "thrust_stand",
-    "host": "thrust-stand.local"
+    "host": "thrust-stand.local",
+    "pins": {
+      "sda": 21,
+      "scl": 22
+    }
   },
-  "outputs": []
+  "outputs": [
+    {
+      "name": "currentMilliamps",
+      "units": "mA",
+      "signalType": "direct"
+    },
+    {
+      "name": "shuntVoltageMillivolts",
+      "units": "mV",
+      "signalType": "direct"
+    }
+  ],
+  "ina226": {
+    "i2cAddress": 64,
+    "maxCurrentAmps": 8.0,
+    "shuntResistanceOhms": 0.01
+  }
 }
