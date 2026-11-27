@@ -1,5 +1,6 @@
 # Repository instructions
 
+- Before proposing architecture, declaring a gap, or changing behavior, inspect the current implementation and its callers. Verify what already exists, cite the relevant code when explaining findings, and reuse it before proposing new machinery. Do not infer missing behavior from conversation history alone.
 - Stick to what the user explicitly asks for. Do not expand scope, add features, or make unrelated changes on your own.
 - Classes under `sys_id/open_loop` must not contain plant-specific logic. Keep plant-specific behavior under the corresponding plant directory.
 - Never use `isfield` or `nargin`.
