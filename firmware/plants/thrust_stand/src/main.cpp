@@ -4,7 +4,9 @@
 #include <Ina226Sensor.h>
 #include <WifiTcpServer.h>
 
-#include "ThrustStandCommandServer.h"
+#include <OpenLoopCommandServer.h>
+#include <ResultSampleCodec.h>
+#include "ExperimentRunner.h"
 
 #ifndef THRUST_STAND_ESC_PIN
 #error "THRUST_STAND_ESC_PIN must be set from the thrust-stand config."
@@ -41,7 +43,8 @@ Ina226Sensor electricalSensor({
   THRUST_STAND_INA226_I2C_ADDRESS,
   THRUST_STAND_INA226_MAX_CURRENT_AMPS,
   THRUST_STAND_INA226_SHUNT_RESISTANCE_OHMS});
-ThrustStandCommandServer commandServer;
+ExperimentRunner experimentRunner(esc, electricalSensor);
+OpenLoopCommandServer<ExperimentRunner, ResultSampleCodec<ExperimentRunner::Sample>> commandServer;
 
 void halt() {
   esc.stop();
@@ -65,15 +68,11 @@ void setup() {
     halt();
   }
 
-  if (!commandServer.begin(
+  experimentRunner.begin();
+  commandServer.begin(
     WifiTcpServer::buildConfigFromDefines(),
     wifiConnectTimeoutMs,
-    esc,
-    electricalSensor,
-    THRUST_STAND_ACTUATOR_1_INPUT_LOWER_LIMIT,
-    THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT)) {
-    halt();
-  }
+    experimentRunner);
 }
 
 void loop() {

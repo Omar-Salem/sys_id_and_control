@@ -18,7 +18,7 @@ classdef ThrustStandMapVerification
         commands=commands(unique(round(linspace(1,numel(commands),count))));
         end
 
-        function result = run(calibration,fit,resolution,io,path,cfg)
+        function result = run(calibration,fit,resolution,path,cfg)
         commands=ThrustStandMapVerification.intermediate_commands(calibration);
         assert(isfinite(calibration.ReferenceCommandUs),'ThrustMap:MissingReference', ...
             'Prediction validation requires a measured powered reference.');
@@ -32,8 +32,7 @@ classdef ThrustStandMapVerification
         check_reference();
         result.Stage="Independent intermediate readings";persist();
         fprintf('Independent prediction checks at %s us (excluded from fitting).\n',strjoin(string(commands),', '));
-        result.Acquisition=ThrustStandCalibrationAcquisition.run(commands,resolution,io,midpointPath,cfg, ...
-            MotorOffCommand=calibration.MotorOffCommand);
+        result.Acquisition=ThrustStandCalibrationAcquisition.run(commands,resolution,midpointPath,cfg,calibration.MotorOffCommand);
         result.Stage="Reference after validation";persist();
         check_reference();
         result.Checks=ThrustStandMapVerification.prediction_checks( ...
@@ -52,8 +51,7 @@ classdef ThrustStandMapVerification
                 save(path,'verificationRecord','-v7.3');
             end
             function check_reference()
-                record=ThrustStandCalibrationAcquisition.run(calibration.ReferenceCommandUs,resolution,io,referencePath,cfg, ...
-                    MotorOffCommand=calibration.MotorOffCommand);
+                record=ThrustStandCalibrationAcquisition.run(calibration.ReferenceCommandUs,resolution,referencePath,cfg,calibration.MotorOffCommand);
                 check=ThrustStandCalibrationValidation.reference_check(calibration.ReferenceThrustGrams, ...
                     calibration.ReferenceUncertaintyGrams,record.ThrustGrams(1),record.UncertaintyGrams(1));
                 check.Acquisition=record;

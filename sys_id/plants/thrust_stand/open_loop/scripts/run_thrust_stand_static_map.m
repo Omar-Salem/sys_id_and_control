@@ -16,16 +16,11 @@ commandIncrementUs = read_positive_integer_setting( ...
 inputLimits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
 inputLowerLimit = inputLimits(1);
 inputUpperLimit = inputLimits(2);
-commandLevels = build_command_levels( ...
+commandLevels = ThrustStandCalibrationAcquisition.command_levels( ...
     cfg.actuators, ...
     inputLowerLimit, ...
     inputUpperLimit, ...
     commandIncrementUs);
-
-if numel(commandLevels) < 2
-    error("SYSID:InsufficientThrustMapCommands", ...
-        "The configured ESC range must contain at least two command levels.");
-end
 
 fprintf("Manual static thrust map: %.0f ESC levels from %.0f to %.0f us.\n", ...
     numel(commandLevels), inputLowerLimit, inputUpperLimit);
@@ -36,7 +31,7 @@ fprintf("Connect the thrust-stand firmware at %s:%d.\n", ...
 
 fprintf('Scale resolution: %.3f g; one reading per level per direction.\n',scaleResolutionGrams);
 acquisitionRecord=acquire_manual_thrust_readings( ...
-    cfg,commandLevels,inputLowerLimit,inputUpperLimit,plantRoot,scaleResolutionGrams);
+    cfg,commandLevels,plantRoot,scaleResolutionGrams);
 thrustGrams=acquisitionRecord.ThrustGrams;
 responseResolution = ThrustStandCalibrationValidation.assess(commandLevels,thrustGrams, ...
     MeasurementResolutionGrams=scaleResolutionGrams);
@@ -96,7 +91,7 @@ mapTable.currentMilliamps=acquisitionRecord.CurrentMilliamps;
 fprintf('PCHIP is a nominal interpolation; intermediate-command thrust increments are not guaranteed.\n');
 
 verificationRecord=verify_manual_thrust_map(cfg,acquisitionRecord,thrustMapFitNewton, ...
-    inputLowerLimit,inputUpperLimit,plantRoot,scaleResolutionGrams);
+    plantRoot,scaleResolutionGrams);
 thrustMapValidation.Checks.IndependentPredictions=verificationRecord.Passed;
 thrustMapValidation.Passed=thrustMapValidation.Passed && ...
     thrustMapValidation.Checks.PeriodicReferenceStable && verificationRecord.Passed;
@@ -126,52 +121,17 @@ fprintf("Saved manual thrust-map data to %s\n", outputPath);
 fprintf("Saved measurement table to %s\n", tablePath);
 fprintf("Saved thrust-map plot to %s\n", plotPath);
 
-function commandLevels = build_command_levels( ...
-        actuatorCfg, inputLowerLimit, inputUpperLimit, commandIncrementUs)
-commandLevels = (inputLowerLimit:commandIncrementUs:inputUpperLimit).';
-if isempty(commandLevels) || commandLevels(end) < inputUpperLimit
-    commandLevels(end + 1, 1) = inputUpperLimit;
-end
-commandLevels = signals.ActuatorInput.cast_actuator_input_values( ...
-    actuatorCfg, commandLevels);
-commandLevels = unique(commandLevels, "stable");
-end
-
-function record = acquire_manual_thrust_readings(cfg,commands,lower,upper,plantRoot,resolution)
-tcpClient=ThrustStandClient(cfg.mcu,lower,upper);
-cleanup=onCleanup(@() tcpClient.close());
-io=manual_scale_io(tcpClient);
+function record = acquire_manual_thrust_readings(cfg,commands,plantRoot,resolution)
 path=fullfile(plantRoot,'static_thrust_map_acquisition.mat');
-record=ThrustStandCalibrationAcquisition.run_cycles(commands,resolution,io,path,cfg);
+record=ThrustStandCalibrationAcquisition.run_cycles(commands,resolution,path,cfg);
 record.RecordedAtUTC=datetime('now','TimeZone','UTC');
 acquisitionRecord=record;
 save(path,'acquisitionRecord','-v7.3');
 end
 
-function result = verify_manual_thrust_map(cfg,calibration,fit,lower,upper,plantRoot,resolution)
-tcpClient=ThrustStandClient(cfg.mcu,lower,upper);
-cleanup=onCleanup(@() tcpClient.close());
-io=manual_scale_io(tcpClient);
+function result = verify_manual_thrust_map(cfg,calibration,fit,plantRoot,resolution)
 path=fullfile(plantRoot,'static_thrust_map_verification.mat');
-result=ThrustStandMapVerification.run(calibration,fit,resolution,io,path,cfg);
-end
-
-function io = manual_scale_io(tcpClient)
-io=struct('SetCommand',@(command) tcpClient.setCommand(command), ...
-    'ReadReading',@read_scale_reading,'Wait',@pause,'Clock',@() tcpClient.readingTime(), ...
-    'ReadTelemetry',@() tcpClient.readTelemetry());
-end
-
-function value = read_scale_reading(prompt)
-while true
-    response=strtrim(input(char(string(prompt)+" (q to stop): "),'s'));
-    if strcmpi(response,'q')
-        error('SYSID:ManualThrustMapCancelled','Calibration stopped; entered readings are saved.');
-    end
-    value=str2double(response);
-    if isscalar(value) && isfinite(value), return; end
-    fprintf('Enter one finite scale reading in grams.\n');
-end
+result=ThrustStandMapVerification.run(calibration,fit,resolution,path,cfg);
 end
 
 function value = read_positive_setting(settings, fieldName)

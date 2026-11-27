@@ -150,7 +150,7 @@ classdef Firmware
                 runName));
             commandColumnCount = protocol.commandColumnCount;
             requestedInput = zeros( ...
-                maximumSampleCount, ...
+                min(maximumSampleCount, protocol.preResponseCommandSampleCount), ...
                 commandColumnCount);
             rawRun = acquisition.Firmware.empty_decoded_run(protocol);
 
@@ -202,8 +202,9 @@ classdef Firmware
             recoveryStartSampleIndex = NaN;
             recoveryTargetSampleCount = Inf;
             % Preserve the full trace, including timeout polling. Grow in
-            % request-sized blocks; disk I/O follows socket closure.
-            hostTiming = NaN(maximumSampleCount, 8);
+            % transport-sized blocks; disk I/O follows socket closure.
+            timingBlockSize = min(maximumSampleCount, protocol.preResponseCommandSampleCount);
+            hostTiming = NaN(timingBlockSize, 8);
             timingClock = tic;
             lastProgressTimer = tic;
 
@@ -211,7 +212,7 @@ classdef Firmware
                 timingCount = timingCount + 1;
                 timingRow = timingCount;
                 if timingRow > size(hostTiming, 1)
-                    hostTiming = [hostTiming; NaN(maximumSampleCount, 8)]; %#ok<AGROW>
+                    hostTiming = [hostTiming; NaN(timingBlockSize, 8)]; %#ok<AGROW>
                 end
                 hostTiming(timingRow, :) = NaN;
                 hostTiming(timingRow, 1:3) = ...

@@ -1,6 +1,7 @@
 # Repository instructions
 
 - Before proposing architecture, declaring a gap, or changing behavior, inspect the current implementation and its callers. Verify what already exists, cite the relevant code when explaining findings, and reuse it before proposing new machinery. Do not infer missing behavior from conversation history alone.
+- Before the first edit, state the existing entry points and caller chain being reused. For any proposed new file, class or protocol, explain from inspected code why the existing path cannot meet the requirement. At final review, check the diff against these instructions and run `python3 tests/check_repository_rules.py`; report failures and unverified behavior explicitly. This check covers mechanical rules only; it does not replace inspection and architectural review.
 - Extend the active end-to-end workflow for the requested behavior; do not create a parallel pipeline, sidecar model, alternate artifact, or plant-specific orchestration to avoid updating the existing contract and its callers. Do not substitute another model family to avoid extending the active one. Trace acquisition, dataset preparation, fitting, validation and consumers before implementing; remove superseded paths in the same change.
 - Do not add configuration fields or extra waits for implementation convenience. Reuse existing timing, events and plant parameters unless a new independent requirement demonstrably needs another setting.
 - Stick to what the user explicitly asks for. Do not expand scope, add features, or make unrelated changes on your own.

@@ -27,6 +27,26 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(config.SignalConfig.model_output_indices(cfg),[1 4]);
         end
 
+        function recordedThrustSweepUsesSharedAcquisitionContract(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        path=fullfile(root,'sys_id','plants','thrust_stand','electrical_sweep.mat');
+        testCase.assertTrue(isfile(path),'A completed real-hardware electrical sweep is required.');
+        status=load(path,'completed');
+        testCase.assertTrue(status.completed,'The recorded electrical sweep must be complete.');
+        saved=load(path,'cfg','commands','rawRun','electricalTelemetry');
+        cfg=saved.cfg;
+        protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+        count=ceil(cfg.manualThrustMap.settlingTimeSeconds*cfg.mcu.sampleRateHz);
+        input=repelem(saved.commands,count);
+        acquisition.RunValidator.validate_acquisition(saved.rawRun,input,protocol,cfg.mcu.sampleRateHz,'recorded electrical sweep');
+        testCase.verifyTrue(all(isfinite(saved.rawRun.y),'all'));
+        testCase.verifyEqual(saved.electricalTelemetry, ...
+            ThrustStandCalibrationAcquisition.electrical_telemetry(saved.rawRun));
+        testCase.verifyGreaterThan(max(diff(saved.commands)),0);
+        testCase.verifyLessThan(min(diff(saved.commands)),0);
+        testCase.verifyEqual(saved.commands(1),saved.commands(end));
+        end
+
         function activeDatasetPreservesRecordedElectricalChannels(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         path=fullfile(root,'sys_id','plants','aeropendulum','data','aeropendulum_open_loop.mat');
@@ -127,8 +147,8 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
             testCase.verifyEqual(summary,attempt.Electrical);
             testCase.verifyEqual(attempt.BusVoltageVolts,mean(samples.BusVoltageVolts));
             testCase.verifyEqual(attempt.CurrentMilliamps,mean(samples.CurrentMilliamps));
-            testCase.verifyGreaterThanOrEqual(samples.ReceivedAtSeconds,attempt.SettledAtSeconds);
-            testCase.verifyLessThanOrEqual(samples.ReceivedAtSeconds,attempt.ReadingTimesSeconds);
+            testCase.verifyGreaterThanOrEqual(samples.TimeSeconds,attempt.SettledAtSeconds);
+            testCase.verifyLessThanOrEqual(samples.TimeSeconds,attempt.ReadingTimesSeconds);
             testCase.verifyEqual(samples.EscPulseWidthUs,repmat(attempt.CommandUs,height(samples),1));
         end
         testCase.verifyNotEmpty(record.PairedReadings);

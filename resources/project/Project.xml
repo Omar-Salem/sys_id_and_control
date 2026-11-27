@@ -906,7 +906,7 @@
                         <DIR_SIGNIFIER Location="1">
                             <Info/>
                         </DIR_SIGNIFIER>
-                        <File Location="ThrustStandCommandServer.h">
+                        <File Location="ExperimentRunner.h">
                             <Info/>
                         </File>
                         <File Location="main.cpp">
@@ -1809,6 +1809,7 @@
                             <DIR_SIGNIFIER Location="1">
                                 <Info/>
                             </DIR_SIGNIFIER>
+                            <File Location="run_thrust_stand_electrical_sweep.m"><Info/></File>
                             <File Location="run_thrust_stand_static_map.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
@@ -1830,6 +1831,7 @@
         </File>
         <File Location="tests">
             <Info/>
+            <File Location="check_repository_rules.py"><Info/></File>
             <DIR_SIGNIFIER Location="1">
                 <Info/>
             </DIR_SIGNIFIER>
