@@ -1,8 +1,9 @@
 classdef AeropendulumPhysicsNlarx
     % Discrete torque balance in filtered radians relative to hanging.
     methods (Static)
-        function model=fit_bounded(data,delay,modelData,options)
-        validateattributes(delay,{'numeric'},{'scalar','finite','integer','nonnegative'});
+        function model=fit_bounded(data,delays,modelData,options,useVoltage)
+        validateattributes(delays,{'numeric'},{'size',[2 2],'finite','integer','nonnegative'});
+        delay=delays(1,1);
         mechanics=modelData.Mechanics;
         validateattributes(mechanics.DampingPerSecond,{'numeric'},{'scalar','finite','nonnegative'});
         validateattributes(mechanics.GravityPerSecondSquared,{'numeric'},{'scalar','finite','positive'});
@@ -13,10 +14,12 @@ classdef AeropendulumPhysicsNlarx
         thrustMap=modelData.ThrustMapNewton;
         for experiment=1:numel(data.ExperimentName)
             record=getexp(data,experiment);
-            AeropendulumPhysicsNlarx.thrust_values(record.InputData,thrustMap);
+            AeropendulumPhysicsNlarx.thrust_values(record.InputData(:,1),thrustMap);
         end
         outputName=data.OutputName{1};
         inputName=data.InputName{1};
+        voltageName=data.InputName{2};
+        currentName=data.OutputName{2};
         thrustExpression=sprintf('ppval(mkpp(%s,%s),command)',mat2str(thrustMap.breaks,17),mat2str(thrustMap.coefs,17));
         regressors=customRegressor({outputName,outputName},{1,2},@(recent,previous)2*recent-previous);
         regressors=[regressors;customRegressor({outputName,outputName},{1,2},str2func(sprintf('@(recent,previous) -(%.17g)*(recent-previous)',sampleTime)))];
@@ -42,12 +45,14 @@ classdef AeropendulumPhysicsNlarx
             fn=str2func(sprintf('@(previous,earlier,command) (%.17g)*(previous-earlier).*sqrt(%s).*%s',sampleTime,thrustExpression,gate));
             regressors=[regressors;customRegressor({outputName,outputName,inputName},{2,3,delay+1},fn)]; %#ok<AGROW>
         end
-        allY=vertcat(data.OutputData{:});
-        allU=vertcat(data.InputData{:});
+        outputs=vertcat(data.OutputData{:});
+        inputs=vertcat(data.InputData{:});
+        allY=outputs(:,1);
+        allU=inputs(:,1);
         powered=ppval(thrustMap,allU)>0;
         center=median(allY(powered));
         angleScale=std(allY(powered));
-        velocities=cellfun(@(x)diff(x)/sampleTime,data.OutputData,'UniformOutput',false);
+        velocities=cellfun(@(x)diff(x(:,1))/sampleTime,data.OutputData,'UniformOutput',false);
         rateScale=std(vertcat(velocities{:}));
         assert(angleScale>0 && rateScale>0,'BoundedNlarx:Excitation','Angle and angular-rate excitation are required.');
         angleTerm=sprintf('tanh((recent-(%.17g))/(%.17g))',center,angleScale);
@@ -59,47 +64,76 @@ classdef AeropendulumPhysicsNlarx
         end
         fn=str2func(sprintf('@(recent,previous,command) (%.17g)*(%s).*(%s).^2',sampleTime^2,thrustExpression,rateTerm));
         regressors=[regressors;customRegressor({outputName,outputName,inputName},{1,2,delay},fn)];
-        initial=idnlarx(data.OutputName,data.InputName,regressors,idLinear,'Ts',sampleTime);
-        count=numel(regressors);
-        initial.Normalization=struct('RegressorCenter',zeros(1,count),'RegressorScale',ones(1,count),'OutputCenter',0,'OutputScale',1);
-        weights=zeros(1,count);
+        voltageCenter=modelData.BusVoltageReferenceVolts;
+        voltageScale=modelData.BusVoltageScaleVolts;
+        validateattributes(voltageScale,{'numeric'},{'scalar','finite','positive'});
+        voltageTerm=sprintf('(voltage-(%.17g))/(%.17g)',voltageCenter,voltageScale);
+        fn=str2func(sprintf('@(angle,command,voltage) (%.17g)*(%s).*cos(angle).^2.*(%s)', ...
+            sampleTime^2,thrustExpression,voltageTerm));
+        regressors=[regressors;customRegressor({outputName,inputName,voltageName},{1,delay,delays(1,2)},fn)];
+        angleCount=numel(regressors);
+        currentRegressors=[customRegressor(currentName,{1},@(current)current); ...
+            customRegressor(inputName,{delays(2,1)},str2func(['@(command) ' thrustExpression])); ...
+            customRegressor(voltageName,{delays(2,2)},str2func(['@(voltage) ' voltageTerm]))];
+        currentCount=numel(currentRegressors);
+        initial=idnlarx(data.OutputName,data.InputName,[regressors;currentRegressors], ...
+            [idLinear;idLinear],'Ts',sampleTime);
+        usage=initial.RegressorUsage;
+        usage{:,:}=false;
+        usage{1:angleCount,1}=true;
+        usage{angleCount+(1:currentCount),2}=true;
+        initial.RegressorUsage=usage;
+        initial.Normalization=struct('RegressorCenter',zeros(1,angleCount+currentCount), ...
+            'RegressorScale',ones(1,angleCount+currentCount),'OutputCenter',[0 0],'OutputScale',[1 1]);
+        weights=zeros(1,angleCount);
         weights(1:3)=[1 modelData.Mechanics.DampingPerSecond modelData.Mechanics.GravityPerSecondSquared];
-        free=false(1,count);
-        free(4:8)=true;
-        design=cell(numel(data.ExperimentName),1);
-        response=design;
+        design=cell(numel(data.ExperimentName),1);response=design;
+        currentDesign=design;currentResponse=design;
         for experiment=1:numel(design)
             record=getexp(data,experiment);
-            values=getreg(initial,record,'z');
-            values=values{:,:};
-            design{experiment}=values(:,free);
-            response{experiment}=record.OutputData-values(:,1:3)*weights(1:3).';
+            values=getreg(initial,record,'z');values=values{:,:};
+            design{experiment}=values(:,4:8);
+            response{experiment}=record.OutputData(:,1)-values(:,1:3)*weights(1:3).';
+            currentDesign{experiment}=[values(:,angleCount+(1:currentCount)),ones(size(values,1),1)];
+            currentResponse{experiment}=record.OutputData(:,2);
         end
-        weights(free)=lsqminnorm(vertcat(design{:}),vertcat(response{:})).';
+        weights(4:8)=lsqminnorm(vertcat(design{:}),vertcat(response{:})).';
+        currentMatrix=vertcat(currentDesign{:});
+        currentFree=[true true useVoltage true];
+        currentWeights=zeros(1,currentCount+1);
+        currentWeights(currentFree)=lsqminnorm(currentMatrix(:,currentFree),vertcat(currentResponse{:})).';
+        mappings=initial.OutputFcn;
+        mappings(2).LinearFcn.InputProjection=eye(currentCount);
+        mappings(2).LinearFcn.Value=currentWeights(1:currentCount);
+        mappings(2).LinearFcn.Free=[true true useVoltage];
+        mappings(2).Offset.Value=currentWeights(end);
+        mappings(2).Offset.Free=true;
+        initial.OutputFcn=mappings;
+        outputScales=std(outputs,0,1);
+        assert(all(outputScales>0),'BoundedNlarx:Excitation','Both predicted outputs require measured variation.');
         options.Normalize=false;
-        % Regressor groups end at motor memory, damping memory, bounded
-        % interactions and squared bounded rate, respectively.
-        % Continuation unlocks one physical correction group at a time.
-        for lastFree=[8 10 13 14]
-            free=false(1,count);
-            free(4:lastFree)=true;
-            if lastFree==10
-                weights(9:10)=weights(8)*weights(4:5);
-            end
-            mapping=initial.OutputFcn;
-            mapping.LinearFcn.InputProjection=eye(count);
-            mapping.LinearFcn.Value=weights;
-            mapping.LinearFcn.Free=free;
-            mapping.Offset.Value=0;
-            mapping.Offset.Free=false;
-            initial.OutputFcn=mapping;
+        options.OutputWeight=diag(1./outputScales.^2);
+        stages=[8 10 13 14];
+        if useVoltage, stages=[stages angleCount]; end
+        for lastFree=stages
+            free=false(1,angleCount);free(4:lastFree)=true;
+            if lastFree==10, weights(9:10)=weights(8)*weights(4:5); end
+            mappings=initial.OutputFcn;
+            mappings(1).LinearFcn.InputProjection=eye(angleCount);
+            mappings(1).LinearFcn.Value=weights;
+            mappings(1).LinearFcn.Free=free;
+            mappings(1).Offset.Value=0;
+            mappings(1).Offset.Free=false;
+            initial.OutputFcn=mappings;
             initial=nlarx(data,initial,options);
-            weights=initial.OutputFcn.LinearFcn.Value;
+            weights=initial.OutputFcn(1).LinearFcn.Value;
         end
         model=initial;
+        modelData.InputOutputDelaySamples=delays;
+        modelData.VoltageDependent=useVoltage;
         model.UserData=modelData;
         model.Notes={'Fixed motor-off kinematics, damping and gravity; calibrated thrust-weighted powered interactions.'; ...
-            'Bounded angle/rate interactions and motor/damping memory; eleven fitted coefficients.'};
+            'Joint angle/current model; measured bus voltage enters fitted corrections with identified path delays.'};
         end
 
         function thrust = thrust_values(command,thrustMap)

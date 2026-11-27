@@ -2,7 +2,15 @@
 
 The INA226 logs `busVoltageVolts` (V) and `currentMilliamps` (mA) alongside the applied ESC command and angle on each configured sampling tick. The thrust stand inherits the same electrical configuration from `firmware/plants/aeropendulum/config.json` (SDA 21, SCL 22, address `0x40`, 8 A, 0.01 ohm shunt). Both use continuous 1100 microsecond bus/shunt conversions with 16-sample averaging. Electrical registers update about every 35.2 ms even though telemetry is currently logged at 200 Hz; repeated values are expected, and sequential register reads are not simultaneous ADC conversions.
 
-Open-loop packets contain filtered pitch first, raw diagnostic pitch second, then averaged bus voltage and current. Electrical channels are saved in the existing raw-run `y` matrix using the configured output names and marked diagnostic so they do not become angle-model fitting targets or operational response checks. Invalid INA226 reads stop the ESC. Rebuild/upload firmware and use the current MATLAB configuration together; existing angle-only captures do not contain electrical measurements and must not be treated as paired electrical evidence.
+Open-loop packets contain filtered pitch first, raw diagnostic pitch second, then averaged bus voltage and current. Electrical channels are saved in the existing raw-run `y` matrix using the configured output names. Bus voltage is marked `disturbance` and current `auxiliary`; both are filtered measurements. These roles keep them outside primary angle response/protection checks while admitting them to the explicit joint identification dataset. Raw pitch remains `diagnostic` and is excluded from all fitting datasets. Invalid INA226 reads stop the ESC. Rebuild/upload firmware and use the current MATLAB configuration together; existing angle-only captures do not contain electrical measurements and must not be treated as paired electrical evidence.
+
+The existing identification workflow now builds one dataset directly in the shared acquirer: commanded actuator channels plus configured `disturbance` channels are model inputs; primary filtered responses plus `auxiliary` channels are model outputs. `diagnostic` channels never enter fitting data. Aeropendulum preparation changes only the command/angle origins; bus voltage and current keep their physical units.
+
+The existing bounded physics NLARX model and candidate search fit angle/current together from command/voltage. Native regressor usage keeps the angle's passive-mechanics coefficients fixed and gives current its own dynamic equation. Voltage-independent and voltage-dependent candidates share the same inputs/outputs, checkpoints, validation and held-out test path. Their input/output delay matrices come from the shared measured-delay search. No separate electrical pipeline, model file or sensor lag compensation is used.
+
+All channels are fitted at the logging sample rate; an angle-only bandwidth estimate is not used to decimate current or voltage. Training-derived voltage scaling and per-output loss weights are stored with the model; predictions remain in physical units. `best_model`, `modelFit`, `identification` and `fittingData` remain in `data/aeropendulum_open_loop.mat`. The current model is a predicted output, not a future measured input supplied during simulation. Existing closed-loop firmware must be regenerated/adapted before deploying this new two-input/two-output model; this identification change does not upload a controller.
+
+A model input without resolved recorded variation fails before order discovery, and the shared joint-input richness checks must pass before fitting. Both outputs must pass validation and held-out test thresholds. Missing captures fail explicitly; no substituted electrical data or voltage law is generated. Predicted performance remains limited to recorded excitation and supply conditions.
 
 Closed-loop telemetry uses CLA2: uint32 microsecond timestamp, uint16 applied ESC command, then float32 filtered elevation (rad), bus voltage (V) and current (mA), all little endian (18 bytes). The updated angle-reference client displays voltage/current and saves the timestamped capture in `data/aeropendulum_closed_loop.mat`, including partial captures on stream failure. The controller continues to use filtered angle; electrical measurements provide recorded context for assessing supply-dependent thrust before changing the model.
 
@@ -251,42 +259,37 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    Output validation remains separate. The discovered linear order guides
    nonlinear candidate complexity over the captured range. Experiment coverage must be established from measured responses
    for both APRBS and chirp excitation.
-5. Models: fit one bounded physics-informed native `idnlarx` structure, with
-   only the startup-fit delay confidence interval quantized to the fitting sample
-   time. There is no automatic delay expansion or structure search.
-   The shared sample-rate audit determines an integer decimation factor, retaining
-   at least its recommended identification rate. Filtered angles are anti-aliased
-   with `resample`; commands retain their actual sampled calibration values.
-   Original 200 Hz records remain archived unchanged.
+5. Models: use the existing bounded physics-informed native `idnlarx` path to
+   fit filtered angle and current together from command and measured voltage.
+   Voltage-independent and voltage-aware candidates share one dataset contract,
+   checkpoint search, validation and held-out test path. The shared measured-delay
+   search supplies both common-delay and input/output-specific delay matrices.
+   All channels retain the logging rate; angle-only bandwidth does not determine
+   an electrical-channel decimation factor.
 
-   The arm recurrence fixes kinematics, damping and sine gravity from accepted
-   motor-off ringdowns. Fourteen nonlinear regressors feed `idLinear`, with eleven
-   free coefficients and zero output bias. Powered terms describe directional
-   thrust-dependent damping, angular torque, motor/damping memory, and bounded
-   angle/rate interactions (including squared bounded rate). All powered terms
-   vanish at zero calibrated thrust. Training-only angle/rate scales are embedded
-   in the saved regressors. These terms approximate powered behavior; they do not
-   establish global physical validity.
+   The arm recurrence retains fixed kinematics, damping and sine gravity from
+   accepted motor-off ringdowns. Its existing powered damping, torque, memory and
+   bounded angle/rate terms remain, with an additional fitted voltage correction.
+   Current has its own autoregressive equation with calibrated command and voltage
+   regressors. Voltage coefficients are fixed to zero in the baseline candidates.
+   Native regressor usage keeps the two output equations separate; loss weighting
+   uses training output scales. Predictions keep their physical units.
 
-   The accepted static thrust PCHIP calibration is embedded in the model. Actual
-   recorded commands are range-checked before estimation; internal numerical
-   derivative probes evaluate the smooth map directly. Arm-motion deadzone
-   estimates guide acquisition but do not create duplicate fitting scenarios.
-   Least-squares initialization is followed by simulation-focused continuation:
-   motor terms, damping memory, bounded interactions, then squared bounded rate.
-   Each stage uses `maximumFitIterations`; no temporary model seed is required.
+   The accepted static thrust PCHIP remains embedded in the model and recorded
+   commands are range-checked. Simulation-focused continuation retains the
+   existing mechanical parameter constraints. Voltage centering/scaling and
+   angle/rate scales are learned from training only. These fitted corrections do
+   not establish behavior outside the recorded command, voltage or frequency range.
 
-   Every validation run must meet `minimumValidationFitPercent` (70%). The chosen
-   model is also simulated and interpolated onto original measurement timestamps;
-   every original-rate validation score must pass the same limit. Only the final
-   fractional output interval is linearly extended. The command map is never
-   extrapolated for actual records. Original-rate validation and saved-test scores
-   are archived alongside fitting-rate diagnostics. Test records do not fit
-   coefficients or select workflow candidates. However, the existing saved test
-   set was examined repeatedly during model development: it is development
-   evidence, and fresh independent captures are required for confirmation.
-6. Model-family uncertainty is reported unavailable because only one family is
-   fitted. A single model cannot establish between-family spread.
+   Every validation run and both predicted outputs must meet
+   `minimumValidationFitPercent`. The selected model must also pass the held-out
+   test threshold. Test captures do not fit coefficients or select candidates.
+   No interpolation or alternate electrical artifact is used; the selected model
+   and its measured delay evidence are saved in the main open-loop artifact.
+6. Voltage-independent and voltage-dependent finalists are reported through the
+   existing nonlinear comparison. Their comparison is predictive evidence within
+   the captured supply conditions, not a causal voltage law or a formal uncertainty
+   bound. Fresh independent captures are required for confirmation.
 
 The main artifact in `data/` is `aeropendulum_open_loop.mat`. It includes settings,
 raw data and analysis. Model outputs follow the DC motor names: `modelFit`,

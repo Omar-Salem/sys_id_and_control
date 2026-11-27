@@ -33,6 +33,17 @@ classdef InputDelaySearch
             'SettlingTimeSeconds', dynamics.SettlingTime);
         end
 
+        function matrices = channel_candidates(evidence)
+        estimates=evidence.TrainingDelaySamples;
+        ny=size(estimates,2);nu=size(estimates,3);
+        rows=reshape(estimates,size(estimates,1),ny*nu);
+        rows=unique([rows;repmat(evidence.Samples(:),1,ny*nu)],'rows');
+        matrices=cell(size(rows,1),1);
+        for index=1:size(rows,1)
+            matrices{index}=reshape(rows(index,:),ny,nu);
+        end
+        end
+
         function samples = from_dynamics(dynamics, sampleTimeSeconds)
         validateattributes(sampleTimeSeconds, {'numeric'}, {'scalar','finite','positive'});
         lower = dynamics.InputDelayLowerConfidence;

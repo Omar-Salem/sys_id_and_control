@@ -5,6 +5,17 @@ classdef DataRichnessAnalysis
         validation = identification.Validation;
         extrapolation = identification.Extrapolation;
 
+        inputs=cell(numel(training.ExperimentName),1);
+        for index=1:numel(inputs)
+            experiment=getexp(training,index);
+            inputs{index}=experiment.InputData;
+        end
+        input=vertcat(inputs{:});
+        inputScales=std(input,0,1);
+        resolved=inputScales>sqrt(eps)*max(1,max(abs(input),[],1));
+        assert(all(resolved),'SYSID:UnresolvedModelInput', ...
+            'Recorded model inputs lack resolved variation: %s. Acquire sufficient excitation before fitting.', ...
+            strjoin(string(training.InputName(~resolved)),', '));
         order = obj.discover_order(training);
         requiredOrder = 2 * max(order.CandidateOrders);
         [checkTable, diagnosisTable] = obj.check_data_sets( ...

@@ -12,9 +12,15 @@ classdef AeropendulumIdentificationDataset
         validateattributes(baselineAngle, {'numeric'}, {'scalar', 'finite'});
         for index = 1:numel(identification.DataSets)
             data = identification.DataSets(index).IdData;
-            data=IdentificationDataset.normalize(data,baselineCommand,baselineAngle,@(y) unwrap(double(y)));
-            data.InputName = {'escPulseWidthAboveMotorOff'};
-            data.OutputName = {'angleFromHanging'};
+            assert(numel(data.InputName)==2 && numel(data.OutputName)==2, ...
+                'Aeropendulum:IdentificationChannelContract', ...
+                'Acquire command/voltage inputs and filtered angle/current outputs through the shared workflow.');
+            data.InputData=cellfun(@(u)[double(u(:,1))-baselineCommand,double(u(:,2))], ...
+                data.InputData,'UniformOutput',false);
+            data.OutputData=cellfun(@(y)[unwrap(double(y(:,1)))-baselineAngle,double(y(:,2))], ...
+                data.OutputData,'UniformOutput',false);
+            data.InputName = {'escPulseWidthAboveMotorOff','busVoltageVolts'};
+            data.OutputName = {'angleFromHanging','currentMilliamps'};
             identification.DataSets(index).IdData = data;
             identification.DataSets(index).InputSamples = data.InputData;
             identification.DataSets(index).OutputSamples = data.OutputData;
@@ -29,43 +35,12 @@ classdef AeropendulumIdentificationDataset
         identification.EquilibriumMap = map;
         identification.Coordinates = struct('InputOffsetUs', baselineCommand, ...
             'OutputOffsetRadians', baselineAngle, ...
-            'Description', "Model data is command above motor-off and filtered angle from hanging; RawRuns retains original coordinates.");
+            'Description', "Inputs are command above motor-off and measured bus voltage; outputs are filtered angle from hanging and current. RawRuns retains original coordinates.");
         identification.Coverage = struct( ...
-            'TrainingAngleRangeRadians',IdentificationDataset.output_range(identification.Training), ...
-            'ExcitationTrainingAngleRangeRadians',IdentificationDataset.output_range(identification.ExcitationTraining), ...
-            'ValidationAngleRangeRadians',IdentificationDataset.output_range(identification.Validation), ...
-            'TestAngleRangeRadians',IdentificationDataset.output_range(identification.Test));
-        end
-
-        function prepared=decimate(data,factor)
-        validateattributes(factor,{'numeric'},{'scalar','integer','positive','finite'});
-        output=cellfun(@(y)resample(y,1,factor),data.OutputData,'UniformOutput',false);
-        input=cellfun(@(u)u(1:factor:end,:),data.InputData,'UniformOutput',false);
-        first=getexp(data,1);
-        prepared=iddata(output,input,first.Ts*factor);
-        prepared.InputName=data.InputName;prepared.OutputName=data.OutputName;
-        prepared.InputUnit=data.InputUnit;prepared.OutputUnit=data.OutputUnit;
-        prepared.ExperimentName=data.ExperimentName;prepared.TimeUnit=data.TimeUnit;
-        end
-
-        function [prediction,fitPercent]=replay_original_rate(model,original,prepared)
-        output=cell(size(original.OutputData));fitPercent=zeros(1,numel(output));
-        for experiment=1:numel(output)
-            measured=getexp(original,experiment);fitting=getexp(prepared,experiment);
-            simulated=compare(fitting,model,Inf,compareOptions('InitialCondition','z'));
-            time=(0:size(measured.OutputData,1)-1).'*measured.Ts;
-            modelTime=(0:size(simulated.OutputData,1)-1).'*simulated.Ts;
-            % Extend only the final partial output interval, never the command map.
-            output{experiment}=interp1(modelTime,simulated.OutputData,time,'linear','extrap');
-            fitPercent(experiment)=100*(1-norm(measured.OutputData-output{experiment})/ ...
-                norm(measured.OutputData-mean(measured.OutputData)));
-        end
-        first=getexp(original,1);
-        prediction=iddata(output,original.InputData,first.Ts);
-        prediction.InputName=original.InputName;prediction.OutputName=original.OutputName;
-        prediction.InputUnit=original.InputUnit;prediction.OutputUnit=original.OutputUnit;
-        prediction.TimeUnit=original.TimeUnit;
-        prediction.ExperimentName=original.ExperimentName;
+            'TrainingAngleRangeRadians',IdentificationDataset.output_range(identification.Training(:,1,:)), ...
+            'ExcitationTrainingAngleRangeRadians',IdentificationDataset.output_range(identification.ExcitationTraining(:,1,:)), ...
+            'ValidationAngleRangeRadians',IdentificationDataset.output_range(identification.Validation(:,1,:)), ...
+            'TestAngleRangeRadians',IdentificationDataset.output_range(identification.Test(:,1,:)));
         end
 
         function record_capture(path,rawRun)

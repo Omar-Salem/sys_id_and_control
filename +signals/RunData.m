@@ -27,6 +27,14 @@ classdef RunData
         output = outputMatrix(:, 1);
         end
 
+        function inputs = model_inputs(rawRun,cfg)
+        inputs=[double(rawRun.u),double(rawRun.y(:,config.SignalConfig.disturbance_indices(cfg)))];
+        end
+
+        function outputs = model_outputs(rawRun,cfg)
+        outputs=double(rawRun.y(:,config.SignalConfig.model_output_indices(cfg)));
+        end
+
         function output = operational_outputs(rawRun, cfg)
         outputMatrix = rawRun.y;
         if isvector(outputMatrix)

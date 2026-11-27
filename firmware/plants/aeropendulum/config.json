@@ -38,12 +38,12 @@
     {
       "name": "busVoltageVolts",
       "units": "V",
-      "signalType": "diagnostic"
+      "signalType": "disturbance"
     },
     {
       "name": "currentMilliamps",
       "units": "mA",
-      "signalType": "diagnostic"
+      "signalType": "auxiliary"
     }
   ],
   "ina226": {

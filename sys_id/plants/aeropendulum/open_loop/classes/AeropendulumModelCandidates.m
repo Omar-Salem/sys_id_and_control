@@ -1,10 +1,10 @@
 classdef AeropendulumModelCandidates
     % Plant-specific model structures and fitting-source identity.
     methods (Static)
-        function specifications = candidates(settings, delaySamples, modelData)
+        function specifications = candidates(settings, delayMatrices, modelData)
         arguments
             settings
-            delaySamples (1, :) double {mustBeFinite, mustBeInteger, mustBeNonnegative}
+            delayMatrices cell
             modelData struct
         end
         validateattributes(modelData.CommandSpanUs, {'numeric'}, {'scalar','finite','positive'});
@@ -14,15 +14,26 @@ classdef AeropendulumModelCandidates
         arxOptions = nlarxOptions('Display', 'off', 'Focus', 'simulation');
         arxOptions.SearchOptions.MaxIterations = settings.maximumFitIterations;
         specifications = struct('Name', {}, 'Family', {}, 'InputDelaySamples', {}, 'Fit', {});
-        % The calibrated thrust map supplies motor-off behavior directly.
-        for delay=unique(delaySamples)
-            specifications(end+1)=struct( ...
-                'Name',"Bounded physics-informed NLARX delay "+delay, ...
-                'Family',"physics-nlarx", ...
-                'InputDelaySamples',delay, ...
-                'Fit',@(data) AeropendulumPhysicsNlarx.fit_bounded( ...
-                    data,delay,modelData,arxOptions)); %#ok<AGROW>
+        % Compare the voltage-independent baseline and voltage-aware model in the same search.
+        for index=1:numel(delayMatrices)
+            delays=delayMatrices{index};
+            validateattributes(delays,{'numeric'},{'size',[2 2],'finite','integer','nonnegative'});
+            for useVoltage=[false true]
+                family="physics-nlarx-command";
+                paths=delays;
+                if useVoltage
+                    family="physics-nlarx-voltage";
+                else
+                    paths(:,2)=0;
+                end
+                specifications(end+1)=struct('Name',family+" path delays "+mat2str(paths), ...
+                    'Family',family,'InputDelaySamples',max(paths(:)), ...
+                    'Fit',@(data) AeropendulumPhysicsNlarx.fit_bounded( ...
+                        data,paths,modelData,arxOptions,useVoltage)); %#ok<AGROW>
+            end
         end
+        [~,uniqueIndices]=unique(string({specifications.Name}),'stable');
+        specifications=specifications(uniqueIndices);
         end
     end
     methods (Static)

@@ -20,6 +20,8 @@ classdef ThrustStandCalibrationAcquisition
         record.SweepCommandLevels=record.CommandLevels;
         record.SweepThrustGrams=record.ThrustGrams;
         record.SweepUncertaintyGrams=record.UncertaintyGrams;
+        record.SweepBusVoltageVolts=record.BusVoltageVolts;
+        record.SweepCurrentMilliamps=record.CurrentMilliamps;
         record.Cycles=cell(cycles,1);
         levelsPerCycle=numel(cycleCommands);
         for cycle=1:cycles
@@ -30,6 +32,8 @@ classdef ThrustStandCalibrationAcquisition
         end
         record.CommandLevels=commands;
         record.ThrustGrams=zeros(size(commands));
+        record.BusVoltageVolts=nan(size(commands));
+        record.CurrentMilliamps=nan(size(commands));
         record.UncertaintyGrams=zeros(size(commands));
         record.RepeatabilityStdGrams=zeros(size(commands));
         record.DirectionDifferenceGrams=nan(size(commands));
@@ -39,6 +43,11 @@ classdef ThrustStandCalibrationAcquisition
             values=record.SweepThrustGrams(selected);
             centre=mean(values);
             record.ThrustGrams(level)=centre;
+            measured=record.PairedReadings.EscPulseWidthUs==commands(level);
+            assert(any(measured),'ThrustMap:MissingElectricalCapture', ...
+                'Every calibrated command needs a real paired thrust/electrical reading.');
+            record.BusVoltageVolts(level)=mean(record.PairedReadings.BusVoltageVolts(measured));
+            record.CurrentMilliamps(level)=mean(record.PairedReadings.CurrentMilliamps(measured));
             % Envelope retains resolution and observed variability rather than shrinking with repeats.
             record.UncertaintyGrams(level)=max(abs(values-centre)+record.SweepUncertaintyGrams(selected));
             record.RepeatabilityStdGrams(level)=std(values);
@@ -73,7 +82,9 @@ classdef ThrustStandCalibrationAcquisition
         validateattributes(off,{'numeric'},{'scalar','finite','<=',min(commands)});
         result=struct('Config',cfg,'CommandLevels',commands,'ScaleResolutionGrams',resolutionGrams, ...
             'Attempts',{{}},'ThrustGrams',nan(size(commands)), ...
-            'UncertaintyGrams',nan(size(commands)),'Passed',false, ...
+            'UncertaintyGrams',nan(size(commands)), ...
+            'BusVoltageVolts',nan(size(commands)),'CurrentMilliamps',nan(size(commands)), ...
+            'Passed',false, ...
             'MotorOffCommand',off,'ReferenceCommandUs',NaN,'ReferenceThrustGrams',NaN, ...
             'ReferenceUncertaintyGrams',NaN,'ReferenceChecks',{{}});
         cleanup=onCleanup(@() finish_acquisition(io));
@@ -94,12 +105,16 @@ classdef ThrustStandCalibrationAcquisition
             fprintf('Level %d/%d, %.0f us.\n',level,numel(commands),commands(level));
             io.SetCommand(commands(level));
             io.Wait(settlingSeconds);
+            settledAtSeconds=io.Clock();
+            record.SettledAtSeconds=settledAtSeconds;
             record.ReadingsGrams=io.ReadReading(sprintf('%.0f us settled thrust (g)',commands(level)));
             record.ReadingTimesSeconds=io.Clock();
             electrical=io.ReadTelemetry();
-            record.ElectricalSampleIndex=height(electrical);
-            record.BusVoltageVolts=electrical.BusVoltageVolts(end);
-            record.CurrentMilliamps=electrical.CurrentMilliamps(end);
+            record.Electrical=ThrustStandCalibrationAcquisition.settled_electrical_summary( ...
+                electrical,commands(level),settledAtSeconds,record.ReadingTimesSeconds, ...
+                cfg.mcu.sampleRateHz);
+            record.BusVoltageVolts=record.Electrical.BusVoltageVolts;
+            record.CurrentMilliamps=record.Electrical.CurrentMilliamps;
             fprintf('Settled reading context: %.2f V, %.1f mA.\n', ...
                 record.BusVoltageVolts,record.CurrentMilliamps);
             update_record();
@@ -118,6 +133,8 @@ classdef ThrustStandCalibrationAcquisition
             record.Accepted=accepted;record.Reason=reason;
             update_record();
             if accepted
+                result.BusVoltageVolts(level)=record.BusVoltageVolts;
+                result.CurrentMilliamps(level)=record.CurrentMilliamps;
                 resolvedThrust=centre;
                 if centre<=uncertainty, resolvedThrust=0; end
                 result.ThrustGrams(level)=resolvedThrust;
@@ -158,6 +175,7 @@ classdef ThrustStandCalibrationAcquisition
 
             function persist()
                 result.ElectricalTelemetry=io.ReadTelemetry();
+                result.PairedReadings=ThrustStandCalibrationAcquisition.paired_readings(result.Attempts);
                 acquisitionRecord=result;
                 save(path,'acquisitionRecord','-v7.3');
             end
@@ -173,6 +191,46 @@ classdef ThrustStandCalibrationAcquisition
                 result.Attempts{recordIndex}=record;
                 persist();
             end
+        end
+
+        function summary = settled_electrical_summary(telemetry,command,settledAt,enteredAt,sampleRate)
+        eligible=find(telemetry.ReceivedAtSeconds<=enteredAt & ...
+            telemetry.ReceivedAtSeconds>=settledAt);
+        assert(~isempty(eligible),'ThrustMap:MissingSettledElectricalCapture', ...
+            'No recorded electrical samples followed the settling dwell.');
+        selected=eligible;
+        assert(numel(selected)>=2,'ThrustMap:MissingSettledElectricalCapture', ...
+            'A settled electrical window is required for every entered thrust reading.');
+        values=telemetry(selected,:);
+        assert(all(values.EscPulseWidthUs==command),'ThrustMap:ElectricalCommandMismatch', ...
+            'The electrical window contains a different applied ESC command.');
+        period=1/sampleRate;
+        assert(all(diff(values.TimeSeconds)<=2*period), ...
+            'ThrustMap:IncompleteSettledElectricalWindow', ...
+            'The settled electrical window is incomplete or contains a sampling gap.');
+        assert(all(isfinite(values{:,{'BusVoltageVolts','CurrentMilliamps'}}),'all'), ...
+            'ThrustMap:InvalidElectricalCapture','Electrical readings must be finite.');
+        % The logged channels already contain the sensor's filtered measurements.
+        summary=struct('FirstSampleIndex',selected(1),'LastSampleIndex',selected(end), ...
+            'WindowStartSeconds',values.TimeSeconds(1),'WindowEndSeconds',values.TimeSeconds(end), ...
+            'SampleCount',height(values),'BusVoltageVolts',mean(values.BusVoltageVolts), ...
+            'CurrentMilliamps',mean(values.CurrentMilliamps), ...
+            'BusVoltageStdVolts',std(values.BusVoltageVolts), ...
+            'CurrentStdMilliamps',std(values.CurrentMilliamps));
+        end
+
+        function readings = paired_readings(attempts)
+        rows=cell(0,1);
+        for index=1:numel(attempts)
+            reading=attempts{index};
+            if ~reading.Accepted, continue; end
+            rows{end+1,1}=table(reading.CommandUs,reading.ReadingsGrams, ...
+                reading.BusVoltageVolts,reading.CurrentMilliamps,reading.ReadingTimesSeconds, ...
+                reading.Electrical.FirstSampleIndex,reading.Electrical.LastSampleIndex, ...
+                'VariableNames',{'EscPulseWidthUs','ThrustGrams','BusVoltageVolts', ...
+                'CurrentMilliamps','ReadingTimeSeconds','FirstElectricalSample','LastElectricalSample'}); %#ok<AGROW>
+        end
+        readings=vertcat(rows{:});
         end
 
         function [passed,centre,uncertainty,reason] = assess_level(record,resolution)

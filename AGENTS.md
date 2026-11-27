@@ -1,6 +1,8 @@
 # Repository instructions
 
 - Before proposing architecture, declaring a gap, or changing behavior, inspect the current implementation and its callers. Verify what already exists, cite the relevant code when explaining findings, and reuse it before proposing new machinery. Do not infer missing behavior from conversation history alone.
+- Extend the active end-to-end workflow for the requested behavior; do not create a parallel pipeline, sidecar model, alternate artifact, or plant-specific orchestration to avoid updating the existing contract and its callers. Do not substitute another model family to avoid extending the active one. Trace acquisition, dataset preparation, fitting, validation and consumers before implementing; remove superseded paths in the same change.
+- Do not add configuration fields or extra waits for implementation convenience. Reuse existing timing, events and plant parameters unless a new independent requirement demonstrably needs another setting.
 - Stick to what the user explicitly asks for. Do not expand scope, add features, or make unrelated changes on your own.
 - Classes under `sys_id/open_loop` must not contain plant-specific logic. Keep plant-specific behavior under the corresponding plant directory.
 - Never use `isfield` or `nargin`.
