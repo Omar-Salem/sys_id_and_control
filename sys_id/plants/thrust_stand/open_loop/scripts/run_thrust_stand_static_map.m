@@ -135,8 +135,8 @@ commandLevels = unique(commandLevels, "stable");
 end
 
 function record = acquire_manual_thrust_readings(cfg,commands,lower,upper,plantRoot,resolution)
-tcpClient=open_thrust_stand_command_client(cfg.mcu,lower,upper);
-cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower));
+tcpClient=ThrustStandClient(cfg.mcu,lower,upper);
+cleanup=onCleanup(@() tcpClient.close());
 io=manual_scale_io(tcpClient);
 path=fullfile(plantRoot,'static_thrust_map_acquisition.mat');
 record=ThrustStandCalibrationAcquisition.run_cycles(commands,resolution,io,path,cfg);
@@ -146,17 +146,17 @@ save(path,'acquisitionRecord','-v7.3');
 end
 
 function result = verify_manual_thrust_map(cfg,calibration,fit,lower,upper,plantRoot,resolution)
-tcpClient=open_thrust_stand_command_client(cfg.mcu,lower,upper);
-cleanup=onCleanup(@() close_thrust_stand_command_client(tcpClient,lower));
+tcpClient=ThrustStandClient(cfg.mcu,lower,upper);
+cleanup=onCleanup(@() tcpClient.close());
 io=manual_scale_io(tcpClient);
 path=fullfile(plantRoot,'static_thrust_map_verification.mat');
 result=ThrustStandMapVerification.run(calibration,fit,resolution,io,path,cfg);
 end
 
 function io = manual_scale_io(tcpClient)
-started=tic;
-io=struct('SetCommand',@(command) send_esc_command(tcpClient,command), ...
-    'ReadReading',@read_scale_reading,'Wait',@pause,'Clock',@() toc(started));
+io=struct('SetCommand',@(command) tcpClient.setCommand(command), ...
+    'ReadReading',@read_scale_reading,'Wait',@pause,'Clock',@() tcpClient.readingTime(), ...
+    'ReadTelemetry',@() tcpClient.readTelemetry());
 end
 
 function value = read_scale_reading(prompt)
@@ -168,78 +168,6 @@ while true
     value=str2double(response);
     if isscalar(value) && isfinite(value), return; end
     fprintf('Enter one finite scale reading in grams.\n');
-end
-end
-
-function tcpClient = open_thrust_stand_command_client( ...
-        mcu, configuredLowerLimit, configuredUpperLimit)
-handshakeTimeoutSeconds = min(mcu.timeoutSeconds, 2);
-tcpClient = tcpclient( ...
-    char(mcu.host), ...
-    mcu.port, ...
-    "Timeout", ...
-    handshakeTimeoutSeconds);
-try
-    write(tcpClient, uint8('TSC3'), "uint8");
-    response = uint8(read(tcpClient, 8, "uint8"));
-catch connectionError
-    clear tcpClient
-    error("SYSID:ThrustStandHandshakeFailed", ...
-        "No thrust-stand command handshake was received. Upload the current thrust-stand firmware. Details: %s", ...
-        connectionError.message);
-end
-
-responseBytes = response(:).';
-expectedHandshake = uint8('TSA3');
-if ~isequal(responseBytes(1:4), expectedHandshake)
-    clear tcpClient
-    error("SYSID:ThrustStandHandshakeFailed", ...
-        "Expected a TSA3 handshake but received bytes %s. Rebuild and upload the current thrust-stand firmware.", ...
-        mat2str(responseBytes(1:4)));
-end
-
-firmwareLowerLimit = double(responseBytes(5)) + ...
-    256 * double(responseBytes(6));
-firmwareUpperLimit = double(responseBytes(7)) + ...
-    256 * double(responseBytes(8));
-if firmwareLowerLimit ~= configuredLowerLimit || ...
-        firmwareUpperLimit ~= configuredUpperLimit
-    clear tcpClient
-    error("SYSID:ThrustStandLimitMismatch", ...
-        "MATLAB is configured for ESC limits %.0f–%.0f us, but the " + ...
-        "connected firmware uses %.0f–%.0f us. Upload firmware built " + ...
-        "from the current thrust-stand config.json.", ...
-        configuredLowerLimit, configuredUpperLimit, ...
-        firmwareLowerLimit, firmwareUpperLimit);
-end
-
-tcpClient.Timeout = mcu.timeoutSeconds;
-end
-
-function send_esc_command(tcpClient, command)
-write(tcpClient, uint16(command), "uint16");
-acknowledgement = read(tcpClient, 1, "uint8");
-measurements = read(tcpClient, 2, "single");
-assert(numel(measurements) == 2 && all(isfinite(measurements)), ...
-    'SYSID:ThrustStandInvalidMeasurements', ...
-    'Expected finite INA226 current and shunt-voltage measurements.');
-if acknowledgement == 1
-    fprintf('INA226: current %.1f mA, shunt voltage %.2f mV (command acknowledgement).\n', ...
-        measurements(1), measurements(2));
-    return
-end
-
-error("SYSID:ThrustStandCommandRejected", ...
-    "The thrust stand rejected the %.0f us ESC command.", command);
-end
-
-function close_thrust_stand_command_client(tcpClient, minimumCommand)
-try
-    send_esc_command(tcpClient, minimumCommand);
-catch stopError
-    warning("SYSID:ThrustStandStopCommandFailed", ...
-        "Could not send the minimum ESC command before disconnecting: %s", ...
-        stopError.message);
 end
 end
 

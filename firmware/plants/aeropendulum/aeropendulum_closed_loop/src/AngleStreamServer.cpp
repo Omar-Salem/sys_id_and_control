@@ -177,12 +177,8 @@ bool AngleStreamServer::writeErrorHeader(
 
 size_t AngleStreamServer::serializeSample(
     uint8_t* buffer,
-    float angleRadians) const {
-  size_t offset = 0;
-
-  writeValue(buffer, offset, angleRadians);
-
-  return offset;
+    const AngleController::Sample& sample) const {
+  return ResultSampleCodec<AngleController::Sample>::serializeResult(buffer, sample);
 }
 
 bool AngleStreamServer::sendRunSamples(WiFiClient& client) {
@@ -201,12 +197,12 @@ bool AngleStreamServer::sendRunSamples(WiFiClient& client) {
       return false;
     }
 
-    float angleRadians = 0.0f;
-    if (!angleController->readAngle(angleRadians)) {
+    AngleController::Sample sample{};
+    if (!angleController->readSample(sample)) {
       angleController->stop();
       return false;
     }
-    const size_t byteCount = serializeSample(writeBuffer, angleRadians);
+    const size_t byteCount = serializeSample(writeBuffer, sample);
 
     if (!writeExactly(client, writeBuffer, byteCount)) {
       angleController->stop();

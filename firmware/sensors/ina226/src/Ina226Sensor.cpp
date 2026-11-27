@@ -1,6 +1,7 @@
 #include "Ina226Sensor.h"
 
 #include <Wire.h>
+#include <math.h>
 
 Ina226Sensor::Ina226Sensor(Ina226SensorConfig newConfig)
     : config(newConfig), sensor(newConfig.i2cAddress) {}
@@ -13,21 +14,17 @@ bool Ina226Sensor::begin() {
                                 config.shuntResistanceOhms) != INA226_ERR_NONE) {
     return false;
   }
-  return sensor.setAverage(INA226_16_SAMPLES);
+  return sensor.setBusVoltageConversionTime(INA226_1100_us) &&
+    sensor.setShuntVoltageConversionTime(INA226_1100_us) &&
+    sensor.setAverage(INA226_16_SAMPLES) && sensor.setModeShuntBusContinuous();
 }
 
 float Ina226Sensor::readBusVoltageVolts() {
-  return sensor.getBusVoltage();
-}
-
-float Ina226Sensor::readShuntVoltageMillivolts() {
-  return sensor.getShuntVoltage_mV();
+  const float voltage = sensor.getBusVoltage();
+  return sensor.getLastError() == 0 ? voltage : NAN;
 }
 
 float Ina226Sensor::readCurrentMilliamps() {
-  return sensor.getCurrent_mA();
-}
-
-float Ina226Sensor::readPowerMilliwatts() {
-  return sensor.getPower_mW();
+  const float current = sensor.getCurrent_mA();
+  return sensor.getLastError() == 0 ? current : NAN;
 }

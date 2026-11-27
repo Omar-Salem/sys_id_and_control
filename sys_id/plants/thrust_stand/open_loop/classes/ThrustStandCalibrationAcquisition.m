@@ -1,5 +1,5 @@
 classdef ThrustStandCalibrationAcquisition
-    % Manual scale acquisition; callbacks allow deterministic hardware-free tests.
+    % Manual scale acquisition with a continuous electrical hardware capture.
     properties (Constant)
         ResolutionToleranceMultiples = 2
     end
@@ -71,12 +71,12 @@ classdef ThrustStandCalibrationAcquisition
         off=options.MotorOffCommand;
         if isnan(off), off=min(commands); end
         validateattributes(off,{'numeric'},{'scalar','finite','<=',min(commands)});
-        cleanup=onCleanup(@() io.SetCommand(off));
         result=struct('Config',cfg,'CommandLevels',commands,'ScaleResolutionGrams',resolutionGrams, ...
             'Attempts',{{}},'ThrustGrams',nan(size(commands)), ...
             'UncertaintyGrams',nan(size(commands)),'Passed',false, ...
             'MotorOffCommand',off,'ReferenceCommandUs',NaN,'ReferenceThrustGrams',NaN, ...
             'ReferenceUncertaintyGrams',NaN,'ReferenceChecks',{{}});
+        cleanup=onCleanup(@() finish_acquisition(io));
         persist();
         for level=1:numel(commands)
             if level>1 && commands(level)<commands(level-1) && result.ThrustGrams(level-1)==0
@@ -96,6 +96,12 @@ classdef ThrustStandCalibrationAcquisition
             io.Wait(settlingSeconds);
             record.ReadingsGrams=io.ReadReading(sprintf('%.0f us settled thrust (g)',commands(level)));
             record.ReadingTimesSeconds=io.Clock();
+            electrical=io.ReadTelemetry();
+            record.ElectricalSampleIndex=height(electrical);
+            record.BusVoltageVolts=electrical.BusVoltageVolts(end);
+            record.CurrentMilliamps=electrical.CurrentMilliamps(end);
+            fprintf('Settled reading context: %.2f V, %.1f mA.\n', ...
+                record.BusVoltageVolts,record.CurrentMilliamps);
             update_record();
             [accepted,centre,uncertainty,reason]=ThrustStandCalibrationAcquisition.assess_level(record,resolutionGrams);
             record.MedianGrams=centre;
@@ -139,6 +145,8 @@ classdef ThrustStandCalibrationAcquisition
                 'Command %.0f us rejected: %s. Partial readings are saved; the accepted map was not replaced.', ...
                 commands(level),reason);
         end
+        assert(~isempty(io.ReadTelemetry()),'ThrustMap:MissingElectricalCapture', ...
+            'No recorded INA226 telemetry was received.');
         result.Passed=true;
         persist();
         for index=1:numel(result.ReferenceChecks)
@@ -149,8 +157,17 @@ classdef ThrustStandCalibrationAcquisition
         end
 
             function persist()
+                result.ElectricalTelemetry=io.ReadTelemetry();
                 acquisitionRecord=result;
                 save(path,'acquisitionRecord','-v7.3');
+            end
+            function finish_acquisition(acquisitionIo)
+                try
+                    acquisitionIo.SetCommand(off);
+                catch failure
+                    warning('SYSID:ThrustStandStopCommandFailed','%s',failure.message);
+                end
+                persist();
             end
             function update_record()
                 result.Attempts{recordIndex}=record;

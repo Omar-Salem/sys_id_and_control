@@ -1,5 +1,5 @@
 % Command positive elevation from hanging: 0° = hanging, 90° = horizontal.
-% Requires deployed closed-loop firmware implementing the CLA1 schema below.
+% Requires deployed closed-loop firmware implementing the CLA2 schema below.
 scriptRoot = fileparts(mfilename("fullpath"));
 repoRoot = fileparts(fileparts(fileparts(fileparts(scriptRoot))));
 addpath(repoRoot);
@@ -14,86 +14,111 @@ assert(referenceLimitsRadians(2) <= pi/2, "AngleReference:InvalidRange", ...
     "Reference range must stay within 0–90° (0–%.4f rad).", pi/2);
 assert(isfile(fullfile(cfg.closedLoopMCUProject.path, "platformio.ini")), ...
     "AngleReference:MissingFirmwareProject", ...
-    "Aeropendulum closed-loop firmware project is missing at %s. Generate and deploy the controller and a CLA1-compatible runtime first.", ...
+    "Aeropendulum closed-loop firmware project is missing at %s. Generate and deploy the controller and a CLA2-compatible runtime first.", ...
     cfg.closedLoopMCUProject.path);
 
 fprintf("Reference range: 0–%.1f° (0–%.4f rad).\n", ...
     rad2deg(referenceLimitsRadians(2)), referenceLimitsRadians(2));
-[angleRadians, referenceRadians, timeSeconds] = run_session( ...
-    cfg, referenceLimitsRadians, initialReferenceRadians);
+closedLoopRun = run_session( ...
+    cfg, referenceLimitsRadians, initialReferenceRadians, repoRoot);
+angleRadians=closedLoopRun.FilteredAngleRadians;
+referenceRadians=closedLoopRun.ReferenceRadians;
+timeSeconds=closedLoopRun.TimeSeconds;
 fprintf("Received %d filtered angle samples.\n", numel(angleRadians));
 if ~isempty(angleRadians)
     fprintf("Final angle: %.2f° (%.4f rad).\n", rad2deg(angleRadians(end)), angleRadians(end));
 end
 
-function [angleRadians, referenceRadians, timeSeconds] = run_session(cfg, limits, initial)
+function run = run_session(cfg, limits, initial, repoRoot)
 client = tcpclient(char(cfg.mcu.host), cfg.mcu.port, ...
-    Timeout=cfg.mcu.timeoutSeconds);
-% Disconnect on Stop, window close, or error; firmware must stop on disconnect.
-connectionCleanup = onCleanup(@() delete(client));
+    Timeout=cfg.mcu.timeoutSeconds,ByteOrder="little-endian");
+% Timestamp, applied command, filtered angle, averaged bus voltage and current.
+receivedSampleCount=0;
+telemetry=zeros(4096,5);
+references=zeros(4096,1);
+stopReason="User stopped";
+connectionCleanup=onCleanup(@() finish_session(client));
 write(client, build_request(initial), "uint8");
 validate_header(read_exactly(client, 20, cfg.mcu.timeoutSeconds));
-
-[controlFigure, telemetryAxes, angleLine, referenceLine] = ...
-    make_reference_ui(limits, initial);
-angleRadians = zeros(4096, 1);
-referenceRadians = zeros(4096, 1);
-receivedSampleCount = 0;
-lastReference = initial;
-lastReceive = tic;
-lastSend = tic;
-while isgraphics(controlFigure) && ~getappdata(controlFigure, "stopRequested")
-    drawnow;
-    if ~isgraphics(controlFigure), break; end
-    requestedReference = getappdata(controlFigure, "referenceRadians");
-    if abs(requestedReference - lastReference) >= deg2rad(0.1) || toc(lastSend) >= 0.5
-        write(client, typecast(single(requestedReference), "uint8"), "uint8");
-        lastSend = tic;
-        changed = requestedReference ~= lastReference;
-        lastReference = requestedReference;
-        if changed
-            fprintf("Reference: %.2f° (%.4f rad).\n", rad2deg(lastReference), lastReference);
+[controlFigure, telemetryAxes, angleLine, referenceLine] = make_reference_ui(limits, initial);
+lastReference=initial;
+lastReceive=tic;
+lastSend=tic;
+sampleBytes=18;
+try
+    while isgraphics(controlFigure) && ~getappdata(controlFigure,"stopRequested")
+        drawnow;
+        if ~isgraphics(controlFigure), break; end
+        requestedReference=getappdata(controlFigure,"referenceRadians");
+        if abs(requestedReference-lastReference)>=deg2rad(0.1) || toc(lastSend)>=0.5
+            write(client,typecast(single(requestedReference),"uint8"),"uint8");
+            lastSend=tic;
+            lastReference=requestedReference;
         end
+        count=floor(client.NumBytesAvailable/sampleBytes);
+        if count==0
+            assert(toc(lastReceive)<=cfg.mcu.timeoutSeconds, ...
+                "AngleReference:TelemetryTimeout","Sampled telemetry timed out.");
+            pause(0.002);
+            continue
+        end
+        bytes=reshape(uint8(read(client,sampleBytes*count,"uint8")),sampleBytes,count);
+        indices=receivedSampleCount+(1:count);
+        if indices(end)>size(telemetry,1)
+            telemetry(2*indices(end),5)=0;
+            references(2*indices(end),1)=0;
+        end
+        telemetry(indices,1)=double(typecast(reshape(bytes(1:4,:),[],1),'uint32'));
+        telemetry(indices,2)=double(typecast(reshape(bytes(5:6,:),[],1),'uint16'));
+        outputs=reshape(double(typecast(reshape(bytes(7:18,:),[],1),'single')),3,[]).';
+        assert(all(isfinite(outputs),'all'),"AngleReference:InvalidTelemetry", ...
+            "Firmware returned a nonfinite angle, bus voltage or current.");
+        telemetry(indices,3:5)=outputs;
+        references(indices)=lastReference;
+        receivedSampleCount=indices(end);
+        times=telemetry_time_seconds(telemetry(1:receivedSampleCount,1));
+        addpoints(angleLine,times(indices),rad2deg(outputs(:,1)));
+        addpoints(referenceLine,times(indices),repmat(rad2deg(lastReference),count,1));
+        if times(end)>30, xlim(telemetryAxes,[times(end)-30 times(end)]); end
+        title(telemetryAxes,sprintf("Angle %.2f° | Bus %.2f V | Current %.1f mA", ...
+            rad2deg(outputs(end,1)),outputs(end,2),outputs(end,3)));
+        lastReceive=tic;
+        drawnow limitrate;
     end
-    sampleCount = floor(client.NumBytesAvailable / 4);
-    if sampleCount == 0
-        assert(toc(lastReceive) <= cfg.mcu.timeoutSeconds, ...
-            "AngleReference:TelemetryTimeout", "Filtered angle telemetry timed out.");
-        pause(0.002);
-        continue
-    end
-    bytes = uint8(read(client, 4 * sampleCount, "uint8"));
-    samples = double(typecast(bytes(:).', "single")).';
-    assert(all(isfinite(samples)), "AngleReference:InvalidTelemetry", ...
-        "Firmware returned a nonfinite filtered elevation angle.");
-    indices = receivedSampleCount + (1:sampleCount);
-    if indices(end) > numel(angleRadians)
-        capacity = max(indices(end), 2 * numel(angleRadians));
-        angleRadians(capacity, 1) = 0;
-        referenceRadians(capacity, 1) = 0;
-    end
-    angleRadians(indices) = samples;
-    referenceRadians(indices) = lastReference;
-    timeSeconds = (indices - 1) / cfg.mcu.sampleRateHz;
-    addpoints(angleLine, timeSeconds, rad2deg(samples));
-    addpoints(referenceLine, timeSeconds, ...
-        repmat(rad2deg(lastReference), size(timeSeconds)));
-    receivedSampleCount = indices(end);
-    lastReceive = tic;
-    if timeSeconds(end) > 30
-        xlim(telemetryAxes, [timeSeconds(end)-30 timeSeconds(end)]);
-    end
-    title(telemetryAxes, sprintf("Filtered angle: %.2f° (%.4f rad)", ...
-        rad2deg(samples(end)), samples(end)));
-    drawnow limitrate;
+catch failure
+    stopReason=string(failure.identifier)+": "+string(failure.message);
+    rethrow(failure); % Cleanup saves the partial real capture and disconnects.
 end
-angleRadians = angleRadians(1:receivedSampleCount);
-referenceRadians = referenceRadians(1:receivedSampleCount);
-timeSeconds = (0:receivedSampleCount-1).' / cfg.mcu.sampleRateHz;
+assert(receivedSampleCount>0,'AngleReference:MissingCapture','No hardware telemetry was received.');
+run=recorded_run();
+
+    function run = recorded_run()
+        values=telemetry(1:receivedSampleCount,:);
+        run=struct('TimestampUs',uint32(values(:,1)), ...
+            'TimeSeconds',telemetry_time_seconds(values(:,1)), ...
+            'EscPulseWidthUs',values(:,2),'FilteredAngleRadians',values(:,3), ...
+            'BusVoltageVolts',values(:,4),'CurrentMilliamps',values(:,5), ...
+            'ReferenceRadians',references(1:receivedSampleCount),'StopReason',stopReason);
+    end
+    function finish_session(connection)
+        delete(connection); % Stop the actuator before persisting the capture.
+        closedLoopRun=recorded_run();
+        dataRoot=fullfile(repoRoot,'sys_id','plants','aeropendulum','data');
+        if ~isfolder(dataRoot), mkdir(dataRoot); end
+        path=fullfile(dataRoot,'aeropendulum_closed_loop.mat');
+        recordedAtUTC=datetime('now','TimeZone','UTC');
+        save(path,'cfg','closedLoopRun','recordedAtUTC');
+        fprintf('Saved sampled angle and electrical telemetry: %s\n',path);
+    end
+end
+
+function seconds = telemetry_time_seconds(timestampUs)
+if isempty(timestampUs), seconds=zeros(0,1); return; end
+seconds=[0;cumsum(mod(diff(timestampUs),2^32))*1e-6];
 end
 
 function bytes = build_request(referenceRadians)
-% Same framing as the DC motor client; CLA1 distinguishes angle/radian data.
+% Same framing as the DC motor client; CLA2 distinguishes angle/radian data.
 % uint32 magic, uint16 version/config bytes, uint32 count/endian/schema,
 % single initial reference. Runtime updates are single radians, little endian.
 [~, ~, endian] = computer;
@@ -101,7 +126,7 @@ assert(endian == 'L', "AngleReference:UnsupportedEndian", ...
     "The closed-loop protocol requires a little-endian host.");
 bytes = [typecast(uint32(hex2dec("434C5131")), "uint8"), ...
     typecast(uint16([1 4]), "uint8"), ...
-    typecast(uint32([0 hex2dec("01020304") hex2dec("434C4131")]), "uint8"), ...
+    typecast(uint32([0 hex2dec("01020304") hex2dec("434C4132")]), "uint8"), ...
     typecast(single(referenceRadians), "uint8")];
 end
 
@@ -114,11 +139,11 @@ if magic == uint32(hex2dec("434C4531"))
         "Closed-loop firmware rejected the run. Status code: %d.", sampleBytesOrStatus);
 end
 assert(magic == uint32(hex2dec("434C5231")) && version == 1 && ...
-    sampleBytesOrStatus == 4 && ...
+    sampleBytesOrStatus == 18 && ...
     typecast(bytes(13:16), "uint32") == uint32(hex2dec("01020304")) && ...
-    typecast(bytes(17:20), "uint32") == uint32(hex2dec("434C4131")), ...
+    typecast(bytes(17:20), "uint32") == uint32(hex2dec("434C4132")), ...
     "AngleReference:InvalidResponseSchema", ...
-    "Expected CLA1: one filtered positive elevation angle in radians per sample, streamed at the configured MCU sample rate.");
+    "Expected CLA2: timestamp, applied ESC command, filtered elevation, bus voltage and current.");
 end
 
 function bytes = read_exactly(client, count, timeoutSeconds)

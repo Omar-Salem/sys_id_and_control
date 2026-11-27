@@ -16,9 +16,7 @@ public:
 
   bool begin();
   float readBusVoltageVolts();
-  float readShuntVoltageMillivolts();
   float readCurrentMilliamps();
-  float readPowerMilliwatts();
 
 private:
   const Ina226SensorConfig config;

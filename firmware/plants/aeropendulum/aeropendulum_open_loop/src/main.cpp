@@ -2,6 +2,7 @@
 #include "FirmwareLog.h"
 #include <esp_system.h>
 #include <Bmi160AngleSensor.h>
+#include <Ina226Sensor.h>
 #include <EscActuator.h>
 #include <WifiTcpServer.h>
 
@@ -46,7 +47,13 @@ EscActuator esc(
   AEROPENDULUM_ACTUATOR_1_FULL_SCALE_LOWER_LIMIT,
   AEROPENDULUM_ACTUATOR_1_FULL_SCALE_UPPER_LIMIT);
 Bmi160AngleSensor angleSensor;
-ExperimentRunner experimentRunner(esc, angleSensor);
+Ina226Sensor electricalSensor({
+  AEROPENDULUM_SDA_PIN,
+  AEROPENDULUM_SCL_PIN,
+  AEROPENDULUM_INA226_I2C_ADDRESS,
+  AEROPENDULUM_INA226_MAX_CURRENT_AMPS,
+  AEROPENDULUM_INA226_SHUNT_RESISTANCE_OHMS});
+ExperimentRunner experimentRunner(esc, angleSensor, electricalSensor);
 WifiCommandServer commandServer;
 
 void halt(const char* reason) {
@@ -73,6 +80,10 @@ void setup() {
 
   if (!esc.begin()) {
     halt("ESC initialization failed");
+  }
+
+  if (!electricalSensor.begin()) {
+    halt("INA226 initialization failed");
   }
 
   if (!angleSensor.begin()) {

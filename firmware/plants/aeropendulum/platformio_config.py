@@ -18,3 +18,7 @@ maximum_angle = config["controller"]["maximumAngleDegrees"]
 if not math.isfinite(maximum_angle) or not 0 < maximum_angle <= 90:
     raise ValueError("controller.maximumAngleDegrees must be in (0, 90]")
 env.Append(CPPDEFINES=[("AEROPENDULUM_MAXIMUM_ANGLE_RAD", f"{math.radians(maximum_angle):.10f}f")])
+
+env.SConscript(
+    str((project_dir / "../../../sensors/ina226/load_ina226_firmware_config.py").resolve()),
+    exports="env")

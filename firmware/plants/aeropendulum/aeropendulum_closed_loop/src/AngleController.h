@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <Actuator.h>
 #include <Bmi160AngleSensor.h>
+#include <Ina226Sensor.h>
+#include <ResultSample.h>
 #include <MeasurementFilter.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -10,12 +12,14 @@
 
 class AngleController final {
 public:
-  AngleController(Actuator& actuator, Bmi160AngleSensor& sensor);
+  using Sample = ResultSample<uint16_t, 1, 3>;
+  AngleController(Actuator& actuator, Bmi160AngleSensor& sensor,
+                  Ina226Sensor& electricalSensor);
   bool begin();
   bool start(float reference);
   bool setReference(float reference);
   void stop();
-  bool readAngle(float& angle);
+  bool readSample(Sample& sample);
 
 private:
   static constexpr uint32_t sensorPeriodUs = 1000000 / AEROPENDULUM_CONTROL_LOOP_RATE_HZ;
@@ -23,6 +27,7 @@ private:
   static constexpr unsigned baselineSamples = AEROPENDULUM_CONTROL_LOOP_RATE_HZ;
   Actuator& actuator;
   Bmi160AngleSensor& sensor;
+  Ina226Sensor& electricalSensor;
   MeasurementFilter filter;
   GeneratedController controller;
   QueueHandle_t samples = nullptr;

@@ -9,7 +9,9 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 200,
     "pins": {
-      "esc": 12
+      "esc": 12,
+      "sda": 21,
+      "scl": 22
     }
   },
   "actuators": [
@@ -32,6 +34,21 @@
       "name": "rawPitchAngle",
       "units": "rad",
       "signalType": "diagnostic"
+    },
+    {
+      "name": "busVoltageVolts",
+      "units": "V",
+      "signalType": "diagnostic"
+    },
+    {
+      "name": "currentMilliamps",
+      "units": "mA",
+      "signalType": "diagnostic"
     }
-  ]
+  ],
+  "ina226": {
+    "i2cAddress": 64,
+    "maxCurrentAmps": 8.0,
+    "shuntResistanceOhms": 0.01
+  }
 }

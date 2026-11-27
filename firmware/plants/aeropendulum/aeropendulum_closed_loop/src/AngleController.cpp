@@ -11,15 +11,16 @@ static_assert(1000000 / AEROPENDULUM_CONTROL_LOOP_RATE_HZ % 1000 == 0,
 static_assert(configTICK_RATE_HZ >= AEROPENDULUM_CONTROL_LOOP_RATE_HZ,
   "FreeRTOS tick rate must support sensor sampling");
 
-AngleController::AngleController(Actuator& newActuator, Bmi160AngleSensor& newSensor)
-  : actuator(newActuator), sensor(newSensor) {}
+AngleController::AngleController(Actuator& newActuator, Bmi160AngleSensor& newSensor,
+                                 Ina226Sensor& newElectricalSensor)
+  : actuator(newActuator), sensor(newSensor), electricalSensor(newElectricalSensor) {}
 
 bool AngleController::begin() {
   actuator.stop();
   const float pitch = sensor.readPitchRad();
   if (!std::isfinite(pitch)) return false;
   filter.reset(pitch);
-  samples = xQueueCreate(AEROPENDULUM_CONTROL_LOOP_RATE_HZ, sizeof(float));
+  samples = xQueueCreate(AEROPENDULUM_CONTROL_LOOP_RATE_HZ, sizeof(Sample));
   if (samples == nullptr) return false;
   if (xTaskCreatePinnedToCore(sensorTask, "AngleSensor", 4096, this, 12, nullptr, 1) != pdPASS)
     return false;
@@ -76,8 +77,8 @@ void AngleController::stop() {
   portEXIT_CRITICAL(&mux);
 }
 
-bool AngleController::readAngle(float& angle) {
-  if (xQueueReceive(samples, &angle, pdMS_TO_TICKS(100)) != pdTRUE) return false;
+bool AngleController::readSample(Sample& sample) {
+  if (xQueueReceive(samples, &sample, pdMS_TO_TICKS(100)) != pdTRUE) return false;
   portENTER_CRITICAL(&mux);
   const bool active = running && !fault;
   portEXIT_CRITICAL(&mux);
@@ -106,9 +107,11 @@ void AngleController::sample() {
   // Exactly one sensor reading and one filter update; same filtered value feeds
   // baseline/protection, control snapshot and queued telemetry.
   const float measurement = filter.update(sensor.readPitchRad());
+  const float voltage = electricalSensor.readBusVoltageVolts();
+  const float current = electricalSensor.readCurrentMilliamps();
   const uint32_t now = micros();
   portENTER_CRITICAL(&mux);
-  if (!std::isfinite(measurement) ||
+  if (!std::isfinite(measurement) || !std::isfinite(voltage) || !std::isfinite(current) ||
       (running && (now - lastMeasurementUs > 2 * sensorPeriodUs ||
        now - lastReferenceUs > heartbeatTimeoutUs ||
        now - lastControlCompletedUs > 2 * GeneratedController::periodUs ||
@@ -133,9 +136,11 @@ void AngleController::sample() {
   }
   if (running) {
     const float angle = GeneratedController::direction * (measurement - baseline);
+    const Sample sample = {now, {static_cast<uint16_t>(actuator.appliedInput())},
+                           {angle, voltage, current}};
     if (angle < -GeneratedController::maximumOvershoot ||
         angle > GeneratedController::maximumAngle + GeneratedController::maximumOvershoot ||
-        xQueueSend(samples, &angle, 0) != pdTRUE) {
+        xQueueSend(samples, &sample, 0) != pdTRUE) {
       stopLocked(true);
     }
   }

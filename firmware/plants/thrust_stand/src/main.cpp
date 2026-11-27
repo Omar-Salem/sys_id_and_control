@@ -65,13 +65,15 @@ void setup() {
     halt();
   }
 
-  commandServer.begin(
+  if (!commandServer.begin(
     WifiTcpServer::buildConfigFromDefines(),
     wifiConnectTimeoutMs,
     esc,
     electricalSensor,
     THRUST_STAND_ACTUATOR_1_INPUT_LOWER_LIMIT,
-    THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT);
+    THRUST_STAND_ACTUATOR_1_INPUT_UPPER_LIMIT)) {
+    halt();
+  }
 }
 
 void loop() {

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Bmi160AngleSensor.h>
+#include <Ina226Sensor.h>
 #include <EscActuator.h>
 #include <WifiTcpServer.h>
 
@@ -44,7 +45,13 @@ EscActuator esc(
   AEROPENDULUM_ACTUATOR_1_FULL_SCALE_LOWER_LIMIT,
   AEROPENDULUM_ACTUATOR_1_FULL_SCALE_UPPER_LIMIT);
 Bmi160AngleSensor angleSensor;
-AngleController angleController(esc, angleSensor);
+Ina226Sensor electricalSensor({
+  AEROPENDULUM_SDA_PIN,
+  AEROPENDULUM_SCL_PIN,
+  AEROPENDULUM_INA226_I2C_ADDRESS,
+  AEROPENDULUM_INA226_MAX_CURRENT_AMPS,
+  AEROPENDULUM_INA226_SHUNT_RESISTANCE_OHMS});
+AngleController angleController(esc, angleSensor, electricalSensor);
 AngleStreamServer commandServer;
 
 void halt() {
@@ -64,6 +71,10 @@ void setup() {
   Serial.begin(115200);
 
   if (!esc.begin()) {
+    halt();
+  }
+
+  if (!electricalSensor.begin()) {
     halt();
   }
 

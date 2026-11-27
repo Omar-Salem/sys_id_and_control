@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WifiTcpServer.h>
+#include <ResultSampleCodec.h>
 
 #include "AngleController.h"
 
@@ -28,17 +29,17 @@ private:
   static constexpr uint32_t responseMagic = 0x434C5231;
   static constexpr uint32_t errorMagic = 0x434C4531;
   static constexpr uint32_t endianMarker = 0x01020304;
-  static constexpr uint32_t schemaId = 0x434C4131;
+  static constexpr uint32_t schemaId = 0x434C4132;
   static constexpr uint16_t protocolVersion = 1;
   static constexpr uint32_t clientTimeoutMs = 5000;
   static constexpr size_t requestHeaderSize = 20;
   static constexpr size_t responseHeaderSize = 20;
   static constexpr size_t runConfigSize = sizeof(float);
-  static constexpr size_t serializedResultSize = sizeof(float);
+  static constexpr size_t serializedResultSize = AngleController::Sample::serializedSize;
   static_assert(requestHeaderSize == 20, "Request header must stay 20 bytes");
   static_assert(responseHeaderSize == 20, "Response header must stay 20 bytes");
   static_assert(runConfigSize == 4, "Run config must stay 4 bytes");
-  static_assert(serializedResultSize == 4, "Result sample must stay 4 bytes");
+  static_assert(serializedResultSize == 18, "Result sample must stay 18 bytes");
 
   WifiTcpServer tcpServer;
   AngleController* angleController = nullptr;
@@ -62,7 +63,7 @@ private:
   bool writeErrorHeader(WiFiClient& client);
   size_t serializeSample(
     uint8_t* buffer,
-    float angleRadians) const;
+    const AngleController::Sample& sample) const;
   bool sendRunSamples(WiFiClient& client);
   void applyPendingReferenceUpdates(WiFiClient& client);
   void handleClient(WiFiClient& client);

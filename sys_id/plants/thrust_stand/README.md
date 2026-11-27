@@ -6,7 +6,13 @@ Complete the [shared project setup](../../../../README.md) first. Run shell comm
 
 Set the MCU host, ESC pin and operating limit in `firmware/plants/thrust_stand/config.json`. Set `manualThrustMap.commandIncrementUs` and `manualThrustMap.scaleResolutionGrams` in `sys_id/plants/thrust_stand/config.json`.
 
-The INA226 uses SDA 21, SCL 22, address `0x40`, an 8 A calibration range and a 0.01 ohm shunt, configured in the firmware plant config. Initialization or calibration failure leaves the ESC stopped. Current (mA) and shunt voltage (mV) use 16-sample on-chip averaging. Each command acknowledgement carries those two measurements, which MATLAB displays; these snapshots are taken when the command is acknowledged, before the settling dwell, and are not saved in the thrust map. Rebuild the firmware and use the updated MATLAB script together (TSC3/TSA3 protocol).
+Electrical configuration is inherited from `firmware/plants/aeropendulum/config.json`: SDA 21, SCL 22, INA226 address `0x40`, 8 A calibration range and a 0.01 ohm shunt. Both plants use the same sensor library, calibration, units and sampling rate. Measure the ESC supply through the INA226; bus voltage is supply voltage at the sensor, not the shunt voltage drop.
+
+The stand continuously streams MCU timestamps, applied ESC pulse width, `busVoltageVolts` (V) and `currentMilliamps` (mA), including during the settling dwell and manual scale prompt. MATLAB saves this stream in `ElectricalTelemetry` in each acquisition/checkpoint MAT file. Each entered thrust reading records its electrical sample index, bus voltage, current and host reading time; `ReceivedAtSeconds` relates received telemetry to that same host clock. The MCU timestamps measure sampling time, while host receipt times include network/callback delay. These electrical channels are diagnostic context, excluded from fitting targets. The thrust map remains a nominal command-to-thrust map; collect new paired hardware captures before assessing voltage dependence.
+
+Both plants log at the configured MCU rate (currently 200 Hz). The INA226 uses continuous bus/shunt conversion, 1100 microseconds per conversion and 16-sample averaging: one electrical update takes about 35.2 ms, so consecutive logged samples can repeat register values. Bus and current registers are read sequentially, not as simultaneous ADC conversions. Initialization/calibration failure, invalid electrical reads or telemetry queue overflow stop the ESC. No sensor telemetry uses Serial.
+
+Rebuild the firmware and use the updated MATLAB script together (TSC4/TSA4 protocol). Each 15-byte frame carries a type byte (0 telemetry, 1 accepted command, 2 rejected command), followed by uint32 microseconds, uint16 applied ESC command and two float32 values in bus-voltage/current order. Acknowledgement payloads are reserved zeros; only telemetry frames are logged. All fields use little endian.
 
 ## 2. Upload the mapper firmware
 

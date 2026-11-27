@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Bmi160AngleSensor.h>
+#include <Ina226Sensor.h>
 #include <Actuator.h>
 #include <OpenLoopExperimentRunner.h>
 #include <ResultSample.h>
@@ -11,7 +12,7 @@
 #error "AEROPENDULUM_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
 #endif
 
-using ExperimentResultSample = ResultSample<uint16_t, 1, 2>;
+using ExperimentResultSample = ResultSample<uint16_t, 1, 4>;
 
 class ExperimentRunner final
   : public OpenLoopExperimentRunner<
@@ -28,7 +29,8 @@ public:
   using Command = Base::Command;
   using Sample = Base::Sample;
 
-  ExperimentRunner(Actuator& actuator, Bmi160AngleSensor& angleSensor);
+  ExperimentRunner(Actuator& actuator, Bmi160AngleSensor& angleSensor,
+                   Ina226Sensor& electricalSensor);
   void begin();
 
 private:
@@ -36,6 +38,7 @@ private:
 
   Actuator& actuator;
   Bmi160AngleSensor& angleSensor;
+  Ina226Sensor& electricalSensor;
   MeasurementFilter measurementFilter;
   float hangingPitchRad = 0.0f;
   bool protectionTripped = false;

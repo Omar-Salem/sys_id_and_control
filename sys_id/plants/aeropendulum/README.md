@@ -1,5 +1,12 @@
 # Aeropendulum system identification
 
+The INA226 logs `busVoltageVolts` (V) and `currentMilliamps` (mA) alongside the applied ESC command and angle on each configured sampling tick. The thrust stand inherits the same electrical configuration from `firmware/plants/aeropendulum/config.json` (SDA 21, SCL 22, address `0x40`, 8 A, 0.01 ohm shunt). Both use continuous 1100 microsecond bus/shunt conversions with 16-sample averaging. Electrical registers update about every 35.2 ms even though telemetry is currently logged at 200 Hz; repeated values are expected, and sequential register reads are not simultaneous ADC conversions.
+
+Open-loop packets contain filtered pitch first, raw diagnostic pitch second, then averaged bus voltage and current. Electrical channels are saved in the existing raw-run `y` matrix using the configured output names and marked diagnostic so they do not become angle-model fitting targets or operational response checks. Invalid INA226 reads stop the ESC. Rebuild/upload firmware and use the current MATLAB configuration together; existing angle-only captures do not contain electrical measurements and must not be treated as paired electrical evidence.
+
+Closed-loop telemetry uses CLA2: uint32 microsecond timestamp, uint16 applied ESC command, then float32 filtered elevation (rad), bus voltage (V) and current (mA), all little endian (18 bytes). The updated angle-reference client displays voltage/current and saves the timestamped capture in `data/aeropendulum_closed_loop.mat`, including partial captures on stream failure. The controller continues to use filtered angle; electrical measurements provide recorded context for assessing supply-dependent thrust before changing the model.
+
+
 From the repository root in MATLAB, run `setup_sys_id_paths`, then
 `validate_aeropendulum` or `run_aeropendulum_open_loop`.
 Control System Toolbox, System Identification Toolbox and Signal Processing
