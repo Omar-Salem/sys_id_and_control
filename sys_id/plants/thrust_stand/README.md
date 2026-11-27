@@ -49,6 +49,8 @@ The stand calls the same `run_plant_validation` workflow used by DC-motor and se
 
 The local electrical probe sets electrical experiment timing. Aeropendulum modelling continues to use its nonlinear plant model. No sensor-specific lag or averaging-window parameter is introduced.
 
+Both plants use `EscCurrentSanityPolicy` for electrical output sanity. Large current changes must follow an observed command transition, move in the expected direction, and precede a settled tail. Powered transitions stay within their settled endpoint envelope. Startup from measured idle current may overshoot its endpoint, but must remain within the measured settled operating-current envelope. Unexplained and steady-window jumps retain the existing rejection limit; isolated-spike checks remain active. `DeltaAssessment` records accepted and rejected jump indices. This is a plausibility check, not a motor/ESC peak-current safety rating.
+
 The script saves `cfg`, `fastValidation` and `validationSavedAt` to `thrust_stand_validation.mat` on success or a caught stage failure. `fastValidation.Failure` names the failed stage, identifier and message; `fastValidation.RawRuns` retains the full V/I hardware records for each acquisition stage. No manual scale readings are requested. Stage plots and reports use the same shared analyses as the other plants.
 
 `ElectricalContext` reports supply mean, noise and drift from the actual steady windows selected by noise and output-range analysis. Its source bounds reference the full recorded V/I runs. Supply voltage is treated as operating context, without requiring it to follow ESC commands proportionally. This stage establishes electrical measurement quality and response repeatability; it does not establish thrust accuracy.

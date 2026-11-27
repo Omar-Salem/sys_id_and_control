@@ -24,7 +24,7 @@ workflowTimer = tic;
 try
     %% Stage 1: output sanity for each selected response.
     currentStage = "OutputSanity";
-    result.OutputSanity = run_output_sanity(cfg, protocol, outputIndices, @capture_run, options);
+    result.OutputSanity = run_output_sanity(cfg, protocol, outputIndices, @capture_run, options, policies.OutputSanityDelta);
 
     %% Stage 2: fit each selected response to its configured actuator step.
     currentStage = "SystemDynamics";
@@ -134,7 +134,7 @@ cfg.actuators = cfg.actuators(actuatorIndices(channel));
 cfg.outputs = cfg.outputs(outputIndices(channel));
 end
 
-function results = run_output_sanity(cfg, protocol, outputIndices, acquireRun, options)
+function results = run_output_sanity(cfg, protocol, outputIndices, acquireRun, options, deltaPolicy)
 channelCount = numel(outputIndices);
 analyses = cell(1, channelCount);
 plans = cell(1, channelCount);
@@ -178,7 +178,7 @@ for channel = 1:channelCount
     previousFigures = findall(groot, 'Type', 'figure');
     figureCleanup = onCleanup(@() organize_new_figures(previousFigures, options.Label, ...
         string(cfg.outputs(outputIndices(channel)).name), groupedFigures, channel, channelCount));
-    channelResults{channel} = analyses{channel}.analyze(rawRun);
+    channelResults{channel} = analyses{channel}.analyze(rawRun, deltaPolicy);
     clear figureCleanup;
 end
 results = [channelResults{:}];

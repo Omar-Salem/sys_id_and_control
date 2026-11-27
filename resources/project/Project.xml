@@ -1322,6 +1322,9 @@
                             </Category>
                         </Info>
                     </File>
+                    <File Location="EscCurrentSanityPolicy.m">
+                        <Info/>
+                    </File>
                     <File Location="PlateauAnalysis.m">
                         <Info/>
                     </File>

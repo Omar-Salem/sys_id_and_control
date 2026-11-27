@@ -1,4 +1,7 @@
 classdef OutputSanityAnalysis
+    properties (Constant)
+        SteadyWindowFraction = 0.30
+    end
     properties (Access = private)
         Config
     end
@@ -12,7 +15,7 @@ classdef OutputSanityAnalysis
         cfg = obj.Config;
         sampleRateHz = cfg.mcu.sampleRateHz;
         sampleTimeSeconds = 1 / sampleRateHz;
-        steadyWindowFraction = 0.30;
+        steadyWindowFraction = obj.SteadyWindowFraction;
 
         plateauDurationSeconds = ...
             OutputSanityAnalysis.calculate_conservative_plateau_duration_seconds( ...
@@ -37,10 +40,22 @@ classdef OutputSanityAnalysis
             'PlateauDurationSeconds', plateauDurationSeconds);
         end
 
-        function result = analyze(obj, rawRun)
+        function result = analyze(obj, rawRun, deltaPolicy)
+        result = obj.analyze_plateaus(rawRun, obj.plan(), deltaPolicy);
+        end
+
+        function result = analyze_observed(obj, rawRun, deltaPolicy)
+        [levels, starts, ends] = signals.StaircaseInput.observed(rawRun.u, 2);
+        plan = struct('InputLevels', levels, 'PlateauStarts', starts, ...
+            'PlateauEnds', ends, 'SteadyWindowFraction', obj.SteadyWindowFraction);
+        result = obj.analyze_plateaus(rawRun, plan, deltaPolicy);
+        end
+    end
+
+    methods (Access = private)
+        function result = analyze_plateaus(obj, rawRun, plan, deltaPolicy)
         cfg = obj.Config;
 
-        plan = obj.plan();
         sampleRateHz = cfg.mcu.sampleRateHz;
         sampleTimeSeconds = 1 / sampleRateHz;
         steadyWindowFraction = plan.SteadyWindowFraction;
@@ -93,12 +108,18 @@ classdef OutputSanityAnalysis
         [largestDelta, largestDeltaIndex] = max(sampleDeltas);
         deltaLimit = OutputSanityAnalysis.calculate_conservative_delta_limit( ...
             responseSpan, observedOutputStep, numericalFloor);
+        deltaEvidence = struct('Output', yMeasured, 'InputLevels', inputLevels, ...
+            'PlateauStarts', plateauStarts, 'SteadyStarts', steadyStarts, ...
+            'SteadyEnds', steadyEnds, 'SteadyMedians', steadyMedians, ...
+            'NoiseBand', worstSteadyNoiseBand, 'ObservedOutputStep', observedOutputStep, ...
+            'RestCommand', signals.ActuatorInput.lower_limit(cfg.actuators), 'DeltaLimit', deltaLimit);
+        deltaAssessment = deltaPolicy(deltaEvidence);
         observedResponseDirection = sign(gain);
         directedGain = observedResponseDirection * gain;
         checks = struct( ...
             "OutputFinite", all(isfinite(yMeasured)), ...
             "SignalNotStuck", overallOutputSpan > stuckFloor, ...
-            "DeltaPlausible", largestDelta <= deltaLimit, ...
+            "DeltaPlausible", deltaAssessment.Passed, ...
             "ProportionalResponse", directedGain > 0 && ...
                 responseRSquared >= 0.70 && responseSpan > responseFloor);
         allChecksPassed = checks.OutputFinite && checks.SignalNotStuck && ...
@@ -126,6 +147,7 @@ classdef OutputSanityAnalysis
                 worstSteadyNoiseBand, abs(gain)), ...
             "MinimumSteadyThreeSigmaCoverage", min(finiteCoverage));
         result = struct( ...
+            "DeltaAssessment", deltaAssessment, ...
             "RawRun", rawRun, ...
             "TimeSeconds", tSeconds, ...
             "MeasuredInput", uMeasured, ...
@@ -155,6 +177,14 @@ classdef OutputSanityAnalysis
             config.SignalConfig.primary_input_units(cfg), ...
             config.SignalConfig.primary_output_units(cfg));
 
+        end
+    end
+
+    methods (Static)
+        function result = assess_deltas(evidence)
+        rejected = find(abs(diff(evidence.Output)) > evidence.DeltaLimit);
+        result = struct('Passed', isempty(rejected), ...
+            'AcceptedTransitionIndices', zeros(0,1), 'RejectedDeltaIndices', rejected);
         end
     end
 

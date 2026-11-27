@@ -1,5 +1,38 @@
 classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
     methods (Test)
+        function recordedEscStartupRequiresCommandAwarePolicy(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
+        testCase.assertTrue(isfile(path),'Recorded ESC startup capture is required.');
+        saved=load(path,'cfg','fastValidation');
+        raw=saved.fastValidation.RawRuns.OutputSanity{1};
+        visibility=get(groot,'DefaultFigureVisible');figures=findall(groot,'Type','figure');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        cfg=saved.cfg;current=find(string({cfg.outputs.name})=="currentMilliamps");
+        cfg.outputs=cfg.outputs(current);projected=raw;projected.y=raw.y(:,current);
+        generic=OutputSanityAnalysis(cfg).analyze(projected,@OutputSanityAnalysis.assess_deltas);
+        esc=EscCurrentSanityPolicy.run(raw,saved.cfg);
+        testCase.verifyFalse(generic.Checks.DeltaPlausible);
+        testCase.verifyTrue(esc.Checks.DeltaPlausible);
+        testCase.verifyEqual(esc.Metrics,generic.Metrics);
+        testCase.verifyEqual(esc.DeltaAssessment.AcceptedTransitionIndices, ...
+            generic.DeltaAssessment.RejectedDeltaIndices);
+        testCase.verifyTrue(esc.Passed);
+        event=generic.Metrics.LargestDeltaIndex;
+        [~,starts,ends]=signals.StaircaseInput.observed(raw.u,2);
+        plateau=find(starts<=event,1,'last');
+        samples=starts(plateau):ends(plateau);
+        unwitnessed=raw;
+        unwitnessed.t=raw.t(samples);
+        unwitnessed.u=raw.u(samples,:);
+        unwitnessed.y=raw.y(samples,:);
+        withoutCommandChange=EscCurrentSanityPolicy.run(unwitnessed,saved.cfg);
+        testCase.verifyFalse(withoutCommandChange.Checks.DeltaPlausible);
+        testCase.verifyEmpty(withoutCommandChange.DeltaAssessment.AcceptedTransitionIndices);
+        end
+
         function configuredRolesUseEnumsAndCanonicalWireTokens(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         cfg=config.ProjectConfig.build_cfg(fullfile(root,'firmware','plants','aeropendulum','config.json'));
@@ -27,11 +60,12 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(config.SignalConfig.model_output_indices(cfg),[1 4]);
         end
 
-        function stagedFastValidationReplaysRecordedVerdict(testCase)
+        function stagedFastValidationReplaysAcceptedHardwareEvidence(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
         testCase.assertTrue(isfile(path),'Recorded staged fast validation is required.');
         saved=load(path,'cfg','fastValidation');recorded=saved.fastValidation;cfg=saved.cfg;
+        testCase.assertTrue(recorded.Passed,'Accepted hardware evidence for all six stages is required.');
         stages={'OutputSanity','SystemDynamics','NoiseProfile','Repeatability','OutputRange'};
         runs=cell(0,1);
         for stage=1:numel(stages)
@@ -42,12 +76,13 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
         testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
         sanity=OutputSanityAnalysis(cfg).plan();
-        policies=struct('SystemDynamicsInput',max(sanity.InputLevels),'Fitter',FopdtStepResponseFitter(), ...
+        policies=struct('OutputSanityDelta',@EscCurrentSanityPolicy.assess, ...
+            'SystemDynamicsInput',max(sanity.InputLevels),'Fitter',FopdtStepResponseFitter(), ...
             'NoiseProfile',NoiseProfilePolicy(),'OutputRange',OutputRangePolicy(), ...
             'Repeatability',TwoToneRepeatabilityPolicy(signals.ActuatorInput.upper_limit(cfg.actuators), ...
                 signals.ActuatorInput.lower_limit(cfg.actuators)), ...
             'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
-        options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',false);
+        options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',true);
         calls=0;
         result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,options);
         result=ThrustStandCalibrationValidation.finalize_fast(result,cfg);
@@ -59,11 +94,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(result.OutputRange,recorded.OutputRange);
         testCase.verifyEqual(result.ElectricalContext,recorded.ElectricalContext);
         testCase.verifyEqual(cfg.outputs(2).signalRole,config.OutputSignalRole.Auxiliary);
-        if result.Failure.Stage == "Repeatability"
-            testCase.verifyNotEmpty(result.Repeatability.Diagnostics.RunTable);
-            testCase.verifyEqual(numel(result.Repeatability.RawRuns), ...
-                numel(recorded.RawRuns.Repeatability));
-        end
+        testCase.verifyNotEmpty(result.Repeatability.Diagnostics.RunTable);
             function raw=replay(runCfg,protocol,commands,name)
                 calls=calls+1;
                 testCase.assertLessThanOrEqual(calls,numel(runs));
