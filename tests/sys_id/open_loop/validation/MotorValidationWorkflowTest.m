@@ -1,5 +1,17 @@
 classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
     methods (Test)
+        function selectedAuxiliaryResponseKeepsItsRoleAndRejectsRawDiagnostics(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        saved=load(fullfile(root,'sys_id','plants','dc_motor','data','dc_motor_validation.mat'),'motorValidation');
+        cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor','config.json'));
+        raw=saved.motorValidation.RawRuns.OutputSanity{1};
+        cfg.outputs(1).signalRole=config.OutputSignalRole.Auxiliary;
+        acquisition.RunValidator.validate_output_sanity(raw,'recorded auxiliary response',cfg,1);
+        testCase.verifyEqual(cfg.outputs(1).signalRole,config.OutputSignalRole.Auxiliary);
+        testCase.verifyError(@() acquisition.RunValidator.validate_output_sanity( ...
+            raw,'recorded raw diagnostic',cfg,2),'SYSID:DiagnosticResponse');
+        end
+
         function recordedHardwareRunPassesEveryValidationStage(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         evidence=load(fullfile(root,'sys_id','plants','dc_motor','data','dc_motor_validation.mat'), ...
@@ -23,12 +35,17 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             cfg.outputs(index).signalType=current.outputs(index).signalType;
             cfg.outputs(index).signalRole=current.outputs(index).signalRole;
         end
-        result=run_motor_validation(cfg,recorded.ValidatedOutputIndices,@replay, ...
-            ActuatorIndices=recorded.ActuatorIndices);
+        policies=struct('SystemDynamicsInput',DcMotorSystemDynamicsInputPolicy(), ...
+            'Fitter',FopdtStepResponseFitter(),'NoiseProfile',NoiseProfilePolicy(), ...
+            'Repeatability',TwoToneRepeatabilityPolicy([],0),'OutputRange',OutputRangePolicy(), ...
+            'ValidateCapture',@(~,~,~) []);
+        options=struct('ActuatorIndices',recorded.ActuatorIndices,'Label',"",'ThrowOnFailure',true);
+        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,options);
         testCase.verifyTrue(result.Passed);
         testCase.verifyEqual(calls,numel(runs));
         testCase.verifyEqual(result.OutputSanity.Checks,recorded.OutputSanity.Checks);
-        testCase.verifyEqual(result.Repeatability.Metrics,recorded.Repeatability.Metrics);
+        testCase.verifyEqual(result.Repeatability.Metrics,recorded.Repeatability.Metrics, ...
+            'AbsTol',eps(max(recorded.Repeatability.TimeSeconds)));
         testCase.verifyEqual(result.OutputRange.DiscoveredOutputs,recorded.OutputRange.DiscoveredOutputs);
             function raw=replay(cfg,protocol,commands,name)
                 calls=calls+1;

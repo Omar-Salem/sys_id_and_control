@@ -1,7 +1,11 @@
-classdef (Abstract) OutputRangePolicy
-    methods (Abstract)
-        inputLevels = input_levels(obj, cfg, inputStepFraction)
-        stopCondition = stop_condition(obj, cfg)
+classdef OutputRangePolicy
+    methods
+        function levels = input_levels(~,cfg,inputStepFraction)
+        levels=OutputRangePolicy.full_actuator_range_input_levels(cfg.actuators,inputStepFraction);
+        end
+        function condition = stop_condition(~,~)
+        condition=OutputRangePolicy.no_stop_condition();
+        end
     end
 
     methods (Static)

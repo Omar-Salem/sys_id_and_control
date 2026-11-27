@@ -5,10 +5,15 @@ close all;
 plantRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
 
+policies=struct('SystemDynamicsInput',DcMotorSystemDynamicsInputPolicy(), ...
+    'Fitter',FopdtStepResponseFitter(),'NoiseProfile',NoiseProfilePolicy(), ...
+    'Repeatability',TwoToneRepeatabilityPolicy([],0),'OutputRange',OutputRangePolicy(), ...
+    'ValidateCapture',@(~,~,~) []);
+
 motorResults = cell(1, numel(cfg.actuators));
 for motor = 1:numel(cfg.actuators)
-    motorResults{motor} = run_motor_validation(cfg, motor, ...
-        ActuatorIndices=motor, Label=string(cfg.actuators(motor).name) + " only", ThrowOnFailure=false);
+    options=struct('ActuatorIndices',motor,'Label',string(cfg.actuators(motor).name)+" only",'ThrowOnFailure',false);
+    motorResults{motor}=run_plant_validation(cfg,motor,policies,@acquisition.RunAcquisition.acquire_raw_run,options);
 end
 motorValidation = [motorResults{:}];
 

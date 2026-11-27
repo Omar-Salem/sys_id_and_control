@@ -18,15 +18,15 @@ aeropendulumValidation = struct('Protocol', protocol, 'StepCommandUs', NaN, ...
 workflowTimer = tic;
 currentStage = "SystemDynamics";
 try
-    thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
-    thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs','thrustMapFitNewton','mapTable');
-    assert(thrustCalibration.thrustMapValidation.Passed,'Aeropendulum:ThrustMapValidation', ...
-        'Complete and validate the thrust-stand static map before pendulum acquisition.');
+    thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','thrust_stand_open_loop.mat');
+    thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs','thrustMapFitNewton','mapTable','cfg','fastEvidence');
+    ThrustStandCalibrationValidation.require_compatible(thrustCalibration,cfg);
+    aeropendulumValidation.ThrustCalibration=thrustCalibration.thrustMapValidation;
     commandLimits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
     AeropendulumPhysicsNlarx.thrust_values(commandLimits,thrustCalibration.thrustMapFitNewton);
     assert(ppval(thrustCalibration.thrustMapFitNewton,commandLimits(1))==0, ...
         'Aeropendulum:MotorOffThrust','The calibrated map must measure zero thrust at motor-off.');
-    powered=thrustCalibration.mapTable.thrustGrams>thrustCalibration.mapTable.uncertaintyGrams;
+    powered=thrustCalibration.mapTable.thrustGrams>thrustCalibration.mapTable.resolutionAllowanceGrams;
     firstPoweredCommandUs=thrustCalibration.mapTable.escPulseWidthUs(find(powered,1));
     validateattributes(firstPoweredCommandUs,{'numeric'},{'scalar','finite','>=',commandLimits(1),'<=',commandLimits(2)});
     %% Stage 1: discover an accepted powered step, as in open-loop identification.
@@ -50,11 +50,12 @@ try
     aeropendulumValidation.StepCommandUs = stepCommandUs;
     aeropendulumValidation.SystemDynamics = systemDynamics;
     rawRuns.SystemDynamics{end + 1, 1} = stepDataset.RawRun;
+    ThrustStandCalibrationValidation.require_supply_coverage(stepDataset.RawRun,cfg,thrustCalibration.thrustMapValidation);
     save(dynamicsPath, 'stepDataset', 'systemDynamics', 'stepCommandUs', '-append');
 
     % Check the accepted step and settled response across powered command levels.
     currentStage = "OutputSanity";
-    acquisition.RunValidator.validate_output_sanity(stepDataset.RawRun,'accepted validation step',cfg);
+    acquisition.RunValidator.validate_output_sanity(stepDataset.RawRun,'accepted validation step',cfg,config.SignalConfig.operational_output_indices(cfg));
     baseline=systemDynamics.Output(systemDynamics.TimeSeconds<systemDynamics.StepStartTime);
     baselineLimits=AeropendulumEquilibriumMap.baseline_limits(cfg,baseline);
     outputDirection=AeropendulumOutputSanityPolicy.discover_direction( ...
@@ -68,10 +69,11 @@ try
     save(sanityPath,'cfg','systemDynamics','plan');
     [rawRun,plan,acquisitionStatus]=AeropendulumEquilibriumAcquisition.run(cfg,protocol,plan,systemDynamics);
     rawRuns.OutputSanity={stepDataset.RawRun;rawRun};
+    ThrustStandCalibrationValidation.require_supply_coverage(rawRun,cfg,thrustCalibration.thrustMapValidation);
     save(sanityPath,'rawRun','plan','acquisitionStatus','-append');
     assert(~acquisitionStatus.AngleLimitReached,'OutputSanity:ChecksFailed', ...
         'Output sanity stopped: %s. Evidence saved: %s',acquisitionStatus.Reason,sanityPath);
-    acquisition.RunValidator.validate_output_sanity(rawRun,'settled output sanity staircase',cfg);
+    acquisition.RunValidator.validate_output_sanity(rawRun,'settled output sanity staircase',cfg,config.SignalConfig.operational_output_indices(cfg));
     equilibriumMap=AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
     poweredHolds=equilibriumMap.Holds.Direction=="Ascending" & equilibriumMap.Holds.Stable & ...
         equilibriumMap.Holds.CommandUs>=equilibriumMap.Deadzone.BreakawayCommandUs;
@@ -179,6 +181,9 @@ try
             return
         end
     end
+    for capture=1:numel(rawRuns.NoiseProfile)
+        ThrustStandCalibrationValidation.require_supply_coverage(rawRuns.NoiseProfile{capture},cfg,thrustCalibration.thrustMapValidation);
+    end
     NoiseProfileAnalysis.require_clean_signal(noiseProfile);
 
     %% Stage 5: independent repeatability acceptance with fresh captures.
@@ -192,6 +197,9 @@ try
         ResultObserver=@(result) save_repeatability_result(plantRoot, cfg, result));
     rawRuns.Repeatability = repeatabilityCaptures('RawRuns');
     aeropendulumValidation.RawRuns = rawRuns;
+    for capture=1:numel(rawRuns.Repeatability)
+        ThrustStandCalibrationValidation.require_supply_coverage(rawRuns.Repeatability{capture},cfg,thrustCalibration.thrustMapValidation);
+    end
     aeropendulumValidation.Passed = true;
     fprintf('\nAeropendulum validation completed in %.2f seconds.\n', toc(workflowTimer));
 catch validationError

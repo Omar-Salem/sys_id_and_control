@@ -27,7 +27,7 @@ classdef SystemDynamicsAcquisition
             candidate.InputVector, ...
             candidate.Name);
         acquisition.RunValidator.validate_output_sanity( ...
-            rawRun, candidate.Name, obj.Config);
+            rawRun, candidate.Name, obj.Config,1);
         dataset = candidate;
         dataset.RawRun = rawRun;
         end

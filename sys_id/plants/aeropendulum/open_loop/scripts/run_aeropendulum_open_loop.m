@@ -17,10 +17,9 @@ try
     readFromRest = @(runCfg, runProtocol, input, runName) ...
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
-    thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','static_thrust_map.mat');
-    thrustCalibration=load(thrustMapPath,'thrustMapFitNewton','thrustMapValidation','deadbandUpperCommandUs');
-    assert(thrustCalibration.thrustMapValidation.Passed,'Aeropendulum:ThrustMapValidation', ...
-        'Complete and validate the thrust-stand static map before pendulum acquisition.');
+    thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','thrust_stand_open_loop.mat');
+    thrustCalibration=load(thrustMapPath,'thrustMapFitNewton','thrustMapValidation','deadbandUpperCommandUs','mapTable','cfg','fastEvidence');
+    ThrustStandCalibrationValidation.require_compatible(thrustCalibration,cfg);
     thrustMapNewton=thrustCalibration.thrustMapFitNewton;
     commandLimits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
     AeropendulumPhysicsNlarx.thrust_values(commandLimits,thrustMapNewton);
@@ -36,7 +35,7 @@ try
         mkdir(outputDirectory);
     end
     outputPath = fullfile(outputDirectory, "aeropendulum_open_loop.mat");
-    save(outputPath, "cfg", "settings");
+    save(outputPath, "cfg", "settings","thrustCalibration");
 
     %% Stage 0: motor-off discovery, guided releases and validated passive mechanics.
     [ringdownTrials,mechanics]=AeropendulumRingdown.run(cfg,protocol,outputDirectory, ...
@@ -50,6 +49,7 @@ try
     [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,outputPath, ...
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
+    ThrustStandCalibrationValidation.require_supply_coverage(stepDataset.RawRun,cfg,thrustCalibration.thrustMapValidation);
     stepCommandUs=stepDataset.StepCommand;
     baselineAngleRadians=restGuard.BaselineOutput;
     save(outputPath,'stepDataset','systemDynamics','stepCommandUs','baselineAngleRadians','-append');
@@ -68,6 +68,7 @@ try
     save(equilibriumMapPath,'rawRun','plan','acquisitionStatus','-append');
     assert(~acquisitionStatus.AngleLimitReached,'EquilibriumMap:AngleLimit', ...
         'Mapping stopped at motor-off: %s. Evidence saved.',acquisitionStatus.Reason);
+    ThrustStandCalibrationValidation.require_supply_coverage(rawRun,cfg,thrustCalibration.thrustMapValidation);
     equilibriumMap=AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
     stablePowered=equilibriumMap.Holds.Direction=="Ascending" & equilibriumMap.Holds.Stable;
     assert(any(stablePowered),'EquilibriumMap:NoStablePoweredCoverage', ...
@@ -87,6 +88,9 @@ try
         identificationPolicy,cfg,protocol,systemDynamics,readFromRest, ...
         @(rawRun) AeropendulumIdentificationDataset.record_capture(outputPath,rawRun));
     identification=identificationAcquirer.run();
+    for capture=1:numel(identification.RawRuns)
+        ThrustStandCalibrationValidation.require_supply_coverage(identification.RawRuns{capture},cfg,thrustCalibration.thrustMapValidation);
+    end
     savedCaptures=load(outputPath,'captures');
     identification=AeropendulumIdentificationDataset.prepare( ...
         cfg,equilibriumEvidence,identification,savedCaptures.captures);

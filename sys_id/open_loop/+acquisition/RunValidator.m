@@ -54,10 +54,12 @@ classdef RunValidator
             fieldName);
         end
 
-        function validate_output_sanity(rawRun, runName, cfg)
+        function validate_output_sanity(rawRun, runName, cfg, responseChannels)
         y = acquisition.RunValidator.as_channel_matrix(rawRun.y);
         input = acquisition.RunValidator.as_channel_matrix(rawRun.u);
-        responseChannels = config.SignalConfig.operational_output_indices(cfg);
+        validateattributes(responseChannels,{'numeric'},{'row','integer','positive','<=',numel(cfg.outputs)});
+        assert(~any([cfg.outputs(responseChannels).signalRole]==config.OutputSignalRole.Diagnostic), ...
+            'SYSID:DiagnosticResponse','Raw diagnostic channels cannot be operational validation responses.');
         for channelIndex = responseChannels
             fieldName = sprintf("%s (y(:,%.0f))", cfg.outputs(channelIndex).name, channelIndex);
             acquisition.RunValidator.validate_finite_vector(y(:, channelIndex), fieldName, runName);

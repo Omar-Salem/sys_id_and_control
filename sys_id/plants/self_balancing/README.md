@@ -13,7 +13,7 @@ endpoint, sample rate, command limits, and wire channel order stay consistent.
 Validation noise and spike thresholds are in this plant's MATLAB `config.json`.
 
 The script drives both motors simultaneously, using each motor's configured
-command range and shared experiment timing. It uses `run_motor_validation`
+command range and shared experiment timing. It uses `run_plant_validation`
 from `sys_id/plants/dc_motor/open_loop/functions/` for output sanity, dynamics,
 sample-rate audit, noise, repeatability and output range. Each wheel is analyzed
 independently from the same acquisitions. Both encoder channels are recorded.

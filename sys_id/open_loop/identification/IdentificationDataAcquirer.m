@@ -282,7 +282,7 @@ classdef IdentificationDataAcquirer
         obj.CaptureObserver(rawRun);
         acquisition.RunValidator.validate_acquisition( ...
             rawRun, inputCommand, protocol, cfg.mcu.sampleRateHz, runName);
-        acquisition.RunValidator.validate_output_sanity(rawRun, runName, cfg);
+        acquisition.RunValidator.validate_output_sanity(rawRun, runName, cfg,config.SignalConfig.operational_output_indices(cfg));
 
         outputSamples = signals.RunData.model_outputs(rawRun,cfg);
         inputSamples = signals.RunData.model_inputs(rawRun,cfg);

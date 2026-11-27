@@ -5,7 +5,12 @@ close all;
 plantRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot, "config.json"));
 
-motorValidation = run_motor_validation(cfg, 1, ThrowOnFailure=false);
+policies=struct('SystemDynamicsInput',DcMotorSystemDynamicsInputPolicy(), ...
+    'Fitter',FopdtStepResponseFitter(),'NoiseProfile',NoiseProfilePolicy(), ...
+    'Repeatability',TwoToneRepeatabilityPolicy([],0),'OutputRange',OutputRangePolicy(), ...
+    'ValidateCapture',@(~,~,~) []);
+options=struct('ActuatorIndices',1,'Label',"",'ThrowOnFailure',false);
+motorValidation=run_plant_validation(cfg,1,policies,@acquisition.RunAcquisition.acquire_raw_run,options);
 dataRoot = fullfile(plantRoot, 'data');
 if ~isfolder(dataRoot)
     mkdir(dataRoot);

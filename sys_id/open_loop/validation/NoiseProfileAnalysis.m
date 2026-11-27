@@ -44,7 +44,7 @@ classdef NoiseProfileAnalysis
             obj.Config, obj.Protocol, profile.InputVector, ...
             "noise profile steady holds");
         acquisition.RunValidator.validate_finite_vector( ...
-            signals.RunData.operational_outputs(rawRun, obj.Config), "y", "noise profile steady holds");
+            signals.RunData.primary_output(rawRun), "y", "noise profile steady holds");
         timeSeconds = signals.RunData.elapsed_time_seconds(rawRun.t);
         measuredOutput = signals.RunData.primary_output(rawRun);
         segmentStats = NoiseProfileAnalysis.analyze_segments( ...
@@ -163,9 +163,12 @@ classdef NoiseProfileAnalysis
         end
         spectralBandUpperHz = min( ...
             max([fittedBandwidthHz; upperConfidenceBandwidthHz]), settings.SampleRateHz / 2);
-        settings.HoldDurationSeconds = 2.0;
         settings.RepeatCount = 3;
         settings.SteadyWindowFraction = 0.40;
+        steadySeconds=NoiseProfilePolicy.window_sample_count(settings.SampleRateHz,spectralBandUpperHz)/settings.SampleRateHz;
+        settings.HoldDurationSeconds=max([2.0, ...
+            obj.SystemDynamics.SettlingTime/(1-settings.SteadyWindowFraction), ...
+            steadySeconds/settings.SteadyWindowFraction]);
         settings.SpectralBandUpperHz = spectralBandUpperHz;
         settings.MinimumSpectralBandBinCount = 3;
         settings.MinimumPsdSampleCount = 8;

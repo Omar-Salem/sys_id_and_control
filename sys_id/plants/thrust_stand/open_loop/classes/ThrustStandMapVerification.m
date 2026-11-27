@@ -6,9 +6,9 @@ classdef ThrustStandMapVerification
         function commands = intermediate_commands(calibration)
         u=calibration.CommandLevels(:);
         y=calibration.ThrustGrams(:);
-        uncertainty=calibration.UncertaintyGrams(:);
+        resolutionAllowance=calibration.ResolutionAllowanceGrams(:);
         midpoint=floor((u(1:end-1)+u(2:end))/2);
-        resolved=y>ThrustStandCalibrationAcquisition.ResolvedThrustUncertaintyMultiples*uncertainty;
+        resolved=y>ThrustStandCalibrationAcquisition.ResolvedThrustResolutionMultiples*resolutionAllowance;
         informative=resolved(1:end-1) & resolved(2:end);
         usable=midpoint>u(1:end-1) & midpoint<u(2:end) & informative;
         commands=midpoint(usable);
@@ -32,7 +32,7 @@ classdef ThrustStandMapVerification
         check_reference();
         result.Stage="Independent intermediate readings";persist();
         fprintf('Independent prediction checks at %s us (excluded from fitting).\n',strjoin(string(commands),', '));
-        result.Acquisition=ThrustStandCalibrationAcquisition.run(commands,resolution,midpointPath,cfg,calibration.MotorOffCommand);
+        result.Acquisition=ThrustStandCalibrationAcquisition.run(commands,resolution,midpointPath,cfg,calibration.MotorOffCommand,calibration.FastValidation);
         result.Stage="Reference after validation";persist();
         check_reference();
         result.Checks=ThrustStandMapVerification.prediction_checks( ...
@@ -44,16 +44,16 @@ classdef ThrustStandMapVerification
         fprintf('Independent prediction residuals = measured - predicted (%d commands).\n',height(result.Checks));
         disp(result.ErrorStatistics);
         if ~result.Passed
-            fprintf('Independent prediction checks failed: errors exceed the combined measurement budgets. Readings saved; calibration must not be accepted.\n');
+            fprintf('Independent prediction checks failed: errors exceed the fixed thrust agreement limit. Readings saved; calibration must not be accepted.\n');
         end
             function persist()
                 verificationRecord=result;
                 save(path,'verificationRecord','-v7.3');
             end
             function check_reference()
-                record=ThrustStandCalibrationAcquisition.run(calibration.ReferenceCommandUs,resolution,referencePath,cfg,calibration.MotorOffCommand);
+                record=ThrustStandCalibrationAcquisition.run(calibration.ReferenceCommandUs,resolution,referencePath,cfg,calibration.MotorOffCommand,calibration.FastValidation);
                 check=ThrustStandCalibrationValidation.reference_check(calibration.ReferenceThrustGrams, ...
-                    calibration.ReferenceUncertaintyGrams,record.ThrustGrams(1),record.UncertaintyGrams(1));
+                    record.ThrustGrams(1),cfg.manualThrustMap.maximumThrustErrorGrams);
                 check.Acquisition=record;
                 result.ReferenceChecks{end+1,1}=check;persist();
                 fprintf('Validation reference change %.3f g; allowed %.3f g.\n',check.ChangeGrams,check.AllowedChangeGrams);
@@ -70,8 +70,7 @@ classdef ThrustStandMapVerification
         predicted=ppval(fit,commands)/9.80665e-3;
         predicted=predicted(:);
         measured=validation.ThrustGrams(:);
-        calibrationBudget=interp1(calibration.CommandLevels,calibration.UncertaintyGrams,commands,'linear');
-        allowance=calibrationBudget+validation.UncertaintyGrams(:);
+        allowance=repmat(calibration.Config.manualThrustMap.maximumThrustErrorGrams,numel(commands),1);
         residualGrams=measured-predicted;
         errorGrams=abs(residualGrams);
         passed=isfinite(predicted) & predicted>=0 & errorGrams<=allowance;

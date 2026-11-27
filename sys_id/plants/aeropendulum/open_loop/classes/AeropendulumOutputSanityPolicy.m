@@ -63,7 +63,7 @@ classdef AeropendulumOutputSanityPolicy
                 commands(1), commands(end), plateauCount/fs, numel(input)/fs);
             rawRun = obj.AcquireRun(cfg, obj.Protocol, input, "mapped output sanity staircase");
             acquisition.RunValidator.validate_output_sanity(rawRun, ...
-                "mapped output sanity staircase", cfg);
+                "mapped output sanity staircase", cfg,config.SignalConfig.operational_output_indices(cfg));
 
             input=input(1:numel(rawRun.t),:);
             [observed,observedStarts,observedEnds]=signals.StaircaseInput.observed(rawRun.u(:,1),2*windowCount);

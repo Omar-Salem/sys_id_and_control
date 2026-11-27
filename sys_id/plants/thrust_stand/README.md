@@ -1,10 +1,10 @@
-# Thrust stand static map
+# Thrust stand validation and static map
 
 Complete the [shared project setup](../../../../README.md) first. Run shell commands from the repository root and use MATLAB Desktop.
 
 ## 1. Configure the plant
 
-Set the MCU host, ESC pin and operating limit in `firmware/plants/thrust_stand/config.json`. Set `manualThrustMap.commandIncrementUs` and `manualThrustMap.scaleResolutionGrams` in `sys_id/plants/thrust_stand/config.json`.
+Set the MCU host, ESC pin and operating limit in `firmware/plants/thrust_stand/config.json`. Set sweep spacing, cycles, dwell, scale resolution and the fixed `manualThrustMap.maximumThrustErrorGrams` (initially 1 g) in `sys_id/plants/thrust_stand/config.json`. The error limit must be at least the scale resolution.
 
 Electrical configuration is inherited from `firmware/plants/aeropendulum/config.json`: SDA 21, SCL 22, INA226 address `0x40`, 8 A calibration range and a 0.01 ohm shunt. Both plants use the same sensor library, calibration, units and sampling rate. Measure the ESC supply through the INA226; bus voltage is supply voltage at the sensor, not the shunt voltage drop.
 
@@ -12,7 +12,7 @@ The stand continuously streams MCU timestamps, applied ESC pulse width, `busVolt
 
 After the existing settling dwell, acquisition records the settled interval until the manual thrust entry. It averages the recorded electrical samples in that interval, with no additional averaging setting or extra wait. The interval must contain at least two samples, the same applied command and no sampling gap; otherwise acquisition fails explicitly. The summary sample count counts logged packets, not statistically independent ADC conversions.
 
-`PairedReadings` retains each measured command/thrust/mean-voltage/mean-current tuple and its source sample bounds; `static_thrust_map_paired_readings.csv` exports them without grouping away supply variation. The main map CSV also includes command-level voltage/current means. Inferred zero-thrust levels carry no fabricated electrical measurements. Static calibration still fits the nominal command-to-thrust map, with electrical conditions preserved alongside it; manual scale entries do not support transient thrust identification or an unmeasured supply-voltage law.
+`PairedReadings` retains each measured command/thrust/mean-voltage/mean-current tuple and its source sample bounds; `thrust_stand_open_loop_paired_readings.csv` exports them without grouping away supply variation. The main map CSV also includes command-level voltage/current means. Every up/down command now requires an actual scale entry; lower levels are not filled with inferred readings. Static calibration still fits the nominal command-to-thrust map, with electrical conditions preserved alongside it; manual scale entries do not support transient thrust identification or an unmeasured supply-voltage law.
 
 Both plants log at the configured MCU rate (currently 200 Hz). The INA226 uses continuous bus/shunt conversion, 1100 microseconds per conversion and 16-sample averaging: one electrical update takes about 35.2 ms, so consecutive logged samples can repeat register values. Bus and current registers are read sequentially, not as simultaneous ADC conversions. Initialization/calibration failure, invalid electrical reads or telemetry queue overflow stop the ESC. No sensor telemetry uses Serial.
 
@@ -28,35 +28,56 @@ firmware/plants/thrust_stand/upload.sh usb
 
 Wait for the serial monitor to open, then exit it with **Ctrl+C**.
 
-## Electrical-only sanity sweep
+## 3. Fast stage: staged electrical validation
 
-With the current firmware uploaded, run:
-
-```matlab
-run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_electrical_sweep.m")
-```
-
-This sweeps up and down using the configured ESC limits and `manualThrustMap.commandIncrementUs`, `cycles` and `settlingTimeSeconds`. It plots applied command, bus voltage and current continuously, without requesting thrust readings or updating the thrust map. The dwell is a configured hold, not a declaration that electrical readings have settled; the capture retains INA226 averaging lag.
-
-Close the plot or press Ctrl+C to stop. Completion, cancellation and errors return the ESC to its minimum command and save the available stream to `electrical_sweep.mat` and `electrical_sweep.csv`. The MAT file records whether all commands completed. These plots are a visual sanity check, not an automatic electrical calibration or pass/fail test.
-
-## 3. Enter thrust readings and fit the map
-
-In MATLAB, set the current folder to the repository root and run:
+Run from the repository root:
 
 ```matlab
-run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_static_map.m")
+run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_validation.m")
 ```
 
-On connection, MATLAB validates the shared firmware protocol, sampling rate, plant identity and ordered channel contract. Firmware enforces its compiled ESC limits; rebuild after changing them. Acquisition runs five powered minimum-to-maximum-to-minimum cycles, configured by `manualThrustMap.cycles`. The motor stays powered between levels; it stops on completion, cancellation or failure. Do not tare while powered. Close the reading window or press Ctrl+C to stop. Enter each reading in the window and click **Record (g)** only after the scale has settled. Entry is enabled after the configured dwell; acquisition continues while you enter the value. `manualThrustMap.settlingTimeSeconds` is a minimum dwell (initially 2 seconds), not an automatically verified settling time: establish an appropriate value experimentally before collecting calibration data.
+The stand calls the same `run_plant_validation` workflow used by DC-motor and self-balancing motor validation. Current is selected explicitly as the response; it retains its `auxiliary` role. Voltage retains its `disturbance` role and is recorded with every experiment. Raw diagnostic channels are excluded from response validation.
 
-Each cycle and every entered reading is saved. The nominal map uses the mean at each command; its uncertainty envelope includes the scale resolution and the maximum observed deviation from that mean. Repeatability standard deviation and the signed upward-minus-downward difference are exported. Peak readings provide drift checks without interrupting the sweeps. Independent intermediate-command prediction checks must pass before the accepted map is replaced.
+| Stage | Electrical interpretation |
+| --- | --- |
+| OutputSanity | Shared staircase checks on current, with finite/physical V/I checks on the full capture. |
+| SystemDynamics | Existing FOPDT step fitting of the local current response, including observed transport/filter/actuator dynamics. |
+| SampleRateAudit | Sampling checks against that measured current response. |
+| NoiseProfile | Fresh steady-hold captures; total and in-band noise are assessed against the fitted response bandwidth. Holds cover fitted settling and the required spectral window. |
+| Repeatability | Fresh repeated two-tone experiments, independent of the noise captures. |
+| OutputRange | Settled current response across the configured ESC range, with no inferred thrust range or thrust deadzone. |
+
+The local electrical probe sets electrical experiment timing. Aeropendulum modelling continues to use its nonlinear plant model. No sensor-specific lag or averaging-window parameter is introduced.
+
+The script saves `cfg`, `fastValidation` and `validationSavedAt` to `thrust_stand_validation.mat` on success or a caught stage failure. `fastValidation.Failure` names the failed stage, identifier and message; `fastValidation.RawRuns` retains the full V/I hardware records for each acquisition stage. No manual scale readings are requested. Stage plots and reports use the same shared analyses as the other plants.
+
+`ElectricalContext` reports supply mean, noise and drift from the actual steady windows selected by noise and output-range analysis. Its source bounds reference the full recorded V/I runs. Supply voltage is treated as operating context, without requiring it to follow ESC commands proportionally. This stage establishes electrical measurement quality and response repeatability; it does not establish thrust accuracy.
+
+The scalar stage analyses use an explicit current-channel projection while the original wire/logging contract remains unchanged. The old single-sweep assessment and its fixed-dwell fast-stage decisions have been removed. A historical raw sweep cannot qualify this staged workflow: new stage-specific hardware captures are required.
+
+## 4. Slow stage: manual thrust calibration
+
+After the fast stage passes, keep the same hardware and electrical configuration. In MATLAB, set the current folder to the repository root and run:
+
+```matlab
+run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_open_loop.m")
+```
+
+On connection, MATLAB validates the shared firmware protocol, sampling rate, plant identity and ordered channel contract. Firmware enforces its compiled ESC limits; rebuild after changing them. Acquisition runs five powered minimum-to-maximum-to-minimum cycles, configured by `manualThrustMap.cycles`. The motor stays powered between levels; it stops on completion, cancellation or failure. Do not tare while powered. Close the reading window or press Ctrl+C to stop. Enter each reading in the window and click **Record (g)** only after the scale has settled. Entry is enabled after the larger of the configured minimum dwell and the fast stage's measured settling time, and when the rolling filtered V/I window passes the manual electrical-quality limits. The observation length comes from the shared noise-profile steady samples; electrical scales come from the qualified current response and recorded supply; no sensor-specific lag or extra averaging wait is introduced. Electrical quality is checked again at the source sample corresponding to the click. Electrical stability does not establish scale stability: confirm that the scale has settled yourself. Acquisition continues while you enter the value. `manualThrustMap.settlingTimeSeconds` is a minimum dwell (initially 2 seconds). The fitted electrical settling time can increase it, and the operator must still confirm the scale has settled. `manualThrustMap.electricalQuality` controls the slow stage's consecutive-window drift/spread guard; the fast stage uses the shared validation criteria under `validation`.
+
+Each cycle and every entered reading is saved. The nominal map uses the mean at each command. Individual map deviations, within-direction repeated-reading ranges, upward/downward mean differences, peak-reference drift and independent prediction errors must each stay within the fixed thrust-error limit. Turnaround endpoints do not claim an unobserved approach direction. Observed scatter cannot enlarge any acceptance allowance.
+
+`resolutionAllowanceGrams` describes the configured display-resolution allowance. `observedEnvelopeGrams` separately reports the largest observed deviation plus that allowance; neither is a calibrated confidence interval. Scale absolute accuracy has not been established by check weights, so `ScaleAccuracyEstablished` remains false. The 1 g gate establishes agreement between actual scale readings, not a verified absolute thrust accuracy.
+
+The final map is published only after both fast and slow stages pass, including independent intermediate-command readings bracketed by powered reference checks. The accepted artifact retains a snapshot of the fast-stage evidence, measurement configuration, source samples and observed calibration voltage coverage.
 
 Equal thrust at adjacent commands is allowed. The resolution report lists observed powered plateaus, including saturation, without attributing them to the ESC or scale. A usable map requires at least three positive thrust levels distinguishable at the configured scale resolution. Small differences within that resolution do not count as separate levels.
 
 The fit is a deadband-aware PCHIP mapping pulse width (us) to nominal thrust (N). Equal adjacent measured values yield a flat segment. Between different sampled values, the curve is an interpolation, not proof that every additional microsecond increases thrust. The calibration grid does not identify an ESC's internal command quantum. Independent intermediate-command readings check the interpolation; their errors are saved separately and do not automatically reject the measured calibration.
 
 The script saves a MAT file with the fit and validation details, a CSV measurement table, and a PNG plot in `sys_id/plants/thrust_stand/`. Initial zero readings establish a flat deadband through the last zero command. A positive first reading does not establish a deadband. All-zero data is rejected as unresolved.
+
+Aeropendulum rejects a map whose actuator/electrical configuration differs or whose fast/slow qualification failed. Powered recordings must remain inside the voltage range measured with the slow calibration. This is an empirical applicability range, not an identified voltage-to-thrust law; configuration equality does not identify a changed propeller or motor. Use the same physical assembly.
 
 The aeropendulum physics-informed NLARX consumes the accepted static map as
 its fixed command-to-thrust relationship. Pendulum captures identify the thrust

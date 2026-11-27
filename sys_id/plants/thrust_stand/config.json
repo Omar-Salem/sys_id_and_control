@@ -4,6 +4,25 @@
     "commandIncrementUs": 10,
     "scaleResolutionGrams": 1,
     "cycles": 5,
-    "settlingTimeSeconds": 2
+    "settlingTimeSeconds": 2,
+    "maximumThrustErrorGrams": 1,
+    "electricalQuality": {
+      "minimumConsecutiveWindows": 2,
+      "maximumDriftFraction": 0.01,
+      "maximumNoiseFraction": 0.05,
+      "maximumSpreadVariationFraction": 0.25,
+      "minimumResponseToNoiseRatio": 12
+    }
+  },
+  "validation": {
+    "outputSanity": {
+      "isolatedSpikeOutputSpanFraction": 0.1,
+      "isolatedSpikeJumpFloor": 1.0,
+      "isolatedSpikeJumpFloorComment": "Absolute spike floor in mA; current is selected explicitly without changing its auxiliary role."
+    },
+    "noiseProfile": {
+      "maximumRmsNoiseToResponseSpanRatio": 0.05,
+      "maximumInBandNoiseToResponseSpanRatio": 0.01
+    }
   }
 }

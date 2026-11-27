@@ -1286,6 +1286,7 @@
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
                     </DIR_SIGNIFIER>
+                    <File Location="run_plant_validation.m"><Info/></File>
                     <File Location="NoiseProfileAnalysis.m">
                         <Info>
                             <Category UUID="FileClassCategory">
@@ -1603,20 +1604,6 @@
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="DcMotorNoiseProfilePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                            <File Location="DcMotorOutputRangePolicy.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
                             <File Location="DcMotorSystemDynamicsInputPolicy.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
@@ -1639,19 +1626,6 @@
                                 </Info>
                             </File>
                             <File Location="TorqueExperiment.m">
-                                <Info>
-                                    <Category UUID="FileClassCategory">
-                                        <Label UUID="design"/>
-                                    </Category>
-                                </Info>
-                            </File>
-                        </File>
-                        <File Location="functions">
-                            <Info/>
-                            <DIR_SIGNIFIER Location="1">
-                                <Info/>
-                            </DIR_SIGNIFIER>
-                            <File Location="run_motor_validation.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
@@ -1809,15 +1783,15 @@
                             <DIR_SIGNIFIER Location="1">
                                 <Info/>
                             </DIR_SIGNIFIER>
-                            <File Location="run_thrust_stand_electrical_sweep.m"><Info/></File>
-                            <File Location="run_thrust_stand_static_map.m">
+                            <File Location="run_thrust_stand_validation.m"><Info/></File>
+                            <File Location="run_thrust_stand_open_loop.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="view_map.m">
+                            <File Location="view_thrust_stand_map.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
