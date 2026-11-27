@@ -80,7 +80,8 @@ try
         @(channelCfg, channelProtocol, channel) plan(RepeatabilityAnalysis( ...
             policies.Repeatability, channelCfg, channelProtocol, sharedDynamics, acquireRun)), ...
         @(channelCfg, channelProtocol, readRun, channel) run(RepeatabilityAnalysis( ...
-            policies.Repeatability, channelCfg, channelProtocol, sharedDynamics, readRun)));
+            policies.Repeatability, channelCfg, channelProtocol, sharedDynamics, readRun), ...
+            ResultObserver=@(partial) retain_repeatability(partial, channel)));
 
     %% Stage 6: measure each output range using the shared settling time.
     currentStage = "OutputRange";
@@ -105,6 +106,15 @@ end
         hardwareRun = acquireRun(fullCfg, fullProtocol, commands, runName);
         rawRuns.(currentStage){end + 1, 1} = hardwareRun;
         policies.ValidateCapture(hardwareRun,fullCfg,runName);
+    end
+
+    function retain_repeatability(partial, channel)
+        % The analysis publishes its report before a failed verdict throws.
+        if channel == 1
+            result.Repeatability = partial;
+        else
+            result.Repeatability(channel) = partial;
+        end
     end
 end
 

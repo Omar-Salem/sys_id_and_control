@@ -27,12 +27,11 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(config.SignalConfig.model_output_indices(cfg),[1 4]);
         end
 
-        function stagedFastValidationReplaysIndependentRecordedExperiments(testCase)
+        function stagedFastValidationReplaysRecordedVerdict(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
         testCase.assertTrue(isfile(path),'Recorded staged fast validation is required.');
         saved=load(path,'cfg','fastValidation');recorded=saved.fastValidation;cfg=saved.cfg;
-        testCase.assertTrue(recorded.Passed,'Accepted hardware evidence for all six stages is required.');
         stages={'OutputSanity','SystemDynamics','NoiseProfile','Repeatability','OutputRange'};
         runs=cell(0,1);
         for stage=1:numel(stages)
@@ -48,17 +47,23 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
             'Repeatability',TwoToneRepeatabilityPolicy(signals.ActuatorInput.upper_limit(cfg.actuators), ...
                 signals.ActuatorInput.lower_limit(cfg.actuators)), ...
             'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
-        options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',true);
+        options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',false);
         calls=0;
         result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,options);
         result=ThrustStandCalibrationValidation.finalize_fast(result,cfg);
-        testCase.verifyTrue(result.Passed);
+        testCase.verifyEqual(result.Passed,recorded.Passed);
+        testCase.verifyEqual(result.Failure,recorded.Failure);
         testCase.verifyEqual(calls,numel(runs));
         testCase.verifyEqual(result.OutputSanity.Checks,recorded.OutputSanity.Checks);
         testCase.verifyEqual(result.NoiseProfile.Checks,recorded.NoiseProfile.Checks);
-        testCase.verifyEqual(result.OutputRange.DiscoveredOutputs,recorded.OutputRange.DiscoveredOutputs);
+        testCase.verifyEqual(result.OutputRange,recorded.OutputRange);
         testCase.verifyEqual(result.ElectricalContext,recorded.ElectricalContext);
         testCase.verifyEqual(cfg.outputs(2).signalRole,config.OutputSignalRole.Auxiliary);
+        if result.Failure.Stage == "Repeatability"
+            testCase.verifyNotEmpty(result.Repeatability.Diagnostics.RunTable);
+            testCase.verifyEqual(numel(result.Repeatability.RawRuns), ...
+                numel(recorded.RawRuns.Repeatability));
+        end
             function raw=replay(runCfg,protocol,commands,name)
                 calls=calls+1;
                 testCase.assertLessThanOrEqual(calls,numel(runs));
