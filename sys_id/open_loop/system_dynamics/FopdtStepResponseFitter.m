@@ -75,8 +75,7 @@ classdef FopdtStepResponseFitter
                 "Step response fit needs at least one pre-step baseline sample.");
         end
 
-        steadyStateStartIndex = max(1, round(0.90 * numel(output)));
-        steadyStateIndices = steadyStateStartIndex:numel(output);
+        steadyStateIndices = StepResponseAnalysis.steady_window_indices(numel(output));
         yInitial = mean(output(preStepIndices));
         yFinal = mean(output(steadyStateIndices));
         yDelta = yFinal - yInitial;
@@ -171,7 +170,7 @@ classdef FopdtStepResponseFitter
             error('SystemDynamics:UncertainFopdtFit', ...
                 'Native FOPDT parameter standard errors are not available.');
         end
-        confidenceLevel = .95;
+        confidenceLevel = StepResponseAnalysis.ConfidenceLevel;
         quantile = norminv((1+confidenceLevel)/2);
         lower = parameters-quantile*standardErrors;
         upper = parameters+quantile*standardErrors;

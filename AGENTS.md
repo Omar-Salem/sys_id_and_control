@@ -21,6 +21,6 @@ Prefer deletion and reuse over abstraction.
 - No new file, class, wrapper, configuration, or helper unless its necessity is demonstrated.
 - Remove superseded code in the same change.
 - Before finishing, review the diff and delete anything unnecessary.
--No "magic numbers", all should be driven from plant whenever possible
+- Avoid magic numbers. Centralize repeated numerical assumptions and calculations by meaning in their owning code, and update every caller. Keep plant-specific thresholds and parameters under the corresponding plant; reuse existing configuration and policies before adding anything new. Derive statistical quantities with MATLAB functionality where available. Do not merge unrelated values merely because their numbers match, or obscure standard mathematical constants and indexing with unnecessary abstractions.
 
 - Never use synthetic data, fabricated measurements, simulated sensor records, or synthetic fixtures in this repository. Tests must use recorded real hardware experiment data. Missing captures must fail explicitly; do not generate substitutes or silently skip tests.

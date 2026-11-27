@@ -2,6 +2,7 @@ classdef ThrustStandCalibrationAcquisition
     % Manual scale acquisition with a continuous electrical hardware capture.
     properties (Constant)
         ResolutionToleranceMultiples = 2
+        ResolvedThrustUncertaintyMultiples = 3
     end
     methods (Static)
         function record = run_cycles(commands,resolution,io,path,cfg)
@@ -144,7 +145,7 @@ classdef ThrustStandCalibrationAcquisition
                     io.SetCommand(off);
                     fprintf('Zero thrust reached at %.0f us; skipping remaining lower levels.\n',commands(level));
                 end
-                if commands(level)==max(commands) && centre>3*uncertainty
+                if commands(level)==max(commands) && centre>ThrustStandCalibrationAcquisition.ResolvedThrustUncertaintyMultiples*uncertainty
                     if isnan(result.ReferenceCommandUs)
                         result.ReferenceCommandUs=commands(level);
                         result.ReferenceThrustGrams=resolvedThrust;

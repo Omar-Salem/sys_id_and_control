@@ -52,11 +52,11 @@ classdef FirmwareProtocol
             error("SYSID:FirmwareHandshakeMismatch", ...
                 "Firmware handshake protocol does not match MATLAB. Upload matching open-loop firmware.");
         end
-        expectedPeriodUs = floor(1e6 / mcu.sampleRateHz);
+        expectedPeriodUs = floor(signals.RunData.MicrosecondsPerSecond / mcu.sampleRateHz);
         if periodUs ~= expectedPeriodUs
             error("SYSID:FirmwareSamplePeriodMismatch", ...
                 "Firmware sampling period is %.0f us (%.6g Hz); MATLAB expects %.0f us (configured %.6g Hz). Reflash the firmware or correct the plant configuration.", ...
-                periodUs, 1e6 / periodUs, expectedPeriodUs, mcu.sampleRateHz);
+                periodUs, signals.RunData.MicrosecondsPerSecond / periodUs, expectedPeriodUs, mcu.sampleRateHz);
         end
         if commandBytes ~= protocol.commandByteCount || sampleBytes ~= protocol.sampleByteCount
             error("SYSID:FirmwareChannelMismatch", ...

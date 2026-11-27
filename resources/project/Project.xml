@@ -1258,7 +1258,7 @@
                     <File Location="FopdtStepResponseFitter.m">
                         <Info/>
                     </File>
-                    <File Location="StepResponseShapeAnalysis.m">
+                    <File Location="StepResponseAnalysis.m">
                         <Info>
                             <Category UUID="FileClassCategory">
                                 <Label UUID="design"/>

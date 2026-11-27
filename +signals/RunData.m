@@ -1,4 +1,7 @@
 classdef RunData
+    properties (Constant)
+        MicrosecondsPerSecond = 1e6
+    end
     methods (Static)
         function tSeconds = elapsed_time_seconds(tRaw)
         tRaw = tRaw(:);
@@ -7,7 +10,7 @@ classdef RunData
                 "Hardware run returned no timestamp samples.");
         end
 
-        tSeconds = (tRaw - tRaw(1)) * 1e-6;
+        tSeconds = (tRaw - tRaw(1)) / signals.RunData.MicrosecondsPerSecond;
         end
 
         function ratio = calculate_safe_ratio(numerator, denominator)

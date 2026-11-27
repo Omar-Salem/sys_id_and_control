@@ -194,7 +194,7 @@ classdef RunValidator
         end
 
         function validate_sample_period(dtUs, sampleRateHz, runName)
-        nominalSamplePeriodUs = 1e6 / sampleRateHz;
+        nominalSamplePeriodUs = signals.RunData.MicrosecondsPerSecond / sampleRateHz;
         maxTimingErrorUs = 0.5 * nominalSamplePeriodUs;
         maxObservedErrorUs = max(abs(dtUs - nominalSamplePeriodUs));
 

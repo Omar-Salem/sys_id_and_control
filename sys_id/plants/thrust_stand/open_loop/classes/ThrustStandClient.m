@@ -75,7 +75,7 @@ classdef ThrustStandClient < handle
             values=vertcat(obj.Chunks{:});
         end
         % Unwrap the MCU's uint32 microsecond counter, relative to its first sample.
-        timeSeconds=[0;cumsum(mod(diff(values(:,1)),2^32))*1e-6];
+        timeSeconds=[0;cumsum(mod(diff(values(:,1)),2^32))/signals.RunData.MicrosecondsPerSecond];
         if isempty(values), timeSeconds=zeros(0,1); end
         telemetry=table(timeSeconds,values(:,1),values(:,2),values(:,3),values(:,4),values(:,5), ...
             'VariableNames',{'TimeSeconds','TimestampUs','EscPulseWidthUs', ...

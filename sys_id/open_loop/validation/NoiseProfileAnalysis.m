@@ -797,7 +797,7 @@ classdef NoiseProfileAnalysis
         function edges = window_edges(sampleCount, fs, bandHz, windowSampleCount)
         if isempty(windowSampleCount)
             % Preserve the existing partition for saved and fixed-duration captures.
-            minimum = max(8, ceil(3*fs/bandHz));
+            minimum = NoiseProfilePolicy.window_sample_count(fs, bandHz);
             count = max(1, min(NoiseProfileAnalysis.FreeWindowCount, floor(sampleCount/minimum)));
             edges = floor(linspace(0, sampleCount, count+1));
         else
@@ -808,7 +808,7 @@ classdef NoiseProfileAnalysis
 
         function summary = free_window_summary(time, output, settled, fs, bandHz, stepStart, windowSampleCount)
         summary = table();
-        if numel(settled) < 8
+        if numel(settled) < NoiseProfilePolicy.MinimumWindowSamples
             return
         end
         edges = NoiseProfileAnalysis.window_edges(numel(settled), fs, bandHz, windowSampleCount);

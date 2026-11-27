@@ -16,7 +16,7 @@ classdef AeropendulumNoiseProfilePolicy < NoiseProfilePolicy
         fs=cfg.mcu.sampleRateHz;
         bandHz=min(max([dynamics.BandwidthHz,dynamics.BandwidthUpperConfidenceHz]),fs/2);
         settling=ceil(dynamics.SettlingTime*fs);
-        window=max(8,ceil(3*fs/bandHz));
+        window=NoiseProfilePolicy.window_sample_count(fs, bandHz);
         profile=struct('HoldSampleCount',settling+window, ...
             'SettlingSampleCount',settling,'WindowSampleCount',window);
         end

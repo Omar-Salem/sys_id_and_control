@@ -216,7 +216,7 @@ Validation checks output direction, powered dynamics, noise, filtering and repea
 
 Powered command-to-angle discovery uses `AeropendulumStepResponseFitter` with
 accepted nonlinear ringdown mechanics, an actuator state and a discrete delay.
-Pure time-domain shape checks are shared through `StepResponseShapeAnalysis`;
+Pure time-domain shape checks are shared through `StepResponseAnalysis`;
 there is no dependency on a linear process-model fitter.
 
 Direction is observed separately for each equilibrium capture and each manual

@@ -1,9 +1,12 @@
 classdef IdentificationInput
+    properties (Constant, Access=private)
+        MinimumExcitationBandwidthFraction = 0.1
+    end
     methods (Static)
         function commands = build_validation_commands(actuatorCfg, bandwidthHz, ...
                 phaseDurationSeconds, timeSeconds, experimentCount, ...
                 inputChannelCount, operatingInputBounds)
-        startFrequencyHz = 0.1 * bandwidthHz;
+        startFrequencyHz = signals.IdentificationInput.MinimumExcitationBandwidthFraction * bandwidthHz;
         endFrequencyHz = signals.IdentificationInput.maximum_excitation_frequency_hz( ...
             bandwidthHz);
         rawInput = zeros(numel(timeSeconds), inputChannelCount);
@@ -141,7 +144,7 @@ classdef IdentificationInput
         function phaseDurationSeconds = ...
                 identification_phase_duration_seconds(bandwidthHz)
         nominalDurationSeconds = 10;
-        lowestExcitationHz = 0.1 * bandwidthHz;
+        lowestExcitationHz = signals.IdentificationInput.MinimumExcitationBandwidthFraction * bandwidthHz;
         minimumDurationSeconds = 1 / lowestExcitationHz;
         phaseDurationSeconds = max(nominalDurationSeconds, minimumDurationSeconds);
         end

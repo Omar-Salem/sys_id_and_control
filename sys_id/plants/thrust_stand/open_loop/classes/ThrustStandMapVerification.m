@@ -8,7 +8,7 @@ classdef ThrustStandMapVerification
         y=calibration.ThrustGrams(:);
         uncertainty=calibration.UncertaintyGrams(:);
         midpoint=floor((u(1:end-1)+u(2:end))/2);
-        resolved=y>3*uncertainty;
+        resolved=y>ThrustStandCalibrationAcquisition.ResolvedThrustUncertaintyMultiples*uncertainty;
         informative=resolved(1:end-1) & resolved(2:end);
         usable=midpoint>u(1:end-1) & midpoint<u(2:end) & informative;
         commands=midpoint(usable);

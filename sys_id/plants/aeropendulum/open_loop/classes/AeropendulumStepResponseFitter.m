@@ -2,7 +2,6 @@ classdef AeropendulumStepResponseFitter
     % Fit the full sine-gravity/cosine-torque recurrence, not a linear surrogate.
     properties (Constant, Access=private)
         MinimumTimeScaleSamples = 3
-        ConfidenceLevel = .95
     end
     properties (Access=private)
         Config
@@ -23,7 +22,7 @@ classdef AeropendulumStepResponseFitter
         baseline=t<stepStart;
         assert(any(baseline),'SystemDynamics:MissingBaselineWindow','A measured pre-step baseline is required.');
         initial=mean(y(baseline));
-        final=mean(y(max(1,round(.9*numel(y))):end));
+        final=mean(y(StepResponseAnalysis.steady_window_indices(numel(y))));
         delta=final-initial;
         noise=signals.robust_standard_deviation(reshape(y(t<stepStart),[],1), 1);
         floorValue=sqrt(eps)*max([1;abs(y)]);
@@ -61,8 +60,8 @@ classdef AeropendulumStepResponseFitter
         end
         [sse,best]=min(errors);
         fitted=predict(parameters(best,:).',delays(best)*dt);
-        shape=StepResponseShapeAnalysis.shape_diagnostics(t,y,fitted,stepStart,initial,final,settings.featureNoiseSigmaMultiplier);
-        shape=StepResponseShapeAnalysis.validate_shape(shape,settings,dt);
+        shape=StepResponseAnalysis.shape_diagnostics(t,y,fitted,stepStart,initial,final,settings.featureNoiseSigmaMultiplier);
+        shape=StepResponseAnalysis.validate_shape(shape,settings,dt);
         metrics=stepinfo((fitted(active)-initial)/delta,t(active)-stepStart,1);
         assert(parameters(best,2)>minTau*(1+sqrt(eps)), ...
             'AeropendulumDynamics:UnderSampledFit','The actuator time scale reached the sampling-resolution bound.');
@@ -82,7 +81,7 @@ classdef AeropendulumStepResponseFitter
             rSquared(1),nrmse(1),rSquared(2),nrmse(2));
         % Profile the discrete delay using full nonlinear refits, without an LTI model.
         degrees=numel(y)-numel(seed);
-        limit=sse*(1+finv(obj.ConfidenceLevel,1,degrees)/degrees);
+        limit=sse*(1+finv(StepResponseAnalysis.ConfidenceLevel,1,degrees)/degrees);
         accepted=errors<=limit;
         delayBounds=[min(delays(accepted)),max(delays(accepted))]*dt;
         profileIndices=find(accepted);
@@ -101,7 +100,7 @@ classdef AeropendulumStepResponseFitter
                 'ActuatorTimeConstant',parameters(best,2),'InputDelay',delays(best)*dt), ...
             'Gain',delta/commandDelta,'InputDelay',delays(best)*dt, ...
             'InputDelayLowerConfidence',delayBounds(1),'InputDelayUpperConfidence',delayBounds(2), ...
-            'ConfidenceLevel',obj.ConfidenceLevel, ...
+            'ConfidenceLevel',StepResponseAnalysis.ConfidenceLevel, ...
             'ConfidenceInterpretation',"Nominal nonlinear delay-profile F threshold with per-delay fitted gain/lag; timing bounds are conditional delay-profile envelopes, not full parameter uncertainty or a stability certificate", ...
             'Tau',metrics.SettlingTime,'TauLowerConfidence',min(timing(:,1)),'TauUpperConfidence',max(timing(:,1)), ...
             'SettlingTime',metrics.SettlingTime,'RiseTimeSeconds',metrics.RiseTime, ...

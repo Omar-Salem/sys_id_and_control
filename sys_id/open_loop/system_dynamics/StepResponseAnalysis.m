@@ -1,6 +1,15 @@
-classdef StepResponseShapeAnalysis
-    % Time-domain extrema comparisons; no plant model or linearization.
+classdef StepResponseAnalysis
+    % Shared time-domain step analysis and fitting policy; no plant linearization.
+    properties (Constant)
+        ConfidenceLevel = .95
+        SteadyWindowStartFraction = .90
+    end
     methods (Static)
+        function indices = steady_window_indices(sampleCount)
+        first = max(1, round(StepResponseAnalysis.SteadyWindowStartFraction * sampleCount));
+        indices = first:sampleCount;
+        end
+
         function shape=validate_shape(shape,settings,sampleTime)
         assert(shape.MeasuredResolved,'SystemDynamics:UnresolvedStepShape', ...
             'Step shape unresolved: three significant alternating extrema are required above the measured prominence threshold %.4g.', ...
@@ -28,17 +37,17 @@ classdef StepResponseShapeAnalysis
         % Prominence is a noise heuristic, not a statistical confidence bound.
         scale=final-initial;
         baseline=output(time<stepStart);
-        tail=output(max(1,round(.9*numel(output))):end);
+        tail=output(StepResponseAnalysis.steady_window_indices(numel(output)));
         noise=max([signals.robust_standard_deviation(baseline(:), 1),signals.robust_standard_deviation(tail(:), 1), ...
             sqrt(eps)*max(abs(output))]);
         threshold=noiseMultiplier*noise/abs(scale);
         active=time>=stepStart;
-        measured=StepResponseShapeAnalysis.extrema(time(active)-stepStart, ...
+        measured=StepResponseAnalysis.extrema(time(active)-stepStart, ...
             (output(active)-initial)/scale,threshold);
-        simulated=StepResponseShapeAnalysis.extrema(time(active)-stepStart, ...
+        simulated=StepResponseAnalysis.extrema(time(active)-stepStart, ...
             (fitted(active)-initial)/scale,threshold);
-        measuredValues=StepResponseShapeAnalysis.shape_values(measured);
-        fittedValues=StepResponseShapeAnalysis.shape_values(simulated);
+        measuredValues=StepResponseAnalysis.shape_values(measured);
+        fittedValues=StepResponseAnalysis.shape_values(simulated);
         names=["FirstOvershoot";"FirstRebound";"SecondOvershoot";"PeriodSeconds";"SameSideDecayRatio"; ...
             "FirstOvershootTimeSeconds";"FirstReboundTimeSeconds";"SecondOvershootTimeSeconds"];
         comparison=table(names,measuredValues,fittedValues,fittedValues-measuredValues, ...
