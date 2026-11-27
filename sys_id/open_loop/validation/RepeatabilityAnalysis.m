@@ -268,7 +268,7 @@ classdef RepeatabilityAnalysis
     methods (Static)
         function metrics = calculate_metrics(tSeconds, yMatrix)
         ensembleCenter = median(yMatrix, 2);
-        yStdProfile = 1.4826 * mad(yMatrix, 1, 2);
+        yStdProfile = signals.robust_standard_deviation(yMatrix, 2);
         responseSpan = max(ensembleCenter) - min(ensembleCenter);
         stdP95 = RepeatabilityAnalysis.local_percentile(yStdProfile, 95);
         residuals=abs(yMatrix-ensembleCenter);

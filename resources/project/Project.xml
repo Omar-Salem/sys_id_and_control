@@ -257,6 +257,9 @@
             <File Location="InputDataType.m">
                 <Info/>
             </File>
+            <File Location="robust_standard_deviation.m">
+                <Info/>
+            </File>
             <File Location="RunData.m">
                 <Info/>
             </File>
@@ -1254,6 +1257,13 @@
                     </DIR_SIGNIFIER>
                     <File Location="FopdtStepResponseFitter.m">
                         <Info/>
+                    </File>
+                    <File Location="StepResponseShapeAnalysis.m">
+                        <Info>
+                            <Category UUID="FileClassCategory">
+                                <Label UUID="design"/>
+                            </Category>
+                        </Info>
                     </File>
                     <File Location="SopdtStepResponseFitter.m">
                         <Info/>

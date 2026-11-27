@@ -53,7 +53,7 @@ classdef AeropendulumLocalDynamics
             baseline=double(signals.RunData.primary_output(dataset.RawRun));
             baseline=baseline(dataset.RawRun.t<dataset.InputTiming.StepStartTimeSeconds*1e6);
             threshold=max(sqrt(eps)*max([1;abs(baseline)]), ...
-                cfg.validation.movementDiscovery.minimumResponseToNoiseRatio*1.4826*mad(baseline,1));
+                cfg.validation.movementDiscovery.minimumResponseToNoiseRatio*signals.robust_standard_deviation(baseline(:), 1));
             entry.OutputDirection=AeropendulumOutputSanityPolicy.discover_direction( ...
                 status.PoweredBaselineRadians-status.HangingBaselineRadians,threshold);
             records{trial}=entry;save(path,'records','-append');
@@ -116,7 +116,8 @@ classdef AeropendulumLocalDynamics
         assert(first>=starts(2),'LocalDynamics:ShortBaseline','A complete settled powered baseline is required.');
         indices=first:last;
         cropped=struct('t',double(raw.t(indices))-double(raw.t(first)), ...
-            'u',raw.u(indices,:),'y',raw.y(indices,:));
+            'u',raw.u(indices,:),'y',raw.y(indices,:), ...
+            'HangingBaselineRadians',raw.HangingBaselineRadians);
         start=(double(raw.t(starts(3)))-double(raw.t(first)))*1e-6;
         duration=(last-starts(3)+1)/fs;
         dataset=struct('RawRun',cropped,'BaselineCommand',spec.BaselineCommandUs, ...
@@ -136,6 +137,7 @@ classdef AeropendulumLocalDynamics
         try
             raw=readRun(cfg.mcu,protocol,off,maximum,lead,@command,@observe,@(~) off, ...
                 'aeropendulum paired local dynamics',@(~,~) [],CloseOnStop=true);
+            raw.HangingBaselineRadians=hanging;
         catch captureError
             failure=captureError;
         end

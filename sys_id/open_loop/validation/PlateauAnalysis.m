@@ -11,11 +11,11 @@ classdef PlateauAnalysis
                 line=polyfit(time,samples(:,index),1);
                 drift(index)=abs(line(1))*(count-1);
                 residual=samples(:,index)-polyval(line,time);
-                noise(index)=1.4826*mad(residual,1);
+                noise(index)=signals.robust_standard_deviation(residual(:), 1);
             end
         end
         stats=struct('Mean',mean(samples,1),'Median',median(samples,1), ...
-            'RobustSigma',1.4826*mad(samples,1,1),'DetrendedSigma',noise, ...
+            'RobustSigma',signals.robust_standard_deviation(samples, 1),'DetrendedSigma',noise, ...
             'Span',diff(prctile(samples,[5 95],1),1,1),'DriftSpan',drift);
         end
     end

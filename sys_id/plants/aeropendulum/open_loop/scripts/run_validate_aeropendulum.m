@@ -36,7 +36,10 @@ try
     end
     dynamicsPath = fullfile(dataRoot, 'aeropendulum_validation_dynamics.mat');
     save(dynamicsPath, 'cfg');
-    analysis = SystemDynamicsAnalysis(cfg, AeropendulumStepResponseFitter(cfg));
+    [ringdownTrials,mechanics]=AeropendulumRingdown.run(cfg,protocol,dataRoot, ...
+        @acquisition.Firmware.read_interactive_hardware_run,@(prompt) input(prompt,'s'));
+    save(dynamicsPath,'ringdownTrials','mechanics','-append');
+    analysis = SystemDynamicsAnalysis(cfg, AeropendulumStepResponseFitter(cfg,mechanics));
     [stepDataset,systemDynamics] = AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,dynamicsPath, ...
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) analysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);

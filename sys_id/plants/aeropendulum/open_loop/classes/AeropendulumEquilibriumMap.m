@@ -17,7 +17,7 @@ classdef AeropendulumEquilibriumMap
         span=diff(prctile(samples,[5 95]));
         assert(span<=deg2rad(movement.maximumRestSpanDegrees), ...
             'AeropendulumBaseline:NotAtRest','Filtered motor-off baseline is not stationary enough to calibrate detection.');
-        sigma=1.4826*mad(samples,1);
+        sigma=signals.robust_standard_deviation(samples(:), 1);
         % No sensor-resolution metadata exists: retain a numerical floor only.
         resolution=sqrt(eps)*max([1;abs(samples(:))]);
         threshold=max(resolution,movement.minimumResponseToNoiseRatio*sigma);

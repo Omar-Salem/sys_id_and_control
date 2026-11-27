@@ -143,8 +143,7 @@ classdef SampleRateAudit
         tauSeconds = systemDynamics.Tau;
         inputDelaySeconds = systemDynamics.InputDelay;
         bandwidthHz = systemDynamics.BandwidthHz;
-        response = stepinfo(tf(systemDynamics.Model));
-        riseTimeSeconds = response.RiseTime;
+        riseTimeSeconds = systemDynamics.RiseTimeSeconds;
         maximumExcitationHz = settings.ExcitationBandwidthMultiple * bandwidthHz;
         minimumSampleRateHz = max([ ...
             settings.MinimumTauSamples / tauSeconds, ...

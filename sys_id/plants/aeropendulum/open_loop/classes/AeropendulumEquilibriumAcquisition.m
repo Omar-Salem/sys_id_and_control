@@ -116,6 +116,7 @@ classdef AeropendulumEquilibriumAcquisition
         status=struct('Rejected',false,'Reason',"",'MaximumExcursionDegrees',ceiling);
         raw=readRun(cfg.mcu,protocol,input(1:prime),numel(input),lead, ...
             @command,@observe,@(~) off,name,@(~,~) [],CloseOnStop=true);
+        raw.HangingBaselineRadians=baseline;
 
             function value=command(~)
                 value=input(next);

@@ -68,12 +68,48 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(size(model),[2 2]);
         testCase.verifyEqual(model.InputName,{'escPulseWidthAboveMotorOff';'busVoltageVolts'});
         testCase.verifyEqual(model.OutputName,{'angleFromHanging';'currentMilliamps'});
-        expected=model_fitting.InputDelaySearch.channel_candidates(fit.DelaySearch.Evidence);
-        testCase.verifyEqual(fit.DelaySearch.Matrices,expected);
+        expected=model_fitting.InputDelaySearch.channel_candidates(fit.DelaySearch.Evidence.Samples,2,2);
+        for index=1:numel(expected)
+            testCase.verifyTrue(any(cellfun(@(matrix)isequal(matrix,expected{index}),fit.DelaySearch.Matrices)));
+        end
+        testCase.verifySubstring(fit.DelaySearch.Source,'Full nonlinear simulation');
+        testCase.verifySubstring(fit.DelaySearch.Evidence.Source,'Nonlinear powered-step delay profile');
         testCase.verifyEqual(fit.DelaySearch.SelectedInputOutputSamples,model.UserData.InputOutputDelaySamples);
         testCase.verifyFalse(any(model.OutputFcn(1).LinearFcn.Free(1:3)));
         testCase.verifyTrue(fit.TestMetrics.Available);
         testCase.verifyGreaterThanOrEqual(fit.TestMetrics.MinimumFitPercent,fit.Settings.MinimumValidationFitPercent);
+        end
+
+        function poweredProbeFitsTheRecordedNonlinearResponse(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        path=fullfile(root,'sys_id','plants','aeropendulum','data','aeropendulum_open_loop.mat');
+        testCase.assertTrue(isfile(path),'Recorded nonlinear powered-step and ringdown evidence is required.');
+        saved=load(path,'cfg','stepDataset','mechanics');
+        data=saved.stepDataset;timing=data.InputTiming;
+        fitted=AeropendulumStepResponseFitter(saved.cfg,saved.mechanics).run( ...
+            data.RawRun,data.CommandDelta,timing.StepStartTimeSeconds, ...
+            timing.StepDurationSeconds,data.SampleTimeSeconds);
+        testCase.verifyClass(fitted.Model,'struct');
+        testCase.verifySubstring(fitted.ModelName,'Nonlinear');
+        testCase.verifyGreaterThanOrEqual(fitted.FitQuality.RSquared,saved.cfg.validation.stepResponse.minimumRSquared);
+        testCase.verifyLessThanOrEqual(fitted.FitQuality.NormalizedRmse,saved.cfg.validation.stepResponse.maximumNormalizedRmse);
+        testCase.verifyEqual(fitted.Model.Mechanics,saved.mechanics);
+        testCase.verifyEqual(fitted.Model.InputDelay,fitted.InputDelay);
+        end
+
+        function passiveCertificateStatesItsModelAndDomain(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        path=fullfile(root,'sys_id','plants','aeropendulum','data','aeropendulum_ringdown_results.mat');
+        testCase.assertTrue(isfile(path),'Recorded nonlinear passive-mechanics evidence is required.');
+        saved=load(path,'mechanics');mechanics=saved.mechanics;
+        testCase.assertTrue(mechanics.Accepted);
+        testCase.verifyGreaterThan(mechanics.DampingPerSecond,0);
+        testCase.verifyGreaterThan(mechanics.GravityPerSecondSquared,0);
+        certificate=mechanics.PassiveStability;
+        testCase.verifyTrue(certificate.AsymptoticStabilityCertified);
+        testCase.verifyEqual(certificate.EnergyUpperBound,2*mechanics.GravityPerSecondSquared);
+        testCase.verifySubstring(certificate.Scope,'passive ODE only');
+        testCase.verifySubstring(certificate.Scope,'not the powered NLARX');
         end
 
         function staticReadingUsesOnlyItsRecordedSettledInterval(testCase)

@@ -446,7 +446,7 @@ classdef DeadzoneAnalysis
                 baselineSamples, oneStepOutput, noiseSigmaMultiplier)
         baselineSamples = baselineSamples(:);
         baseline = median(baselineSamples);
-        sigma = 1.4826 * mad(baselineSamples, 1);
+        sigma = signals.robust_standard_deviation(baselineSamples(:), 1);
         noise = noiseSigmaMultiplier * sigma;
         movement = max([noise, oneStepOutput, eps]);
 

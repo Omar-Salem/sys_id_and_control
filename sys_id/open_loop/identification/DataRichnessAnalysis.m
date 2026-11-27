@@ -5,17 +5,7 @@ classdef DataRichnessAnalysis
         validation = identification.Validation;
         extrapolation = identification.Extrapolation;
 
-        inputs=cell(numel(training.ExperimentName),1);
-        for index=1:numel(inputs)
-            experiment=getexp(training,index);
-            inputs{index}=experiment.InputData;
-        end
-        input=vertcat(inputs{:});
-        inputScales=std(input,0,1);
-        resolved=inputScales>sqrt(eps)*max(1,max(abs(input),[],1));
-        assert(all(resolved),'SYSID:UnresolvedModelInput', ...
-            'Recorded model inputs lack resolved variation: %s. Acquire sufficient excitation before fitting.', ...
-            strjoin(string(training.InputName(~resolved)),', '));
+        DataRichnessAnalysis.require_variable_inputs(training);
         order = obj.discover_order(training);
         requiredOrder = 2 * max(order.CandidateOrders);
         [checkTable, diagnosisTable] = obj.check_data_sets( ...
@@ -43,6 +33,19 @@ classdef DataRichnessAnalysis
         reductionFigure = figure('Name', 'Model Order Reduction', 'NumberTitle', 'off');
         view(result.OrderReduction, Parent=reductionFigure);
         obj.print_richness_summary(checkTable, diagnosisTable);
+        end
+    end
+
+    methods
+        function result=assess_inputs(obj,identification,dynamics,requiredOrder)
+        validateattributes(requiredOrder,{'numeric'},{'scalar','integer','positive','finite'});
+        DataRichnessAnalysis.require_variable_inputs(identification.Training);
+        [checks,diagnosis]=obj.check_data_sets( ...
+            {identification.Training,identification.Validation,identification.Extrapolation}, ...
+            ["Training Data";"Validation Data";"Extrapolation Data"],requiredOrder,dynamics.BandwidthHz);
+        result=struct('RequiredExcitationOrder',requiredOrder,'CheckTable',checks,'DiagnosisTable',diagnosis, ...
+            'Interpretation',"Input excitation for the declared nonlinear regressor history; no linear order model was fitted");
+        obj.print_richness_summary(checks,diagnosis);
         end
     end
 
@@ -311,4 +314,20 @@ classdef DataRichnessAnalysis
         end
 
     end
+    methods (Static, Access=private)
+        function require_variable_inputs(training)
+        inputs=cell(numel(training.ExperimentName),1);
+        for index=1:numel(inputs)
+            experiment=getexp(training,index);
+            inputs{index}=experiment.InputData;
+        end
+        input=vertcat(inputs{:});
+        inputScales=std(input,0,1);
+        resolved=inputScales>sqrt(eps)*max(1,max(abs(input),[],1));
+        assert(all(resolved),'SYSID:UnresolvedModelInput', ...
+            'Recorded model inputs lack resolved variation: %s. Acquire sufficient excitation before fitting.', ...
+            strjoin(string(training.InputName(~resolved)),', '));
+        end
+    end
+
 end

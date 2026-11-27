@@ -46,7 +46,7 @@ try
         mechanics.DampingPerSecond,mechanics.GravityPerSecondSquared);
     fprintf('Ringdown mechanical validation PASSED for all training and held-out releases.\n');
     %% Stage 1: incremental protected powered steps from hanging rest.
-    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, AeropendulumStepResponseFitter(cfg));
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, AeropendulumStepResponseFitter(cfg,mechanics));
     [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,outputPath, ...
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
@@ -96,7 +96,8 @@ try
     richnessAnalysis = DataRichnessAnalysis();
     richnessIdentification = AeropendulumIdentificationDataset.richness_data(identification);
     fprintf('Richness checks use excitation only; motor-off baseline, preparation and calibration ramp are excluded.\n');
-    richness = richnessAnalysis.run(richnessIdentification, systemDynamics);
+    history=max(3,ceil(systemDynamics.InputDelayUpperConfidence*cfg.mcu.sampleRateHz)+1);
+    richness=richnessAnalysis.assess_inputs(richnessIdentification,systemDynamics,2*history);
     richness_check_table = richness.CheckTable;
     richness_diagnosis_table = richness.DiagnosisTable;
     save(outputPath, "richness", "-append");
@@ -120,8 +121,12 @@ try
     modelData.BusVoltageScaleVolts=std(measuredInputs(:,2));
     firstTrainingExperiment = getexp(training,1);
     delaySampleTimeSeconds = firstTrainingExperiment.Ts;
-    delayEvidence=model_fitting.InputDelaySearch.plan(systemDynamics,training,richness.CandidateOrders);
-    delayMatrices=model_fitting.InputDelaySearch.channel_candidates(delayEvidence);
+    delaySamples=model_fitting.InputDelaySearch.from_dynamics(systemDynamics,delaySampleTimeSeconds);
+    maximumDelay=ceil(systemDynamics.SettlingTime/delaySampleTimeSeconds);
+    delaySamples=unique([0,delaySamples,maximumDelay]);
+    delayEvidence=struct('Samples',delaySamples,'MaximumDelaySamples',maximumDelay, ...
+        'Source',"Nonlinear powered-step delay profile; refined by nonlinear validation simulations");
+    delayMatrices=model_fitting.InputDelaySearch.channel_candidates(delaySamples,2,2);
     fprintf('Measured delay search: %d input/output delay matrices per model family.\n',numel(delayMatrices));
     modelFitter = model_fitting.non_linear.NonlinearModelComparison();
     selectionSettings = struct('MinimumValidationFitPercent', settings.minimumValidationFitPercent, ...
@@ -129,12 +134,10 @@ try
     signature = struct('Training', training, 'Validation', validation, 'Config', cfg, ...
         'Dynamics', systemDynamics, 'ModelData', modelData, 'Settings', settings, ...
         'Sources', {AeropendulumModelCandidates.fitting_sources()});
-    specifications=AeropendulumModelCandidates.candidates(settings,delayMatrices,modelData);
-    [outcomes,executionMode]=fit_checkpointed_round( ...
-        plantRoot,signature,specifications,1,training,validation,selectionSettings);
-    modelFit=modelFitter.select(outcomes,validation,test,selectionSettings,executionMode);
-    modelFit.DelaySearch=struct('Matrices',{delayMatrices}, ...
-        'SelectedInputOutputSamples',modelFit.BestModel.UserData.InputOutputDelaySamples);
+    factory=@(matrices) AeropendulumModelCandidates.candidates(settings,matrices,modelData);
+    execute=@(specifications,searchRound) fit_checkpointed_round( ...
+        plantRoot,signature,specifications,searchRound,training,validation,selectionSettings);
+    modelFit=modelFitter.search_delays(factory,delayMatrices,execute,validation,test,selectionSettings,maximumDelay);
     modelFit.DelaySearch.Evidence = delayEvidence;
     modelFit.DelaySearch.SampleTimeSeconds = delaySampleTimeSeconds;
     modelFit.DelaySearch.StepDelaySeconds = systemDynamics.InputDelay;

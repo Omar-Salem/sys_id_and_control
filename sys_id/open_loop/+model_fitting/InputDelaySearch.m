@@ -33,14 +33,28 @@ classdef InputDelaySearch
             'SettlingTimeSeconds', dynamics.SettlingTime);
         end
 
-        function matrices = channel_candidates(evidence)
-        estimates=evidence.TrainingDelaySamples;
-        ny=size(estimates,2);nu=size(estimates,3);
-        rows=reshape(estimates,size(estimates,1),ny*nu);
-        rows=unique([rows;repmat(evidence.Samples(:),1,ny*nu)],'rows');
-        matrices=cell(size(rows,1),1);
-        for index=1:size(rows,1)
-            matrices{index}=reshape(rows(index,:),ny,nu);
+        function matrices = channel_candidates(samples,ny,nu)
+        samples=unique(samples);
+        matrices=cell(numel(samples),1);
+        for index=1:numel(samples)
+            matrices{index}=repmat(samples(index),ny,nu);
+        end
+        end
+
+        function pending=refine_channels(searched,preferred,maximum)
+        pending=cell(0,1);
+        for index=1:numel(preferred)
+            center=preferred{index};
+            for path=1:numel(center)
+                values=unique(cellfun(@(matrix) matrix(path),searched));
+                probes=model_fitting.InputDelaySearch.refine(values,center(path));
+                for value=probes(probes>=0 & probes<=maximum)
+                    matrix=center;matrix(path)=value;
+                    if ~any(cellfun(@(seen)isequal(seen,matrix),[searched;pending]))
+                        pending{end+1,1}=matrix; %#ok<AGROW>
+                    end
+                end
+            end
         end
         end
 

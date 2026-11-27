@@ -4,7 +4,7 @@ classdef OperationalNoiseAnalysis
         function metrics = measure(responses)
         center = median(responses, 2);
         residual = responses-center;
-        spread = 1.4826*mad(responses, 1, 2);
+        spread = signals.robust_standard_deviation(responses, 2);
         span = range(center);
         p95 = NaN;
         worstRunP95=NaN;

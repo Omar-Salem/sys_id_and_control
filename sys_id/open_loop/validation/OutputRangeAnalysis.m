@@ -382,7 +382,7 @@ classdef OutputRangeAnalysis
                 baselineValues, allOutputValues)
         baselineValues = baselineValues(:);
         baselineRelativeValues = baselineValues - median(baselineValues);
-        robustStd = 1.4826 * mad(baselineRelativeValues, 1);
+        robustStd = signals.robust_standard_deviation(baselineRelativeValues(:), 1);
         p95AbsoluteDeviation = prctile(abs(baselineRelativeValues), 95);
         observedOutputStep = OutputRangeAnalysis.smallest_nonzero_observed_step(baselineValues);
         allOutputValues = allOutputValues(:);

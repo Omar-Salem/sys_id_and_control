@@ -250,7 +250,7 @@ classdef NoiseProfileAnalysis
             steadyTime = timeSeconds(indices);
             steadyOutput = output(indices);
             residual = detrend(steadyOutput, 1);
-            robustSigma = 1.4826 * mad(residual, 1);
+            robustSigma = signals.robust_standard_deviation(residual(:), 1);
             driftFit = polyfit(steadyTime - steadyTime(1), steadyOutput, 1);
             lagCorrelation = 0;
             if std(residual) > 0

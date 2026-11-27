@@ -64,7 +64,7 @@ classdef AeropendulumBaselineGuard < handle
                     output,NaN,tolerance);
                 if toc(waitTimer) <= obj.MaximumWaitSeconds && stable
                     obj.BaselineOutput = current;
-                    obj.BaselineNoiseSigma=1.4826*mad(output,1);
+                    obj.BaselineNoiseSigma=signals.robust_standard_deviation(output(:), 1);
                     fprintf('Baseline output: %s.\n',format_output(current,units));
                     baseline = current;
                     return
@@ -81,8 +81,9 @@ classdef AeropendulumBaselineGuard < handle
         end
 
         function rawRun = acquire(obj, cfg, protocol, input, runName)
-            obj.wait(cfg, protocol);
+            baseline=obj.wait(cfg, protocol);
             rawRun = obj.AcquireRun(cfg, protocol, input, runName);
+            rawRun.HangingBaselineRadians=baseline;
         end
     end
 end

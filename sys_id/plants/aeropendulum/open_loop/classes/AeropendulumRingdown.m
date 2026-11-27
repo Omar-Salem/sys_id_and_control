@@ -61,9 +61,7 @@ classdef AeropendulumRingdown < handle
         rate=median(log(peaks(1:end-1)./peaks(2:end))./diff(locations));
         assert(isfinite(cycle) && cycle>0 && isfinite(rate) && rate>0, ...
             'Ringdown:UnresolvedDiscovery','Discovery must resolve a decaying oscillation. Evidence saved.');
-        frequency=hypot(2*pi/cycle,rate);
-        dynamics=struct('NaturalFrequencyRadPerSecond',frequency, ...
-            'DampingRatio',rate/frequency,'SettlingTime',4/rate);
+        dynamics=struct('CycleSeconds',cycle,'DecaySeconds',elapsed(end));
         % Replace discovery guidance values with observations before quality screening.
         obj.Plan.CycleSeconds=cycle;
         end
@@ -92,7 +90,7 @@ classdef AeropendulumRingdown < handle
                     [current,~,stable,~]=AeropendulumBaselineGuard.rest_status(values,NaN,obj.Plan.BandRadians);
                     if stable
                         obj.BaselineRadians=current;
-                        obj.NoiseSigmaRadians=1.4826*mad(values,1);
+                        obj.NoiseSigmaRadians=signals.robust_standard_deviation(values(:), 1);
                         obj.Phase="Position";
                         obj.PhaseStartSeconds=time(end);
                         obj.Reason="Pull near horizontal and let go gently. No hold or cue is needed; then leave untouched.";
@@ -196,20 +194,15 @@ classdef AeropendulumRingdown < handle
         end
     end
     methods (Static)
-        function timing=timing(cfg,dynamics)
-        frequency=dynamics.NaturalFrequencyRadPerSecond;
-        damping=dynamics.DampingRatio;
-        validateattributes(frequency,{'numeric'},{'scalar','positive','finite'});
-        validateattributes(damping,{'numeric'},{'scalar','>',0,'<',1,'finite'});
-        band=deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees);
-        cycle=2*pi/(frequency*sqrt(1-damping^2));
-        decay=max([dynamics.SettlingTime,AeropendulumRingdown.MinimumPositivePeaks*cycle, ...
-            log(2*pi/band)/(damping*frequency)+cycle]);
-        timing=struct('CycleSeconds',cycle,'DecaySeconds',decay);
+        function timing=timing(~,dynamics)
+        validateattributes(dynamics.CycleSeconds,{'numeric'},{'scalar','positive','finite'});
+        validateattributes(dynamics.DecaySeconds,{'numeric'},{'scalar','positive','finite'});
+        timing=struct('CycleSeconds',dynamics.CycleSeconds, ...
+            'DecaySeconds',max(dynamics.DecaySeconds,AeropendulumRingdown.MinimumPositivePeaks*dynamics.CycleSeconds));
         end
 
         function mechanics=fit_mechanics(cfg,trials)
-        % Fit the same sampled torque balance used by NLARX. Held-out releases
+        % Fit full sine-gravity dynamics without a small-angle surrogate. Held-out releases
         % provide only their first two measured states, never fitted parameters.
         roles=string({trials.Role});
         training=find(roles=="training");
@@ -248,15 +241,13 @@ classdef AeropendulumRingdown < handle
         assert(rank(design)==2,'Ringdown:UnidentifiableMechanics', ...
             'The training releases do not distinguish damping from gravity.');
         seed=lsqnonneg(design,vertcat(responses{:}));
-        % These bounds keep the linearized sampled passive recurrence stable.
-        upper=[1/dt;1/dt^2];
-        assert(all(seed>0 & seed<upper),'Ringdown:UnresolvedMechanics', ...
+        assert(all(seed>0),'Ringdown:UnresolvedMechanics', ...
             'Training releases must resolve positive sampled gravity and damping.');
         options=optimoptions('lsqnonlin','Display','off', ...
             'MaxIterations',cfg.identification.modelSelection.maximumFitIterations);
-        [scale,~,~,exitflag]=lsqnonlin(@residual,ones(2,1),zeros(2,1),upper./seed,options);
+        [scale,~,~,exitflag]=lsqnonlin(@residual,ones(2,1),zeros(2,1),inf(2,1),options);
         parameters=seed.*scale;
-        assert(exitflag>0 && parameters(1)>=0 && parameters(2)>0, ...
+        assert(exitflag>0 && all(isfinite(parameters)) && parameters(1)>=0 && parameters(2)>0, ...
             'Ringdown:MechanicalFitFailed','Mechanical fit did not converge to physical parameters.');
         predictions=cell(numel(records),1);
         errors=zeros(numel(records),1);
@@ -271,6 +262,12 @@ classdef AeropendulumRingdown < handle
             'NormalizedRmseByTrial',errors,'PredictedAnglesRadians',{predictions}, ...
             'TrainingTrials',training,'HeldOutTrials',heldOut,'Trials',trials, ...
             'MaximumNormalizedRmse',limit,'Accepted',all(errors<=limit), ...
+            'PassiveStability',struct('Method',"Nonlinear energy and LaSalle invariance", ...
+                'LyapunovFunction',"0.5*omega^2 + g*(1-cos(theta))", ...
+                'Derivative',"-d*omega^2",'EnergyUpperBound',2*parameters(2), ...
+                'AngleDomainRadians',[-pi pi],'AsymptoticStabilityCertified',parameters(1)>0, ...
+                'Assumptions',"Unforced fitted ODE, fixed d>0 and g>0, abs(theta)<pi and energy<2*g", ...
+                'Scope',"Fitted passive ODE only; not the powered NLARX, measurement-fusion states or a controller"), ...
             'Interpretation',"Filtered sampled motor-off gravity/inertia and viscous-damping/inertia ratios; " + ...
                 "not separate inertia, mgl, friction or powered aerodynamic damping estimates.");
 
@@ -441,13 +438,10 @@ classdef AeropendulumRingdown < handle
             'SensorSource',fileread(fullfile(root,'firmware','sensors','bmi160','src','Bmi160AngleSensor.cpp')));
         end
         function [prediction,error]=predict_decay(angle,dt,parameters)
-        prediction=zeros(size(angle));
-        prediction(1:2)=angle(1:2);
-        for index=3:numel(angle)
-            prediction(index)=2*prediction(index-1)-prediction(index-2) ...
-                -parameters(1)*dt*(prediction(index-1)-prediction(index-2)) ...
-                -parameters(2)*dt^2*sin(prediction(index-1));
-        end
+        time=(0:numel(angle)-2)'*dt;
+        initial=[angle(2);(angle(2)-angle(1))/dt];
+        [~,state]=ode45(@(~,x)[x(2);-parameters(1)*x(2)-parameters(2)*sin(x(1))],time,initial);
+        prediction=[angle(1);state(:,1)];
         error=norm(angle(3:end)-prediction(3:end))/norm(angle(3:end)-mean(angle(3:end)));
         end
 

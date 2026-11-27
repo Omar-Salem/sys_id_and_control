@@ -1,5 +1,12 @@
 # Aeropendulum system identification
 
+Aeropendulum plant modelling, model validation and future stability/control work are nonlinear-only. The active path does not use plant linearization, linear process fits, N4SID/balanced reduction, linear delay estimates, Bode plots or linear-controller qualification. Controller design/generation is deferred.
+
+Powered discovery fits the full sine-gravity/cosine-torque recurrence with actuator lag and discrete delay against recorded filtered measurements. Accepted nonlinear passive ringdowns supply the mechanical coefficients. Delay bounds are nominal nonlinear profile-fit bounds, conditional on the fitted gain/lag and the stated residual assumptions. The shared `Tau` field is a conservative settling-time design scale; the shared bandwidth fields carry inverse nonlinear rise time as an excitation reference, not an LTI -3 dB bandwidth. Their timing envelopes are conditional delay-profile envelopes, not full parameter uncertainty bounds or stability guarantees.
+
+The passive fitted ODE has the model-only energy function `E = omega^2/2 + g*(1-cos(theta))`, with `dE/dt = -d*omega^2`. For fixed positive damping/gravity, `abs(theta)<pi` and `E<2*g`, LaSalle's invariance argument establishes asymptotic stability of that unforced model. This does not certify the powered NLARX, sensor fusion, the physical apparatus under model uncertainty, or a controller. Nonlinear simulation scenarios remain empirical evidence.
+
+
 The INA226 logs `busVoltageVolts` (V) and `currentMilliamps` (mA) alongside the applied ESC command and angle on each configured sampling tick. The thrust stand inherits the same electrical configuration from `firmware/plants/aeropendulum/config.json` (SDA 21, SCL 22, address `0x40`, 8 A, 0.01 ohm shunt). Both use continuous 1100 microsecond bus/shunt conversions with 16-sample averaging. Electrical registers update about every 35.2 ms even though telemetry is currently logged at 200 Hz; repeated values are expected, and sequential register reads are not simultaneous ADC conversions.
 
 Open-loop packets contain filtered pitch first, raw diagnostic pitch second, then averaged bus voltage and current. Electrical channels are saved in the existing raw-run `y` matrix using the configured output names. Bus voltage and current have `signalType: direct`, with `signalRole: disturbance` and `signalRole: auxiliary` respectively; both are filtered measurements. These roles keep them outside primary angle response/protection checks while admitting them to the explicit joint identification dataset. Raw pitch remains `signalType: fused` with `signalRole: diagnostic` and is excluded from all fitting datasets. Invalid INA226 reads stop the ESC. Rebuild/upload firmware and use the current MATLAB configuration together; existing angle-only captures do not contain electrical measurements and must not be treated as paired electrical evidence.
@@ -59,9 +66,10 @@ reuse one baseline throughout their respective sessions; results retain it.
    Attempts and the accepted result are saved in
    `data/aeropendulum_validation_dynamics.mat`; the accepted command also drives
    repeatability validation. The shared planner supplies the step timing.
-   MATLAB `procest` fits a second-order underdamped model with delay (`P2DU`)
-   to capture overshoot and ringing. Its reported `Tau` is the oscillation's
-   decay-envelope time constant. The DC motor keeps its first-order fitter.
+   Accepted nonlinear motor-off ringdowns are required first. The powered fit
+   retains sine gravity and cosine torque throughout its sampled recurrence;
+   actuator gain/lag are fitted for each discrete-delay candidate. No linear
+   process model or frequency-response approximation is constructed.
    Output sanity checks the accepted capture for finite values, spikes and response
    direction, then runs the supervised equilibrium staircase from the first resolved
    thrust command. Settled filtered angles must increase with command within measured
@@ -206,11 +214,10 @@ Validation checks output direction, powered dynamics, noise, filtering and repea
 
 ## Open-loop identification
 
-The arm mechanics remain second order. Powered command-to-angle fitting uses
-`AeropendulumStepResponseFitter`: the oscillatory mechanical pair is in series
-with one effective actuator lag and a delay (`P3DU`). This lag is not part of
-motor-off ringdown mechanics. Fit, first-period and peak-shape limits are unchanged.
-The shared `SopdtStepResponseFitter` remains available for second-order models.
+Powered command-to-angle discovery uses `AeropendulumStepResponseFitter` with
+accepted nonlinear ringdown mechanics, an actuator state and a discrete delay.
+Pure time-domain shape checks are shared through `StepResponseShapeAnalysis`;
+there is no dependency on a linear process-model fitter.
 
 Direction is observed separately for each equilibrium capture and each manual
 ringdown release. Reported direction is evidence from that capture, not a saved
@@ -247,25 +254,19 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    captures are saved before filtered-output excursion and response checks.
    Model datasets use command above motor-off and filtered angle relative to the
    powered-step hanging baseline; the original captures remain available.
-4. Richness: use the same `DataRichnessAnalysis` as the DC motor. Discover the
-   order with `n4sid`; use `reducespec`/`getrom(MaxLoss=0.05)` for a balanced
-   reduction diagnostic while retaining every candidate order up to the full N4SID
-   order. Use MATLAB `pexcit` to check
-   mean-centered excitation to twice the largest candidate order. Joint-input
-   rank/conditioning is checked separately for MIMO; input power above the fitted
-   bandwidth remains a separate check.
-   A FAIL blocks fitting; MARGINAL is retained as a diagnosis. Results and reasons
-   are saved in `richness.CheckTable` and `richness.DiagnosisTable`. This input
-   richness check does not infer a noise baseline from the start of a continuous
-   waveform or require different amplitude ranges across chirp repetitions.
-   Output validation remains separate. The discovered linear order guides
-   nonlinear candidate complexity over the captured range. Experiment coverage must be established from measured responses
-   for both APRBS and chirp excitation.
+4. Richness: use the shared `DataRichnessAnalysis.assess_inputs` path for the
+   declared nonlinear regressor history. It checks mean-centered input excitation,
+   joint-input rank/conditioning and frequency coverage without fitting an order
+   model. `pexcit`/matrix rank here assess recorded inputs; they do not produce a
+   linear plant approximation. A FAIL blocks fitting, and MARGINAL remains visible.
+   Check tables and diagnoses are saved in the main artifact. Nonlinear parameter
+   fitting and held-out validation determine whether the retained structure is useful.
 5. Models: use the existing bounded physics-informed native `idnlarx` path to
    fit filtered angle and current together from command and measured voltage.
    Voltage-independent and voltage-aware candidates share one dataset contract,
-   checkpoint search, validation and held-out test path. The shared measured-delay
-   search supplies both common-delay and input/output-specific delay matrices.
+   checkpoint search, validation and held-out test path. The shared nonlinear validation
+   search refines input/output-specific delay matrices from the nonlinear probe bounds,
+   including wider candidates bounded by the observed settling interval.
    All channels retain the logging rate; angle-only bandwidth does not determine
    an electrical-channel decimation factor.
 
@@ -360,11 +361,9 @@ firmware model. Research selection minimizes validation error with zero practica
 equivalence allowance, while reporting repeated-run spread separately. This
 temporary policy does not change production selection. Test data is evaluated
 after selection and must not be used to tune the next search.
-The archive also retains exploratory shorter delays prompted by `delayest` on
-training data (one sample at the reduced rate). Those hypotheses are outside the
-motor-off step's delay interval; a good fit there does not establish the physical
-transport delay. Candidate-generation scripts are retained in the archive's
-`sources` field for provenance.
+Historical archive records may contain linear delay estimates. They are not part
+of the active nonlinear-only workflow and cannot qualify its current model or a
+future controller. Candidate source snapshots are retained for provenance.
 
 The plant uses `open_loop/scripts/` for entry points and `open_loop/classes/`
 for active acquisition/analysis. The EOM stays at the plant root for `idnlgrey`.
@@ -774,7 +773,7 @@ does not retroactively repair recorded angles or validate the mechanical model.
 The protected dynamics step starts `safeStep.thrustDeadzoneStartMarginUs` (20 us)
 above the thrust map's deadband upper command, then advances by the normal
 plant command increment.
-`SystemDynamics:StepResponseTooSmall` and `SystemDynamics:PoorSopdtFit` advance
+`SystemDynamics:StepResponseTooSmall` and `AeropendulumDynamics:PoorFit` advance
 to the next command within configured ESC bounds. Each attempt starts from
 confirmed hanging rest and uses live filtered-angle protection. Protection,
 transport, invalid measurements and other failures stop without increasing the
