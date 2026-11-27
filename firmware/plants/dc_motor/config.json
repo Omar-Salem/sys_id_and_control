@@ -31,6 +31,7 @@
       "name": "filteredVelocityRadPerSec",
       "units": "rad/s",
       "signalType": "differentiated",
+      "signalRole": "operational",
       "encoder": {
         "countsPerRevolution": 102
       }
@@ -38,7 +39,8 @@
     {
       "name": "rawVelocityEstimateRadPerSec",
       "units": "rad/s",
-      "signalType": "diagnostic"
+      "signalType": "differentiated",
+      "signalRole": "diagnostic"
     }
   ]
 }

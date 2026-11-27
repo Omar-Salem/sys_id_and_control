@@ -33,12 +33,14 @@
     {
       "name": "output1",
       "units": "rad/s",
-      "signalType": "direct"
+      "signalType": "direct",
+      "signalRole": "operational"
     },
     {
       "name": "output2",
       "units": "rad/s",
-      "signalType": "direct"
+      "signalType": "direct",
+      "signalRole": "operational"
     }
   ],
   "validation": {

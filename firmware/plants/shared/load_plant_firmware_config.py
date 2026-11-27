@@ -7,7 +7,7 @@ Import("env")
 platformio_scripts_dir = (
     Path(env.subst("$PROJECT_DIR")) / "../../../platformio_scripts")
 sys.path.insert(0, str(platformio_scripts_dir.resolve()))
-from project_config import read_project_config
+from project_config import OutputSignalRole, OutputSignalType, read_project_config
 
 
 INTEGER_TYPE_RANGES = {
@@ -426,6 +426,9 @@ config_file = resolve_project_path(
     get_required_project_option("custom_plant_config_file"))
 define_prefix = get_required_project_option("custom_cpp_define_prefix")
 project_config = read_project_config(config_file)
+for output in project_config["outputs"]:
+    output["signalType"] = OutputSignalType(output["signalType"])
+    output["signalRole"] = OutputSignalRole(output["signalRole"])
 mcu_config = read_object(config_file, project_config, "mcu")
 actuator_configs = read_actuator_configs(config_file, project_config)
 actuator_limit_source = read_actuator_limit_source()
@@ -464,7 +467,7 @@ contract_parts = [mcu_config["plantIdentity"], actuator_data_type]
 for actuator in actuator_configs:
     contract_parts.extend([actuator["name"], actuator["units"]])
 for output in project_config["outputs"]:
-    contract_parts.extend([output["name"], output["units"], output["signalType"]])
+    contract_parts.extend([output["name"], output["units"], output["signalType"].value, output["signalRole"].value])
 contract_bytes = "|".join(contract_parts).encode("utf-8")
 append_define("OPEN_LOOP_CHANNEL_CONTRACT_BYTES", ",".join(str(byte) for byte in contract_bytes))
 

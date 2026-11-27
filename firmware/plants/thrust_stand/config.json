@@ -8,12 +8,14 @@
     {
       "name": "busVoltageVolts",
       "units": "V",
-      "signalType": "disturbance"
+      "signalType": "direct",
+      "signalRole": "disturbance"
     },
     {
       "name": "currentMilliamps",
       "units": "mA",
-      "signalType": "auxiliary"
+      "signalType": "direct",
+      "signalRole": "auxiliary"
     }
   ]
 }

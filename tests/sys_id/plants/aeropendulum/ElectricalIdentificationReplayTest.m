@@ -1,27 +1,60 @@
 classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
     methods (Test)
+        function configuredRolesUseEnumsAndCanonicalWireTokens(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        cfg=config.ProjectConfig.build_cfg(fullfile(root,'firmware','plants','aeropendulum','config.json'));
+        for index=1:numel(cfg.outputs)
+            testCase.verifyClass(cfg.outputs(index).signalType,'config.OutputSignalType');
+            testCase.verifyClass(cfg.outputs(index).signalRole,'config.OutputSignalRole');
+        end
+        testCase.verifyEqual(cfg.outputs(3).signalRole,config.OutputSignalRole.Disturbance);
+        testCase.verifyEqual(cfg.outputs(4).signalRole,config.OutputSignalRole.Auxiliary);
+        protocol=acquisition.FirmwareProtocol.build_contract(cfg.actuators,cfg.outputs);
+        testCase.verifySubstring(protocol.channelContract,'filteredPitchAngle|rad|fused|operational');
+        testCase.verifySubstring(protocol.channelContract,'rawPitchAngle|rad|fused|diagnostic');
+        testCase.verifySubstring(protocol.channelContract,'busVoltageVolts|V|direct|disturbance');
+        testCase.verifySubstring(protocol.channelContract,'currentMilliamps|mA|direct|auxiliary');
+        motor=config.ProjectConfig.build_cfg(fullfile(root,'firmware','plants','dc_motor','config.json'));
+        testCase.verifyEqual(motor.outputs(1).signalType,config.OutputSignalType.Differentiated);
+        testCase.verifyEqual(motor.outputs(2).signalRole,config.OutputSignalRole.Diagnostic);
+        testCase.verifyEqual(motor.outputs(2).signalType,config.OutputSignalType.Differentiated);
+        testCase.verifyEqual(cfg.outputs(1).signalType,config.OutputSignalType.Fused);
+        testCase.verifyEqual(cfg.outputs(2).signalType,config.OutputSignalType.Fused);
+        testCase.verifyEqual(cfg.outputs(2).signalRole,config.OutputSignalRole.Diagnostic);
+        balancing=config.ProjectConfig.build_cfg(fullfile(root,'firmware','plants','self_balancing','config.json'));
+        testCase.verifyEqual(balancing.outputs(3).signalType,config.OutputSignalType.Fused);
+        testCase.verifyEqual(config.SignalConfig.operational_output_indices(cfg),1);
+        testCase.verifyEqual(config.SignalConfig.model_output_indices(cfg),[1 4]);
+        end
+
         function activeDatasetPreservesRecordedElectricalChannels(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         path=fullfile(root,'sys_id','plants','aeropendulum','data','aeropendulum_open_loop.mat');
         testCase.assertTrue(isfile(path),'Recorded aeropendulum electrical acquisition is required.');
         saved=load(path,'cfg','identification');
+        current=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','aeropendulum','config.json'));
+        testCase.assertEqual(string({saved.cfg.outputs.name}),string({current.outputs.name}));
+        for index=1:numel(current.outputs)
+            saved.cfg.outputs(index).signalType=current.outputs(index).signalType;
+            saved.cfg.outputs(index).signalRole=current.outputs(index).signalRole;
+        end
         data=saved.identification;
         raw=data.RawRuns{1};
-        types=lower(string({saved.cfg.outputs.signalType}));
-        testCase.assertEqual(nnz(types=="disturbance"),1);
-        testCase.assertEqual(nnz(types=="auxiliary"),1);
+        roles=[saved.cfg.outputs.signalRole];
+        testCase.assertEqual(nnz(roles==config.OutputSignalRole.Disturbance),1);
+        testCase.assertEqual(nnz(roles==config.OutputSignalRole.Auxiliary),1);
         first=getexp(data.Training,1);
         testCase.assertEqual(size(first.InputData,2),2,'A current two-input acquisition is required.');
         testCase.assertEqual(size(first.OutputData,2),2,'A current angle/current acquisition is required.');
         testCase.verifyEqual(first.InputData(:,1),double(raw.u)-saved.cfg.actuators(1).lowerLimit);
-        testCase.verifyEqual(first.InputData(:,2),double(raw.y(:,types=="disturbance")));
-        testCase.verifyEqual(first.OutputData(:,2),double(raw.y(:,types=="auxiliary")));
+        testCase.verifyEqual(first.InputData(:,2),double(raw.y(:,roles==config.OutputSignalRole.Disturbance)));
+        testCase.verifyEqual(first.OutputData(:,2),double(raw.y(:,roles==config.OutputSignalRole.Auxiliary)));
         testCase.verifyEqual(first.OutputData(:,1),unwrap(double(raw.y(:,1)))- ...
             data.EquilibriumMap.BaselinePitchRadians);
         testCase.verifyEqual(signals.RunData.model_inputs(raw,saved.cfg), ...
-            [double(raw.u),double(raw.y(:,types=="disturbance"))]);
+            [double(raw.u),double(raw.y(:,roles==config.OutputSignalRole.Disturbance))]);
         testCase.verifyEqual(signals.RunData.model_outputs(raw,saved.cfg), ...
-            double(raw.y(:,[1,find(types=="auxiliary")])));
+            double(raw.y(:,[1,find(roles==config.OutputSignalRole.Auxiliary)])));
         testCase.verifyEqual(config.SignalConfig.operational_output_indices(saved.cfg),1);
         end
 

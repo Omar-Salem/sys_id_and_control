@@ -1,10 +1,8 @@
 classdef SignalConfig
     methods (Static)
         function indices = operational_output_indices(cfg)
-        types = lower(strtrim(string({cfg.outputs.signalType})));
-        assert(all(ismember(types,["direct","differentiated","diagnostic","disturbance","auxiliary"])), ...
-            'SYSID:InvalidSignalType','Unknown configured output signal type.');
-        indices = find(ismember(types,["direct","differentiated"]));
+        roles=[cfg.outputs.signalRole];
+        indices=find(roles==config.OutputSignalRole.Operational);
         if isempty(indices)
             error('SYSID:MissingOperationalOutput', ...
                 'At least one filtered operational output must be configured.');
@@ -12,12 +10,12 @@ classdef SignalConfig
         end
 
         function indices = model_output_indices(cfg)
-        indices=find(ismember(lower(string({cfg.outputs.signalType})), ...
-            ["direct","differentiated","auxiliary"]));
+        roles=[cfg.outputs.signalRole];
+        indices=find(roles==config.OutputSignalRole.Operational | roles==config.OutputSignalRole.Auxiliary);
         end
 
         function indices = disturbance_indices(cfg)
-        indices=find(lower(string({cfg.outputs.signalType}))=="disturbance");
+        indices=find([cfg.outputs.signalRole]==config.OutputSignalRole.Disturbance);
         end
 
         function name = primary_input_name(cfg)

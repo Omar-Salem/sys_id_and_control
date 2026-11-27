@@ -1,5 +1,19 @@
 import json
+from enum import Enum
 from pathlib import Path
+
+
+class OutputSignalType(Enum):
+    DIRECT = "direct"
+    DIFFERENTIATED = "differentiated"
+    FUSED = "fused"
+
+
+class OutputSignalRole(Enum):
+    OPERATIONAL = "operational"
+    DIAGNOSTIC = "diagnostic"
+    DISTURBANCE = "disturbance"
+    AUXILIARY = "auxiliary"
 
 
 def read_project_config(config_path):

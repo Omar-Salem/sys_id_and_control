@@ -8,6 +8,10 @@ classdef ChannelConfig
         end
         cfg.actuators = config.ChannelConfig.normalize_array(cfg, "actuators");
         cfg.outputs = config.ChannelConfig.normalize_array(cfg, "outputs");
+        for index=1:numel(cfg.outputs)
+            cfg.outputs(index).signalType=config.OutputSignalType.from_config_value(cfg.outputs(index).signalType);
+            cfg.outputs(index).signalRole=config.OutputSignalRole.from_config_value(cfg.outputs(index).signalRole);
+        end
         end
     end
 

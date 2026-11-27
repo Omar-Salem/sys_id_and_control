@@ -30,6 +30,12 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
         validation=evidence.motorValidation;
         recorded=validation.Repeatability;
         cfg=evidence.cfg;
+        current=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor','config.json'));
+        testCase.assertEqual(string({cfg.outputs.name}),string({current.outputs.name}));
+        for index=1:numel(current.outputs)
+            cfg.outputs(index).signalType=current.outputs(index).signalType;
+            cfg.outputs(index).signalRole=current.outputs(index).signalRole;
+        end
         cfg.actuators=cfg.actuators(validation.ActuatorIndices);
         cfg.outputs=cfg.outputs(validation.ValidatedOutputIndices);
         protocol=validation.Protocol;

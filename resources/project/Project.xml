@@ -44,6 +44,20 @@
             <File Location="ConfigMerger.m">
                 <Info/>
             </File>
+            <File Location="OutputSignalRole.m">
+                <Info>
+                    <Category UUID="FileClassCategory">
+                        <Label UUID="design"/>
+                    </Category>
+                </Info>
+            </File>
+            <File Location="OutputSignalType.m">
+                <Info>
+                    <Category UUID="FileClassCategory">
+                        <Label UUID="design"/>
+                    </Category>
+                </Info>
+            </File>
             <File Location="ProjectConfig.m">
                 <Info/>
             </File>
@@ -1291,13 +1305,6 @@
                         </Info>
                     </File>
                     <File Location="OutputSanityAnalysis.m">
-                        <Info>
-                            <Category UUID="FileClassCategory">
-                                <Label UUID="design"/>
-                            </Category>
-                        </Info>
-                    </File>
-                    <File Location="OutputSignalType.m">
                         <Info>
                             <Category UUID="FileClassCategory">
                                 <Label UUID="design"/>

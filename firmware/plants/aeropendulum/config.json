@@ -28,22 +28,26 @@
     {
       "name": "filteredPitchAngle",
       "units": "rad",
-      "signalType": "direct"
+      "signalType": "fused",
+      "signalRole": "operational"
     },
     {
       "name": "rawPitchAngle",
       "units": "rad",
-      "signalType": "diagnostic"
+      "signalType": "fused",
+      "signalRole": "diagnostic"
     },
     {
       "name": "busVoltageVolts",
       "units": "V",
-      "signalType": "disturbance"
+      "signalType": "direct",
+      "signalRole": "disturbance"
     },
     {
       "name": "currentMilliamps",
       "units": "mA",
-      "signalType": "auxiliary"
+      "signalType": "direct",
+      "signalRole": "auxiliary"
     }
   ],
   "ina226": {

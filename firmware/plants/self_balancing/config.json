@@ -46,6 +46,7 @@
       "name": "motorAVelocity",
       "units": "rad/s",
       "signalType": "differentiated",
+      "signalRole": "operational",
       "encoder": {
         "countsPerRevolution": 495
       }
@@ -54,6 +55,7 @@
       "name": "motorBVelocity",
       "units": "rad/s",
       "signalType": "differentiated",
+      "signalRole": "operational",
       "encoder": {
         "countsPerRevolution": 102
       }
@@ -61,17 +63,20 @@
     {
       "name": "pitchAngle",
       "units": "rad",
-      "signalType": "direct"
+      "signalType": "fused",
+      "signalRole": "operational"
     },
     {
       "name": "rawMotorAVelocityEstimate",
       "units": "rad/s",
-      "signalType": "diagnostic"
+      "signalType": "differentiated",
+      "signalRole": "diagnostic"
     },
     {
       "name": "rawMotorBVelocityEstimate",
       "units": "rad/s",
-      "signalType": "diagnostic"
+      "signalType": "differentiated",
+      "signalRole": "diagnostic"
     }
   ]
 }

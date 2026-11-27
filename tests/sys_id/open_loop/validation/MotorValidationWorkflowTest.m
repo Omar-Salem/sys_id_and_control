@@ -16,7 +16,14 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
         testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
         calls=0;
-        result=run_motor_validation(evidence.cfg,recorded.ValidatedOutputIndices,@replay, ...
+        cfg=evidence.cfg;
+        current=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor','config.json'));
+        testCase.assertEqual(string({cfg.outputs.name}),string({current.outputs.name}));
+        for index=1:numel(current.outputs)
+            cfg.outputs(index).signalType=current.outputs(index).signalType;
+            cfg.outputs(index).signalRole=current.outputs(index).signalRole;
+        end
+        result=run_motor_validation(cfg,recorded.ValidatedOutputIndices,@replay, ...
             ActuatorIndices=recorded.ActuatorIndices);
         testCase.verifyTrue(result.Passed);
         testCase.verifyEqual(calls,numel(runs));
