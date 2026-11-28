@@ -7,9 +7,7 @@ scriptTimer = tic;
 try
     scriptRoot = fileparts(mfilename("fullpath"));
     plantRoot = fileparts(fileparts(scriptRoot));
-    sysIdRoot = fileparts(fileparts(plantRoot));
-    openLoopRoot = fullfile(sysIdRoot, "open_loop");
-    resourceRoot = fullfile(openLoopRoot, "resources", "dc_motor");
+    dataRoot = fullfile(plantRoot, "data");
     configPath = fullfile(plantRoot, "config.json");
 
     cfg = config.ProjectConfig.build_cfg(configPath);
@@ -23,7 +21,7 @@ try
     dynamicsAnalysis = SystemDynamicsAnalysis(cfg);
     dynamicsPlan = dynamicsPlanner.run();
     systemDynamics = dynamicsAnalysis.run_candidate(dynamicsPlan, dynamicsAcquisition);
-    save_system_dynamics_cache(resourceRoot, cfg, systemDynamics);
+    save_system_dynamics_cache(dataRoot, cfg, systemDynamics);
 
     %% Stage 2: find the DC motor breakaway and hold commands.
     deadzoneDiscovery = DeadzoneDiscovery(DcMotorDeadzonePolicy(), cfg, protocol, systemDynamics, ...
@@ -88,8 +86,6 @@ try
         'Context',"host-compiled firmware API agrees with Simulink during limiting, reversal and recovery");
     deploymentReadiness.ControllerIsDeploymentReady=all([deploymentReadiness.Checks.Passed]);
 
-    dataRoot=fullfile(plantRoot,'data');
-    if ~isfolder(dataRoot), mkdir(dataRoot); end
     validationSavedAt=datetime('now','TimeZone','UTC');
     evidencePath=fullfile(dataRoot,'dc_motor_open_loop.mat');
     save(evidencePath,'cfg','protocol','systemDynamics','deadzone','identification', ...
@@ -111,13 +107,13 @@ fprintf("\n%s %s in %.2f seconds.\n", ...
     elapsedSeconds);
 end
 
-function save_system_dynamics_cache(resourceRoot, cfg, systemDynamics)
-if ~isfolder(resourceRoot)
-    mkdir(resourceRoot);
+function save_system_dynamics_cache(dataRoot, cfg, systemDynamics)
+if ~isfolder(dataRoot)
+    mkdir(dataRoot);
 end
 
 systemDynamicsSignature = build_system_dynamics_signature(cfg);
-cachePath = fullfile(resourceRoot, "dc_motor_system_dynamics.mat");
+cachePath = fullfile(dataRoot, "dc_motor_system_dynamics.mat");
 save(cachePath, "systemDynamics", "systemDynamicsSignature");
 fprintf("Saved DC motor system dynamics cache: %s\n", cachePath);
 end

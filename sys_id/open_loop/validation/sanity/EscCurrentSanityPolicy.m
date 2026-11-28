@@ -1,6 +1,10 @@
 classdef EscCurrentSanityPolicy
     % Bound command-induced startup current by the measured operating envelope.
     methods (Static)
+        function required = repeatability_required(profile)
+        required = profile == "PoweredRepeatability";
+        end
+
         function policy = powered_repeatability(cfg, sanity)
         baseline = sanity.SteadyMedians(sanity.InputLevels == signals.ActuatorInput.lower_limit(cfg.actuators));
         assert(~isempty(baseline), 'Repeatability:MissingIdleEvidence', ...

@@ -21,7 +21,7 @@ result = struct('Protocol', protocol, ...
     'Failure', struct('Identifier', "", 'Message', "", 'Stage', ""), ...
     'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], ...
     'NoiseProfile', [], 'Repeatability', [], 'PoweredRepeatability', [], ...
-    'RepeatabilityFailures', struct('Stage',{},'Identifier',{},'Message',{}), ...
+    'RepeatabilityFailures', struct('Stage',{},'Identifier',{},'Message',{},'QualificationRequired',{}), ...
     'OutputRange', [], 'RawRuns', rawRuns);
 workflowTimer = tic;
 try
@@ -92,25 +92,35 @@ try
         if all(cellfun(@isempty,selectedPolicies)), continue; end
         assert(~any(cellfun(@isempty,selectedPolicies)), 'PlantValidation:ProfileMismatch', ...
             'All simultaneously selected channels must request the same repeatability profiles.');
+        fprintf('%s qualification required: %d.\n',profile,policies.RepeatabilityRequired(profile));
         try
-            result.(profile) = run_stage( ...
+            reports = run_stage( ...
                 cfg, protocol, outputIndices, @capture_run, options, ...
                 @(channelCfg, channelProtocol, channel) plan(RepeatabilityAnalysis( ...
                     selectedPolicies{channel}, channelCfg, channelProtocol, sharedDynamics, acquireRun)), ...
                 @(channelCfg, channelProtocol, readRun, channel) run(RepeatabilityAnalysis( ...
                     selectedPolicies{channel}, channelCfg, channelProtocol, sharedDynamics, readRun), ...
                     ResultObserver=@(partial) retain_repeatability(partial, channel)));
+            for channel = 1:numel(reports)
+                retain_repeatability(reports(channel), channel);
+            end
         catch repeatabilityError
             if ~strcmp(repeatabilityError.identifier,'SYSID:RepeatabilityCriticalFailure')
                 rethrow(repeatabilityError);
             end
             result.RepeatabilityFailures(end+1) = struct('Stage',profile, ...
-                'Identifier',string(repeatabilityError.identifier),'Message',string(repeatabilityError.message));
-            if isempty(firstRepeatabilityError), firstRepeatabilityError = repeatabilityError; end
+                'Identifier',string(repeatabilityError.identifier),'Message',string(repeatabilityError.message), ...
+                'QualificationRequired',policies.RepeatabilityRequired(profile));
+            if policies.RepeatabilityRequired(profile) && isempty(firstRepeatabilityError)
+                firstRepeatabilityError = repeatabilityError;
+            elseif ~policies.RepeatabilityRequired(profile)
+                fprintf('Diagnostic repeatability rejection retained; it does not gate qualification.\n');
+            end
         end
     end
     if ~isempty(firstRepeatabilityError)
-        currentStage = result.RepeatabilityFailures(1).Stage;
+        requiredFailure = find([result.RepeatabilityFailures.QualificationRequired],1);
+        currentStage = result.RepeatabilityFailures(requiredFailure).Stage;
         rethrow(firstRepeatabilityError);
     end
 
@@ -141,6 +151,8 @@ end
 
     function retain_repeatability(partial, channel)
         % The analysis publishes its report before a failed verdict throws.
+        partial.QualificationRequired = policies.RepeatabilityRequired(currentStage);
+        partial.CommandRange = [min(partial.ActiveInput),max(partial.ActiveInput)];
         if channel == 1
             result.(currentStage) = partial;
         else

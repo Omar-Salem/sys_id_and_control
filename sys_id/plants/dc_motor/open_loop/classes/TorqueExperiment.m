@@ -782,10 +782,7 @@ classdef TorqueExperiment
         end
 
         function outputFolder = prepare_output_folder(obj)
-        outputFolder = fullfile( ...
-            fileparts(fileparts(obj.PlantRoot)), ...
-            "resources", ...
-            "dc_motor");
+        outputFolder = fullfile(obj.PlantRoot, "data");
         if ~isfolder(outputFolder)
             mkdir(outputFolder);
         end

@@ -12,6 +12,9 @@ add_path_if_folder(fullfile(openLoopRoot, "deadzone"));
 add_path_if_folder(fullfile(openLoopRoot, "identification"));
 add_path_if_folder(fullfile(openLoopRoot, "system_dynamics"));
 add_path_if_folder(fullfile(openLoopRoot, "validation"));
+for folder = ["functions", "sanity", "noise", "repeatability", "output_range"]
+    add_path_if_folder(fullfile(openLoopRoot, "validation", folder));
+end
 add_plant_paths(fullfile(repoRoot, "sys_id", "plants"));
 end
 
