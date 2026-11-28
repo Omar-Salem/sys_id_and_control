@@ -228,6 +228,11 @@ classdef RepeatabilityAnalysis
             config.SignalConfig.primary_output_units(cfg), ...
             metrics.PeakDeviationTimeSeconds, ...
             metrics.PeakDeviationPercent);
+        fprintf('Diagnostic phase boundary : %.4f s (fitted settling time)\n', ...
+            result.Diagnostics.PhaseBoundarySeconds);
+        fprintf('Phase statistics use the full-response span; acceptance remains full-response.\n');
+        disp(result.Diagnostics.PhaseSummary);
+        disp(result.Diagnostics.PhaseRunTable);
 
         if ~isfinite(metrics.RepeatabilityNoisePercent)
             fprintf('===================================================\n');
@@ -417,6 +422,8 @@ classdef RepeatabilityAnalysis
             'DisplayName', ...
             'Peak deviation center');
         title(result.Settings.ProfileName + " output repeatability envelope");
+        xline(result.Diagnostics.PhaseBoundarySeconds, ':', 'Startup / running', ...
+            'HandleVisibility', 'off');
         xlabel('Time (seconds)');
         ylabel(sprintf('Output (%s)', outputUnits));
         legend('Location', 'best');

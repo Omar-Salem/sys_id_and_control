@@ -43,10 +43,37 @@ classdef RepeatabilityDiagnostics
                 'DiagnosticLagSeconds', 'DiagnosticGain', 'DiagnosticOffset', ...
                 'GainOffsetResidualRms', 'LagGainOffsetResidualRms', 'LagAtSearchBoundary'});
         end
+        boundary = result.Settings.ResetDurationSeconds;
+        startup = result.TimeSeconds < boundary;
+        phaseMasks = {true(size(startup)), startup, ~startup};
+        phaseNames = ["Full response"; "Startup"; "Running"];
+        sampleCounts = zeros(numel(phaseNames),1);
+        runP95 = nan(numel(phaseNames),count);
+        noiseP95 = nan(numel(phaseNames),1);
+        residuals = abs(y-result.Metrics.EnsembleCenter);
+        for phase = 1:numel(phaseMasks)
+            selected = phaseMasks{phase};
+            sampleCounts(phase) = nnz(selected);
+            if sampleCounts(phase) == 0
+                continue
+            end
+            runP95(phase,:) = prctile(residuals(selected,:),95,1,Method="inclusive");
+            noiseP95(phase) = prctile(result.Metrics.StandardDeviationProfile(selected),95,Method="inclusive");
+        end
+        runP95 = 100*runP95/result.Metrics.ResponseSpan;
+        noiseP95 = 100*noiseP95/result.Metrics.ResponseSpan;
+        phaseSummary = table(phaseNames,sampleCounts,noiseP95,max(runP95,[],2), ...
+            'VariableNames',{'Phase','SampleCount','RepeatabilityNoisePercent','WorstRunP95Percent'});
+        phaseRuns = table((1:count).',runP95(1,:).',runP95(2,:).',runP95(3,:).', ...
+            'VariableNames',{'Run','FullResponseP95Percent','StartupP95Percent','RunningP95Percent'});
         diagnostics = struct('RunTable', vertcat(rows{:}), 'MaximumLagSeconds', maxLag/fs, ...
+            'PhaseBoundarySeconds', boundary, 'PhaseSummary', phaseSummary, 'PhaseRunTable', phaseRuns, ...
             'Interpretation', "Each run is compared with the median of the OTHER runs. " + ...
             "Positive diagnostic lag means the run is delayed. Lag/gain/offset fits use a fixed common interior. " + ...
-            "These are descriptive fits, not causal delay estimates or proof of sensor noise. Acceptance uses the original unaligned outputs.");
+            "These are descriptive fits, not causal delay estimates or proof of sensor noise. " + ...
+            "Phase reports use the full-response ensemble median and span. Startup ends at the fitted settling time; " + ...
+            "running includes all later transients. Empty phases are reported with zero samples and NaN statistics. " + ...
+            "Acceptance uses the original full, unaligned outputs.");
         end
 
 
