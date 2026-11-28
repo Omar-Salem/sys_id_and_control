@@ -17,6 +17,11 @@ classdef ThrustStandCalibrationValidation
         function require_fast(evidence,cfg)
         assert(evidence.fastValidation.Passed, ...
             'ThrustStand:FastValidationRequired','Run run_thrust_stand_validation and pass its fast-stage checks before manual calibration.');
+        assert(isscalar(evidence.fastValidation.RawRuns.OutputRange), ...
+            'ThrustStand:ContinuousOutputRangeRequired', ...
+            'Rerun fast validation: output range requires one continuous, measured-settled staircase.');
+        assert(all(evidence.fastValidation.OutputRange.SettlingChecks.Passed), ...
+            'ThrustStand:UnsettledOutputRange','Every output-range hold must pass measured settling checks.');
         assert(~isempty(evidence.fastValidation.PoweredRepeatability) && ...
             evidence.fastValidation.PoweredRepeatability.QualificationRequired && ...
             ~any([evidence.fastValidation.RepeatabilityFailures.QualificationRequired]), ...
@@ -84,19 +89,19 @@ classdef ThrustStandCalibrationValidation
             result.ObservationSampleCount=min([stats.SteadyEndIndex]-[stats.SteadyStartIndex]+1);
             assert(result.ObservationSampleCount>=cfg.manualThrustMap.electricalQuality.minimumConsecutiveWindows*NoiseProfilePolicy.MinimumWindowSamples, ...
                 'ThrustStand:ObservationTooShort','Qualified noise windows are too short for the manual electrical guard.');
-            rows=cell(numel(stats)+numel(result.RawRuns.OutputRange),1);
+            rows=cell(numel(stats)+numel(result.OutputRange.DiscoveredInputs),1);
             source=result.RawRuns.NoiseProfile{1};
             for index=1:numel(stats)
                 indices=stats(index).SteadyStartIndex:stats(index).SteadyEndIndex;
                 rows{index}=ThrustStandCalibrationValidation.voltage_context( ...
                     source,indices,"NoiseProfile",1,cfg);
             end
-            for index=1:numel(result.RawRuns.OutputRange)
-                source=result.RawRuns.OutputRange{index};
-                first=result.OutputRange.SteadySampleBounds(index,1)-result.OutputRange.Staircase.InputStartIndices(index)+1;
-                last=result.OutputRange.SteadySampleBounds(index,2)-result.OutputRange.Staircase.InputStartIndices(index)+1;
+            for index=1:numel(result.OutputRange.DiscoveredInputs)
+                source=result.RawRuns.OutputRange{1};
+                first=result.OutputRange.SteadySampleBounds(index,1);
+                last=result.OutputRange.SteadySampleBounds(index,2);
                 rows{numel(stats)+index}=ThrustStandCalibrationValidation.voltage_context( ...
-                    source,first:last,"OutputRange",index,cfg);
+                    source,first:last,"OutputRange",1,cfg);
             end
             result.ElectricalContext=vertcat(rows{:});
             result.SignalScales=[median(result.ElectricalContext.MeanVoltageVolts),result.NoiseProfile.Metrics.ResponseSpan];

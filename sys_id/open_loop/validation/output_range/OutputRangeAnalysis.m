@@ -1,387 +1,114 @@
 classdef OutputRangeAnalysis
+    properties (Constant)
+        SettledWindowCount = 2
+    end
     properties (Access = private)
         Policy
         Config
         Protocol
-        AcquireRun
+        OutputSanity
         SystemDynamics
+        NoiseProfile
     end
-
     methods
-        function obj = OutputRangeAnalysis(policy, cfg, protocol, systemDynamics, acquireRun)
-        arguments
-            policy
-            cfg
-            protocol
-            systemDynamics
-            acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
+        function obj = OutputRangeAnalysis(policy,cfg,protocol,systemDynamics,noiseProfile,outputSanity)
+        obj.Policy=policy;
+        obj.Config=cfg;
+        obj.Protocol=protocol;
+        obj.SystemDynamics=systemDynamics;
+        obj.NoiseProfile=noiseProfile;
+        obj.OutputSanity=outputSanity;
         end
 
-        obj.Policy = policy;
-        obj.Config = cfg;
-        obj.Protocol = protocol;
-        obj.AcquireRun = acquireRun;
-        obj.SystemDynamics = systemDynamics;
+        function plan = plan(obj)
+        cfg=obj.Config;
+        stats=obj.NoiseProfile.SegmentStats;
+        window=min([stats.SteadyEndIndex]-[stats.SteadyStartIndex]+1);
+        validateattributes(window,{'numeric'},{'scalar','integer','>=',NoiseProfilePolicy.MinimumWindowSamples});
+        settling=ceil(obj.SystemDynamics.SettlingTime*cfg.mcu.sampleRateHz);
+        levels=obj.Policy.input_levels(cfg,.05);
+        maximumHold=max(obj.OutputSanity.PlateauEnds-obj.OutputSanity.PlateauStarts+1);
+        minimumHold=settling+obj.SettledWindowCount*window;
+        assert(maximumHold>=minimumHold,'OutputRange:HoldBudgetTooShort', ...
+            'Recorded sanity holds must cover fitted settling and both observation windows.');
+        tolerance=max(obj.NoiseProfile.Metrics.NoiseBand, ...
+            eps(max(1,obj.NoiseProfile.Metrics.ResponseSpan)));
+        plan=struct('InputLevels',levels,'SettlingSampleCount',settling, ...
+            'MinimumHoldSampleCount',minimumHold,'MaximumHoldSampleCount',maximumHold, ...
+            'WindowSampleCount',window,'Tolerance',tolerance);
         end
 
-        function inputLevels = plan(obj)
-        cfg = obj.Config;
-        settings = obj.build_settings();
-        inputLevels = signals.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuators, ...
-            obj.Policy.input_levels(cfg, settings.InputStepFraction));
-        inputLevels = unique(inputLevels(:), "stable");
+        function check = assess_hold(obj,values)
+        plan=obj.plan();
+        check=struct('Passed',false,'TimedOut',false,'MaximumWindowDrift',NaN, ...
+            'WindowMeanChange',NaN,'MaximumWindowSpread',NaN);
+        if numel(values)>=plan.MinimumHoldSampleCount
+            values=values(end-obj.SettledWindowCount*plan.WindowSampleCount+1:end);
+            windows=PlateauAnalysis.summarize(reshape(values,plan.WindowSampleCount,obj.SettledWindowCount));
+            check.MaximumWindowDrift=max(windows.DriftSpan);
+            check.WindowMeanChange=range(windows.Mean);
+            check.MaximumWindowSpread=max(windows.Span);
+            check.Passed=check.MaximumWindowDrift<=plan.Tolerance && ...
+                check.WindowMeanChange<=plan.Tolerance && check.MaximumWindowSpread<=2*plan.Tolerance;
+        end
+        check.TimedOut=~check.Passed && numel(values)>=plan.MaximumHoldSampleCount;
         end
 
-        function acquiredData = acquire(obj)
-        cfg = obj.Config;
-        settings = obj.build_settings();
-        inputLevels = obj.plan();
-        stopCondition = obj.Policy.stop_condition(cfg);
-
-        obj.print_acquisition_summary(inputLevels, settings, stopCondition);
-        acquiredData = obj.acquire_levels(inputLevels, settings, stopCondition);
+        function result = analyze(obj,raw)
+        cfg=obj.Config;
+        acquisition.RunValidator.validate_acquisition(raw,raw.u,obj.Protocol,cfg.mcu.sampleRateHz, ...
+            "continuous output range staircase");
+        acquisition.RunValidator.validate_output_sanity(raw,"continuous output range staircase",cfg,1);
+        plan=obj.plan();
+        [levels,starts,ends]=signals.StaircaseInput.observed(raw.u,1);
+        counts=ends-starts+1;
+        required=plan.SettlingSampleCount+obj.SettledWindowCount*plan.WindowSampleCount;
+        assert(all(counts>=required),'OutputRange:InsufficientSteadySamples', ...
+            'Every command hold needs fitted settling plus %d measured windows of %d samples. Capture one continuous staircase; short restarted runs cannot establish steady output.', ...
+            obj.SettledWindowCount,plan.WindowSampleCount);
+        output=double(signals.RunData.primary_output(raw));
+        bounds=[ends-obj.SettledWindowCount*plan.WindowSampleCount+1,ends];
+        medians=zeros(size(levels));
+        drift=zeros(size(levels));meanChange=drift;spread=drift;
+        for index=1:numel(levels)
+            check=obj.assess_hold(output(starts(index):ends(index)));
+            medians(index)=median(output(bounds(index,1):bounds(index,2)));
+            drift(index)=check.MaximumWindowDrift;
+            meanChange(index)=check.WindowMeanChange;
+            spread(index)=check.MaximumWindowSpread;
         end
-
-        function result = analyze(obj, acquiredData)
-        cfg = obj.Config;
-        settings = obj.build_settings();
-        for runIndex = 1:numel(acquiredData.RawRuns)
-            runName = sprintf("output range command %.0f", acquiredData.Staircase.InputValues(runIndex));
-            OutputRangeAnalysis.report_output_sanity_warning(acquiredData.RawRuns{runIndex}, runName, cfg);
-        end
-        rangeMetrics = OutputRangeAnalysis.analyze_acquisition( ...
-            acquiredData, ...
-            settings);
-        result = OutputRangeAnalysis.build_result( ...
-            acquiredData, ...
-            rangeMetrics);
-
-        obj.print_range_summary(result);
-        OutputRangeAnalysis.plot_output_range( ...
-            result, ...
-            config.SignalConfig.primary_input_units(cfg), ...
+        tolerance=repmat(plan.Tolerance,numel(levels),1);
+        passed=drift<=tolerance & meanChange<=tolerance & spread<=2*tolerance;
+        checks=table(levels,drift,meanChange,spread,tolerance,passed, ...
+            'VariableNames',{'Command','MaximumWindowDrift','WindowMeanChange','MaximumWindowSpread','NoiseBandTolerance','Passed'});
+        disp(checks);
+        assert(all(passed),'OutputRange:Unsettled', ...
+            'Output-range holds did not settle within the measured noise band. Unsettled points cannot qualify as a static characteristic.');
+        baseline=output(bounds(1,1):bounds(1,2));
+        baselineOutput=median(baseline);
+        offsets=medians-baselineOutput;
+        [~,strongest]=max(abs(offsets));
+        polarity=sign(offsets(strongest));
+        firstMeaningful=baselineOutput+polarity* ...
+            OutputRangeAnalysis.calculate_minimum_detectable_output_change(baseline,output);
+        staircase=struct('Name',"continuous output range staircase", ...
+            'InputVector',raw.u(:),'InputValues',levels,'SamplesPerInput',counts, ...
+            'InputStartIndices',starts,'InputEndIndices',ends);
+        result=struct('RawRun',raw,'SteadySampleBounds',bounds,'SettlingChecks',checks, ...
+            'WindowSampleCount',plan.WindowSampleCount,'Staircase',staircase, ...
+            'TimeSeconds',signals.RunData.elapsed_time_seconds(raw.t), ...
+            'MeasuredInput',raw.u(:),'MeasuredOutput',output, ...
+            'DiscoveredInputs',levels,'DiscoveredOutputs',medians, ...
+            'InactiveBaselineOutput',baselineOutput,'FirstMeaningfulOutput',firstMeaningful, ...
+            'ObservedMinimumPlantOutput',min(medians),'ObservedMaximumPlantOutput',max(medians), ...
+            'ResponsePolarity',polarity);
+        fprintf('Qualified output range: %.4g to %.4g %s.\n',min(medians),max(medians), ...
             config.SignalConfig.primary_output_units(cfg));
+        OutputRangeAnalysis.plot_output_range(result, ...
+            config.SignalConfig.primary_input_units(cfg),config.SignalConfig.primary_output_units(cfg));
         end
     end
-
-    methods (Access = private)
-        function settings = build_settings(obj)
-        sampleRateHz = obj.Config.mcu.sampleRateHz;
-        inputStepFraction = 0.05;
-        steadyWindowFraction = 0.2;
-        plateauDurationSeconds = obj.SystemDynamics.SettlingTime / ...
-            (1 - steadyWindowFraction);
-
-        settings = struct( ...
-            "SampleRateHz", sampleRateHz, ...
-            "InputStepFraction", inputStepFraction, ...
-            "SteadyWindowFraction", steadyWindowFraction, ...
-            "PlateauDurationSeconds", plateauDurationSeconds);
-        end
-
-        function print_acquisition_summary(obj, inputLevels, settings, stopCondition)
-        cfg = obj.Config;
-        inputStep = OutputRangeAnalysis.smallest_input_step(inputLevels);
-
-        fprintf("\n===================================================\n");
-        fprintf("    OUTPUT RANGE ACQUISITION                        \n");
-        fprintf("===================================================\n");
-        fprintf("MCU endpoint              : %s:%d\n", ...
-            acquisition.Firmware.describe_mcu_endpoint(cfg.mcu), ...
-            cfg.mcu.port);
-        fprintf("Sample rate               : %.2f Hz\n", settings.SampleRateHz);
-        fprintf("Command range             : %.2f -> %.2f %s\n", ...
-            inputLevels(1), ...
-            inputLevels(end), ...
-            config.SignalConfig.primary_input_units(cfg));
-        fprintf("Command step              : %.2f %s (%.2f%% of input range)\n", ...
-            inputStep, ...
-            config.SignalConfig.primary_input_units(cfg), ...
-            100 * settings.InputStepFraction);
-        fprintf("Command level count       : %.0f\n", numel(inputLevels));
-        fprintf("Plateau duration          : %.2f s\n", settings.PlateauDurationSeconds);
-        fprintf("Steady-state window       : final %.1f%% of each plateau\n", ...
-            100 * settings.SteadyWindowFraction);
-
-        if stopCondition.Enabled
-            fprintf("Stop condition            : output %s %s %s (%s)\n", ...
-                OutputRangeAnalysis.stop_comparison_text(stopCondition.Comparison), ...
-                reporting.NumberText.format_readably(stopCondition.OutputThreshold), ...
-                config.SignalConfig.primary_output_units(cfg), ...
-                stopCondition.Description);
-        else
-            fprintf("Stop condition            : none\n");
-        end
-
-        fprintf("===================================================\n\n");
-        end
-
-        function acquiredData = acquire_levels(obj, inputLevels, settings, stopCondition)
-        samplesPerLevel = max(1, ceil( ...
-            settings.PlateauDurationSeconds * settings.SampleRateHz));
-        rawRuns = cell(numel(inputLevels), 1);
-        inputSegments = cell(numel(inputLevels), 1);
-        outputSegments = cell(numel(inputLevels), 1);
-        acquiredInputLevels = zeros(numel(inputLevels), 1);
-        samplesPerInput = zeros(numel(inputLevels), 1);
-        stopReached = false;
-        stopOutput = nan;
-
-        for inputIndex = 1:numel(inputLevels)
-            inputLevel = inputLevels(inputIndex);
-            appliedInput = signals.ActuatorInput.cast_actuator_input_values( ...
-                obj.Config.actuators, ...
-                repmat(inputLevel, samplesPerLevel, 1));
-            levelRunName = sprintf( ...
-                "output range command %.0f", ...
-                inputLevel);
-            rawRun = obj.AcquireRun( ...
-                obj.Config, ...
-                obj.Protocol, ...
-                appliedInput, ...
-                levelRunName);
-            rawRuns{inputIndex} = rawRun;
-            inputSegments{inputIndex} = rawRun.u(:);
-            outputSegments{inputIndex} = ...
-                signals.RunData.primary_output(rawRun);
-            acquiredInputLevels(inputIndex) = inputLevel;
-            samplesPerInput(inputIndex) = size(rawRun.y, 1);
-            if stopCondition.Enabled
-                [stopReached, stopOutput] = OutputRangeAnalysis.output_stop_reached( ...
-                    outputSegments{inputIndex}, stopCondition);
-            end
-
-            if stopReached
-                fprintf("Output range stop reached at command %.0f %s; output %s %s.\n", ...
-                    inputLevel, ...
-                    char(string(config.SignalConfig.primary_input_units(obj.Config))), ...
-                    reporting.NumberText.format_readably(stopOutput), ...
-                    char(string(config.SignalConfig.primary_output_units(obj.Config))));
-                break
-            end
-        end
-
-        acquiredLevelCount = find(~cellfun(@isempty, rawRuns), 1, "last");
-        rawRuns = rawRuns(1:acquiredLevelCount);
-        inputSegments = inputSegments(1:acquiredLevelCount);
-        outputSegments = outputSegments(1:acquiredLevelCount);
-        acquiredInputLevels = acquiredInputLevels(1:acquiredLevelCount);
-        samplesPerInput = samplesPerInput(1:acquiredLevelCount);
-        measuredInput = vertcat(inputSegments{:});
-        measuredOutput = vertcat(outputSegments{:});
-        staircase = OutputRangeAnalysis.build_segmented_staircase( ...
-            "output range staircase", ...
-            measuredInput, ...
-            acquiredInputLevels, ...
-            samplesPerInput);
-        timeSeconds = ((0:(numel(measuredOutput) - 1)).' / settings.SampleRateHz);
-
-        acquiredData = struct( ...
-            "RawRuns", {rawRuns}, ...
-            "Staircase", staircase, ...
-            "TimeSeconds", timeSeconds, ...
-            "MeasuredInput", measuredInput, ...
-            "MeasuredOutput", measuredOutput, ...
-            "StopSummary", OutputRangeAnalysis.make_stop_summary( ...
-                stopReached, ...
-                stopCondition.Description, ...
-                stopOutput));
-        end
-
-        function print_range_summary(obj, result)
-        cfg = obj.Config;
-        fprintf('\n===================================================\n');
-        fprintf('    PLANT OUTPUT RANGE                             \n');
-        fprintf('===================================================\n');
-        fprintf('First meaningful output : %s %s\n', ...
-            reporting.NumberText.format_readably(result.FirstMeaningfulOutput), ...
-            config.SignalConfig.primary_output_units(cfg));
-        fprintf('Observed output min      : %s %s\n', ...
-            reporting.NumberText.format_readably(result.ObservedMinimumPlantOutput), ...
-            config.SignalConfig.primary_output_units(cfg));
-        fprintf('Observed output max      : %s %s\n', ...
-            reporting.NumberText.format_readably(result.ObservedMaximumPlantOutput), ...
-            config.SignalConfig.primary_output_units(cfg));
-        fprintf('Inactive baseline       : %s %s\n', ...
-            reporting.NumberText.format_readably(result.InactiveBaselineOutput), ...
-            config.SignalConfig.primary_output_units(cfg));
-        fprintf('Acquired command range  : %.2f -> %.2f %s\n', ...
-            result.DiscoveredInputs(1), ...
-            result.DiscoveredInputs(end), ...
-            config.SignalConfig.primary_input_units(cfg));
-
-        if result.StopSummary.Reached
-            fprintf('Stop condition          : reached (%s), output %s %s\n', ...
-                result.StopSummary.Description, ...
-                reporting.NumberText.format_readably(result.StopSummary.Output), ...
-                config.SignalConfig.primary_output_units(cfg));
-        else
-            fprintf('Stop condition          : not reached\n');
-        end
-
-        fprintf('===================================================\n\n');
-        end
-    end
-
     methods (Static, Access = private)
-        function rangeMetrics = analyze_acquisition( ...
-                acquiredData, settings)
-        [discoveredInputs, discoveredOutputs, steadyBounds] = ...
-            OutputRangeAnalysis.extract_steady_output_by_input( ...
-                acquiredData.Staircase, ...
-                acquiredData.MeasuredOutput, ...
-                settings.SteadyWindowFraction);
-        [inactiveBaselineOutput, firstMeaningfulOutput, responsePolarity] = ...
-            OutputRangeAnalysis.first_meaningful_output( ...
-            acquiredData.MeasuredOutput, ...
-            acquiredData.Staircase, ...
-                settings.SteadyWindowFraction, ...
-                discoveredOutputs);
-
-        rangeMetrics = struct( ...
-            "SteadySampleBounds",steadyBounds, ...
-            "DiscoveredInputs", discoveredInputs, ...
-            "DiscoveredOutputs", discoveredOutputs, ...
-            "InactiveBaselineOutput", inactiveBaselineOutput, ...
-            "FirstMeaningfulOutput", firstMeaningfulOutput, ...
-            "ObservedMinimumPlantOutput", min(discoveredOutputs), ...
-            "ObservedMaximumPlantOutput", max(discoveredOutputs), ...
-            "ResponsePolarity", responsePolarity);
-        end
-
-        function result = build_result(acquiredData, rangeMetrics)
-        result = struct( ...
-            "RawRuns", {acquiredData.RawRuns}, ...
-            "SteadySampleBounds",rangeMetrics.SteadySampleBounds, ...
-            "Staircase", acquiredData.Staircase, ...
-            "TimeSeconds", acquiredData.TimeSeconds, ...
-            "MeasuredInput", acquiredData.MeasuredInput, ...
-            "MeasuredOutput", acquiredData.MeasuredOutput, ...
-            "DiscoveredInputs", rangeMetrics.DiscoveredInputs, ...
-            "DiscoveredOutputs", rangeMetrics.DiscoveredOutputs, ...
-            "InactiveBaselineOutput", rangeMetrics.InactiveBaselineOutput, ...
-            "FirstMeaningfulOutput", rangeMetrics.FirstMeaningfulOutput, ...
-            "ObservedMinimumPlantOutput", rangeMetrics.ObservedMinimumPlantOutput, ...
-            "ObservedMaximumPlantOutput", rangeMetrics.ObservedMaximumPlantOutput, ...
-            "ResponsePolarity", rangeMetrics.ResponsePolarity, ...
-            "StopSummary", acquiredData.StopSummary);
-        end
-
-        function inputStep = smallest_input_step(inputLevels)
-        if numel(inputLevels) < 2
-            inputStep = nan;
-            return
-        end
-
-        inputStep = min(abs(diff(inputLevels(:))));
-        end
-
-        function text = stop_comparison_text(comparison)
-        comparison = string(comparison);
-        if comparison == "above_or_equal"
-            text = ">=";
-            return
-        end
-
-        if comparison == "absolute_below_or_equal"
-            text = "abs <=";
-            return
-        end
-
-        text = "<=";
-        end
-
-        function staircase = build_segmented_staircase( ...
-                staircaseName, inputVector, inputLevels, samplesPerInput)
-        samplesPerInput = samplesPerInput(:);
-        inputEndIndices = cumsum(samplesPerInput);
-        inputStartIndices = inputEndIndices - samplesPerInput + 1;
-
-        staircase = struct();
-        staircase.Name = string(staircaseName);
-        staircase.InputVector = inputVector(:);
-        staircase.InputValues = inputLevels(:);
-        staircase.SamplesPerInput = samplesPerInput;
-        staircase.InputStartIndices = inputStartIndices;
-        staircase.InputEndIndices = inputEndIndices;
-        end
-
-        function report_output_sanity_warning(rawRun, runName, cfg)
-        try
-            acquisition.RunValidator.validate_output_sanity( ...
-                rawRun, ...
-                runName, ...
-                cfg,1);
-        catch exception
-            warning("OutputRange:OutputSanityWarning", ...
-                "Output range run completed, but output sanity reported: %s", ...
-                exception.message);
-        end
-        end
-
-        function [discoveredInputs, discoveredOutputs, steadyBounds] = extract_steady_output_by_input( ...
-                staircase, yMeasured, steadyWindowFraction)
-        discoveredInputs = zeros(numel(staircase.InputValues), 1);
-        discoveredOutputs = zeros(numel(staircase.InputValues), 1);
-        steadyBounds=zeros(numel(staircase.InputValues),2);
-
-        for inputIndex = 1:numel(staircase.InputValues)
-            steadyIndices = OutputRangeAnalysis.steady_indices_for_input_segment( ...
-                staircase, ...
-                inputIndex, ...
-                steadyWindowFraction);
-            steadyOutput = yMeasured(steadyIndices);
-            steadyBounds(inputIndex,:)=[steadyIndices(1),steadyIndices(end)];
-
-            discoveredInputs(inputIndex) = staircase.InputValues(inputIndex);
-            discoveredOutputs(inputIndex) = median(steadyOutput);
-        end
-        end
-
-        function [inactiveBaselineOutput, firstMeaningfulOutput, responsePolarity] = first_meaningful_output( ...
-                yMeasured, staircase, steadyWindowFraction, discoveredOutputs)
-        inactiveSteadyIndices = OutputRangeAnalysis.steady_indices_for_input_segment( ...
-            staircase, ...
-            1, ...
-            steadyWindowFraction);
-        inactiveSteadyOutput = yMeasured(inactiveSteadyIndices);
-        inactiveBaselineOutput = median(inactiveSteadyOutput);
-        minimumDetectableOutputChange = ...
-            OutputRangeAnalysis.calculate_minimum_detectable_output_change( ...
-                inactiveSteadyOutput, ...
-                yMeasured);
-        responsePolarity = OutputRangeAnalysis.infer_response_polarity( ...
-            inactiveBaselineOutput, ...
-            discoveredOutputs);
-        firstMeaningfulOutput = inactiveBaselineOutput + ...
-            responsePolarity * minimumDetectableOutputChange;
-        end
-
-        function responsePolarity = infer_response_polarity( ...
-                inactiveBaselineOutput, discoveredOutputs)
-        outputOffsets = discoveredOutputs(:) - inactiveBaselineOutput;
-        finiteOffsets = outputOffsets(isfinite(outputOffsets));
-
-        if isempty(finiteOffsets)
-            responsePolarity = 0;
-            return
-        end
-
-        [~, strongestOffsetIndex] = max(abs(finiteOffsets));
-        responsePolarity = sign(finiteOffsets(strongestOffsetIndex));
-        end
-
-        function steadyIndices = steady_indices_for_input_segment( ...
-                staircase, inputIndex, steadyWindowFraction)
-        segmentSampleCount = staircase.SamplesPerInput(inputIndex);
-        segmentStartIndex = staircase.InputStartIndices(inputIndex);
-        segmentEndIndex = staircase.InputEndIndices(inputIndex);
-        steadySampleCount = max(2, round(segmentSampleCount * steadyWindowFraction));
-        steadyStartIndex = max(1, segmentSampleCount - steadySampleCount + 1);
-        steadyIndices = (segmentStartIndex + steadyStartIndex - 1):segmentEndIndex;
-        end
-
         function minimumDetectableOutputChange = calculate_minimum_detectable_output_change( ...
                 baselineValues, allOutputValues)
         baselineValues = baselineValues(:);
@@ -420,41 +147,6 @@ classdef OutputRangeAnalysis
         end
 
         observedOutputStep = min(steps);
-        end
-
-        function [stopReached, stopOutput] = output_stop_reached(outputValues, stopCondition)
-        outputValues = outputValues(:);
-        finiteOutputValues = outputValues(isfinite(outputValues));
-
-        if isempty(finiteOutputValues)
-            stopReached = false;
-            stopOutput = nan;
-            return
-        end
-
-        if stopCondition.Comparison == "above_or_equal"
-            stopReached = any(finiteOutputValues >= stopCondition.OutputThreshold);
-            stopOutput = max(finiteOutputValues);
-            return
-        end
-
-        if stopCondition.Comparison == "absolute_below_or_equal"
-            absoluteOutputValues = abs(finiteOutputValues);
-            stopReached = any(absoluteOutputValues <= stopCondition.OutputThreshold);
-            [~, stopOutputIndex] = min(absoluteOutputValues);
-            stopOutput = finiteOutputValues(stopOutputIndex);
-            return
-        end
-
-        stopReached = any(finiteOutputValues <= stopCondition.OutputThreshold);
-        stopOutput = min(finiteOutputValues);
-        end
-
-        function stopSummary = make_stop_summary(reached, description, output)
-        stopSummary = struct( ...
-            "Reached", logical(reached), ...
-            "Description", string(description), ...
-            "Output", output);
         end
 
         function plot_output_range(result, actuatorUnits, outputUnits)
@@ -508,9 +200,9 @@ classdef OutputRangeAnalysis
         end
 
         title(responseAxes, ...
-            'Fixed-Command Responses (one acquisition per level)');
+            'Continuous Staircase Response');
         xlabel(responseAxes, ...
-            'Concatenated sample time (s); dashed lines mark run boundaries');
+            'Measured elapsed time (s); dashed lines mark command changes');
         grid(responseAxes, 'on');
 
         subplot(2, 1, 2);

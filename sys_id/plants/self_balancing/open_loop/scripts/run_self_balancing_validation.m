@@ -14,7 +14,8 @@ policies=struct('OutputSanityDelta',@OutputSanityAnalysis.assess_deltas, ...
     'Repeatability',TwoToneRepeatabilityPolicy([],0,[]),'OutputRange',OutputRangePolicy(), ...
     'ValidateCapture',@(~,~,~) []);
 options=struct('ActuatorIndices',selectedMotors,'Label',"Both motors simultaneously",'ThrowOnFailure',false);
-motorValidation=run_plant_validation(cfg,selectedMotors,policies,@acquisition.RunAcquisition.acquire_raw_run,options);
+motorValidation=run_plant_validation(cfg,selectedMotors,policies,@acquisition.RunAcquisition.acquire_raw_run, ...
+    @acquisition.Firmware.read_interactive_hardware_run,options);
 
 protocol = motorValidation.Protocol;
 outputSanity = motorValidation.OutputSanity;

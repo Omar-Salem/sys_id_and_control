@@ -5,7 +5,8 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
         path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
         testCase.assertTrue(isfile(path),'Recorded full-range ESC validation is required.');
         saved=load(path,'cfg','fastValidation');cfg=saved.cfg;recorded=saved.fastValidation;
-        testCase.assertEqual(recorded.Failure.Stage,"Repeatability", ...
+        testCase.assertGreaterThan(recorded.Repeatability.Metrics.WorstRunDeviationP95Percent, ...
+            RepeatabilityAnalysis.MaximumDeviationPercent, ...
             'A recorded rejected full-range repeatability experiment is required.');
         testCase.assertNotEmpty(recorded.PoweredRepeatability,'Recorded powered repeatability is required.');
         stages={'OutputSanity','SystemDynamics','NoiseProfile','Repeatability','PoweredRepeatability'};
@@ -28,7 +29,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
             'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
         calls=0;
         options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',false);
-        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,options);
+        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,@replay_interactive,options);
         testCase.verifyFalse(result.Passed);
         testCase.verifyEqual(result.Failure.Stage,"OutputRange");
         testCase.verifyEqual(result.Failure.Identifier,"SYSID:RecordedOutputRangeCaptureRequired");
@@ -42,16 +43,18 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
             'AbsTol',eps(max(recorded.PoweredRepeatability.TimeSeconds)));
         testCase.verifyNotEmpty(result.Repeatability.Diagnostics.PhaseRunTable);
         testCase.verifyEqual(numel(result.RawRuns.Repeatability),numel(recorded.RawRuns.Repeatability));
-        testCase.verifyEqual(calls,numel(runs)+1);
+        testCase.verifyEqual(calls,numel(runs));
             function raw=replay(runCfg,protocol,commands,name)
                 calls=calls+1;
-                if calls>numel(runs)
-                    error('SYSID:RecordedOutputRangeCaptureRequired', ...
-                        'Fresh output-range hardware captures are required before qualification can complete.');
-                end
                 raw=runs{calls};
                 testCase.assertEqual(double(commands),double(raw.u));
                 acquisition.RunValidator.validate_acquisition(raw,commands,protocol,runCfg.mcu.sampleRateHz,name);
+            end
+            function raw=replay_interactive(~,~,~,~,~,~,~,~,~,~,~,~)
+                raw=recorded.RawRuns.OutputRange{1};
+                testCase.assertNotEmpty(raw.t,'Recorded failed fixed-duration capture is required.');
+                error('SYSID:RecordedOutputRangeCaptureRequired', ...
+                    'A fresh adaptive output-range hardware capture is required.');
             end
         end
 

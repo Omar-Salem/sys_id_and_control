@@ -16,7 +16,8 @@ policies=struct('OutputSanityDelta',@EscCurrentSanityPolicy.assess, ...
         signals.ActuatorInput.lower_limit(cfg.actuators),[]),'OutputRange',OutputRangePolicy(), ...
     'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
 options=struct('ActuatorIndices',1,'Label',"Thrust stand electrical response",'ThrowOnFailure',false);
-fastValidation=run_plant_validation(cfg,currentIndex,policies,@acquisition.RunAcquisition.acquire_raw_run,options);
+fastValidation=run_plant_validation(cfg,currentIndex,policies,@acquisition.RunAcquisition.acquire_raw_run, ...
+    @acquisition.Firmware.read_interactive_hardware_run,options);
 fastValidation=ThrustStandCalibrationValidation.finalize_fast(fastValidation,cfg);
 validationSavedAt=datetime('now','TimeZone','UTC');
 validationPath=fullfile(plantRoot,'thrust_stand_validation.mat');

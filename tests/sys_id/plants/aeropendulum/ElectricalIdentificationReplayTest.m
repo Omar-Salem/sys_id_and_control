@@ -66,7 +66,9 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.assertTrue(isfile(path),'Recorded staged fast validation is required.');
         saved=load(path,'cfg','fastValidation');recorded=saved.fastValidation;cfg=saved.cfg;
         testCase.assertTrue(recorded.Passed,'Accepted hardware evidence for every stage, including powered repeatability, is required.');
-        stages={'OutputSanity','SystemDynamics','NoiseProfile','Repeatability','PoweredRepeatability','OutputRange'};
+        testCase.assertNumElements(recorded.RawRuns.OutputRange,1, ...
+            'One qualified continuous output-range capture is required; restarted level captures cannot substitute.');
+        stages={'OutputSanity','SystemDynamics','NoiseProfile','Repeatability','PoweredRepeatability'};
         runs=cell(0,1);
         for stage=1:numel(stages)
             runs=[runs;recorded.RawRuns.(stages{stage})(:)]; %#ok<AGROW>
@@ -86,15 +88,16 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
             'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
         options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',true);
         calls=0;
-        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,options);
+        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,@replay_interactive,options);
         result=ThrustStandCalibrationValidation.finalize_fast(result,cfg);
         testCase.verifyEqual(result.Passed,recorded.Passed);
         testCase.verifyEqual(result.Failure,recorded.Failure);
-        testCase.verifyEqual(calls,numel(runs));
+        testCase.verifyEqual(calls,numel(runs)+1);
         testCase.verifyEqual(result.OutputSanity.Checks,recorded.OutputSanity.Checks);
         testCase.verifyEqual(result.NoiseProfile.Checks,recorded.NoiseProfile.Checks);
-        testCase.verifyEqual(result.OutputRange,recorded.OutputRange);
-        testCase.verifyEqual(result.ElectricalContext,recorded.ElectricalContext);
+        testCase.verifyEqual(result.OutputRange.DiscoveredInputs,recorded.OutputRange.DiscoveredInputs);
+        testCase.verifyTrue(all(result.OutputRange.SettlingChecks.Passed));
+        testCase.verifyNotEmpty(result.ElectricalContext);
         testCase.verifyEqual(cfg.outputs(2).signalRole,config.OutputSignalRole.Auxiliary);
         testCase.verifyNotEmpty(result.Repeatability.Diagnostics.RunTable);
         testCase.verifyNotEmpty(result.PoweredRepeatability.Diagnostics.RunTable);
@@ -104,6 +107,20 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
                 raw=runs{calls};
                 testCase.assertEqual(double(commands),double(raw.u));
                 acquisition.RunValidator.validate_acquisition(raw,commands,protocol,runCfg.mcu.sampleRateHz,name);
+            end
+            function raw=replay_interactive(~,liveProtocol,initial,~,~,~,observe,~,name,~,optionName,closeOnStop)
+                calls=calls+1;
+                testCase.assertEqual(optionName,"CloseOnStop");
+                testCase.assertTrue(closeOnStop);
+                source=recorded.RawRuns.OutputRange{1};
+                testCase.assertEqual(double(initial),double(source.u(1,:)));
+                for count=1:numel(source.t)
+                    raw=source;
+                    raw.t=source.t(1:count);raw.u=source.u(1:count,:);raw.y=source.y(1:count,:);
+                    raw.requestedInput=source.requestedInput(1:count,:);
+                    if observe(raw), break; end
+                end
+                acquisition.RunValidator.validate_acquisition(raw,raw.requestedInput,liveProtocol,cfg.mcu.sampleRateHz,name);
             end
         end
 

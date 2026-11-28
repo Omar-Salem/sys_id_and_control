@@ -1,10 +1,11 @@
-function result = run_plant_validation(cfg, outputIndices, policies, acquireRun, options)
+function result = run_plant_validation(cfg, outputIndices, policies, acquireRun, readInteractive, options)
 % Validate explicit filtered response channels using shared stages and plant policies.
 arguments
     cfg struct
     outputIndices (1,:) double {mustBeInteger,mustBePositive}
     policies struct
     acquireRun (1,1) function_handle
+    readInteractive (1,1) function_handle
     options struct
 end
 
@@ -127,7 +128,8 @@ try
     %% Stage 6: measure each output range using the shared settling time.
     currentStage = "OutputRange";
     result.OutputRange = run_output_range( ...
-        cfg, protocol, outputIndices, @capture_run, options, sharedDynamics,policies.OutputRange);
+        cfg,protocol,outputIndices,readInteractive,@retain_range_run,options, ...
+        sharedDynamics,result.NoiseProfile,result.OutputSanity,policies.OutputRange);
 
     result.RawRuns = rawRuns;
     result.Passed = true;
@@ -147,6 +149,11 @@ end
         hardwareRun = acquireRun(fullCfg, fullProtocol, commands, runName);
         rawRuns.(currentStage){end + 1, 1} = hardwareRun;
         policies.ValidateCapture(hardwareRun,fullCfg,runName);
+    end
+
+    function retain_range_run(raw)
+        rawRuns.(currentStage)={raw};
+        policies.ValidateCapture(raw,cfg,currentStage);
     end
 
     function retain_repeatability(partial, channel)
@@ -341,70 +348,108 @@ results = [channelResults{:}];
     end
 end
 
-function results = run_output_range(cfg, protocol, outputIndices, acquireRun, options, dynamics,rangePolicy)
-channelCount = numel(outputIndices);
-fullRuns = cell(0, 1);
-inputLevels = cell(1, channelCount);
-for channel = 1:channelCount
-    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
-    channelProtocol = acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators, channelCfg.outputs);
-    analysis = OutputRangeAnalysis(rangePolicy, channelCfg, channelProtocol, dynamics, acquireRun);
-    inputLevels{channel} = analysis.plan();
+function results = run_output_range(cfg,protocol,outputIndices,readInteractive,retainRun,options,dynamics,noiseProfiles,sanity,rangePolicy)
+channelCount=numel(outputIndices);
+analyses=cell(1,channelCount);
+plans=cell(1,channelCount);
+for channel=1:channelCount
+    channelCfg=channel_config(cfg,outputIndices,options.ActuatorIndices,channel);
+    channelProtocol=acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators,channelCfg.outputs);
+    condition=rangePolicy.stop_condition(channelCfg);
+    assert(~condition.Enabled,'OutputRange:StopConditionUnsupported', ...
+        'Measured-settled output range requires a policy without an output-triggered stop.');
+    analyses{channel}=OutputRangeAnalysis(rangePolicy,channelCfg,channelProtocol,dynamics,noiseProfiles(channel),sanity(channel));
+    plans{channel}=analyses{channel}.plan();
 end
-if numel(unique(cellfun(@numel, inputLevels))) ~= 1
-    error('PlantValidation:ExperimentCountMismatch', 'Motor output ranges must have the same number of command levels.');
+levelCount=cellfun(@(plan)numel(plan.InputLevels),plans);
+assert(all(levelCount==levelCount(1)),'PlantValidation:ExperimentCountMismatch', ...
+    'Simultaneous output ranges must have the same command-level count.');
+lead=protocol.commandChunkSampleCount;
+prime=max([lead,protocol.initialCommandPrimeCount,protocol.preResponseCommandSampleCount]);
+holdBudget=max(cellfun(@(plan)plan.MaximumHoldSampleCount,plans));
+maximum=prime+levelCount(1)*(holdBudget+lead+1);
+level=1;
+current=zeros(1,numel(cfg.actuators));
+for channel=1:channelCount
+    current(options.ActuatorIndices(channel))=plans{channel}.InputLevels(level);
 end
-firstCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, 1);
-firstProtocol = acquisition.Firmware.build_firmware_protocol_contract(firstCfg.actuators, firstCfg.outputs);
-analysis = OutputRangeAnalysis(rangePolicy, firstCfg, firstProtocol, dynamics, @capture);
-fprintf('\n%s Acquiring output range for all selected motors simultaneously.\n', options.Label);
-acquiredData = analysis.acquire();
-channelResults = cell(1, channelCount);
-groupedFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
-for channel = 1:channelCount
-    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
-    channelProtocol = acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators, channelCfg.outputs);
-    channelData = acquiredData;
-    for runIndex = 1:numel(fullRuns)
-        rawRun = fullRuns{runIndex};
-        if numel(cfg.actuators) > 1 || outputIndices(channel) ~= 1
-            rawRun.u = rawRun.u(:, options.ActuatorIndices(channel));
-            rawRun.y = rawRun.y(:, outputIndices(channel));
-        end
-        channelData.RawRuns{runIndex} = rawRun;
-    end
-    outputSegments = cellfun(@signals.RunData.primary_output, channelData.RawRuns, 'UniformOutput', false);
-    channelData.MeasuredOutput = vertcat(outputSegments{:});
-    inputSegments = cellfun(@(rawRun) rawRun.u(:), channelData.RawRuns, 'UniformOutput', false);
-    channelData.MeasuredInput = vertcat(inputSegments{:});
-    channelData.Staircase.InputVector = channelData.MeasuredInput;
-    channelData.Staircase.InputValues = inputLevels{channel};
-    outputName = string(channelCfg.outputs.name);
-    fprintf('\n%s Output range results: %s -> %s\n', ...
-        options.Label, string(channelCfg.actuators.name), outputName);
-    previousFigures = findall(groot, 'Type', 'figure');
-    figureCleanup = onCleanup(@() organize_new_figures( ...
-        previousFigures, options.Label, outputName, groupedFigures, channel, channelCount));
-    analysis = OutputRangeAnalysis(rangePolicy, channelCfg, channelProtocol, dynamics, acquireRun);
-    channelResults{channel} = analysis.analyze(channelData);
+current=signals.ActuatorInput.cast_actuator_input_values(cfg.actuators,current);
+previousCount=0;
+completed=false;
+timedOut=false;
+failureDescription="";
+fprintf('\nAdaptive continuous output range: %d levels; maximum observed hold %.3f s.\n', ...
+    levelCount(1),holdBudget/cfg.mcu.sampleRateHz);
+raw=readInteractive(cfg.mcu,protocol,current,maximum,lead,@command,@observe,@command, ...
+    'measured-settled output range staircase',@(~,~) [],CloseOnStop=true);
+retainRun(raw);
+acquisition.RunValidator.validate_acquisition(raw,raw.requestedInput,protocol,cfg.mcu.sampleRateHz, ...
+    'measured-settled output range staircase');
+assert(~timedOut,'OutputRange:SettlingTimeout','%s',failureDescription);
+assert(completed,'OutputRange:Incomplete','Acquisition ended before every command hold passed measured settling checks.');
+channelResults=cell(1,channelCount);
+groupedFigures=containers.Map('KeyType','char','ValueType','any');
+for channel=1:channelCount
+    projected=raw;
+    projected.u=raw.u(:,options.ActuatorIndices(channel));
+    projected.requestedInput=raw.requestedInput(:,options.ActuatorIndices(channel));
+    projected.y=raw.y(:,outputIndices(channel));
+    outputName=string(cfg.outputs(outputIndices(channel)).name);
+    previousFigures=findall(groot,'Type','figure');
+    figureCleanup=onCleanup(@() organize_new_figures( ...
+        previousFigures,options.Label,outputName,groupedFigures,channel,channelCount));
+    channelResults{channel}=analyses{channel}.analyze(projected);
     clear figureCleanup;
 end
-results = [channelResults{:}];
+results=[channelResults{:}];
 
-    function rawRun = capture(~, ~, appliedInput, runName)
-        commands = zeros(numel(appliedInput), numel(cfg.actuators));
-        levelIndex = numel(fullRuns) + 1;
-        for motor = 1:channelCount
-            commands(:, options.ActuatorIndices(motor)) = inputLevels{motor}(levelIndex);
+    function value=command(~)
+        value=current;
+    end
+
+    function stop=observe(run)
+        stop=false;
+        n=numel(run.t);
+        if n<=previousCount, return; end
+        previousCount=n;
+        retainRun(run);
+        % Queued commands must be observed before assessing the next hold.
+        if ~isequal(double(run.u(end,options.ActuatorIndices)),double(current(options.ActuatorIndices)))
+            return
         end
-        commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands);
-        rawRun = acquireRun(cfg, protocol, commands, runName);
-        acquisition.RunValidator.validate_acquisition(rawRun, commands, protocol, cfg.mcu.sampleRateHz, runName);
-        fullRuns{end + 1, 1} = rawRun;
-        if numel(cfg.actuators) > 1 || outputIndices(1) ~= 1
-            rawRun.u = rawRun.u(:, options.ActuatorIndices(1));
-            rawRun.y = rawRun.y(:, outputIndices(1));
+        transition=find(any(diff(double(run.u(:,options.ActuatorIndices)),1,1)~=0,2),1,'last');
+        first=1;
+        if ~isempty(transition), first=transition+1; end
+        settled=true;
+        for selected=1:channelCount
+            values=double(run.y(first:n,outputIndices(selected)));
+            % Evaluate no later than the observed hold budget, even if a TCP
+            % batch includes samples beyond its deadline.
+            values=values(1:min(numel(values),plans{selected}.MaximumHoldSampleCount));
+            check=analyses{selected}.assess_hold(values);
+            settled=settled && check.Passed;
+            if check.TimedOut
+                timedOut=true;
+                failureDescription=sprintf('%s at %.4g %s did not settle within the %.3f s recorded sanity hold.', ...
+                    cfg.outputs(outputIndices(selected)).name,current(options.ActuatorIndices(selected)), ...
+                    cfg.actuators(options.ActuatorIndices(selected)).units, ...
+                    plans{selected}.MaximumHoldSampleCount/cfg.mcu.sampleRateHz);
+                stop=true;
+                return
+            end
         end
+        if ~settled, return; end
+        fprintf('Output range level %d/%d settled after %.3f s.\n',level,levelCount(1),(n-first+1)/cfg.mcu.sampleRateHz);
+        if level==levelCount(1)
+            completed=true;
+            stop=true;
+            return
+        end
+        level=level+1;
+        for selected=1:channelCount
+            current(options.ActuatorIndices(selected))=plans{selected}.InputLevels(level);
+        end
+        current=signals.ActuatorInput.cast_actuator_input_values(cfg.actuators,current);
     end
 end
 
