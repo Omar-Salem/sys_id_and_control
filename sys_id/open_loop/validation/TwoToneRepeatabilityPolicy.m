@@ -2,23 +2,30 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
     properties (Access=private)
         UpperCommand
         ResetCommand
+        LowerCommand
     end
     methods
-        function obj = TwoToneRepeatabilityPolicy(upperCommand,resetCommand)
+        function obj = TwoToneRepeatabilityPolicy(upperCommand,resetCommand,lowerCommand)
         arguments
-            upperCommand = []
-            resetCommand (1,1) double {mustBeFinite} = 0
+            upperCommand
+            resetCommand (1,1) double {mustBeFinite}
+            lowerCommand
         end
         if ~isempty(upperCommand)
             validateattributes(upperCommand,{'numeric'},{'scalar','finite'});
         end
         obj.UpperCommand=upperCommand;
         obj.ResetCommand=resetCommand;
+        if ~isempty(lowerCommand)
+            validateattributes(lowerCommand,{'numeric'},{'scalar','finite'});
+        end
+        obj.LowerCommand=lowerCommand;
         end
 
         function name = profile_name(obj)
         name="FULL-RANGE TWO-TONE";
         if ~isempty(obj.UpperCommand), name="BOUNDED TWO-TONE"; end
+        if ~isempty(obj.LowerCommand), name="POWERED TWO-TONE"; end
         end
 
         function description = profile_description(~)
@@ -30,12 +37,14 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
         assert(isequal(size(limits),[1 2]),'Repeatability:InvalidCommandRange', ...
             'One actuator is required for a two-tone repeatability profile.');
         upper=limits(2);
+        lower=limits(1);
         if ~isempty(obj.UpperCommand), upper=obj.UpperCommand; end
-        assert(upper>limits(1) && upper<=limits(2) && ...
+        if ~isempty(obj.LowerCommand), lower=obj.LowerCommand; end
+        assert(lower>=limits(1) && upper>lower && upper<=limits(2) && ...
             obj.ResetCommand>=limits(1) && obj.ResetCommand<=limits(2), ...
             'Repeatability:InvalidCommandRange','Excitation bounds and reset must lie within configured actuator limits.');
         activeInput=obj.bounded_two_tone_input( ...
-            cfg,tSeconds,systemDynamics,sampleRateHz,limits(1),upper);
+            cfg,tSeconds,systemDynamics,sampleRateHz,lower,upper);
         end
 
         function command = reset_command(obj,~)

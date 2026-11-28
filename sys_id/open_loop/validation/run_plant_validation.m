@@ -11,7 +11,8 @@ end
 validate_response_channels(cfg, outputIndices, options.ActuatorIndices);
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators, cfg.outputs);
 rawRuns = struct('OutputSanity', {cell(0, 1)}, 'SystemDynamics', {cell(0, 1)}, ...
-    'NoiseProfile', {cell(0, 1)}, 'Repeatability', {cell(0, 1)}, 'OutputRange', {cell(0, 1)});
+    'NoiseProfile', {cell(0, 1)}, 'Repeatability', {cell(0, 1)}, ...
+    'PoweredRepeatability', {cell(0, 1)}, 'OutputRange', {cell(0, 1)});
 result = struct('Protocol', protocol, ...
     'InputNames', {config.SignalConfig.input_names(cfg)}, ...
     'OutputNames', {config.SignalConfig.output_names(cfg)}, ...
@@ -19,7 +20,9 @@ result = struct('Protocol', protocol, ...
     'Label', options.Label, 'Passed', false, ...
     'Failure', struct('Identifier', "", 'Message', "", 'Stage', ""), ...
     'OutputSanity', [], 'SystemDynamics', [], 'SampleRateAudit', [], ...
-    'NoiseProfile', [], 'Repeatability', [], 'OutputRange', [], 'RawRuns', rawRuns);
+    'NoiseProfile', [], 'Repeatability', [], 'PoweredRepeatability', [], ...
+    'RepeatabilityFailures', struct('Stage',{},'Identifier',{},'Message',{}), ...
+    'OutputRange', [], 'RawRuns', rawRuns);
 workflowTimer = tic;
 try
     %% Stage 1: output sanity for each selected response.
@@ -74,14 +77,42 @@ try
         'SettlingTime', max([result.SystemDynamics.SettlingTime]));
 
     %% Stage 5: repeat two-tone commands within each motor's configured limits.
-    currentStage = "Repeatability";
-    result.Repeatability = run_stage( ...
-        cfg, protocol, outputIndices, @capture_run, options, ...
-        @(channelCfg, channelProtocol, channel) plan(RepeatabilityAnalysis( ...
-            policies.Repeatability, channelCfg, channelProtocol, sharedDynamics, acquireRun)), ...
-        @(channelCfg, channelProtocol, readRun, channel) run(RepeatabilityAnalysis( ...
-            policies.Repeatability, channelCfg, channelProtocol, sharedDynamics, readRun), ...
-            ResultObserver=@(partial) retain_repeatability(partial, channel)));
+    firstRepeatabilityError = [];
+    for profile = ["Repeatability", "PoweredRepeatability"]
+        currentStage = profile;
+        selectedPolicies = cell(1,numel(outputIndices));
+        for channel = 1:numel(outputIndices)
+            channelCfg = channel_config(cfg,outputIndices,options.ActuatorIndices,channel);
+            if profile == "Repeatability"
+                selectedPolicies{channel} = policies.Repeatability;
+            else
+                selectedPolicies{channel} = policies.PoweredRepeatability(channelCfg,result.OutputSanity(channel));
+            end
+        end
+        if all(cellfun(@isempty,selectedPolicies)), continue; end
+        assert(~any(cellfun(@isempty,selectedPolicies)), 'PlantValidation:ProfileMismatch', ...
+            'All simultaneously selected channels must request the same repeatability profiles.');
+        try
+            result.(profile) = run_stage( ...
+                cfg, protocol, outputIndices, @capture_run, options, ...
+                @(channelCfg, channelProtocol, channel) plan(RepeatabilityAnalysis( ...
+                    selectedPolicies{channel}, channelCfg, channelProtocol, sharedDynamics, acquireRun)), ...
+                @(channelCfg, channelProtocol, readRun, channel) run(RepeatabilityAnalysis( ...
+                    selectedPolicies{channel}, channelCfg, channelProtocol, sharedDynamics, readRun), ...
+                    ResultObserver=@(partial) retain_repeatability(partial, channel)));
+        catch repeatabilityError
+            if ~strcmp(repeatabilityError.identifier,'SYSID:RepeatabilityCriticalFailure')
+                rethrow(repeatabilityError);
+            end
+            result.RepeatabilityFailures(end+1) = struct('Stage',profile, ...
+                'Identifier',string(repeatabilityError.identifier),'Message',string(repeatabilityError.message));
+            if isempty(firstRepeatabilityError), firstRepeatabilityError = repeatabilityError; end
+        end
+    end
+    if ~isempty(firstRepeatabilityError)
+        currentStage = result.RepeatabilityFailures(1).Stage;
+        rethrow(firstRepeatabilityError);
+    end
 
     %% Stage 6: measure each output range using the shared settling time.
     currentStage = "OutputRange";
@@ -111,9 +142,9 @@ end
     function retain_repeatability(partial, channel)
         % The analysis publishes its report before a failed verdict throws.
         if channel == 1
-            result.Repeatability = partial;
+            result.(currentStage) = partial;
         else
-            result.Repeatability(channel) = partial;
+            result.(currentStage)(channel) = partial;
         end
     end
 end

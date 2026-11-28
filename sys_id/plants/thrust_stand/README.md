@@ -44,10 +44,13 @@ The stand calls the same `run_plant_validation` workflow used by DC-motor and se
 | SystemDynamics | Existing FOPDT step fitting of the local current response, including observed transport/filter/actuator dynamics. |
 | SampleRateAudit | Sampling checks against that measured current response. |
 | NoiseProfile | Fresh steady-hold captures; total and in-band noise are assessed against the fitted response bandwidth. Holds cover fitted settling and the required spectral window. |
-| Repeatability | Fresh repeated two-tone experiments, independent of the noise captures. |
+| Repeatability | Fresh full-range two-tone experiments, independent of the noise captures. |
+| PoweredRepeatability | Fresh two-tone experiments restricted to measured powered commands, with powered preconditioning and tails. |
 | OutputRange | Settled current response across the configured ESC range, with no inferred thrust range or thrust deadzone. |
 
 The local electrical probe sets electrical experiment timing. Aeropendulum modelling continues to use its nonlinear plant model. No sensor-specific lag or averaging-window parameter is introduced.
+
+The powered interval comes from the output-sanity staircase: every observed approach must exceed measured idle current plus the existing response floor. At least two contiguous upper command levels must qualify; the turnaround level may have only one hold. Both excitation bounds are measured levels. The powered lower bound is also the preconditioning/tail command, using the existing fitted settling duration. A full-range repeatability rejection does not prevent the powered test; both reports and their failures are retained. Acquisition and safety failures stop immediately. Either repeatability rejection still prevents qualification. Existing full-range captures cannot substitute for fresh powered captures.
 
 Both plants use `EscCurrentSanityPolicy` for electrical output sanity. Large current changes must follow an observed command transition, move in the expected direction, and precede a settled tail. Powered transitions stay within their settled endpoint envelope. Startup from measured idle current may overshoot its endpoint, but must remain within the measured settled operating-current envelope. Unexplained and steady-window jumps retain the existing rejection limit; isolated-spike checks remain active. `DeltaAssessment` records accepted and rejected jump indices. This is a plausibility check, not a motor/ESC peak-current safety rating.
 

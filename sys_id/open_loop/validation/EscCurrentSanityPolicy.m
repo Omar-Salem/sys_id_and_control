@@ -1,6 +1,29 @@
 classdef EscCurrentSanityPolicy
     % Bound command-induced startup current by the measured operating envelope.
     methods (Static)
+        function policy = powered_repeatability(cfg, sanity)
+        baseline = sanity.SteadyMedians(sanity.InputLevels == signals.ActuatorInput.lower_limit(cfg.actuators));
+        assert(~isempty(baseline), 'Repeatability:MissingIdleEvidence', ...
+            'Powered repeatability requires measured motor-off current.');
+        threshold = median(baseline)+sanity.Metrics.ResponseFloor;
+        commands = unique(sanity.InputLevels);
+        powered = false(size(commands));
+        for index = 1:numel(commands)
+            holds = sanity.InputLevels == commands(index);
+            repeated = nnz(holds)>=2 || commands(index)==max(commands);
+            powered(index) = repeated && all(sanity.SteadyMedians(holds)>threshold);
+        end
+        first = find(~powered,1,'last')+1;
+        assert(~isempty(first) && numel(commands)-first>=1, ...
+            'Repeatability:PoweredRangeUnresolved', ...
+            'At least two contiguous levels must show powered current on every staircase approach; only the turnaround may have one hold.');
+        lower = commands(first);
+        upper = commands(end);
+        fprintf('Measured powered command range: %.0f to %.0f us; idle-response threshold %.4g mA.\n', ...
+            lower,upper,threshold);
+        policy = TwoToneRepeatabilityPolicy(upper,lower,lower);
+        end
+
         function result = assess(evidence)
         result = OutputSanityAnalysis.assess_deltas(evidence);
         candidates = result.RejectedDeltaIndices;
