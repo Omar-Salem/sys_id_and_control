@@ -18,17 +18,16 @@ try
         restGuard.acquire(runCfg, runProtocol, input, runName);
     settings = cfg.identification.modelSelection;
     thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','thrust_stand_open_loop.mat');
-    thrustCalibration=load(thrustMapPath,'thrustMapFitNewton','thrustMapValidation','deadbandUpperCommandUs','mapTable','cfg','fastEvidence');
+    thrustCalibration=load(thrustMapPath,'thrustMap','thrustMapValidation','deadbandUpperCommandUs','mapTable','cfg','fastEvidence','acquisitionRecords','verificationRecords');
     ThrustStandCalibrationValidation.require_compatible(thrustCalibration,cfg);
-    thrustMapNewton=thrustCalibration.thrustMapFitNewton;
+    thrustMapNewton=thrustCalibration.thrustMap;
     commandLimits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
-    AeropendulumPhysicsNlarx.thrust_values(commandLimits,thrustMapNewton);
-    assert(ppval(thrustMapNewton,commandLimits(1))==0,'Aeropendulum:MotorOffThrust', ...
+    ThrustStandThrustMap.evaluate(commandLimits,thrustMapNewton.RequestedVoltageRangeVolts,thrustMapNewton);
+    assert(all(ThrustStandThrustMap.evaluate(commandLimits(1),thrustMapNewton.RequestedVoltageRangeVolts,thrustMapNewton)==0),'Aeropendulum:MotorOffThrust', ...
         'The calibrated map must measure zero thrust at the pendulum motor-off command.');
 
-    modelThrustMap=thrustMapNewton;
-    modelThrustMap.breaks=modelThrustMap.breaks-commandLimits(1);
-    AeropendulumPhysicsNlarx.thrust_values(commandLimits-commandLimits(1),modelThrustMap);
+    modelThrustMap=ThrustStandThrustMap.shift_commands(thrustMapNewton,commandLimits(1));
+    ThrustStandThrustMap.evaluate(commandLimits-commandLimits(1),modelThrustMap.RequestedVoltageRangeVolts,modelThrustMap);
 
     outputDirectory = fullfile(plantRoot, "data");
     if ~isfolder(outputDirectory)
@@ -122,7 +121,7 @@ try
         "CommandSpanUs", diff(identification.CommandLimits),"ThrustMapNewton",modelThrustMap);
     measuredInputs=vertcat(training.InputData{:});
     modelData.BusVoltageReferenceVolts=mean(measuredInputs(:,2));
-    modelData.BusVoltageScaleVolts=std(measuredInputs(:,2));
+    modelData.BusVoltageScaleVolts=diff(modelThrustMap.RequestedVoltageRangeVolts);
     firstTrainingExperiment = getexp(training,1);
     delaySampleTimeSeconds = firstTrainingExperiment.Ts;
     delaySamples=model_fitting.InputDelaySearch.from_dynamics(systemDynamics,delaySampleTimeSeconds);

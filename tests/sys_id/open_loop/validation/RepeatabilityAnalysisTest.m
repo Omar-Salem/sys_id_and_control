@@ -2,7 +2,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
     methods (Test)
         function recordedEscPoweredPassContinuesAfterDiagnosticFailure(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
+        path=fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat');
         testCase.assertTrue(isfile(path),'Recorded full-range ESC validation is required.');
         saved=load(path,'cfg','fastValidation');cfg=saved.cfg;recorded=saved.fastValidation;
         testCase.assertGreaterThan(recorded.Repeatability.Metrics.WorstRunDeviationP95Percent, ...

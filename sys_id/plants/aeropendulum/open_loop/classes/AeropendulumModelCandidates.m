@@ -14,22 +14,20 @@ classdef AeropendulumModelCandidates
         arxOptions = nlarxOptions('Display', 'off', 'Focus', 'simulation');
         arxOptions.SearchOptions.MaxIterations = settings.maximumFitIterations;
         specifications = struct('Name', {}, 'Family', {}, 'InputDelaySamples', {}, 'Fit', {});
-        % Compare the voltage-independent baseline and voltage-aware model in the same search.
+        % Both candidates use calibrated command/voltage thrust; compare added voltage corrections.
         for index=1:numel(delayMatrices)
             delays=delayMatrices{index};
             validateattributes(delays,{'numeric'},{'size',[2 2],'finite','integer','nonnegative'});
-            for useVoltage=[false true]
-                family="physics-nlarx-command";
+            for useVoltageCorrection=[false true]
+                family="physics-nlarx-calibrated-voltage";
                 paths=delays;
-                if useVoltage
-                    family="physics-nlarx-voltage";
-                else
-                    paths(:,2)=0;
+                if useVoltageCorrection
+                    family="physics-nlarx-voltage-correction";
                 end
                 specifications(end+1)=struct('Name',family+" path delays "+mat2str(paths), ...
                     'Family',family,'InputDelaySamples',max(paths(:)), ...
                     'Fit',@(data) AeropendulumPhysicsNlarx.fit_bounded( ...
-                        data,paths,modelData,arxOptions,useVoltage)); %#ok<AGROW>
+                        data,paths,modelData,arxOptions,useVoltageCorrection)); %#ok<AGROW>
             end
         end
         [~,uniqueIndices]=unique(string({specifications.Name}),'stable');
@@ -47,6 +45,7 @@ classdef AeropendulumModelCandidates
             dir(fullfile(plantRoot,'open_loop','classes','*Model*.m')); ...
             dir(fullfile(plantRoot,'open_loop','classes','*Nlarx*.m')); ...
             dir(which('AeropendulumRingdown')); ...
+            dir(which('ThrustStandThrustMap')); ...
             dir(which('execution.CandidateCheckpoint'))];
         sources=cell(numel(files),2);
         for k=1:numel(files)

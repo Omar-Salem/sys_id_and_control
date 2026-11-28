@@ -852,3 +852,5 @@ hanging-rest check, until a fit passes or the actuator upper bound is exhausted.
 Protection and transport faults still stop acquisition. The attempt and raw
 capture remain saved. Existing R-squared and normalized-RMSE
 acceptance criteria also remain active.
+
+The thrust calibration consumed by nonlinear identification is voltage-aware: command PCHIP curves at measured calibration voltages, with interpolation inside measured command/voltage support. The thrust-stand workflow qualifies 8–12 V by default and requires independent manual checks at held-out commands and voltages. Every powered NLARX regressor uses both the measured command and voltage with its identified path delay. Additional fitted voltage corrections are compared inside the same nonlinear family. Old command-only calibration artifacts must be replaced and the model refitted; a passed static map alone does not verify dynamic battery-sag robustness.

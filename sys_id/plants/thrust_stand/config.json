@@ -12,7 +12,11 @@
       "maximumNoiseFraction": 0.05,
       "maximumSpreadVariationFraction": 0.25,
       "minimumResponseToNoiseRatio": 12
-    }
+    },
+    "voltageRangeVolts": [
+      8,
+      12
+    ]
   },
   "validation": {
     "outputSanity": {

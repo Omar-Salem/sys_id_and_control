@@ -19,15 +19,18 @@ workflowTimer = tic;
 currentStage = "SystemDynamics";
 try
     thrustMapPath=fullfile(fileparts(plantRoot),'thrust_stand','thrust_stand_open_loop.mat');
-    thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs','thrustMapFitNewton','mapTable','cfg','fastEvidence');
+    thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs','thrustMap','mapTable','cfg','fastEvidence','acquisitionRecords','verificationRecords');
     ThrustStandCalibrationValidation.require_compatible(thrustCalibration,cfg);
     aeropendulumValidation.ThrustCalibration=thrustCalibration.thrustMapValidation;
     commandLimits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
-    AeropendulumPhysicsNlarx.thrust_values(commandLimits,thrustCalibration.thrustMapFitNewton);
-    assert(ppval(thrustCalibration.thrustMapFitNewton,commandLimits(1))==0, ...
+    ThrustStandThrustMap.evaluate(commandLimits,thrustCalibration.thrustMap.RequestedVoltageRangeVolts,thrustCalibration.thrustMap);
+    assert(all(ThrustStandThrustMap.evaluate(commandLimits(1),thrustCalibration.thrustMap.RequestedVoltageRangeVolts,thrustCalibration.thrustMap)==0), ...
         'Aeropendulum:MotorOffThrust','The calibrated map must measure zero thrust at motor-off.');
-    powered=thrustCalibration.mapTable.thrustGrams>thrustCalibration.mapTable.resolutionAllowanceGrams;
-    firstPoweredCommandUs=thrustCalibration.mapTable.escPulseWidthUs(find(powered,1));
+    grouped=findgroups(thrustCalibration.mapTable.escPulseWidthUs);
+    powered=splitapply(@(thrust,resolution)all(thrust>resolution), ...
+        thrustCalibration.mapTable.thrustGrams,thrustCalibration.mapTable.resolutionAllowanceGrams,grouped);
+    calibratedCommands=unique(thrustCalibration.mapTable.escPulseWidthUs);
+    firstPoweredCommandUs=calibratedCommands(find(powered,1));
     validateattributes(firstPoweredCommandUs,{'numeric'},{'scalar','finite','>=',commandLimits(1),'<=',commandLimits(2)});
     %% Stage 1: discover an accepted powered step, as in open-loop identification.
     dataRoot = fullfile(plantRoot, 'data');

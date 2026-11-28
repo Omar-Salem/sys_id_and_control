@@ -2,100 +2,43 @@ clc;
 clear;
 close all;
 
-
-scriptRoot = fileparts(mfilename('fullpath'));
-plantRoot = fileparts(fileparts(scriptRoot));
-mapPath = fullfile(plantRoot,'thrust_stand_open_loop.mat');
-if ~isfile(mapPath)
-    view_acquisition_checkpoint(plantRoot);
-    return
-end
-result = load(mapPath);
-fprintf('Static thrust map: %s\n',mapPath);
-disp(result.mapTable);
-calibrationPassed=result.thrustMapValidation.Passed;
-fprintf('Fast electrical qualification: %s\n',status_text(result.fastEvidence.fastValidation.Passed));
-fprintf('Slow calibration acceptance: %s\n',status_text(calibrationPassed));
-disp(result.thrustMapValidation.Checks);
-fprintf('Fixed thrust agreement limit: %.3f g; absolute scale accuracy is unverified.\n', ...
-    result.thrustMapValidation.MaximumThrustErrorGrams);
-
-[breaks,coefficients,pieces,order] = unmkpp(result.thrustMapFitNewton);
-piecewiseTable = array2table(coefficients,'VariableNames',cellstr(compose('c%d',order-1:-1:0)));
-piecewiseTable = addvars(piecewiseTable,breaks(1:pieces)',breaks(2:pieces+1)', ...
-    'Before',1,'NewVariableNames',{'StartUs','EndUs'});
-fprintf('Piecewise polynomial: thrust in N; coefficients use x = commandUs - StartUs, highest power first.\n');
-disp(piecewiseTable);
-
-x = unique([linspace(breaks(1),breaks(end),500),breaks]);
-figure('Name','Static thrust map','NumberTitle','off');
-errorbar(result.mapTable.escPulseWidthUs,result.mapTable.thrustGrams, ...
-    result.mapTable.observedEnvelopeGrams,'ko','DisplayName','Measured spread plus resolution allowance');
-hold on;
-plot(x,ppval(result.thrustMapFitNewton,x)/9.80665e-3,'-', ...
-    'DisplayName','Piecewise thrust fit');
-verification=result.verificationRecord;
-errorbar(verification.Checks.CommandUs,verification.Checks.MeasuredGrams, ...
-    verification.Acquisition.ResolutionAllowanceGrams,'rx','DisplayName','Independent validation readings');
-disp(verification.Checks);
-verificationPassed=verification.Passed;
-fprintf('Independent prediction verification: %s\n',status_text(verificationPassed));
-fprintf('Residual = measured - predicted.\n');
-disp(ThrustStandMapVerification.error_statistics(verification.Checks));
-fprintf('Map validation requirements for model fitting: %s\n', ...
-    status_text(calibrationPassed && verificationPassed));
-fprintf('Fitting also checks that all absolute input commands are inside the calibrated range.\n');
-xlabel('ESC pulse width (us)');
-ylabel('Thrust (g)');
-title('Static thrust map');
-legend('Location','best');
-grid on;
-hold off;
-
-
-function text = status_text(passed)
-text = reporting.StatusText.pass_fail(passed);
-end
-
-function view_acquisition_checkpoint(plantRoot)
-path = fullfile(plantRoot,'thrust_stand_open_loop_acquisition.mat');
+scriptRoot=fileparts(mfilename('fullpath'));
+plantRoot=fileparts(fileparts(scriptRoot));
+addpath(fileparts(fileparts(fileparts(plantRoot))));
+setup_sys_id_paths;
+path=fullfile(plantRoot,'thrust_stand_open_loop.mat');
 assert(isfile(path),'ThrustMap:MissingArtifact', ...
-    'No final map or acquisition checkpoint found in %s. Run run_thrust_stand_open_loop.',plantRoot);
-saved = load(path,'acquisitionRecord');
-record = saved.acquisitionRecord;
-fprintf('No final thrust_stand_open_loop.mat exists. Showing acquisition checkpoint: %s\n',path);
-fprintf('Acquisition acceptance: %s\n',status_text(record.Passed));
-complete = isfinite(record.ThrustGrams) & isfinite(record.ResolutionAllowanceGrams);
-fprintf('Recorded levels: %d/%d. These readings are not a verified fitted map.\n', ...
-    nnz(complete),numel(complete));
-disp(table(record.CommandLevels,record.ThrustGrams,record.ResolutionAllowanceGrams, ...
-    'VariableNames',{'CommandUs','ThrustGrams','ResolutionAllowanceGrams'}));
-if ~isempty(record.Attempts)
-    fprintf('Last acquisition attempt:\n');
-    disp(record.Attempts{end});
+    'No qualified voltage-aware map exists. Review the acquisition/verification checkpoints and run run_thrust_stand_open_loop.');
+result=load(path);
+ThrustStandCalibrationValidation.require_compatible(result,result.cfg);
+disp(result.mapTable);disp(result.thrustMapValidation.Checks);
+fprintf('Requested voltage range %.3f..%.3f V; common measured coverage %.3f..%.3f V.\n', ...
+    result.thrustMap.RequestedVoltageRangeVolts,result.thrustMap.CommonVoltageRangeVolts);
+fprintf('Fixed thrust error limit %.3f g; absolute scale accuracy remains unverified.\n', ...
+    result.thrustMapValidation.MaximumThrustErrorGrams);
+mapFigure=figure('Name','Voltage-aware static thrust map','NumberTitle','off');
+layout=tiledlayout(1,2);
+nexttile;hold on;
+commands=linspace(result.thrustMap.CommandBoundsUs(1),result.thrustMap.CommandBoundsUs(2),200);
+for index=1:numel(result.thrustMap.Slices)
+    slice=result.thrustMap.Slices(index);
+    rows=result.mapTable.targetVoltageVolts==slice.TargetVoltageVolts;
+    errorbar(result.mapTable.escPulseWidthUs(rows),result.mapTable.thrustGrams(rows), ...
+        result.mapTable.observedEnvelopeGrams(rows),'o','DisplayName',sprintf('Measured %.3f V session',slice.TargetVoltageVolts));
+    volts=ppval(slice.VoltageCurve,commands);
+    plot(commands,ThrustStandThrustMap.evaluate(commands,volts,result.thrustMap)/ThrustStandThrustMap.NewtonPerGram, ...
+        'DisplayName',sprintf('PCHIP at measured %.3f V session voltages',slice.TargetVoltageVolts));
 end
-for index = 1:numel(record.ReferenceChecks)
-    fprintf('Reference check %d:\n',index);
-    disp(record.ReferenceChecks{index});
+xlabel('ESC command (us)');ylabel('Static thrust (g)');grid on;legend('Location','best');
+nexttile;hold on;
+for index=1:numel(result.verificationRecords)
+    verification=result.verificationRecords{index};
+    checks=verification.Checks;
+    scatter(checks.MeasuredVoltageVolts,checks.ResidualGrams,'DisplayName',sprintf('Target %.3f V',verification.TargetVoltageVolts));
+    disp(checks);disp(verification.ErrorStatistics);
 end
-referencePath = fullfile(plantRoot,'thrust_stand_open_loop_acquisition_reference.mat');
-if isfile(referencePath)
-    reference = load(referencePath,'acquisitionRecord');
-    fprintf('Latest reference acquisition: %s\n',referencePath);
-    fprintf('Reference acquisition acceptance: %s\n',status_text(reference.acquisitionRecord.Passed));
-    if ~isempty(reference.acquisitionRecord.Attempts)
-        disp(reference.acquisitionRecord.Attempts{end});
-    end
-end
-fprintf(['The final map is saved only after acquisition, calibration checks and the verification stage finish.\n' ...
-    'Review the attempt/reference diagnostics and the calibration console error before rerunning.\n' ...
-    'The acquisition script starts a new run; it does not resume this checkpoint.\n']);
-figure('Name','Thrust acquisition checkpoint (no final map)','NumberTitle','off');
-errorbar(record.CommandLevels(complete),record.ThrustGrams(complete), ...
-    record.ResolutionAllowanceGrams(complete),'ko','DisplayName','Recorded acquisition readings');
-xlabel('ESC pulse width (us)');
-ylabel('Thrust (g)');
-title('Acquisition checkpoint — no verified fitted map');
-legend('Location','best');
-grid on;
-end
+yline(result.thrustMapValidation.MaximumThrustErrorGrams,'--');
+yline(-result.thrustMapValidation.MaximumThrustErrorGrams,'--');
+xlabel('Measured ESC voltage (V)');ylabel('Measured minus predicted thrust (g)');grid on;legend('Location','best');
+title(layout,'Static thrust: command and measured voltage');
+exportgraphics(mapFigure,fullfile(plantRoot,'thrust_stand_open_loop.png'),'Resolution',200);

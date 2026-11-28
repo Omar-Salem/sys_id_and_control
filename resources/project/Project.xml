@@ -1812,6 +1812,7 @@
                                     </Category>
                                 </Info>
                             </File>
+                            <File Location="ThrustStandThrustMap.m"><Info/></File>
                         </File>
                         <File Location="scripts">
                             <Info/>

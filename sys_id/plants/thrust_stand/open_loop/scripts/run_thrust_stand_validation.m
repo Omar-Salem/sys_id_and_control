@@ -16,21 +16,32 @@ policies=struct('OutputSanityDelta',@EscCurrentSanityPolicy.assess, ...
         signals.ActuatorInput.lower_limit(cfg.actuators),[]),'OutputRange',OutputRangePolicy(), ...
     'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
 options=struct('ActuatorIndices',1,'Label',"Thrust stand electrical response",'ThrowOnFailure',false);
-fastValidation=run_plant_validation(cfg,currentIndex,policies,@acquisition.RunAcquisition.acquire_raw_run, ...
-    @acquisition.Firmware.read_interactive_hardware_run,options);
-fastValidation=ThrustStandCalibrationValidation.finalize_fast(fastValidation,cfg);
-validationSavedAt=datetime('now','TimeZone','UTC');
+supplyPlan=ThrustStandCalibrationValidation.supply_plan(cfg);
 validationPath=fullfile(plantRoot,'thrust_stand_validation.mat');
-save(validationPath,'cfg','fastValidation','validationSavedAt','-v7.3');
-fprintf('Saved staged electrical validation: %s\n',validationPath);
-if ~fastValidation.Passed
-    error(char(fastValidation.Failure.Identifier),'%s',fastValidation.Failure.Message);
+fastValidation=struct([]);
+supplyProbes=cell(numel(supplyPlan.TargetsVolts),1);
+protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+for supply=1:numel(supplyPlan.TargetsVolts)
+    target=supplyPlan.TargetsVolts(supply);
+    input(sprintf('Motor off: set the power source near %.3f V for electrical qualification, then press Enter. ',target),'s');
+    off=signals.ActuatorInput.lower_limit(cfg.actuators);
+    commands=repmat(off,protocol.preResponseCommandSampleCount,1);
+    supplyProbes{supply}=acquisition.RunAcquisition.acquire_raw_run(cfg,protocol,commands,'motor-off voltage qualification probe');
+    ThrustStandCalibrationValidation.require_electrical_measurements(supplyProbes{supply}.y,cfg);
+    measured=mean(double(supplyProbes{supply}.y(:,1)));
+    validationSavedAt=datetime('now','TimeZone','UTC');
+    save(validationPath,'cfg','fastValidation','supplyProbes','supplyPlan','validationSavedAt','-v7.3');
+    assert(measured>=supplyPlan.CaptureBinsVolts(supply,1) && measured<=supplyPlan.CaptureBinsVolts(supply,2), ...
+        'ThrustStand:SupplySetting','Measured idle voltage %.4g V does not match the %.4g V session; motor remains off.',measured,target);
+    result=run_plant_validation(cfg,currentIndex,policies,@acquisition.RunAcquisition.acquire_raw_run, ...
+        @acquisition.Firmware.read_interactive_hardware_run,options);
+    result=ThrustStandCalibrationValidation.finalize_fast(result,cfg);
+    result.TargetVoltageVolts=target;
+    fastValidation(supply)=result;
+    validationSavedAt=datetime('now','TimeZone','UTC');
+    save(validationPath,'cfg','fastValidation','supplyProbes','supplyPlan','validationSavedAt','-v7.3');
+    fprintf('Saved electrical voltage session %.3f V: %s\n',target,validationPath);
+    if ~result.Passed, error(char(result.Failure.Identifier),'%s',result.Failure.Message); end
 end
-protocol=fastValidation.Protocol;
-outputSanity=fastValidation.OutputSanity;
-systemDynamics=fastValidation.SystemDynamics;
-sampleRateAudit=fastValidation.SampleRateAudit;
-noiseProfile=fastValidation.NoiseProfile;
-repeatability=fastValidation.Repeatability;
-poweredRepeatability=fastValidation.PoweredRepeatability;
-outputRange=fastValidation.OutputRange;
+ThrustStandCalibrationValidation.require_fast(struct('cfg',cfg,'fastValidation',fastValidation,'supplyProbes',{supplyProbes}),cfg);
+fprintf('All requested supply-voltage qualifications passed.\n');

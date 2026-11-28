@@ -2,7 +2,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
     methods (Test)
         function recordedContinuousStaircasePassesMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        saved=load(fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat'),'cfg','fastValidation');
+        saved=load(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'),'cfg','fastValidation');
         raw=saved.fastValidation.RawRuns.OutputSanity{1};
         cfg=saved.cfg;current=find(string({cfg.outputs.name})=="currentMilliamps");
         cfg.outputs=cfg.outputs(current);raw.y=raw.y(:,current);
@@ -26,7 +26,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function recordedStartupWaitsForMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        saved=load(fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat'),'cfg','fastValidation');
+        saved=load(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'),'cfg','fastValidation');
         cfg=saved.cfg;current=find(string({cfg.outputs.name})=="currentMilliamps");
         cfg.outputs=cfg.outputs(current);
         protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
@@ -37,7 +37,8 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         [levels,starts,ends]=signals.StaircaseInput.observed(raw.u,1);
         startup=find(levels==1085,1);
         testCase.assertNotEmpty(startup,'Recorded startup hold is required.');
-        early=double(raw.y(starts(startup):ends(startup),current));
+        last=min(ends(startup),starts(startup)+plan.MinimumHoldSampleCount-1);
+        early=double(raw.y(starts(startup):last,current));
         pending=analysis.assess_hold(early);
         testCase.verifyFalse(pending.Passed);
         testCase.verifyFalse(pending.TimedOut);

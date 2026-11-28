@@ -2,7 +2,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
     methods (Test)
         function recordedEscStartupRequiresCommandAwarePolicy(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
+        path=fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat');
         testCase.assertTrue(isfile(path),'Recorded ESC startup capture is required.');
         saved=load(path,'cfg','fastValidation');
         raw=saved.fastValidation.RawRuns.OutputSanity{1};
@@ -64,7 +64,13 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         root=fileparts(which('setup_sys_id_paths'));
         path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
         testCase.assertTrue(isfile(path),'Recorded staged fast validation is required.');
-        saved=load(path,'cfg','fastValidation');recorded=saved.fastValidation;cfg=saved.cfg;
+        saved=load(path,'cfg','fastValidation','supplyProbes');cfg=saved.cfg;
+        current=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','thrust_stand','config.json'));
+        plan=ThrustStandCalibrationValidation.supply_plan(current);
+        testCase.assertNumElements(saved.fastValidation,numel(plan.TargetsVolts),'Recorded multi-voltage fast qualification is required.');
+        ThrustStandCalibrationValidation.require_fast(saved,cfg);
+        for session=1:numel(saved.fastValidation)
+        recorded=saved.fastValidation(session);
         testCase.assertTrue(recorded.Passed,'Accepted hardware evidence for every stage, including powered repeatability, is required.');
         testCase.assertNumElements(recorded.RawRuns.OutputRange,1, ...
             'One qualified continuous output-range capture is required; restarted level captures cannot substitute.');
@@ -101,6 +107,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(cfg.outputs(2).signalRole,config.OutputSignalRole.Auxiliary);
         testCase.verifyNotEmpty(result.Repeatability.Diagnostics.RunTable);
         testCase.verifyNotEmpty(result.PoweredRepeatability.Diagnostics.RunTable);
+        end
             function raw=replay(runCfg,protocol,commands,name)
                 calls=calls+1;
                 testCase.assertLessThanOrEqual(calls,numel(runs));
@@ -127,17 +134,44 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         function slowStageRetainsFixedErrorAndFastEvidence(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_open_loop.mat');
-        testCase.assertTrue(isfile(path),'Recorded accepted slow manual calibration is required.');
+        testCase.assertTrue(isfile(path),'Recorded accepted multi-voltage manual calibration is required.');
         saved=load(path);
         ThrustStandCalibrationValidation.require_compatible(saved,saved.cfg);
-        replay=ThrustStandCalibrationValidation.assess_repeatability(saved.acquisitionRecord);
-        testCase.verifyTrue(replay.Passed);
-        testCase.verifyEqual(replay,saved.acquisitionRecord.Repeatability);
-        testCase.verifyEqual(saved.verificationRecord.Checks.AllowedErrorGrams, ...
-            repmat(saved.cfg.manualThrustMap.maximumThrustErrorGrams,height(saved.verificationRecord.Checks),1));
-        testCase.verifyLessThanOrEqual(saved.verificationRecord.Checks.ErrorGrams, ...
-            saved.verificationRecord.Checks.AllowedErrorGrams);
+        replayMap=ThrustStandThrustMap.fit(saved.acquisitionRecords,saved.cfg);
+        testCase.verifyEqual(replayMap,saved.thrustMap);
+        evaluate=str2func(['@(command,voltage) ' ThrustStandThrustMap.expression(replayMap)]);
+        actual=saved.mapTable;
+        predicted=evaluate(actual.escPulseWidthUs,actual.busVoltageVolts)/ThrustStandThrustMap.NewtonPerGram;
+        testCase.verifyLessThanOrEqual(abs(predicted-actual.thrustGrams),saved.cfg.manualThrustMap.maximumThrustErrorGrams);
+        for session=1:numel(saved.acquisitionRecords)
+            record=saved.acquisitionRecords{session};
+            replay=ThrustStandCalibrationValidation.assess_repeatability(record);
+            testCase.verifyTrue(replay.Passed);
+            testCase.verifyEqual(replay,record.Repeatability);
+        end
+        for session=1:numel(saved.verificationRecords)
+            record=saved.verificationRecords{session};
+            checks=ThrustStandMapVerification.prediction_checks(saved.acquisitionRecords{1},replayMap,record.Acquisition);
+            testCase.verifyEqual(checks,record.Checks);
+            testCase.verifyLessThanOrEqual(checks.ErrorGrams,checks.AllowedErrorGrams);
+        end
+        command=replayMap.CommandBoundsUs(2);
+        outside=ppval(replayMap.Slices(1).VoltageCurve,command)-diff(replayMap.RequestedVoltageRangeVolts);
+        testCase.verifyError(@()ThrustStandThrustMap.evaluate(command,outside,replayMap),'ThrustMap:VoltageOutsideCalibration');
         testCase.verifyFalse(saved.thrustMapValidation.ScaleAccuracyEstablished);
+        end
+
+        function voltagePlanUsesRequestedRangeAndRejectsSingleSupplyEvidence(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','thrust_stand','config.json'));
+        plan=ThrustStandCalibrationValidation.supply_plan(cfg);
+        testCase.verifyEqual(plan.CalibrationVoltages([1 end]),cfg.manualThrustMap.voltageRangeVolts(:).');
+        testCase.verifyEqual(plan.VerificationVoltages,(plan.CalibrationVoltages(1:end-1)+plan.CalibrationVoltages(2:end))/2);
+        testCase.verifyFalse(any(ismember(plan.CalibrationVoltages,plan.VerificationVoltages)));
+        path=fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat');
+        testCase.assertTrue(isfile(path),'Recorded single-supply electrical evidence is required.');
+        saved=load(path);
+        testCase.verifyError(@()ThrustStandCalibrationValidation.require_fast(saved,cfg),'ThrustStand:VoltageQualificationRequired');
         end
 
         function activeDatasetPreservesRecordedElectricalChannels(testCase)
@@ -229,7 +263,11 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         root=fileparts(which('setup_sys_id_paths'));
         path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_open_loop_acquisition.mat');
         testCase.assertTrue(isfile(path),'Recorded thrust and electrical calibration is required.');
-        saved=load(path,'acquisitionRecord');record=saved.acquisitionRecord;
+        saved=load(path,'acquisitionRecords');
+        testCase.assertNumElements(saved.acquisitionRecords,ThrustStandCalibrationValidation.CalibrationSupplyCount);
+        for session=1:numel(saved.acquisitionRecords)
+        record=saved.acquisitionRecords{session};
+        testCase.assertNotEmpty(record,'Every voltage session needs real manual capture evidence.');
         for index=1:numel(record.Attempts)
             attempt=record.Attempts{index};
             if ~attempt.Accepted, continue; end
@@ -245,6 +283,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
             testCase.verifyEqual(samples.EscPulseWidthUs,repmat(attempt.CommandUs,height(samples),1));
         end
         testCase.verifyNotEmpty(record.PairedReadings);
+        end
         end
     end
 end

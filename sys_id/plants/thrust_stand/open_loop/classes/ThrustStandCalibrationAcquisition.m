@@ -154,15 +154,18 @@ classdef ThrustStandCalibrationAcquisition
                 qualityFirst=n-fastValidation.ObservationSampleCount+1;
                 stats=ThrustStandCalibrationValidation.electrical_plateaus(double(run.y(qualityFirst:n,:)),cfg.manualThrustMap.electricalQuality);
                 quality=ThrustStandCalibrationValidation.assess_electrical_window(stats,fastValidation.SignalScales,cfg);
-                stable=all(quality.Passed);
+                voltage=mean(double(run.y(qualityFirst:n,1)));
+                bounds=fastValidation.CaptureVoltageBoundsVolts;
+                voltageAccepted=voltage>=bounds(1) && voltage<=bounds(2);
+                stable=all(quality.Passed) && voltageAccepted;
                 entered=getappdata(panel,'EnteredValue');
                 if ~stable
-                    set(label,'String',sprintf('%.0f us: waiting for stable voltage/current',requested));
+                    set(label,'String',sprintf('%.0f us: measured %.3f V; capture needs %.3g..%.3g V and stable V/I. Adjust the source as needed.',requested,voltage,bounds));
                     set(entry,'Enable','off');set(submit,'Enable','off');ready=false;
                     if ~isfinite(entered.Value), return; end
                 end
                 if ~ready && stable
-                    set(label,'String',sprintf('Level %d/%d, %.0f us: V/I stable: enter settled thrust in grams',level,numel(commands),requested));
+                    set(label,'String',sprintf('Level %d/%d, %.0f us, %.3f V: enter settled thrust in grams',level,numel(commands),requested,voltage));
                     set(entry,'Enable','on');set(submit,'Enable','on');ready=true;
                 end
                 value=entered.Value;
@@ -263,6 +266,7 @@ classdef ThrustStandCalibrationAcquisition
         selected=eligible;
         assert(numel(selected)>=2,'ThrustMap:MissingSettledElectricalCapture', ...
             'A measured post-dwell electrical interval is required before entry.');
+        selected=selected(max(1,numel(selected)-fastValidation.ObservationSampleCount+1):end);
         values=telemetry(selected,:);
         assert(all(values.EscPulseWidthUs==command),'ThrustMap:ElectricalCommandMismatch', ...
             'The electrical window contains a different applied ESC command.');
@@ -277,6 +281,10 @@ classdef ThrustStandCalibrationAcquisition
             qualityValues{:,{'BusVoltageVolts','CurrentMilliamps'}},cfg.manualThrustMap.electricalQuality);
         quality=ThrustStandCalibrationValidation.assess_electrical_window(stats,fastValidation.SignalScales,cfg);
         assert(all(quality.Passed),'ThrustMap:ElectricalConditionsChanged','Electrical stability failed at thrust entry.');
+        voltage=mean(values.BusVoltageVolts);
+        bounds=fastValidation.CaptureVoltageBoundsVolts;
+        assert(voltage>=bounds(1) && voltage<=bounds(2),'ThrustMap:VoltageSession', ...
+            'Measured voltage at the thrust entry is outside this capture session.');
         % The logged channels already contain the sensor's filtered measurements.
         summary=struct('FirstSampleIndex',selected(1),'LastSampleIndex',selected(end), ...
             'WindowStartSeconds',values.TimeSeconds(1),'WindowEndSeconds',values.TimeSeconds(end), ...
