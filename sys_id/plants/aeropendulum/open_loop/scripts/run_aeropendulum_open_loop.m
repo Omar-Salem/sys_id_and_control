@@ -161,7 +161,8 @@ try
     fprintf('Independent per-output test fits (%%):\n');disp(testFit);
     save(outputPath, "prediction", "testFit", "-append");
     figure("Name", "Aeropendulum nonlinear test response");
-    compare(test, best_model, comparisonOptions);
+    compare(test, best_model, Inf, comparisonOptions);
+    sgtitle("Held-out test fit: selected experiment/output; validation ranking scores are reported separately");
     figure("Name", "Aeropendulum nonlinear test residuals");
     resid(test, best_model);
 

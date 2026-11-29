@@ -395,11 +395,17 @@ classdef LinearModelFitter
 
         function print_family_finalists(obj, finalists)
         fprintf("\nFamily finalists: practical equivalence, simplicity, then validation loss.\n");
+        fprintf("  Mean/worst summarize all validation runs; the compare plot shows one run at a time.\n");
         report = obj.build_candidate_report(finalists);
         disp(report(:, {'FinalRank', 'Candidate', 'ValidationMeanFitPercent', ...
             'ValidationWorstFitPercent', 'ExtrapolationMeanFitPercent', ...
             'StateOrder', 'FreeParameterCount', 'MaximumResidualAutocorrelation', ...
             'MaximumInputResidualCorrelation', 'TrainingBIC'}));
+        fprintf("Family finalist validation fits by acquired run (%%; same scores as the compare plot):\n");
+        validationFits = [finalists.ValidationFitPercentByExperiment].';
+        runNames = compose("Run%dFitPercent", 1:size(validationFits, 2));
+        disp([report(:, {'FinalRank', 'Candidate'}), ...
+            array2table(validationFits, 'VariableNames', cellstr(runNames))]);
         end
 
         function print_low_order_comparison(~, candidates, selected, margin)
@@ -492,6 +498,8 @@ classdef LinearModelFitter
 
         fprintf("\nSelected model fit by acquired run: %s\n", ...
             candidate.name);
+        fprintf("  Match the compare plot's selected validation experiment to this row; its legend rounds to one decimal place.\n");
+        fprintf("  Family finalist mean/worst values summarize these validation rows. Extrapolation is diagnostic only.\n");
         disp(fitTable);
         end
 
@@ -506,6 +514,7 @@ classdef LinearModelFitter
         figure(Name="Selected Plant Validation Compare", NumberTitle="off");
         compare(validation, bestModel, Inf, comparisonOptions);
         grid on;
+        sgtitle("Validation fit: selected run only (see per-run log); family ranking uses all runs");
 
         figure(Name="Selected Plant Residuals", NumberTitle="off");
         resid(validation, bestModel, residualAnalysisOptions);
