@@ -6,7 +6,12 @@ classdef SopdtStepResponseFitter
         function obj=SopdtStepResponseFitter(settings)
         obj.Settings=settings;
         end
-        function result = run(obj, rawRun, commandDelta, stepStartTime, stepDuration, sampleTimeSeconds)
+        function result = run(obj, dataset)
+        rawRun = dataset.RawRun;
+        commandDelta = dataset.CommandDelta;
+        stepStartTime = dataset.InputTiming.StepStartTimeSeconds;
+        stepDuration = dataset.InputTiming.StepDurationSeconds;
+        sampleTimeSeconds = dataset.SampleTimeSeconds;
         t = signals.RunData.elapsed_time_seconds(rawRun.t);
         output = signals.RunData.primary_output(rawRun);
         baseline = t < stepStartTime;
@@ -141,6 +146,13 @@ classdef SopdtStepResponseFitter
             'TimeSeconds', t, 'Output', output, 'FittedOutput', fittedOutput, ...
             'Residual', residual, 'YInitial', yInitial, 'YFinal', yFinal, 'YDelta', yDelta, ...
             'FitQuality', quality, 'FitLimits', limits,'ShapeDiagnostics',shape);
+        result.BaselineCommand = dataset.BaselineCommand;
+        result.StepCommand = dataset.StepCommand;
+        result.CommandDelta = dataset.CommandDelta;
+        result.StepStartTime = dataset.InputTiming.StepStartTimeSeconds;
+        result.StepDuration = dataset.InputTiming.StepDurationSeconds;
+        result.TotalDuration = dataset.InputTiming.TotalDurationSeconds;
+
         end
     end
 

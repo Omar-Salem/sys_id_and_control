@@ -15,7 +15,12 @@ classdef AeropendulumStepResponseFitter
         obj.Mechanics=mechanics;
         end
 
-        function result=run(obj,rawRun,commandDelta,stepStart,stepDuration,dt)
+        function result=run(obj,dataset)
+        rawRun=dataset.RawRun;
+        commandDelta=dataset.CommandDelta;
+        stepStart=dataset.InputTiming.StepStartTimeSeconds;
+        stepDuration=dataset.InputTiming.StepDurationSeconds;
+        dt=dataset.SampleTimeSeconds;
         settings=obj.Config.validation.stepResponse;
         t=signals.RunData.elapsed_time_seconds(rawRun.t);
         y=double(signals.RunData.primary_output(rawRun));
@@ -114,6 +119,13 @@ classdef AeropendulumStepResponseFitter
                 'FirstPeriodNormalizedRmse',nrmse(2),'TauSampleCount',metrics.SettlingTime/dt, ...
                 'TauCoverage',stepDuration/metrics.SettlingTime),'ShapeDiagnostics',shape, ...
             'DelayProfile',table(delays*dt,errors,accepted,'VariableNames',{'DelaySeconds','SquaredError','Accepted'}));
+
+        result.BaselineCommand = dataset.BaselineCommand;
+        result.StepCommand = dataset.StepCommand;
+        result.CommandDelta = dataset.CommandDelta;
+        result.StepStartTime = dataset.InputTiming.StepStartTimeSeconds;
+        result.StepDuration = dataset.InputTiming.StepDurationSeconds;
+        result.TotalDuration = dataset.InputTiming.TotalDurationSeconds;
 
             function values=residual(parameter,delay)
                 values=(predict(parameter,delay)-y)/abs(delta);

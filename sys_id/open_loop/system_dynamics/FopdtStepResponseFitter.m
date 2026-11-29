@@ -1,7 +1,11 @@
 classdef FopdtStepResponseFitter
     methods
-        function result = run(obj, ...
-                rawRun, commandDelta, stepStartTime, stepDuration, sampleTimeSeconds)
+        function result = run(obj, dataset)
+        rawRun = dataset.RawRun;
+        commandDelta = dataset.CommandDelta;
+        stepStartTime = dataset.InputTiming.StepStartTimeSeconds;
+        stepDuration = dataset.InputTiming.StepDurationSeconds;
+        sampleTimeSeconds = dataset.SampleTimeSeconds;
         fitData = obj.prepare_fit_data(rawRun, stepStartTime);
         fitLimits = obj.make_fit_limits(stepDuration, sampleTimeSeconds);
         input = double(fitData.TimeSeconds >= stepStartTime);
@@ -60,6 +64,13 @@ classdef FopdtStepResponseFitter
             "YDelta", fitData.YDelta, ...
             "FitQuality", fitQuality, ...
             "FitLimits", fitLimits);
+        result.BaselineCommand = dataset.BaselineCommand;
+        result.StepCommand = dataset.StepCommand;
+        result.CommandDelta = dataset.CommandDelta;
+        result.StepStartTime = dataset.InputTiming.StepStartTimeSeconds;
+        result.StepDuration = dataset.InputTiming.StepDurationSeconds;
+        result.TotalDuration = dataset.InputTiming.TotalDurationSeconds;
+
         end
     end
 

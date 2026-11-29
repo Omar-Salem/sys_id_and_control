@@ -1,6 +1,17 @@
 classdef LinearModelSelector
+    properties (Access = private)
+        AssessModel
+    end
+
     methods
-        function selection = select(~, candidateRows, settings, ...
+        function obj = LinearModelSelector(assessModel)
+        arguments
+            assessModel (1,1) function_handle
+        end
+        obj.AssessModel = assessModel;
+        end
+
+        function selection = select(obj, candidateRows, settings, ...
                 directFeedthroughTolerance)
         model_fitting.linear.LinearModelSelector.validate_settings( ...
             settings, directFeedthroughTolerance);
@@ -11,13 +22,13 @@ classdef LinearModelSelector
 
         candidateRows = model_fitting.linear.LinearModelSelector.initialize_selection(candidateRows);
         candidateRows = model_fitting.linear.LinearModelSelector.screen_candidates( ...
-            candidateRows, settings, directFeedthroughTolerance);
+            candidateRows, settings, directFeedthroughTolerance, obj.AssessModel);
         candidateRows = model_fitting.linear.LinearModelSelector.apply_residual_significance( ...
             candidateRows, settings);
         eligibleIndices = find([candidateRows.screenStatus] == "PASS");
         if isempty(eligibleIndices)
             error("SYSID:NoLinearCandidatesPassedScreening", ...
-                "No linear model passed the stability, feedthrough, and validation-baseline screens.");
+                "No linear model passed the plant-policy structure, feedthrough, and validation-baseline screens.");
         end
 
         candidateRows = model_fitting.linear.LinearModelSelector.select_family_finalists( ...
@@ -63,8 +74,8 @@ classdef LinearModelSelector
         end
 
         function candidates = initialize_selection(candidates)
-        defaults = struct("stabilityCheckAvailable", false, "stabilityCheckPassed", false, ...
-            "stabilityCheckFailure", "", "feedthroughCheckAvailable", false, ...
+        defaults = struct("structureCheckAvailable", false, "structureCheckPassed", false, ...
+            "structureCheckFailure", "", "feedthroughCheckAvailable", false, ...
             "hasDirectFeedthrough", false, "maximumDirectFeedthroughMagnitude", nan, ...
             "effectiveInputDelaySamples", nan, "feedthroughDescription", "not checked", ...
             "feedthroughCheckFailure", "", "screenStatus", "", "rejectionReasons", "", ...
@@ -90,7 +101,7 @@ classdef LinearModelSelector
         end
 
         function candidateRows = screen_candidates( ...
-                candidateRows, settings, directFeedthroughTolerance)
+                candidateRows, settings, directFeedthroughTolerance, assessModel)
         for candidateIndex = 1:numel(candidateRows)
             candidate = candidateRows(candidateIndex);
             if isempty(candidate.model)
@@ -102,12 +113,13 @@ classdef LinearModelSelector
             rejectionReasons = strings(4, 1);
             rejectionCount = 0;
             try
-                stateSpace = ss(candidate.model);
-                candidateRows(candidateIndex).stabilityCheckAvailable = true;
-                candidateRows(candidateIndex).stabilityCheckPassed = isstable(stateSpace);
+                assessment = assessModel(candidate.model);
+                candidateRows(candidateIndex).structureCheckAvailable = true;
+                candidateRows(candidateIndex).structureCheckPassed = assessment.Passed;
+                candidateRows(candidateIndex).structureCheckFailure = assessment.Message;
             catch exception
-                candidateRows(candidateIndex).stabilityCheckAvailable = false;
-                candidateRows(candidateIndex).stabilityCheckFailure = ...
+                candidateRows(candidateIndex).structureCheckAvailable = false;
+                candidateRows(candidateIndex).structureCheckFailure = ...
                     string(exception.message);
             end
             try
@@ -129,13 +141,13 @@ classdef LinearModelSelector
                     string(exception.message);
             end
 
-            if ~candidateRows(candidateIndex).stabilityCheckAvailable
+            if ~candidateRows(candidateIndex).structureCheckAvailable
                 rejectionCount = rejectionCount + 1;
-                rejectionReasons(rejectionCount) = "stability check failed: " + ...
-                    candidateRows(candidateIndex).stabilityCheckFailure;
-            elseif ~candidateRows(candidateIndex).stabilityCheckPassed
+                rejectionReasons(rejectionCount) = "model structure check failed: " + ...
+                    candidateRows(candidateIndex).structureCheckFailure;
+            elseif ~candidateRows(candidateIndex).structureCheckPassed
                 rejectionCount = rejectionCount + 1;
-                rejectionReasons(rejectionCount) = "unstable model";
+                rejectionReasons(rejectionCount) = candidateRows(candidateIndex).structureCheckFailure;
             end
             if ~candidateRows(candidateIndex).feedthroughCheckAvailable
                 rejectionCount = rejectionCount + 1;

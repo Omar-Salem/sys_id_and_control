@@ -44,7 +44,7 @@ try
         mechanics.DampingPerSecond,mechanics.GravityPerSecondSquared);
     fprintf('Ringdown mechanical validation PASSED for all training and held-out releases.\n');
     %% Stage 1: incremental protected powered steps from hanging rest.
-    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, AeropendulumStepResponseFitter(cfg,mechanics));
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, @(dataset) AeropendulumStepResponseFitter(cfg,mechanics).run(dataset));
     [stepDataset,systemDynamics]=AeropendulumEquilibriumAcquisition.fit_step( ...
         cfg,protocol,restGuard,outputPath, ...
         @acquisition.Firmware.read_interactive_hardware_run,@(dataset) dynamicsAnalysis.run(dataset),thrustCalibration.deadbandUpperCommandUs);
@@ -100,7 +100,7 @@ try
     richnessIdentification = AeropendulumIdentificationDataset.richness_data(identification);
     fprintf('Richness checks use excitation only; motor-off baseline, preparation and calibration ramp are excluded.\n');
     history=max(3,ceil(systemDynamics.InputDelayUpperConfidence*cfg.mcu.sampleRateHz)+1);
-    richness=richnessAnalysis.assess_inputs(richnessIdentification,systemDynamics,2*history);
+    richness=richnessAnalysis.assess_inputs(richnessIdentification,2*history);
     richness_check_table = richness.CheckTable;
     richness_diagnosis_table = richness.DiagnosisTable;
     save(outputPath, "richness", "-append");
@@ -125,7 +125,7 @@ try
     firstTrainingExperiment = getexp(training,1);
     delaySampleTimeSeconds = firstTrainingExperiment.Ts;
     delaySamples=model_fitting.InputDelaySearch.from_dynamics(systemDynamics,delaySampleTimeSeconds);
-    maximumDelay=ceil(systemDynamics.SettlingTime/delaySampleTimeSeconds);
+    maximumDelay=ceil(identification.Profile.Design.MaximumDelaySeconds/delaySampleTimeSeconds);
     delaySamples=unique([0,delaySamples,maximumDelay]);
     delayEvidence=struct('Samples',delaySamples,'MaximumDelaySamples',maximumDelay, ...
         'Source',"Nonlinear powered-step delay profile; refined by nonlinear validation simulations");

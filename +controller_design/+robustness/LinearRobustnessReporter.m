@@ -1,9 +1,9 @@
 classdef LinearRobustnessReporter
     methods
-        function print_plant_structure(~, stabilityCheck, delayCheck)
+        function print_plant_structure(~, structureCheck, delayCheck)
         fprintf("Controller robustness: checking plant structure...\n");
-        fprintf("  plant stable=%s, direct feedthrough=%s\n", ...
-            string(stabilityCheck.Passed), ...
+        fprintf("  plant structure valid=%s, direct feedthrough=%s\n", ...
+            string(structureCheck.Passed), ...
             string(~delayCheck.Passed));
         end
 
@@ -79,7 +79,7 @@ classdef LinearRobustnessReporter
 
         function print_summary(~, result)
         checks = [
-            result.PlantStabilityCheck
+            result.PlantStructureCheck
             result.PlantDelayCheck
             result.NominalMarginCheck
             result.ModelFamilyCheck

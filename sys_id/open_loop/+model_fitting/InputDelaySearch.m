@@ -1,13 +1,15 @@
 classdef InputDelaySearch
     methods (Static)
-        function evidence = plan(dynamics, training, modelOrders)
+        function evidence = plan(dynamics, training, modelOrders, maximumDelaySeconds)
         firstExperiment = getexp(training, 1);
         sampleTimeSeconds = firstExperiment.Ts;
         probeSamples = model_fitting.InputDelaySearch.from_dynamics(dynamics, sampleTimeSeconds);
-        validateattributes(dynamics.SettlingTime, {'numeric'}, {'scalar','finite','positive'});
+        validateattributes(maximumDelaySeconds, {'numeric'}, {'scalar','finite','nonnegative'});
         modelOrder = max(modelOrders);
         validateattributes(modelOrder, {'numeric'}, {'scalar','integer','positive'});
-        maximumDelay = max(max(probeSamples), ceil(dynamics.SettlingTime / sampleTimeSeconds));
+        maximumDelay = ceil(maximumDelaySeconds / sampleTimeSeconds);
+        assert(all(probeSamples <= maximumDelay), 'InputDelaySearch:PolicyHorizonTooShort', ...
+            'The policy delay-search horizon must cover the measured delay evidence.');
         experimentCount = numel(training.ExperimentName);
         inputCount = size(firstExperiment.InputData, 2);
         outputCount = size(firstExperiment.OutputData, 2);
@@ -30,7 +32,7 @@ classdef InputDelaySearch
         evidence = struct('Samples', samples, 'ProbeSamples', probeSamples, ...
             'TrainingDelaySamples', trainingSamples, 'TrainingModelOrder', modelOrder, ...
             'MaximumDelaySamples', maximumDelay, 'SampleTimeSeconds', sampleTimeSeconds, ...
-            'SettlingTimeSeconds', dynamics.SettlingTime);
+            'MaximumDelaySeconds', maximumDelaySeconds);
         end
 
         function matrices = channel_candidates(samples,ny,nu)

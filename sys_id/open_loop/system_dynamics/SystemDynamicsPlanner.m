@@ -13,7 +13,7 @@ classdef SystemDynamicsPlanner
     methods
         function obj = SystemDynamicsPlanner(inputPolicy, cfg, protocol)
         arguments
-            inputPolicy
+            inputPolicy (1,1) function_handle
             cfg
             protocol
         end
@@ -24,30 +24,20 @@ classdef SystemDynamicsPlanner
         end
 
         function plan = run(obj)
-        cfg = obj.Config;
+        plan = obj.InputPolicy(obj.Config, obj.Protocol);
+        assert(plan.CandidateCount == numel(plan.Candidates) && plan.CandidateCount > 0, ...
+            'SystemDynamics:InvalidPlan', 'A probe policy must supply its acquisition candidates.');
+        end
+    end
+
+    methods (Static)
+        function plan = step_plan(cfg, baselineCommand, stepCommands)
+        validateattributes(baselineCommand, {'numeric'}, {'scalar','real','finite'});
+        validateattributes(stepCommands, {'numeric'}, {'vector','real','finite','nonempty'});
         sampleTimeSeconds = 1 / cfg.mcu.sampleRateHz;
         inputTiming = SystemDynamicsPlanner.build_input_timing();
-        timeVector = ( ...
-            0:sampleTimeSeconds:(inputTiming.TotalDurationSeconds - sampleTimeSeconds) ...
-            ).';
-        if isnumeric(obj.InputPolicy)
-            validateattributes(obj.InputPolicy,{'numeric'},{'scalar','finite','real'});
-            baselineCommand = signals.ActuatorInput.lower_limit(cfg.actuators);
-            stepCommands = obj.InputPolicy;
-        else
-            baselineCommand = obj.InputPolicy.baseline_command(cfg);
-            stepCommands = obj.InputPolicy.step_command( ...
-                cfg, ...
-                obj.Protocol, ...
-                baselineCommand);
-        end
+        timeVector = (0:sampleTimeSeconds:(inputTiming.TotalDurationSeconds - sampleTimeSeconds)).';
         stepCommands = stepCommands(:);
-
-        if isempty(stepCommands)
-            error("SystemDynamics:MissingInputStep", ...
-                "System dynamics needs at least one step command candidate.");
-        end
-
         candidates = SystemDynamicsPlanner.build_candidates( ...
             cfg, ...
             timeVector, ...

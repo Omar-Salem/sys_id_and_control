@@ -58,6 +58,32 @@ Follow these steps once, then use the guide for the plant you want to run.
 
 Firmware and shared hardware configurations are under `firmware/plants/`; MATLAB workflows and plant guides are under `sys_id/plants/`.
 
+## Plant policies in the identification workflow
+
+The shared stages acquire and prepare filtered measurements, evaluate models, and
+check the implemented controller. Plant code supplies the probe plan and analysis,
+identification experiment design, estimator assumptions, model admissibility, and
+controller tuning target. `SystemDynamicsPlanner` takes a planning function;
+`SystemDynamicsAnalysis` takes an analysis function that consumes the acquired
+dataset. `step_plan` and the step-response fitters are explicit choices made by
+the existing plants, rather than requirements of shared probe analysis.
+
+`IdentificationPolicy.plan` returns the experiment profile. Its `Design` carries
+`FrequencyReferenceHz`, `TransitionTimeSeconds`, `DurationSeconds`, and
+`MaximumDelaySeconds`: planning decisions, not claims that every plant has a
+finite DC gain, bandwidth, or settling time. The current motor and aeropendulum
+policies derive these decisions from their existing measured dynamics.
+
+Linear identification injects its plant policy into `LinearModelFitter`, including
+the three family estimators and model-structure assessment. Selection and controller
+robustness use that assessment; closed-loop stability and robustness requirements
+remain mandatory. A position policy must supply bounded motion experiments and
+estimators that retain its declared integrators. Changing the configured output
+from speed to angle alone is insufficient. No motor-position hardware policy or
+position experiment capture is provided by this change. The separate commissioning
+checks for steady noise, repeatability, and output range remain settling-response
+checks; they are not position-plant qualification.
+
 ## Recorded hardware regression tests
 
 Run `setup_sys_id_paths`, then `runtests('tests','IncludeSubfolders',true)`.

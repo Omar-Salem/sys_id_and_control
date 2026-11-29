@@ -1,10 +1,10 @@
 classdef LinearControllerTuner
     methods
-        function result = run(obj, modelFit, systemDynamics, tuning)
+        function result = run(obj, modelFit, tuningTarget)
         fprintf("Linear controller tuning: loading selected plant...\n");
         obj.validate_siso_model(modelFit.BestModel);
         plant = tf(modelFit.BestModel);
-        tuningTarget = obj.make_tuning_target(systemDynamics, tuning);
+        validateattributes(tuningTarget.CrossoverRadPerSecond, {'numeric'}, {'scalar','real','finite','positive'});
 
         fprintf("Linear controller tuning: target crossover %.2f rad/s (%.2f Hz)\n", ...
             tuningTarget.CrossoverRadPerSecond, ...
@@ -24,18 +24,6 @@ classdef LinearControllerTuner
     end
 
     methods (Access = private)
-        function tuningTarget = make_tuning_target(obj, systemDynamics, tuning)
-        bandwidthHz = obj.representative_bandwidth_hz(systemDynamics.BandwidthHz);
-        tuningTarget = struct( ...
-            "PlantBandwidthHz", bandwidthHz, ...
-            "BandwidthRatio", tuning.closedLoopBandwidthToPlantBandwidthRatio, ...
-            "BandwidthHz", ...
-            bandwidthHz * tuning.closedLoopBandwidthToPlantBandwidthRatio, ...
-            "CrossoverRadPerSecond", ...
-            2 * pi * bandwidthHz * ...
-            tuning.closedLoopBandwidthToPlantBandwidthRatio);
-        end
-
         function validate_siso_model(~, model)
         [outputCount, inputCount] = size(ss(model));
         if outputCount == 1 && inputCount == 1
@@ -46,19 +34,6 @@ classdef LinearControllerTuner
             "Linear PIDF tuning supports SISO plants only; selected model has %.0f outputs and %.0f inputs.", ...
             outputCount, ...
             inputCount);
-        end
-
-        function bandwidthHz = representative_bandwidth_hz(~, bandwidthHz)
-        bandwidthHz = bandwidthHz(:);
-        bandwidthHz = bandwidthHz(isfinite(bandwidthHz) & bandwidthHz > 0);
-
-        if ~isempty(bandwidthHz)
-            bandwidthHz = max(bandwidthHz);
-            return
-        end
-
-        error("LinearControllerTuner:InvalidBandwidth", ...
-            "System dynamics bandwidth must contain at least one finite positive value.");
         end
 
         function plot_controller_diagnostics(~, loop)

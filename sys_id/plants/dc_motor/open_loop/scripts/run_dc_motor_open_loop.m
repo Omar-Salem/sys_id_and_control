@@ -16,9 +16,10 @@ try
         cfg.outputs);
 
     %% Stage 1: fit the low-order step response used to size later experiments.
-    dynamicsPlanner = SystemDynamicsPlanner(DcMotorSystemDynamicsInputPolicy(), cfg, protocol);
+    dynamicsPlanner = SystemDynamicsPlanner( ...
+        @(cfg, protocol) DcMotorSystemDynamicsInputPolicy().plan(cfg, protocol), cfg, protocol);
     dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol);
-    dynamicsAnalysis = SystemDynamicsAnalysis(cfg);
+    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, @(dataset) FopdtStepResponseFitter().run(dataset));
     dynamicsPlan = dynamicsPlanner.run();
     systemDynamics = dynamicsAnalysis.run_candidate(dynamicsPlan, dynamicsAcquisition);
     save_system_dynamics_cache(dataRoot, cfg, systemDynamics);
@@ -29,17 +30,18 @@ try
     deadzone = deadzoneDiscovery.run();
 
     %% Stage 3: acquire training, validation, and extrapolation datasets.
+    identificationPolicy = DcMotorIdentificationPolicy();
     identificationAcquirer = IdentificationDataAcquirer( ...
-        DcMotorIdentificationPolicy(), cfg, protocol, systemDynamics);
+        identificationPolicy, cfg, protocol, systemDynamics);
     identification = identificationAcquirer.run();
 
     %% Stage 4: verify dataset richness and discover the model order candidate.
     richnessAnalysis = DataRichnessAnalysis();
-    richness = richnessAnalysis.run(identification, systemDynamics);
+    richness = richnessAnalysis.run(identification, @(training) identificationPolicy.discover_order(training));
     DataRichnessAnalysis.require_usable(richness);
 
     %% Stage 5: fit and rank linear model candidates.
-    modelFitter = model_fitting.linear.LinearModelFitter();
+    modelFitter = model_fitting.linear.LinearModelFitter(identificationPolicy);
     selectionConfig = cfg.identification.modelSelection;
     modelSelectionSettings = struct( ...
         "MinimumValidationFitPercent", selectionConfig.minimumValidationFitPercent, ...
@@ -55,12 +57,14 @@ try
 
     %% Stage 7: tune the linear PIDF controller.
     controllerTuner = controller_design.LinearControllerTuner();
-    controller = controllerTuner.run(modelFit, systemDynamics, cfg.controller.tuning);
+    tuningTarget = identificationPolicy.controller_target(systemDynamics, cfg.controller.tuning);
+    controller = controllerTuner.run(modelFit, tuningTarget);
 
     %% Stage 8: check mathematical controller robustness.
     robustnessChecker = controller_design.robustness.LinearControllerRobustnessChecker();
     controllerRobustness = robustnessChecker.run( ...
-        controller, cfg.controller.robustnessRequirements, modelUncertainty);
+        controller, cfg.controller.robustnessRequirements, modelUncertainty, ...
+        @(model) identificationPolicy.assess_model(model));
 
     %% Stage 9: check the implemented controller against MCU constraints.
     controllerCodeGenerator = ...

@@ -1,5 +1,26 @@
 classdef ModelFitMetrics
     methods (Static)
+        function assessment = assess_integrator_structure(model, expectedIntegratorCount)
+        validateattributes(expectedIntegratorCount, {'numeric'}, {'scalar','integer','nonnegative','finite'});
+        plant = ss(model);
+        validateattributes(plant.Ts, {'numeric'}, {'scalar','finite','nonnegative'});
+        poles = pole(plant);
+        if plant.Ts == 0
+            integratorPole = 0;
+            stableModes = real(poles) < 0;
+        else
+            integratorPole = 1;
+            stableModes = abs(poles) < 1;
+        end
+        numericalTolerance = sqrt(eps) * max(1, abs(poles));
+        integrators = abs(poles - integratorPole) <= numericalTolerance;
+        count = sum(integrators);
+        passed = all(isfinite(poles)) && count == expectedIntegratorCount && all(stableModes(~integrators));
+        assessment = struct('Passed', passed, 'Message', string(sprintf( ...
+            'Expected %d integrators, found %d; all remaining modes must be strictly stable.', ...
+            expectedIntegratorCount, count)));
+        end
+
         function equivalent = practical_equivalence(losses, margin)
         means = cellfun(@mean, losses);
         [~, best] = min(means);

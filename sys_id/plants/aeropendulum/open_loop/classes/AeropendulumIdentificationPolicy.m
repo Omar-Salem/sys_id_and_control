@@ -26,6 +26,16 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
             'At least two reachable operating points with increasing commands are required; do not extrapolate unavailable targets.');
         end
 
+        function profile = plan(obj, cfg, protocol, dynamics)
+        design = struct('FrequencyReferenceHz', max(dynamics.BandwidthHz), ...
+            'TransitionTimeSeconds', max(dynamics.Tau), ...
+            'DurationSeconds', signals.IdentificationInput.identification_phase_duration_seconds(max(dynamics.BandwidthHz)), ...
+            'MaximumDelaySeconds', dynamics.SettlingTime);
+        profile = IdentificationDataAcquirer.build_identification_profile(cfg, protocol, design, ...
+            obj.operating_envelope_limits(cfg, dynamics), obj.extrapolation_envelope_limits(cfg, dynamics));
+        profile = obj.prepare_profile(profile, cfg, dynamics);
+        end
+
         function bounds = operating_envelope_limits(obj, cfg, ~)
         required=obj.RequestedAnglesDegrees(obj.RequestedAnglesDegrees<=cfg.safeStep.maximumExcursionFromHangingDegrees);
         missing=setdiff(required,obj.AnglesDegrees);

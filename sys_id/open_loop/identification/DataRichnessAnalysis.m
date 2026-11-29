@@ -1,48 +1,34 @@
 classdef DataRichnessAnalysis
     methods
-        function result = run(obj, identification, systemDynamics)
+        function result = run(obj, identification, discoverOrder)
         training = identification.Training;
         validation = identification.Validation;
         extrapolation = identification.Extrapolation;
 
         DataRichnessAnalysis.require_variable_inputs(training);
-        order = obj.discover_order(training);
+        order = discoverOrder(training);
         requiredOrder = 2 * max(order.CandidateOrders);
         [checkTable, diagnosisTable] = obj.check_data_sets( ...
             {training, validation, extrapolation}, ...
             ["Training Data"; "Validation Data"; "Extrapolation Data"], ...
             requiredOrder, ...
-            systemDynamics.BandwidthHz);
+            identification.Profile.Design.FrequencyReferenceHz);
 
-        result = struct( ...
-            "OrderDiscoveryModel", order.OrderDiscoveryModel, ...
-            "HankelSingularValues", order.HankelSingularValues, ...
-            "OrderReduction", order.OrderReduction, ...
-            "ReducedOrderModel", order.ReducedOrderModel, ...
-            "OriginalOrder", order.OriginalOrder, ...
-            "MaximumEnergyLoss", order.MaximumEnergyLoss, ...
-            "EstimatedOrder", order.EstimatedOrder, ...
-            "CandidateOrders", order.CandidateOrders, ...
-            "OrderReductionSupported", order.OrderReductionSupported, ...
-            "OrderSelectionReason", order.OrderSelectionReason, ...
-            "RequiredExcitationOrder", requiredOrder, ...
-            "CheckTable", checkTable, ...
-            "DiagnosisTable", diagnosisTable);
-
-        obj.print_order_verdict(result);
-        reductionFigure = figure('Name', 'Model Order Reduction', 'NumberTitle', 'off');
-        view(result.OrderReduction, Parent=reductionFigure);
+        result = order;
+        result.RequiredExcitationOrder = requiredOrder;
+        result.CheckTable = checkTable;
+        result.DiagnosisTable = diagnosisTable;
         obj.print_richness_summary(checkTable, diagnosisTable);
         end
     end
 
     methods
-        function result=assess_inputs(obj,identification,dynamics,requiredOrder)
+        function result=assess_inputs(obj,identification,requiredOrder)
         validateattributes(requiredOrder,{'numeric'},{'scalar','integer','positive','finite'});
         DataRichnessAnalysis.require_variable_inputs(identification.Training);
         [checks,diagnosis]=obj.check_data_sets( ...
             {identification.Training,identification.Validation,identification.Extrapolation}, ...
-            ["Training Data";"Validation Data";"Extrapolation Data"],requiredOrder,dynamics.BandwidthHz);
+            ["Training Data";"Validation Data";"Extrapolation Data"],requiredOrder,identification.Profile.Design.FrequencyReferenceHz);
         result=struct('RequiredExcitationOrder',requiredOrder,'CheckTable',checks,'DiagnosisTable',diagnosis, ...
             'Interpretation',"Input excitation for the declared nonlinear regressor history; no linear order model was fitted");
         obj.print_richness_summary(checks,diagnosis);
@@ -102,10 +88,13 @@ classdef DataRichnessAnalysis
     end
 
     methods
-        function order = discover_order(~, training)
+        function order = discover_stable_order(obj, training)
         options = n4sidOptions("EnforceStability", true, "Display", "off");
         orderDiscoveryModel = n4sid(training,"best","Feedthrough",false,options);
         order = DataRichnessAnalysis.select_order(orderDiscoveryModel);
+        obj.print_order_verdict(order);
+        reductionFigure = figure('Name', 'Model Order Reduction', 'NumberTitle', 'off');
+        view(order.OrderReduction, Parent=reductionFigure);
         end
     end
 
@@ -203,7 +192,7 @@ classdef DataRichnessAnalysis
             frequencyDiagnosis = "Sufficient high-frequency excitation.";
         else
             frequencyCheck = "FAIL";
-            frequencyDiagnosis = "Insufficient excitation above plant bandwidth.";
+            frequencyDiagnosis = "Insufficient excitation above the policy frequency reference.";
         end
         if excitationCheck == "FAIL" || jointCheck == "FAIL" || frequencyCheck == "FAIL"
             overallCheck = "FAIL";

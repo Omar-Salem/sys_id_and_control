@@ -16,7 +16,7 @@ classdef AeropendulumEquilibriumAcquisition
         reuseBaseline=false;
         acquirer=SystemDynamicsAcquisition(cfg,protocol,@acquire);
         for attempt=1:numel(commands)
-            plan=SystemDynamicsPlanner(commands(attempt),cfg,protocol).run();
+            plan=SystemDynamicsPlanner.step_plan(cfg,limits(1),commands(attempt));
             stepAttempts{attempt,1}=struct('StepCommandUs',commands(attempt),'Plan',plan, ...
                 'RawRun',[],'BaselineRadians',NaN,'Status',struct(),'NoMovement',false,'Dataset',[],'Failure',struct());
             save(path,'stepAttempts','-append');

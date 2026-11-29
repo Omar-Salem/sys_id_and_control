@@ -495,6 +495,6 @@ end
 function result = run_system_dynamics(cfg, protocol, acquireRun,inputPolicy,fitter)
 planner = SystemDynamicsPlanner(inputPolicy, cfg, protocol);
 acquirer = SystemDynamicsAcquisition(cfg, protocol, acquireRun);
-analysis = SystemDynamicsAnalysis(cfg,fitter);
+analysis = SystemDynamicsAnalysis(cfg,@(dataset) fitter.run(dataset));
 result = analysis.run_candidate(planner.run(), acquirer);
 end
