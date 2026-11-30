@@ -2,7 +2,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
     methods (Test)
         function recordedEscPoweredPassContinuesAfterDiagnosticFailure(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat');
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'));
         testCase.assertTrue(isfile(path),'Recorded full-range ESC validation is required.');
         saved=load(path,'cfg','fastValidation');cfg=saved.cfg;recorded=saved.fastValidation;
         testCase.assertGreaterThan(recorded.Repeatability.Metrics.WorstRunDeviationP95Percent, ...
@@ -63,7 +63,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
 
         function recordedMotorMeasurementsPreserveP95AndPeakEvidence(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat'), ...
+        evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
             'motorValidation');
         recorded=evidence.motorValidation.Repeatability;
         count=numel(recorded.RawRuns);
@@ -86,7 +86,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
 
         function recordedMotorRunsPassAcceptanceDespiteBriefPeaks(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat'), ...
+        evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
             'cfg','motorValidation');
         validation=evidence.motorValidation;
         recorded=validation.Repeatability;

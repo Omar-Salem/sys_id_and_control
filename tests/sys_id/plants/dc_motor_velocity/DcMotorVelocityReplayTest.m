@@ -6,7 +6,7 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function loadSavedAcquisition(testCase)
         repositoryRoot = fileparts(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath'))))));
-        evidencePath = fullfile(repositoryRoot, 'sys_id', 'plants', 'dc_motor_velocity', 'data', 'dc_motor_velocity_open_loop.mat');
+        evidencePath = hardware_fixture(fullfile(repositoryRoot, 'sys_id', 'plants', 'dc_motor_velocity', 'data', 'dc_motor_velocity_open_loop.mat'));
         testCase.assertTrue(isfile(evidencePath), ...
             'Recorded DC motor velocity open-loop evidence is required.');
         testCase.Replay = load(evidencePath, 'cfg', 'identification', 'modelFit', 'systemDynamics', 'richness', 'protocol');
@@ -16,7 +16,7 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
     methods (Test)
         function recordedDeadzoneVerifiesNativeFirmwareCompensation(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        saved = load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_open_loop.mat'));
+        saved = load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_open_loop.mat')));
         cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
         policy = DcMotorVelocityDeadzonePolicy();
         plan = DeadzonePlanner(policy,cfg,saved.systemDynamics).run();
@@ -29,7 +29,7 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
 
         function recordedClosedLoopRunUsesOneFigureForControlsAndMetrics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_closed_loop.mat'), ...
+        evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_closed_loop.mat')), ...
             'cfg','closedLoopRun');
         run=evidence.closedLoopRun;
         run.Measurement=run.FilteredVelocityRadPerSec;
@@ -177,9 +177,28 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
         selector = model_fitting.linear.LinearModelSelector(@(model) DcMotorVelocityIdentificationPolicy().assess_model(model));
         selected = selector.select(replay.modelFit.Candidates, ...
             replay.modelFit.SelectionSettings, ...
-            replay.cfg.controller.robustnessRequirements.directFeedthroughTolerance);
+            replay.cfg.controller.robustnessRequirements.directFeedthroughTolerance,@(~) []);
         testCase.verifyEqual(selected.BestCandidate.name, replay.modelFit.BestCandidate.name);
         testCase.verifyEqual([selected.FamilyFinalists.name], [replay.modelFit.FamilyFinalists.name]);
+        end
+
+        function rejectedRecordedCandidatesAreRetainedBeforeFailure(testCase)
+        replay = testCase.Replay;
+        retained = [];
+        selector = model_fitting.linear.LinearModelSelector( ...
+            @(model) model_fitting.ModelFitMetrics.assess_integrator_structure(model,1));
+        testCase.verifyError(@() selector.select(replay.modelFit.Candidates, ...
+            replay.modelFit.SelectionSettings, ...
+            replay.cfg.controller.robustnessRequirements.directFeedthroughTolerance,@retain), ...
+            'SYSID:NoLinearCandidatesPassedScreening');
+        testCase.verifyEqual(numel(retained),numel(replay.modelFit.Candidates));
+        testCase.verifyTrue(all([retained.screenStatus] == "REJECT"));
+        testCase.verifyTrue(all(strlength([retained.rejectionReasons]) > 0));
+        testCase.verifyEqual([retained.ValidationMinimumFitPercent], ...
+            [replay.modelFit.Candidates.ValidationMinimumFitPercent]);
+            function retain(candidates)
+                retained = candidates;
+            end
         end
 
         function measuredDelaySearchPreservesSavedValidationFit(testCase)

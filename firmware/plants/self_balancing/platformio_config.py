@@ -12,3 +12,7 @@ for script_path in (
     env.SConscript(
         str(script_path),
         exports="env")
+
+# The shared encoder measurement always exposes this plant's filtered channel.
+filter_header = project_dir.parent / (project_dir.parent.name + "_common") / "src/generated_measurement_filter/GeneratedMeasurementFilter.h"
+env.Append(CPPDEFINES=[("DC_MOTOR_MEASUREMENT_FILTER_HEADER", env.StringifyMacro(str(filter_header)))])

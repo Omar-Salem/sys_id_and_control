@@ -1,5 +1,27 @@
 classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
     methods
+        function seconds = recovery_seconds(~, dynamics)
+        seconds = dynamics.InputDelay + 4*dynamics.Tau;
+        end
+
+        function tolerance = motion_tolerance(~,cfg,measured,expected)
+        settings=cfg.controller.generatedCodeVerification;
+        tolerance=settings.absoluteToleranceOutputSpanFraction*range(double(measured))+ ...
+            settings.relativeTolerance*max(abs(double(expected)));
+        end
+
+        function parameters = friction_parameters(~,cfg,result)
+        summary = result.Summary;
+        parameters = single([summary.ForwardBreakawayCommand,summary.ForwardHoldCommand, ...
+            summary.ReverseBreakawayCommand,summary.ReverseHoldCommand, ...
+            summary.MinimumMeaningfulForwardOutput,summary.MinimumMeaningfulReverseOutput, ...
+            summary.StoppedOutputThreshold,2*pi/cfg.outputs(1).encoder.countsPerRevolution]);
+        end
+
+        function verifier = controller_verifier(obj,cfg,deadzone,identification)
+        verifier = DcMotorControllerVerifier(obj,cfg,deadzone,identification);
+        end
+
         function export_parameters(~,cfg,result)
         DcMotorVelocityDeadzonePolicy.write_deadzone_parameters(cfg,result);
         end
@@ -23,13 +45,8 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
             sprintf('-DMOTION_WINDOW_SAMPLES=%d',samples),source,'-outdir',folder,'-output',name);
         addpath(folder);
         pathCleanup = onCleanup(@() rmpath(folder));
-        summary = result.Summary;
-        parameters = single([summary.ForwardBreakawayCommand,summary.ForwardHoldCommand, ...
-            summary.ReverseBreakawayCommand,summary.ReverseHoldCommand, ...
-            summary.MinimumMeaningfulForwardOutput,summary.MinimumMeaningfulReverseOutput, ...
-            summary.StoppedOutputThreshold,2*pi/cfg.outputs(1).encoder.countsPerRevolution]);
+        parameters = obj.friction_parameters(cfg,result);
         finite = true; motionMatches = true; directionPreserved = true; noExtraEffortAtTarget = true;
-        tolerance = cfg.controller.generatedCodeVerification;
         limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
         count = 0;
         for index = 1:numel(result.RunSummaries)
@@ -39,8 +56,7 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
             reference = repmat(measured(end),size(measured));
             [actual,motion] = motor_friction_replay(measured,reference,effort,parameters,uint32(mod(raw.t,2^32)));
             expected = obj.motion_output(raw,samples);
-            errorLimit = tolerance.absoluteToleranceOutputSpanFraction*range(double(measured))+ ...
-                tolerance.relativeTolerance*max(abs(double(expected)));
+            errorLimit = obj.motion_tolerance(cfg,measured,expected);
             motionMatches = motionMatches && all(abs(double(motion)-double(expected))<=errorLimit);
             finite = finite && all(isfinite(actual)) && all(actual>=limits(1) & actual<=limits(2));
             directionPreserved = directionPreserved && all(sign(actual)==sign(effort));

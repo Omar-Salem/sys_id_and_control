@@ -15,7 +15,8 @@ classdef FirmwareProtocol
         protocol = struct( ...
             "channelContract", join(contractParts, "|"), ...
             "handshakeHeaderByteCount", 20, ...
-            "protocolVersion", 3, ...
+            "firmwareFingerprintByteCount", 64, ...
+            "protocolVersion", 4, ...
             "requestMagic", hex2dec('53595136'), ...
             "responseMagic", hex2dec('53595236'), ...
             "endianMarker", hex2dec('01020304'), ...
@@ -78,6 +79,30 @@ classdef FirmwareProtocol
                 "Firmware plant/channel contract '%s' differs from MATLAB '%s'. Upload matching firmware.", ...
                 actual, expected);
         end
+        end
+
+        function identities = expected_firmware(mcu)
+        root = fileparts(which('setup_sys_id_paths'));
+        script = fullfile(root,'firmware','platformio_scripts','firmware_identity.py');
+        command = java.util.ArrayList();
+        for argument = ["python3",string(script),string(mcu.plantIdentity)]
+            command.add(java.lang.String(argument));
+        end
+        process = java.lang.ProcessBuilder(command).redirectErrorStream(true).start();
+        output = char(java.lang.String(process.getInputStream().readAllBytes(),'UTF-8'));
+        status = process.waitFor();
+        assert(status==0,'SYSID:FirmwareBuildRequired', ...
+            'Cannot verify acquisition firmware: %s Build and upload the matching open-loop firmware.',output);
+        identities = jsondecode(output);
+        end
+
+        function identity = validate_firmware_fingerprint(bytes, identities)
+        actual = string(native2unicode(uint8(bytes(:).'),'UTF-8'));
+        index = find(actual == string({identities.Fingerprint}),1);
+        assert(~isempty(index),'SYSID:FirmwareBuildMismatch', ...
+            'MCU firmware fingerprint %s does not match the current local build inputs. Build and upload the matching open-loop firmware before acquiring data.',actual);
+        identity = identities(index);
+        fprintf('Verified acquisition firmware %s (%s).\n',actual,string(identity.Environment));
         end
 
         function write_request_header(tcpClient, protocol, commandSampleCount)

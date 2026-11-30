@@ -2,7 +2,7 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
     methods (Test)
         function recordedMultiRunPositionMotionHasItsOwnAcceptanceGate(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat');
+        path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat'));
         testCase.assertTrue(isfile(path),'A real position identification capture is required.');
         saved = load(path,'systemDynamics','identification');
         policy = DcMotorPositionPolicy(saved.systemDynamics);
@@ -21,7 +21,7 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
 
         function recordedProbeDrivesSharedDiscoveryAndNoisePlans(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        saved = load(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
+        saved = load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat')));
         cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
         probe = DcMotorPositionPolicy.probe_plan(cfg,[]);
         dataset = probe.Candidates(1);
@@ -31,6 +31,8 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
         policy = DcMotorPositionPolicy(dynamics);
         protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
         discovery = DeadzonePlanner(policy.deadzone_policy(),cfg,dynamics).run();
+        testCase.verifyGreaterThanOrEqual(discovery.Timing.SettleSampleCount/cfg.mcu.sampleRateHz, ...
+            dynamics.TransientDecaySeconds);
         motion = policy.deadzone_policy().motion_output(dataset.RawRun,discovery.Timing.MeasureSampleCount);
         testCase.verifyTrue(any(motion>0) && any(motion<0));
         testCase.verifyEqual(discovery.Sweeps(1).OneStepOutput, ...
@@ -38,7 +40,13 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
         noise = NoiseProfileAnalysis(policy,cfg,protocol,dynamics).plan();
         testCase.verifyTrue(any(noise.InputVector==0) && any(noise.InputVector>0) && any(noise.InputVector<0));
         profile = policy.plan(cfg,protocol,dynamics);
-        testCase.verifyGreaterThan(profile.ExcitationStartSample,1);
+        testCase.verifyGreaterThan(profile.ExcitationStartSample,discovery.Timing.MeasureSampleCount+1);
+        testCase.verifyGreaterThanOrEqual(dynamics.TransientDecaySeconds, ...
+            dynamics.RecoveryAssessment.PoweredDecaySeconds);
+        testCase.verifyEqual(dynamics.TransientDecaySeconds, ...
+            dynamics.RecoveryAssessment.MotorOffRecoverySeconds);
+        testCase.verifyLessThanOrEqual(dynamics.RecoveryAssessment.TerminalSpanRadians, ...
+            dynamics.RecoveryAssessment.EncoderQuantumRadians);
         testCase.verifyTrue(all(profile.OperatingInputBounds(:,1)>profile.ExtrapolationInputBounds(:,1)));
         testCase.verifyTrue(all(profile.OperatingInputBounds(:,2)<profile.ExtrapolationInputBounds(:,2)));
         for group = profile.DataSets'
@@ -51,7 +59,7 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
 
         function recordedProbeResolvesStartupBeforeFullRecordValidation(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat');
+        path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
         testCase.assertTrue(isfile(path),'A real position validation capture is required.');
         saved = load(path,'cfg','motorValidation');
         plan = DcMotorPositionPolicy.probe_plan(saved.cfg,[]);
@@ -71,7 +79,7 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
 
         function recordedPositionStagesRetainTheirPhysicalMeaning(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat');
+        path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
         testCase.assertTrue(isfile(path), ...
             'A real position validation capture is required. Run run_dc_motor_position_validation; velocity captures cannot substitute.');
         saved = load(path,'cfg','motorValidation');

@@ -8,7 +8,7 @@ classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
         policy = DcMotorVelocityDeadzonePolicy();
         end
 
-        function identification = prepare_identification(~, identification)
+        function identification = prepare_identification(~, identification, ~)
         end
 
         function complexity = model_complexity(~, model)

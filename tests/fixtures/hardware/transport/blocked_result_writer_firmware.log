@@ -1,0 +1,485 @@
+[SYSID] log connected reset_reason=3 brownout=0 panic=0 interrupt_wdt=0 task_wdt=0 other_wdt=0 uptime_ms=3576607
+[SYSID] result_batch start_ms=3414943 end_ms=3414947 submitted_samples=17184 batch_samples=32
+[SYSID] transport uptime_ms=3414976 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=10 write_calls=541 write_total_us=2012243 write_max_us=6511
+[SYSID] timing uptime_ms=3414987 write_max_start_ms=3375267 last_ingress_ms=3414337 ingressed_commands=17504 writable_commands=718 poll_gap_max_ms=38 poll_gap_at_ms=3362813
+[SYSID] result_batch start_ms=3415050 end_ms=3415054 submitted_samples=17216 batch_samples=32
+[SYSID] ABORT motor-off expected=18398 received=17504 consumed=17226
+[SYSID] transport abort: TCP client disconnected
+[SYSID] transport uptime_ms=3415082 wifi_status=3 rssi_dbm=-57 tcp_connected=0 queued_results=0 write_calls=542 write_total_us=2016428 write_max_us=6511
+[SYSID] timing uptime_ms=3415103 write_max_start_ms=3375267 last_ingress_ms=3414337 ingressed_commands=17504 writable_commands=0 poll_gap_max_ms=38 poll_gap_at_ms=3362813
+[SYSID] acquisition client accepted ip=192.168.1.101 port=63170
+[SYSID] request header magic=53595136 version=4 command_bytes=2 samples=18398 endian=01020304 schema=53594436
+[SYSID] START expected=18398 primed=128 rate=300 Hz
+[SYSID] transport uptime_ms=3582139 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=3 write_calls=4 write_total_us=8857 write_max_us=3092
+[SYSID] timing uptime_ms=3582150 write_max_start_ms=3581939 last_ingress_ms=3582139 ingressed_commands=128 writable_commands=903 poll_gap_max_ms=0 poll_gap_at_ms=0
+[SYSID] result_batch start_ms=3582236 end_ms=3582239 submitted_samples=32 batch_samples=32
+[SYSID] result_batch start_ms=3582343 end_ms=3582347 submitted_samples=64 batch_samples=32
+[SYSID] result_batch start_ms=3582450 end_ms=3582452 submitted_samples=96 batch_samples=32
+[SYSID] result_batch start_ms=3582556 end_ms=3582561 submitted_samples=128 batch_samples=32
+[SYSID] result_batch start_ms=3582663 end_ms=3582667 submitted_samples=160 batch_samples=32
+[SYSID] result_batch start_ms=3582770 end_ms=3582774 submitted_samples=192 batch_samples=32
+[SYSID] result_batch start_ms=3582876 end_ms=3582880 submitted_samples=224 batch_samples=32
+[SYSID] result_batch start_ms=3582983 end_ms=3582987 submitted_samples=256 batch_samples=32
+[SYSID] result_batch start_ms=3583090 end_ms=3583095 submitted_samples=288 batch_samples=32
+[SYSID] transport uptime_ms=3583139 wifi_status=3 rssi_dbm=-55 tcp_connected=1 queued_results=15 write_calls=13 write_total_us=44574 write_max_us=4384
+[SYSID] timing uptime_ms=3583150 write_max_start_ms=3582343 last_ingress_ms=3583117 ingressed_commands=800 writable_commands=531 poll_gap_max_ms=22 poll_gap_at_ms=3582161
+[SYSID] result_batch start_ms=3583196 end_ms=3583199 submitted_samples=320 batch_samples=32
+[SYSID] result_batch start_ms=3583303 end_ms=3583307 submitted_samples=352 batch_samples=32
+[SYSID] result_batch start_ms=3583410 end_ms=3583414 submitted_samples=384 batch_samples=32
+[SYSID] result_batch start_ms=3583516 end_ms=3583520 submitted_samples=416 batch_samples=32
+[SYSID] result_batch start_ms=3583623 end_ms=3583625 submitted_samples=448 batch_samples=32
+[SYSID] result_batch start_ms=3583730 end_ms=3583734 submitted_samples=480 batch_samples=32
+[SYSID] result_batch start_ms=3583836 end_ms=3583840 submitted_samples=512 batch_samples=32
+[SYSID] result_batch start_ms=3583943 end_ms=3583946 submitted_samples=544 batch_samples=32
+[SYSID] result_batch start_ms=3584050 end_ms=3584053 submitted_samples=576 batch_samples=32
+[SYSID] result_batch start_ms=3584156 end_ms=3584161 submitted_samples=608 batch_samples=32
+[SYSID] transport uptime_ms=3584162 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=1 write_calls=23 write_total_us=81617 write_max_us=4683
+[SYSID] timing uptime_ms=3584173 write_max_start_ms=3584156 last_ingress_ms=3584089 ingressed_commands=1088 writable_commands=550 poll_gap_max_ms=23 poll_gap_at_ms=3583162
+[SYSID] result_batch start_ms=3584263 end_ms=3584266 submitted_samples=640 batch_samples=32
+[SYSID] result_batch start_ms=3584370 end_ms=3584373 submitted_samples=672 batch_samples=32
+[SYSID] result_batch start_ms=3584476 end_ms=3584479 submitted_samples=704 batch_samples=32
+[SYSID] result_batch start_ms=3584583 end_ms=3584587 submitted_samples=736 batch_samples=32
+[SYSID] result_batch start_ms=3584690 end_ms=3584695 submitted_samples=768 batch_samples=32
+[SYSID] result_batch start_ms=3584796 end_ms=3584801 submitted_samples=800 batch_samples=32
+[SYSID] result_batch start_ms=3584903 end_ms=3584906 submitted_samples=832 batch_samples=32
+[SYSID] result_batch start_ms=3585010 end_ms=3585014 submitted_samples=864 batch_samples=32
+[SYSID] result_batch start_ms=3585116 end_ms=3585119 submitted_samples=896 batch_samples=32
+[SYSID] transport uptime_ms=3585194 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=23 write_calls=32 write_total_us=114788 write_max_us=4774
+[SYSID] timing uptime_ms=3585205 write_max_start_ms=3584796 last_ingress_ms=3585137 ingressed_commands=1408 writable_commands=539 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3585223 end_ms=3585226 submitted_samples=928 batch_samples=32
+[SYSID] result_batch start_ms=3585329 end_ms=3585333 submitted_samples=960 batch_samples=32
+[SYSID] result_batch start_ms=3585436 end_ms=3585440 submitted_samples=992 batch_samples=32
+[SYSID] result_batch start_ms=3585543 end_ms=3585547 submitted_samples=1024 batch_samples=32
+[SYSID] result_batch start_ms=3585649 end_ms=3585653 submitted_samples=1056 batch_samples=32
+[SYSID] result_batch start_ms=3585756 end_ms=3585760 submitted_samples=1088 batch_samples=32
+[SYSID] result_batch start_ms=3585863 end_ms=3585866 submitted_samples=1120 batch_samples=32
+[SYSID] result_batch start_ms=3585969 end_ms=3585973 submitted_samples=1152 batch_samples=32
+[SYSID] result_batch start_ms=3586076 end_ms=3586081 submitted_samples=1184 batch_samples=32
+[SYSID] result_batch start_ms=3586183 end_ms=3586186 submitted_samples=1216 batch_samples=32
+[SYSID] transport uptime_ms=3586215 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=9 write_calls=42 write_total_us=154407 write_max_us=4774
+[SYSID] timing uptime_ms=3586226 write_max_start_ms=3584796 last_ingress_ms=3586136 ingressed_commands=1696 writable_commands=558 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3586289 end_ms=3586292 submitted_samples=1248 batch_samples=32
+[SYSID] result_batch start_ms=3586396 end_ms=3586398 submitted_samples=1280 batch_samples=32
+[SYSID] result_batch start_ms=3586503 end_ms=3586508 submitted_samples=1312 batch_samples=32
+[SYSID] result_batch start_ms=3586609 end_ms=3586612 submitted_samples=1344 batch_samples=32
+[SYSID] result_batch start_ms=3586716 end_ms=3586720 submitted_samples=1376 batch_samples=32
+[SYSID] result_batch start_ms=3586823 end_ms=3586828 submitted_samples=1408 batch_samples=32
+[SYSID] result_batch start_ms=3586929 end_ms=3586932 submitted_samples=1440 batch_samples=32
+[SYSID] result_batch start_ms=3587036 end_ms=3587040 submitted_samples=1472 batch_samples=32
+[SYSID] result_batch start_ms=3587143 end_ms=3587148 submitted_samples=1504 batch_samples=32
+[SYSID] transport uptime_ms=3587236 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=28 write_calls=51 write_total_us=188148 write_max_us=5113
+[SYSID] timing uptime_ms=3587247 write_max_start_ms=3586503 last_ingress_ms=3587064 ingressed_commands=1984 writable_commands=576 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3587258 end_ms=3587262 submitted_samples=1536 batch_samples=32
+[SYSID] result_batch start_ms=3587356 end_ms=3587359 submitted_samples=1568 batch_samples=32
+[SYSID] result_batch start_ms=3587463 end_ms=3587468 submitted_samples=1600 batch_samples=32
+[SYSID] result_batch start_ms=3587569 end_ms=3587573 submitted_samples=1632 batch_samples=32
+[SYSID] result_batch start_ms=3587676 end_ms=3587680 submitted_samples=1664 batch_samples=32
+[SYSID] result_batch start_ms=3587783 end_ms=3587788 submitted_samples=1696 batch_samples=32
+[SYSID] result_batch start_ms=3587889 end_ms=3587892 submitted_samples=1728 batch_samples=32
+[SYSID] result_batch start_ms=3587996 end_ms=3588000 submitted_samples=1760 batch_samples=32
+[SYSID] result_batch start_ms=3588103 end_ms=3588107 submitted_samples=1792 batch_samples=32
+[SYSID] result_batch start_ms=3588209 end_ms=3588212 submitted_samples=1824 batch_samples=32
+[SYSID] transport uptime_ms=3588257 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=14 write_calls=61 write_total_us=227316 write_max_us=5113
+[SYSID] timing uptime_ms=3588268 write_max_start_ms=3586503 last_ingress_ms=3588225 ingressed_commands=2336 writable_commands=530 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3588316 end_ms=3588318 submitted_samples=1856 batch_samples=32
+[SYSID] result_batch start_ms=3588422 end_ms=3588425 submitted_samples=1888 batch_samples=32
+[SYSID] result_batch start_ms=3588529 end_ms=3588533 submitted_samples=1920 batch_samples=32
+[SYSID] result_batch start_ms=3588636 end_ms=3588638 submitted_samples=1952 batch_samples=32
+[SYSID] result_batch start_ms=3588742 end_ms=3588746 submitted_samples=1984 batch_samples=32
+[SYSID] result_batch start_ms=3588849 end_ms=3588853 submitted_samples=2016 batch_samples=32
+[SYSID] result_batch start_ms=3588956 end_ms=3588960 submitted_samples=2048 batch_samples=32
+[SYSID] result_batch start_ms=3589062 end_ms=3589065 submitted_samples=2080 batch_samples=32
+[SYSID] result_batch start_ms=3589169 end_ms=3589172 submitted_samples=2112 batch_samples=32
+[SYSID] result_batch start_ms=3589276 end_ms=3589280 submitted_samples=2144 batch_samples=32
+[SYSID] transport uptime_ms=3589281 wifi_status=3 rssi_dbm=-54 tcp_connected=1 queued_results=1 write_calls=71 write_total_us=261335 write_max_us=5113
+[SYSID] timing uptime_ms=3589292 write_max_start_ms=3586503 last_ingress_ms=3589223 ingressed_commands=2624 writable_commands=549 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3589382 end_ms=3589385 submitted_samples=2176 batch_samples=32
+[SYSID] result_batch start_ms=3589489 end_ms=3589493 submitted_samples=2208 batch_samples=32
+[SYSID] result_batch start_ms=3589596 end_ms=3589599 submitted_samples=2240 batch_samples=32
+[SYSID] result_batch start_ms=3589702 end_ms=3589707 submitted_samples=2272 batch_samples=32
+[SYSID] result_batch start_ms=3589809 end_ms=3589813 submitted_samples=2304 batch_samples=32
+[SYSID] result_batch start_ms=3589916 end_ms=3589919 submitted_samples=2336 batch_samples=32
+[SYSID] result_batch start_ms=3590022 end_ms=3590027 submitted_samples=2368 batch_samples=32
+[SYSID] result_batch start_ms=3590129 end_ms=3590132 submitted_samples=2400 batch_samples=32
+[SYSID] result_batch start_ms=3590236 end_ms=3590241 submitted_samples=2432 batch_samples=32
+[SYSID] transport uptime_ms=3590313 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=23 write_calls=80 write_total_us=295273 write_max_us=5113
+[SYSID] timing uptime_ms=3590325 write_max_start_ms=3586503 last_ingress_ms=3590254 ingressed_commands=2944 writable_commands=539 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3590342 end_ms=3590345 submitted_samples=2464 batch_samples=32
+[SYSID] result_batch start_ms=3590449 end_ms=3590453 submitted_samples=2496 batch_samples=32
+[SYSID] result_batch start_ms=3590556 end_ms=3590561 submitted_samples=2528 batch_samples=32
+[SYSID] result_batch start_ms=3590662 end_ms=3590665 submitted_samples=2560 batch_samples=32
+[SYSID] result_batch start_ms=3590769 end_ms=3590772 submitted_samples=2592 batch_samples=32
+[SYSID] result_batch start_ms=3590876 end_ms=3590880 submitted_samples=2624 batch_samples=32
+[SYSID] result_batch start_ms=3590982 end_ms=3590986 submitted_samples=2656 batch_samples=32
+[SYSID] result_batch start_ms=3591089 end_ms=3591093 submitted_samples=2688 batch_samples=32
+[SYSID] result_batch start_ms=3591196 end_ms=3591199 submitted_samples=2720 batch_samples=32
+[SYSID] result_batch start_ms=3591302 end_ms=3591305 submitted_samples=2752 batch_samples=32
+[SYSID] transport uptime_ms=3591335 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=10 write_calls=90 write_total_us=329675 write_max_us=5113
+[SYSID] timing uptime_ms=3591346 write_max_start_ms=3586503 last_ingress_ms=3591313 ingressed_commands=3264 writable_commands=526 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3591409 end_ms=3591412 submitted_samples=2784 batch_samples=32
+[SYSID] result_batch start_ms=3591516 end_ms=3591521 submitted_samples=2816 batch_samples=32
+[SYSID] result_batch start_ms=3591622 end_ms=3591626 submitted_samples=2848 batch_samples=32
+[SYSID] result_batch start_ms=3591729 end_ms=3591732 submitted_samples=2880 batch_samples=32
+[SYSID] result_batch start_ms=3591835 end_ms=3591840 submitted_samples=2912 batch_samples=32
+[SYSID] result_batch start_ms=3591942 end_ms=3591945 submitted_samples=2944 batch_samples=32
+[SYSID] result_batch start_ms=3592049 end_ms=3592053 submitted_samples=2976 batch_samples=32
+[SYSID] result_batch start_ms=3592155 end_ms=3592158 submitted_samples=3008 batch_samples=32
+[SYSID] result_batch start_ms=3592262 end_ms=3592266 submitted_samples=3040 batch_samples=32
+[SYSID] transport uptime_ms=3592356 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=28 write_calls=99 write_total_us=365410 write_max_us=5177
+[SYSID] timing uptime_ms=3592368 write_max_start_ms=3591835 last_ingress_ms=3592293 ingressed_commands=3552 writable_commands=544 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3592378 end_ms=3592383 submitted_samples=3072 batch_samples=32
+[SYSID] result_batch start_ms=3592475 end_ms=3592480 submitted_samples=3104 batch_samples=32
+[SYSID] result_batch start_ms=3592582 end_ms=3592586 submitted_samples=3136 batch_samples=32
+[SYSID] result_batch start_ms=3592689 end_ms=3592691 submitted_samples=3168 batch_samples=32
+[SYSID] result_batch start_ms=3592795 end_ms=3592798 submitted_samples=3200 batch_samples=32
+[SYSID] result_batch start_ms=3592902 end_ms=3592905 submitted_samples=3232 batch_samples=32
+[SYSID] result_batch start_ms=3593009 end_ms=3593012 submitted_samples=3264 batch_samples=32
+[SYSID] result_batch start_ms=3593115 end_ms=3593119 submitted_samples=3296 batch_samples=32
+[SYSID] result_batch start_ms=3593222 end_ms=3593226 submitted_samples=3328 batch_samples=32
+[SYSID] result_batch start_ms=3593329 end_ms=3593333 submitted_samples=3360 batch_samples=32
+[SYSID] transport uptime_ms=3593378 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=15 write_calls=109 write_total_us=402192 write_max_us=5177
+[SYSID] timing uptime_ms=3593389 write_max_start_ms=3591835 last_ingress_ms=3593364 ingressed_commands=3872 writable_commands=531 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3593435 end_ms=3593438 submitted_samples=3392 batch_samples=32
+[SYSID] result_batch start_ms=3593542 end_ms=3593546 submitted_samples=3424 batch_samples=32
+[SYSID] result_batch start_ms=3593649 end_ms=3593654 submitted_samples=3456 batch_samples=32
+[SYSID] result_batch start_ms=3593755 end_ms=3593759 submitted_samples=3488 batch_samples=32
+[SYSID] result_batch start_ms=3593862 end_ms=3593866 submitted_samples=3520 batch_samples=32
+[SYSID] result_batch start_ms=3593969 end_ms=3593973 submitted_samples=3552 batch_samples=32
+[SYSID] result_batch start_ms=3594075 end_ms=3594078 submitted_samples=3584 batch_samples=32
+[SYSID] result_batch start_ms=3594182 end_ms=3594184 submitted_samples=3616 batch_samples=32
+[SYSID] result_batch start_ms=3594289 end_ms=3594292 submitted_samples=3648 batch_samples=32
+[SYSID] result_batch start_ms=3594395 end_ms=3594400 submitted_samples=3680 batch_samples=32
+[SYSID] transport uptime_ms=3594401 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=1 write_calls=119 write_total_us=439849 write_max_us=5177
+[SYSID] timing uptime_ms=3594412 write_max_start_ms=3591835 last_ingress_ms=3594229 ingressed_commands=4128 writable_commands=582 poll_gap_max_ms=33 poll_gap_at_ms=3584195
+[SYSID] result_batch start_ms=3594502 end_ms=3594505 submitted_samples=3712 batch_samples=32
+[SYSID] result_batch start_ms=3594609 end_ms=3594614 submitted_samples=3744 batch_samples=32
+[SYSID] result_batch start_ms=3594715 end_ms=3594718 submitted_samples=3776 batch_samples=32
+[SYSID] result_batch start_ms=3594822 end_ms=3594826 submitted_samples=3808 batch_samples=32
+[SYSID] result_batch start_ms=3594929 end_ms=3594932 submitted_samples=3840 batch_samples=32
+[SYSID] result_batch start_ms=3595035 end_ms=3595039 submitted_samples=3872 batch_samples=32
+[SYSID] result_batch start_ms=3595142 end_ms=3595146 submitted_samples=3904 batch_samples=32
+[SYSID] result_batch start_ms=3595248 end_ms=3595253 submitted_samples=3936 batch_samples=32
+[SYSID] result_batch start_ms=3595355 end_ms=3595359 submitted_samples=3968 batch_samples=32
+[SYSID] transport uptime_ms=3595433 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=23 write_calls=128 write_total_us=474811 write_max_us=5177
+[SYSID] timing uptime_ms=3595445 write_max_start_ms=3591835 last_ingress_ms=3595266 ingressed_commands=4448 writable_commands=572 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3595462 end_ms=3595466 submitted_samples=4000 batch_samples=32
+[SYSID] result_batch start_ms=3595568 end_ms=3595571 submitted_samples=4032 batch_samples=32
+[SYSID] result_batch start_ms=3595675 end_ms=3595677 submitted_samples=4064 batch_samples=32
+[SYSID] result_batch start_ms=3595782 end_ms=3595786 submitted_samples=4096 batch_samples=32
+[SYSID] result_batch start_ms=3595888 end_ms=3595892 submitted_samples=4128 batch_samples=32
+[SYSID] result_batch start_ms=3595995 end_ms=3595999 submitted_samples=4160 batch_samples=32
+[SYSID] result_batch start_ms=3596102 end_ms=3596106 submitted_samples=4192 batch_samples=32
+[SYSID] result_batch start_ms=3596208 end_ms=3596211 submitted_samples=4224 batch_samples=32
+[SYSID] result_batch start_ms=3596315 end_ms=3596319 submitted_samples=4256 batch_samples=32
+[SYSID] result_batch start_ms=3596422 end_ms=3596425 submitted_samples=4288 batch_samples=32
+[SYSID] transport uptime_ms=3596455 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=10 write_calls=138 write_total_us=510403 write_max_us=5177
+[SYSID] timing uptime_ms=3596466 write_max_start_ms=3591835 last_ingress_ms=3596329 ingressed_commands=4768 writable_commands=558 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3596528 end_ms=3596531 submitted_samples=4320 batch_samples=32
+[SYSID] result_batch start_ms=3596635 end_ms=3596639 submitted_samples=4352 batch_samples=32
+[SYSID] result_batch start_ms=3596742 end_ms=3596747 submitted_samples=4384 batch_samples=32
+[SYSID] result_batch start_ms=3596848 end_ms=3596852 submitted_samples=4416 batch_samples=32
+[SYSID] result_batch start_ms=3596955 end_ms=3596958 submitted_samples=4448 batch_samples=32
+[SYSID] result_batch start_ms=3597062 end_ms=3597066 submitted_samples=4480 batch_samples=32
+[SYSID] result_batch start_ms=3597168 end_ms=3597173 submitted_samples=4512 batch_samples=32
+[SYSID] result_batch start_ms=3597275 end_ms=3597279 submitted_samples=4544 batch_samples=32
+[SYSID] result_batch start_ms=3597382 end_ms=3597387 submitted_samples=4576 batch_samples=32
+[SYSID] transport uptime_ms=3597476 wifi_status=3 rssi_dbm=-55 tcp_connected=1 queued_results=28 write_calls=147 write_total_us=545618 write_max_us=5177
+[SYSID] timing uptime_ms=3597487 write_max_start_ms=3591835 last_ingress_ms=3597406 ingressed_commands=5088 writable_commands=544 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3597497 end_ms=3597502 submitted_samples=4608 batch_samples=32
+[SYSID] result_batch start_ms=3597595 end_ms=3597599 submitted_samples=4640 batch_samples=32
+[SYSID] result_batch start_ms=3597702 end_ms=3597707 submitted_samples=4672 batch_samples=32
+[SYSID] result_batch start_ms=3597808 end_ms=3597812 submitted_samples=4704 batch_samples=32
+[SYSID] result_batch start_ms=3597915 end_ms=3597918 submitted_samples=4736 batch_samples=32
+[SYSID] result_batch start_ms=3598022 end_ms=3598025 submitted_samples=4768 batch_samples=32
+[SYSID] result_batch start_ms=3598128 end_ms=3598131 submitted_samples=4800 batch_samples=32
+[SYSID] result_batch start_ms=3598235 end_ms=3598238 submitted_samples=4832 batch_samples=32
+[SYSID] result_batch start_ms=3598342 end_ms=3598346 submitted_samples=4864 batch_samples=32
+[SYSID] result_batch start_ms=3598448 end_ms=3598451 submitted_samples=4896 batch_samples=32
+[SYSID] transport uptime_ms=3598497 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=14 write_calls=157 write_total_us=582396 write_max_us=5177
+[SYSID] timing uptime_ms=3598508 write_max_start_ms=3591835 last_ingress_ms=3598365 ingressed_commands=5376 writable_commands=563 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3598555 end_ms=3598559 submitted_samples=4928 batch_samples=32
+[SYSID] result_batch start_ms=3598661 end_ms=3598664 submitted_samples=4960 batch_samples=32
+[SYSID] result_batch start_ms=3598768 end_ms=3598772 submitted_samples=4992 batch_samples=32
+[SYSID] result_batch start_ms=3598875 end_ms=3598878 submitted_samples=5024 batch_samples=32
+[SYSID] result_batch start_ms=3598981 end_ms=3598984 submitted_samples=5056 batch_samples=32
+[SYSID] result_batch start_ms=3599088 end_ms=3599092 submitted_samples=5088 batch_samples=32
+[SYSID] result_batch start_ms=3599195 end_ms=3599197 submitted_samples=5120 batch_samples=32
+[SYSID] result_batch start_ms=3599301 end_ms=3599304 submitted_samples=5152 batch_samples=32
+[SYSID] result_batch start_ms=3599408 end_ms=3599412 submitted_samples=5184 batch_samples=32
+[SYSID] result_batch start_ms=3599515 end_ms=3599520 submitted_samples=5216 batch_samples=32
+[SYSID] transport uptime_ms=3599522 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=2 write_calls=167 write_total_us=618624 write_max_us=5177
+[SYSID] timing uptime_ms=3599533 write_max_start_ms=3591835 last_ingress_ms=3599447 ingressed_commands=5696 writable_commands=550 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3599621 end_ms=3599626 submitted_samples=5248 batch_samples=32
+[SYSID] result_batch start_ms=3599728 end_ms=3599732 submitted_samples=5280 batch_samples=32
+[SYSID] result_batch start_ms=3599835 end_ms=3599840 submitted_samples=5312 batch_samples=32
+[SYSID] result_batch start_ms=3599941 end_ms=3599944 submitted_samples=5344 batch_samples=32
+[SYSID] result_batch start_ms=3600048 end_ms=3600052 submitted_samples=5376 batch_samples=32
+[SYSID] result_batch start_ms=3600155 end_ms=3600160 submitted_samples=5408 batch_samples=32
+[SYSID] result_batch start_ms=3600261 end_ms=3600265 submitted_samples=5440 batch_samples=32
+[SYSID] result_batch start_ms=3600368 end_ms=3600371 submitted_samples=5472 batch_samples=32
+[SYSID] result_batch start_ms=3600475 end_ms=3600478 submitted_samples=5504 batch_samples=32
+[SYSID] transport uptime_ms=3600554 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=24 write_calls=176 write_total_us=653633 write_max_us=5177
+[SYSID] timing uptime_ms=3600565 write_max_start_ms=3591835 last_ingress_ms=3600498 ingressed_commands=6016 writable_commands=540 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3600581 end_ms=3600584 submitted_samples=5536 batch_samples=32
+[SYSID] result_batch start_ms=3600688 end_ms=3600692 submitted_samples=5568 batch_samples=32
+[SYSID] result_batch start_ms=3600795 end_ms=3600798 submitted_samples=5600 batch_samples=32
+[SYSID] result_batch start_ms=3600901 end_ms=3600905 submitted_samples=5632 batch_samples=32
+[SYSID] result_batch start_ms=3601008 end_ms=3601011 submitted_samples=5664 batch_samples=32
+[SYSID] result_batch start_ms=3601115 end_ms=3601119 submitted_samples=5696 batch_samples=32
+[SYSID] result_batch start_ms=3601221 end_ms=3601224 submitted_samples=5728 batch_samples=32
+[SYSID] result_batch start_ms=3601328 end_ms=3601332 submitted_samples=5760 batch_samples=32
+[SYSID] result_batch start_ms=3601435 end_ms=3601439 submitted_samples=5792 batch_samples=32
+[SYSID] result_batch start_ms=3601541 end_ms=3601544 submitted_samples=5824 batch_samples=32
+[SYSID] transport uptime_ms=3601575 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=10 write_calls=186 write_total_us=688686 write_max_us=5177
+[SYSID] timing uptime_ms=3601586 write_max_start_ms=3591835 last_ingress_ms=3601562 ingressed_commands=6336 writable_commands=526 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3601648 end_ms=3601652 submitted_samples=5856 batch_samples=32
+[SYSID] result_batch start_ms=3601754 end_ms=3601758 submitted_samples=5888 batch_samples=32
+[SYSID] result_batch start_ms=3601861 end_ms=3601865 submitted_samples=5920 batch_samples=32
+[SYSID] result_batch start_ms=3601968 end_ms=3601971 submitted_samples=5952 batch_samples=32
+[SYSID] result_batch start_ms=3602074 end_ms=3602078 submitted_samples=5984 batch_samples=32
+[SYSID] result_batch start_ms=3602181 end_ms=3602186 submitted_samples=6016 batch_samples=32
+[SYSID] result_batch start_ms=3602288 end_ms=3602292 submitted_samples=6048 batch_samples=32
+[SYSID] result_batch start_ms=3602394 end_ms=3602399 submitted_samples=6080 batch_samples=32
+[SYSID] result_batch start_ms=3602501 end_ms=3602504 submitted_samples=6112 batch_samples=32
+[SYSID] transport uptime_ms=3602596 wifi_status=3 rssi_dbm=-55 tcp_connected=1 queued_results=28 write_calls=195 write_total_us=724650 write_max_us=5177
+[SYSID] timing uptime_ms=3602607 write_max_start_ms=3591835 last_ingress_ms=3602521 ingressed_commands=6624 writable_commands=545 poll_gap_max_ms=34 poll_gap_at_ms=3594435
+[SYSID] result_batch start_ms=3602618 end_ms=3602621 submitted_samples=6144 batch_samples=32
+[SYSID] result_batch start_ms=3602714 end_ms=3602717 submitted_samples=6176 batch_samples=32
+[SYSID] result_batch start_ms=3602821 end_ms=3602824 submitted_samples=6208 batch_samples=32
+[SYSID] result_batch start_ms=3602928 end_ms=3602933 submitted_samples=6240 batch_samples=32
+[SYSID] result_batch start_ms=3603034 end_ms=3603038 submitted_samples=6272 batch_samples=32
+[SYSID] result_batch start_ms=3603141 end_ms=3603144 submitted_samples=6304 batch_samples=32
+[SYSID] result_batch start_ms=3603248 end_ms=3603251 submitted_samples=6336 batch_samples=32
+[SYSID] result_batch start_ms=3603354 end_ms=3603357 submitted_samples=6368 batch_samples=32
+[SYSID] result_batch start_ms=3603461 end_ms=3603463 submitted_samples=6400 batch_samples=32
+[SYSID] result_batch start_ms=3603568 end_ms=3603572 submitted_samples=6432 batch_samples=32
+[SYSID] transport uptime_ms=3603618 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=15 write_calls=205 write_total_us=756698 write_max_us=5177
+[SYSID] timing uptime_ms=3603629 write_max_start_ms=3591835 last_ingress_ms=3603584 ingressed_commands=6944 writable_commands=531 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3603674 end_ms=3603677 submitted_samples=6464 batch_samples=32
+[SYSID] result_batch start_ms=3603781 end_ms=3603786 submitted_samples=6496 batch_samples=32
+[SYSID] result_batch start_ms=3603888 end_ms=3603892 submitted_samples=6528 batch_samples=32
+[SYSID] result_batch start_ms=3603994 end_ms=3603997 submitted_samples=6560 batch_samples=32
+[SYSID] result_batch start_ms=3604101 end_ms=3604105 submitted_samples=6592 batch_samples=32
+[SYSID] result_batch start_ms=3604208 end_ms=3604212 submitted_samples=6624 batch_samples=32
+[SYSID] result_batch start_ms=3604314 end_ms=3604317 submitted_samples=6656 batch_samples=32
+[SYSID] result_batch start_ms=3604421 end_ms=3604425 submitted_samples=6688 batch_samples=32
+[SYSID] result_batch start_ms=3604528 end_ms=3604531 submitted_samples=6720 batch_samples=32
+[SYSID] result_batch start_ms=3604634 end_ms=3604637 submitted_samples=6752 batch_samples=32
+[SYSID] transport uptime_ms=3604640 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=1 write_calls=215 write_total_us=792292 write_max_us=5177
+[SYSID] timing uptime_ms=3604651 write_max_start_ms=3591835 last_ingress_ms=3604577 ingressed_commands=7232 writable_commands=550 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3604741 end_ms=3604745 submitted_samples=6784 batch_samples=32
+[SYSID] result_batch start_ms=3604848 end_ms=3604853 submitted_samples=6816 batch_samples=32
+[SYSID] result_batch start_ms=3604954 end_ms=3604958 submitted_samples=6848 batch_samples=32
+[SYSID] result_batch start_ms=3605061 end_ms=3605065 submitted_samples=6880 batch_samples=32
+[SYSID] result_batch start_ms=3605167 end_ms=3605172 submitted_samples=6912 batch_samples=32
+[SYSID] result_batch start_ms=3605274 end_ms=3605278 submitted_samples=6944 batch_samples=32
+[SYSID] result_batch start_ms=3605381 end_ms=3605385 submitted_samples=6976 batch_samples=32
+[SYSID] result_batch start_ms=3605487 end_ms=3605490 submitted_samples=7008 batch_samples=32
+[SYSID] result_batch start_ms=3605594 end_ms=3605598 submitted_samples=7040 batch_samples=32
+[SYSID] transport uptime_ms=3605672 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=23 write_calls=224 write_total_us=828837 write_max_us=5177
+[SYSID] timing uptime_ms=3605683 write_max_start_ms=3591835 last_ingress_ms=3605634 ingressed_commands=7552 writable_commands=539 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3605701 end_ms=3605704 submitted_samples=7072 batch_samples=32
+[SYSID] result_batch start_ms=3605807 end_ms=3605811 submitted_samples=7104 batch_samples=32
+[SYSID] result_batch start_ms=3605914 end_ms=3605918 submitted_samples=7136 batch_samples=32
+[SYSID] result_batch start_ms=3606021 end_ms=3606025 submitted_samples=7168 batch_samples=32
+[SYSID] result_batch start_ms=3606127 end_ms=3606131 submitted_samples=7200 batch_samples=32
+[SYSID] result_batch start_ms=3606234 end_ms=3606237 submitted_samples=7232 batch_samples=32
+[SYSID] result_batch start_ms=3606341 end_ms=3606345 submitted_samples=7264 batch_samples=32
+[SYSID] result_batch start_ms=3606447 end_ms=3606451 submitted_samples=7296 batch_samples=32
+[SYSID] result_batch start_ms=3606554 end_ms=3606559 submitted_samples=7328 batch_samples=32
+[SYSID] result_batch start_ms=3606661 end_ms=3606664 submitted_samples=7360 batch_samples=32
+[SYSID] transport uptime_ms=3606693 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=9 write_calls=234 write_total_us=867898 write_max_us=5177
+[SYSID] timing uptime_ms=3606704 write_max_start_ms=3591835 last_ingress_ms=3606674 ingressed_commands=7872 writable_commands=526 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3606767 end_ms=3606770 submitted_samples=7392 batch_samples=32
+[SYSID] result_batch start_ms=3606874 end_ms=3606878 submitted_samples=7424 batch_samples=32
+[SYSID] result_batch start_ms=3606981 end_ms=3606985 submitted_samples=7456 batch_samples=32
+[SYSID] result_batch start_ms=3607087 end_ms=3607091 submitted_samples=7488 batch_samples=32
+[SYSID] result_batch start_ms=3607194 end_ms=3607197 submitted_samples=7520 batch_samples=32
+[SYSID] result_batch start_ms=3607301 end_ms=3607306 submitted_samples=7552 batch_samples=32
+[SYSID] result_batch start_ms=3607407 end_ms=3607412 submitted_samples=7584 batch_samples=32
+[SYSID] result_batch start_ms=3607514 end_ms=3607518 submitted_samples=7616 batch_samples=32
+[SYSID] result_batch start_ms=3607621 end_ms=3607626 submitted_samples=7648 batch_samples=32
+[SYSID] transport uptime_ms=3607714 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=28 write_calls=243 write_total_us=904449 write_max_us=5177
+[SYSID] timing uptime_ms=3607725 write_max_start_ms=3591835 last_ingress_ms=3607637 ingressed_commands=8160 writable_commands=544 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3607736 end_ms=3607738 submitted_samples=7680 batch_samples=32
+[SYSID] result_batch start_ms=3607834 end_ms=3607837 submitted_samples=7712 batch_samples=32
+[SYSID] result_batch start_ms=3607941 end_ms=3607946 submitted_samples=7744 batch_samples=32
+[SYSID] result_batch start_ms=3608047 end_ms=3608050 submitted_samples=7776 batch_samples=32
+[SYSID] result_batch start_ms=3608154 end_ms=3608157 submitted_samples=7808 batch_samples=32
+[SYSID] result_batch start_ms=3608261 end_ms=3608264 submitted_samples=7840 batch_samples=32
+[SYSID] result_batch start_ms=3608367 end_ms=3608371 submitted_samples=7872 batch_samples=32
+[SYSID] result_batch start_ms=3608474 end_ms=3608478 submitted_samples=7904 batch_samples=32
+[SYSID] result_batch start_ms=3608580 end_ms=3608585 submitted_samples=7936 batch_samples=32
+[SYSID] result_batch start_ms=3608687 end_ms=3608691 submitted_samples=7968 batch_samples=32
+[SYSID] transport uptime_ms=3608735 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=14 write_calls=253 write_total_us=940466 write_max_us=5177
+[SYSID] timing uptime_ms=3608746 write_max_start_ms=3591835 last_ingress_ms=3608720 ingressed_commands=8480 writable_commands=530 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3608794 end_ms=3608796 submitted_samples=8000 batch_samples=32
+[SYSID] result_batch start_ms=3608900 end_ms=3608904 submitted_samples=8032 batch_samples=32
+[SYSID] result_batch start_ms=3609007 end_ms=3609009 submitted_samples=8064 batch_samples=32
+[SYSID] result_batch start_ms=3609114 end_ms=3609118 submitted_samples=8096 batch_samples=32
+[SYSID] result_batch start_ms=3609220 end_ms=3609224 submitted_samples=8128 batch_samples=32
+[SYSID] result_batch start_ms=3609327 end_ms=3609331 submitted_samples=8160 batch_samples=32
+[SYSID] result_batch start_ms=3609434 end_ms=3609438 submitted_samples=8192 batch_samples=32
+[SYSID] result_batch start_ms=3609540 end_ms=3609543 submitted_samples=8224 batch_samples=32
+[SYSID] result_batch start_ms=3609647 end_ms=3609651 submitted_samples=8256 batch_samples=32
+[SYSID] result_batch start_ms=3609754 end_ms=3609757 submitted_samples=8288 batch_samples=32
+[SYSID] transport uptime_ms=3609758 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=2 write_calls=263 write_total_us=976158 write_max_us=5177
+[SYSID] timing uptime_ms=3609771 write_max_start_ms=3591835 last_ingress_ms=3609685 ingressed_commands=8768 writable_commands=550 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3609860 end_ms=3609866 submitted_samples=8320 batch_samples=32
+[SYSID] result_batch start_ms=3609967 end_ms=3609970 submitted_samples=8352 batch_samples=32
+[SYSID] result_batch start_ms=3610074 end_ms=3610079 submitted_samples=8384 batch_samples=32
+[SYSID] result_batch start_ms=3610180 end_ms=3610183 submitted_samples=8416 batch_samples=32
+[SYSID] result_batch start_ms=3610287 end_ms=3610290 submitted_samples=8448 batch_samples=32
+[SYSID] result_batch start_ms=3610394 end_ms=3610399 submitted_samples=8480 batch_samples=32
+[SYSID] result_batch start_ms=3610500 end_ms=3610505 submitted_samples=8512 batch_samples=32
+[SYSID] result_batch start_ms=3610607 end_ms=3610611 submitted_samples=8544 batch_samples=32
+[SYSID] result_batch start_ms=3610714 end_ms=3610719 submitted_samples=8576 batch_samples=32
+[SYSID] transport uptime_ms=3610791 wifi_status=3 rssi_dbm=-55 tcp_connected=1 queued_results=23 write_calls=272 write_total_us=1012892 write_max_us=5858
+[SYSID] timing uptime_ms=3610802 write_max_start_ms=3609860 last_ingress_ms=3610749 ingressed_commands=9088 writable_commands=539 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3610820 end_ms=3610823 submitted_samples=8608 batch_samples=32
+[SYSID] result_batch start_ms=3610927 end_ms=3610930 submitted_samples=8640 batch_samples=32
+[SYSID] result_batch start_ms=3611034 end_ms=3611037 submitted_samples=8672 batch_samples=32
+[SYSID] result_batch start_ms=3611140 end_ms=3611144 submitted_samples=8704 batch_samples=32
+[SYSID] result_batch start_ms=3611247 end_ms=3611249 submitted_samples=8736 batch_samples=32
+[SYSID] result_batch start_ms=3611354 end_ms=3611358 submitted_samples=8768 batch_samples=32
+[SYSID] result_batch start_ms=3611460 end_ms=3611464 submitted_samples=8800 batch_samples=32
+[SYSID] result_batch start_ms=3611567 end_ms=3611569 submitted_samples=8832 batch_samples=32
+[SYSID] result_batch start_ms=3611674 end_ms=3611679 submitted_samples=8864 batch_samples=32
+[SYSID] result_batch start_ms=3611780 end_ms=3611783 submitted_samples=8896 batch_samples=32
+[SYSID] transport uptime_ms=3611812 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=9 write_calls=282 write_total_us=1045691 write_max_us=5858
+[SYSID] timing uptime_ms=3611823 write_max_start_ms=3609860 last_ingress_ms=3611795 ingressed_commands=9408 writable_commands=525 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3611887 end_ms=3611890 submitted_samples=8928 batch_samples=32
+[SYSID] result_batch start_ms=3611993 end_ms=3611997 submitted_samples=8960 batch_samples=32
+[SYSID] result_batch start_ms=3612100 end_ms=3612103 submitted_samples=8992 batch_samples=32
+[SYSID] result_batch start_ms=3612207 end_ms=3612211 submitted_samples=9024 batch_samples=32
+[SYSID] result_batch start_ms=3612313 end_ms=3612316 submitted_samples=9056 batch_samples=32
+[SYSID] result_batch start_ms=3612420 end_ms=3612426 submitted_samples=9088 batch_samples=32
+[SYSID] result_batch start_ms=3612527 end_ms=3612530 submitted_samples=9120 batch_samples=32
+[SYSID] result_batch start_ms=3612633 end_ms=3612638 submitted_samples=9152 batch_samples=32
+[SYSID] result_batch start_ms=3612740 end_ms=3612744 submitted_samples=9184 batch_samples=32
+[SYSID] transport uptime_ms=3612833 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=28 write_calls=291 write_total_us=1080138 write_max_us=5858
+[SYSID] timing uptime_ms=3612845 write_max_start_ms=3609860 last_ingress_ms=3612759 ingressed_commands=9696 writable_commands=544 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3612856 end_ms=3612861 submitted_samples=9216 batch_samples=32
+[SYSID] result_batch start_ms=3612953 end_ms=3612956 submitted_samples=9248 batch_samples=32
+[SYSID] result_batch start_ms=3613060 end_ms=3613063 submitted_samples=9280 batch_samples=32
+[SYSID] result_batch start_ms=3613167 end_ms=3613172 submitted_samples=9312 batch_samples=32
+[SYSID] result_batch start_ms=3613273 end_ms=3613277 submitted_samples=9344 batch_samples=32
+[SYSID] result_batch start_ms=3613380 end_ms=3613384 submitted_samples=9376 batch_samples=32
+[SYSID] result_batch start_ms=3613487 end_ms=3613491 submitted_samples=9408 batch_samples=32
+[SYSID] result_batch start_ms=3613593 end_ms=3613597 submitted_samples=9440 batch_samples=32
+[SYSID] result_batch start_ms=3613700 end_ms=3613704 submitted_samples=9472 batch_samples=32
+[SYSID] result_batch start_ms=3613807 end_ms=3613810 submitted_samples=9504 batch_samples=32
+[SYSID] transport uptime_ms=3613855 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=14 write_calls=301 write_total_us=1119863 write_max_us=5858
+[SYSID] timing uptime_ms=3613866 write_max_start_ms=3609860 last_ingress_ms=3613819 ingressed_commands=10016 writable_commands=530 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3613913 end_ms=3613916 submitted_samples=9536 batch_samples=32
+[SYSID] result_batch start_ms=3614020 end_ms=3614024 submitted_samples=9568 batch_samples=32
+[SYSID] result_batch start_ms=3614127 end_ms=3614132 submitted_samples=9600 batch_samples=32
+[SYSID] result_batch start_ms=3614233 end_ms=3614237 submitted_samples=9632 batch_samples=32
+[SYSID] result_batch start_ms=3614340 end_ms=3614344 submitted_samples=9664 batch_samples=32
+[SYSID] result_batch start_ms=3614447 end_ms=3614450 submitted_samples=9696 batch_samples=32
+[SYSID] result_batch start_ms=3614553 end_ms=3614556 submitted_samples=9728 batch_samples=32
+[SYSID] result_batch start_ms=3614660 end_ms=3614664 submitted_samples=9760 batch_samples=32
+[SYSID] result_batch start_ms=3614767 end_ms=3614772 submitted_samples=9792 batch_samples=32
+[SYSID] result_batch start_ms=3614873 end_ms=3614876 submitted_samples=9824 batch_samples=32
+[SYSID] transport uptime_ms=3614877 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=1 write_calls=311 write_total_us=1156778 write_max_us=5858
+[SYSID] timing uptime_ms=3614888 write_max_start_ms=3609860 last_ingress_ms=3614564 ingressed_commands=10240 writable_commands=613 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3614980 end_ms=3614986 submitted_samples=9856 batch_samples=32
+[SYSID] result_batch start_ms=3615086 end_ms=3615090 submitted_samples=9888 batch_samples=32
+[SYSID] result_batch start_ms=3615193 end_ms=3615196 submitted_samples=9920 batch_samples=32
+[SYSID] result_batch start_ms=3615300 end_ms=3615302 submitted_samples=9952 batch_samples=32
+[SYSID] result_batch start_ms=3615406 end_ms=3615409 submitted_samples=9984 batch_samples=32
+[SYSID] result_batch start_ms=3615513 end_ms=3615517 submitted_samples=10016 batch_samples=32
+[SYSID] result_batch start_ms=3615620 end_ms=3615624 submitted_samples=10048 batch_samples=32
+[SYSID] result_batch start_ms=3615726 end_ms=3615731 submitted_samples=10080 batch_samples=32
+[SYSID] result_batch start_ms=3615833 end_ms=3615836 submitted_samples=10112 batch_samples=32
+[SYSID] transport uptime_ms=3615909 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=23 write_calls=320 write_total_us=1191251 write_max_us=6132
+[SYSID] timing uptime_ms=3615920 write_max_start_ms=3614980 last_ingress_ms=3615847 ingressed_commands=10624 writable_commands=539 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3615940 end_ms=3615944 submitted_samples=10144 batch_samples=32
+[SYSID] result_batch start_ms=3616046 end_ms=3616049 submitted_samples=10176 batch_samples=32
+[SYSID] result_batch start_ms=3616153 end_ms=3616157 submitted_samples=10208 batch_samples=32
+[SYSID] result_batch start_ms=3616260 end_ms=3616265 submitted_samples=10240 batch_samples=32
+[SYSID] result_batch start_ms=3616366 end_ms=3616370 submitted_samples=10272 batch_samples=32
+[SYSID] result_batch start_ms=3616473 end_ms=3616477 submitted_samples=10304 batch_samples=32
+[SYSID] result_batch start_ms=3616580 end_ms=3616583 submitted_samples=10336 batch_samples=32
+[SYSID] result_batch start_ms=3616686 end_ms=3616690 submitted_samples=10368 batch_samples=32
+[SYSID] result_batch start_ms=3616793 end_ms=3616795 submitted_samples=10400 batch_samples=32
+[SYSID] result_batch start_ms=3616900 end_ms=3616905 submitted_samples=10432 batch_samples=32
+[SYSID] transport uptime_ms=3616930 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=9 write_calls=330 write_total_us=1228240 write_max_us=6132
+[SYSID] timing uptime_ms=3616941 write_max_start_ms=3614980 last_ingress_ms=3616808 ingressed_commands=10912 writable_commands=557 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3617006 end_ms=3617009 submitted_samples=10464 batch_samples=32
+[SYSID] result_batch start_ms=3617113 end_ms=3617117 submitted_samples=10496 batch_samples=32
+[SYSID] result_batch start_ms=3617220 end_ms=3617224 submitted_samples=10528 batch_samples=32
+[SYSID] result_batch start_ms=3617326 end_ms=3617329 submitted_samples=10560 batch_samples=32
+[SYSID] result_batch start_ms=3617433 end_ms=3617436 submitted_samples=10592 batch_samples=32
+[SYSID] result_batch start_ms=3617540 end_ms=3617544 submitted_samples=10624 batch_samples=32
+[SYSID] result_batch start_ms=3617646 end_ms=3617649 submitted_samples=10656 batch_samples=32
+[SYSID] result_batch start_ms=3617753 end_ms=3617757 submitted_samples=10688 batch_samples=32
+[SYSID] result_batch start_ms=3617860 end_ms=3617865 submitted_samples=10720 batch_samples=32
+[SYSID] transport uptime_ms=3617951 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=28 write_calls=339 write_total_us=1261231 write_max_us=6132
+[SYSID] timing uptime_ms=3617963 write_max_start_ms=3614980 last_ingress_ms=3617892 ingressed_commands=11232 writable_commands=544 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3617974 end_ms=3617976 submitted_samples=10752 batch_samples=32
+[SYSID] result_batch start_ms=3618073 end_ms=3618076 submitted_samples=10784 batch_samples=32
+[SYSID] result_batch start_ms=3618180 end_ms=3618185 submitted_samples=10816 batch_samples=32
+[SYSID] result_batch start_ms=3618286 end_ms=3618290 submitted_samples=10848 batch_samples=32
+[SYSID] result_batch start_ms=3618393 end_ms=3618397 submitted_samples=10880 batch_samples=32
+[SYSID] result_batch start_ms=3618499 end_ms=3618504 submitted_samples=10912 batch_samples=32
+[SYSID] result_batch start_ms=3618606 end_ms=3618609 submitted_samples=10944 batch_samples=32
+[SYSID] result_batch start_ms=3618713 end_ms=3618717 submitted_samples=10976 batch_samples=32
+[SYSID] result_batch start_ms=3618819 end_ms=3618822 submitted_samples=11008 batch_samples=32
+[SYSID] result_batch start_ms=3618926 end_ms=3618930 submitted_samples=11040 batch_samples=32
+[SYSID] transport uptime_ms=3618974 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=14 write_calls=349 write_total_us=1297423 write_max_us=6132
+[SYSID] timing uptime_ms=3618986 write_max_start_ms=3614980 last_ingress_ms=3618835 ingressed_commands=11520 writable_commands=563 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3619033 end_ms=3619036 submitted_samples=11072 batch_samples=32
+[SYSID] result_batch start_ms=3619139 end_ms=3619144 submitted_samples=11104 batch_samples=32
+[SYSID] result_batch start_ms=3619246 end_ms=3619249 submitted_samples=11136 batch_samples=32
+[SYSID] result_batch start_ms=3619353 end_ms=3619355 submitted_samples=11168 batch_samples=32
+[SYSID] result_batch start_ms=3619459 end_ms=3619462 submitted_samples=11200 batch_samples=32
+[SYSID] result_batch start_ms=3619566 end_ms=3619570 submitted_samples=11232 batch_samples=32
+[SYSID] result_batch start_ms=3619673 end_ms=3619677 submitted_samples=11264 batch_samples=32
+[SYSID] result_batch start_ms=3619779 end_ms=3619783 submitted_samples=11296 batch_samples=32
+[SYSID] result_batch start_ms=3619886 end_ms=3619890 submitted_samples=11328 batch_samples=32
+[SYSID] result_batch start_ms=3619993 end_ms=3619996 submitted_samples=11360 batch_samples=32
+[SYSID] transport uptime_ms=3619998 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=2 write_calls=359 write_total_us=1333617 write_max_us=6132
+[SYSID] timing uptime_ms=3620010 write_max_start_ms=3614980 last_ingress_ms=3619910 ingressed_commands=11840 writable_commands=550 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3620099 end_ms=3620104 submitted_samples=11392 batch_samples=32
+[SYSID] result_batch start_ms=3620206 end_ms=3620210 submitted_samples=11424 batch_samples=32
+[SYSID] result_batch start_ms=3620313 end_ms=3620316 submitted_samples=11456 batch_samples=32
+[SYSID] result_batch start_ms=3620419 end_ms=3620424 submitted_samples=11488 batch_samples=32
+[SYSID] result_batch start_ms=3620526 end_ms=3620530 submitted_samples=11520 batch_samples=32
+[SYSID] result_batch start_ms=3620633 end_ms=3620638 submitted_samples=11552 batch_samples=32
+[SYSID] result_batch start_ms=3620739 end_ms=3620743 submitted_samples=11584 batch_samples=32
+[SYSID] result_batch start_ms=3620846 end_ms=3620849 submitted_samples=11616 batch_samples=32
+[SYSID] result_batch start_ms=3620953 end_ms=3620958 submitted_samples=11648 batch_samples=32
+[SYSID] transport uptime_ms=3621031 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=23 write_calls=368 write_total_us=1370750 write_max_us=6132
+[SYSID] timing uptime_ms=3621042 write_max_start_ms=3614980 last_ingress_ms=3620765 ingressed_commands=12096 writable_commands=603 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3621059 end_ms=3621062 submitted_samples=11680 batch_samples=32
+[SYSID] result_batch start_ms=3621166 end_ms=3621170 submitted_samples=11712 batch_samples=32
+[SYSID] result_batch start_ms=3621273 end_ms=3621276 submitted_samples=11744 batch_samples=32
+[SYSID] result_batch start_ms=3621379 end_ms=3621383 submitted_samples=11776 batch_samples=32
+[SYSID] result_batch start_ms=3621486 end_ms=3621490 submitted_samples=11808 batch_samples=32
+[SYSID] result_batch start_ms=3621593 end_ms=3621596 submitted_samples=11840 batch_samples=32
+[SYSID] result_batch start_ms=3621699 end_ms=3621703 submitted_samples=11872 batch_samples=32
+[SYSID] result_batch start_ms=3621806 end_ms=3621810 submitted_samples=11904 batch_samples=32
+[SYSID] result_batch start_ms=3621912 end_ms=3621917 submitted_samples=11936 batch_samples=32
+[SYSID] result_batch start_ms=3622019 end_ms=3622024 submitted_samples=11968 batch_samples=32
+[SYSID] transport uptime_ms=3622052 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=10 write_calls=378 write_total_us=1408746 write_max_us=6132
+[SYSID] timing uptime_ms=3622063 write_max_start_ms=3614980 last_ingress_ms=3622038 ingressed_commands=12480 writable_commands=526 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3622126 end_ms=3622128 submitted_samples=12000 batch_samples=32
+[SYSID] result_batch start_ms=3622232 end_ms=3622235 submitted_samples=12032 batch_samples=32
+[SYSID] result_batch start_ms=3622339 end_ms=3622342 submitted_samples=12064 batch_samples=32
+[SYSID] result_batch start_ms=3622446 end_ms=3622448 submitted_samples=12096 batch_samples=32
+[SYSID] result_batch start_ms=3622552 end_ms=3622555 submitted_samples=12128 batch_samples=32
+[SYSID] result_batch start_ms=3622659 end_ms=3622662 submitted_samples=12160 batch_samples=32
+[SYSID] result_batch start_ms=3622766 end_ms=3622770 submitted_samples=12192 batch_samples=32
+[SYSID] result_batch start_ms=3622872 end_ms=3622877 submitted_samples=12224 batch_samples=32
+[SYSID] result_batch start_ms=3622979 end_ms=3622983 submitted_samples=12256 batch_samples=32
+[SYSID] transport uptime_ms=3623073 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=28 write_calls=387 write_total_us=1438575 write_max_us=6132
+[SYSID] timing uptime_ms=3623085 write_max_start_ms=3614980 last_ingress_ms=3622907 ingressed_commands=12608 writable_commands=704 poll_gap_max_ms=37 poll_gap_at_ms=3602633
+[SYSID] result_batch start_ms=3623095 end_ms=3623099 submitted_samples=12288 batch_samples=32
+[SYSID] result_batch start_ms=3623192 end_ms=3623193 submitted_samples=12320 batch_samples=32
+[SYSID] INVALID motor-off reason=command queue underrun expected=18398 received=12608 consumed=12608 queued_results=255
+[SYSID] last_command[0]=115.000
+[SYSID] result_batch start_ms=3623299 end_ms=3624208 submitted_samples=12352 batch_samples=32
+[SYSID] runner invalid after sending 12352/18398 samples
+[SYSID] transport uptime_ms=3624219 wifi_status=3 rssi_dbm=-54 tcp_connected=1 queued_results=255 write_calls=390 write_total_us=2353341 write_max_us=909500
+[SYSID] timing uptime_ms=3624230 write_max_start_ms=3623299 last_ingress_ms=3622907 ingressed_commands=12608 writable_commands=0 poll_gap_max_ms=38 poll_gap_at_ms=3623111

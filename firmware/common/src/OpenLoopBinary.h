@@ -52,7 +52,7 @@ inline size_t encodeUint64(uint8_t* buffer, size_t offset, uint64_t value) {
 
 constexpr uint32_t requestMagic = 0x53595136;
 constexpr uint32_t responseMagic = 0x53595236;
-constexpr uint16_t protocolVersion = 3;
+constexpr uint16_t protocolVersion = 4;
 constexpr uint32_t endianMarker = 0x01020304;
 constexpr size_t requestHeaderSize = 20;
 constexpr size_t responseHeaderSize = 20;

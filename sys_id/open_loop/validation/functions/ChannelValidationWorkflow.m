@@ -324,7 +324,8 @@ end
 levelCount=cellfun(@(plan)numel(plan.InputLevels),plans);
 assert(all(levelCount==levelCount(1)),'PlantValidation:ExperimentCountMismatch', ...
     'Simultaneous output ranges must have the same command-level count.');
-lead=protocol.commandChunkSampleCount;
+% Keep the startup command reserve while streaming; transfer chunks are not a command lead.
+lead=protocol.preResponseCommandSampleCount;
 prime=max([lead,protocol.initialCommandPrimeCount,protocol.preResponseCommandSampleCount]);
 holdBudget=max(cellfun(@(plan)plan.MaximumHoldSampleCount,plans));
 maximum=prime+levelCount(1)*(holdBudget+lead+1);

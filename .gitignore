@@ -94,3 +94,6 @@ firmware/plants/dc_motor_position/dc_motor_position_common/src/generated_measure
 !sys_id/plants/dc_motor_position/data/dc_motor_position_closed_loop.mat
 
 firmware/plants/dc_motor_position/dc_motor_position_deadzone_parameters.txt
+
+# Immutable recorded hardware regression inputs.
+!tests/fixtures/**

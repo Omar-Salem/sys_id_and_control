@@ -10,7 +10,8 @@ arguments
 end
 validate_response_channels(cfg,outputIndices,options.ActuatorIndices);
 protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
-result = struct('Protocol',protocol,'InputNames',{config.SignalConfig.input_names(cfg)}, ...
+result = struct('FirmwareIdentity',struct('Fingerprint',""), ...
+    'Protocol',protocol,'InputNames',{config.SignalConfig.input_names(cfg)}, ...
     'OutputNames',{config.SignalConfig.output_names(cfg)},'ActuatorIndices',options.ActuatorIndices, ...
     'ValidatedOutputIndices',outputIndices,'Label',options.Label,'Passed',false,'Status',"Running", ...
     'RequiresFirmwareValidation',false,'Failure',struct('Identifier',"",'Message',"",'Stage',""), ...
@@ -63,17 +64,27 @@ end
         currentStage = string(name);
     end
     function observe(raw)
+        retain_identity(raw);
         result.RawRuns.(currentStage){end+1,1} = raw;
         workflow.validate_capture(raw,cfg,currentStage);
     end
     function replace_capture(raw)
+        retain_identity(raw);
         result.RawRuns.(currentStage) = {raw};
         workflow.validate_capture(raw,cfg,currentStage);
     end
     function raw = capture(runCfg,runProtocol,commands,name)
         raw = acquireRun(runCfg,runProtocol,commands,name);
+        retain_identity(raw);
         result.RawRuns.(currentStage){end+1,1} = raw;
         workflow.validate_capture(raw,runCfg,name);
+    end
+    function retain_identity(raw)
+        identity = raw.FirmwareIdentity;
+        assert(strlength(string(result.FirmwareIdentity.Fingerprint))==0 || ...
+            string(identity.Fingerprint)==string(result.FirmwareIdentity.Fingerprint), ...
+            'PlantValidation:FirmwareChanged','Acquisition firmware changed during validation. Restart validation with one verified build.');
+        result.FirmwareIdentity = identity;
     end
     function raw = read_interactive(mcu,contract,initial,total,lead,provide,stop,recover,name,progress,optionName,closeOnStop)
         raw = readInteractive(mcu,contract,initial,total,lead,provide,stop,recover,name,progress,optionName,closeOnStop);

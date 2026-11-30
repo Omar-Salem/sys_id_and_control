@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Arduino.h>
 
 #ifndef DC_MOTOR_ACTUATOR_1_INPUT_LOWER_LIMIT
 #error "DC_MOTOR_ACTUATOR_1_INPUT_LOWER_LIMIT must be set from the active plant config."

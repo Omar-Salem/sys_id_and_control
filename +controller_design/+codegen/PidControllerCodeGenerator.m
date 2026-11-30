@@ -11,7 +11,7 @@ classdef PidControllerCodeGenerator
             controller.PidController, cfg, obj.ModelName);
         end
 
-        function result = run(obj, cfg, controllerData)
+        function result = run(obj, cfg, controllerData, verify)
         codegenPath = obj.build_codegen_path(cfg.closedLoopMCUProject.path);
         fprintf("Controller codegen: running Simulink Coder PID Controller block...\n");
 
@@ -19,7 +19,7 @@ classdef PidControllerCodeGenerator
         limits=[signals.ActuatorInput.lower_limit(cfg.actuators), ...
             signals.ActuatorInput.upper_limit(cfg.actuators)];
         verification=builder.run(controllerData,codegenPath,limits, ...
-            cfg.controller.generatedCodeVerification);
+            cfg.controller.generatedCodeVerification,verify);
 
         fprintf("Generated Simulink PID controller C sources in:\n");
         fprintf("  %s\n", char(codegenPath));

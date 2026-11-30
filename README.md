@@ -58,6 +58,12 @@ Follow these steps once, then use the guide for the plant you want to run.
 
 Firmware and shared hardware configurations are under `firmware/plants/`; MATLAB workflows and plant guides are under `sys_id/plants/`.
 
+## Acquisition firmware verification
+
+Build and upload the matching open-loop PlatformIO project before validation or identification. The shared version-4 startup handshake verifies the plant/channel contract, sampling period, and a SHA-256 fingerprint of the current firmware build inputs before MATLAB sends a run request or command samples. Shared libraries, reused plant sources, configuration, build scripts and generated filter headers are covered. A local build manifest is required; missing builds, older protocols and stale fingerprints stop acquisition with a build/upload instruction. Wi-Fi credential contents are hashed but are not written into the manifest.
+
+Each acquired run retains its verified `FirmwareIdentity`. Validation and identification retain the same identity and reject changes between captures. Identification also rejects saved validation without a verified identity or with an identity that no longer matches local firmware inputs. Existing recordings remain available for analysis, but they cannot establish validation for this contract: upload matching firmware and acquire fresh validation. Compiling does not upload firmware.
+
 ## Plant policies in the identification workflow
 
 The shared stages acquire and prepare filtered measurements, evaluate models, and
@@ -109,12 +115,35 @@ identification stays blocked until deployment and fresh successful validation.
 
 ## Recorded hardware regression tests
 
-Run `setup_sys_id_paths`, then `runtests('tests','IncludeSubfolders',true)`.
-Tests load the tracked DC motor velocity experiments from
-`sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_validation.mat` and
-`sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_open_loop.mat`. They replay unchanged measured
-samples through validation, model evaluation, selection and controller readiness.
-These replays do not acquire new hardware data or validate a different plant.
-The velocity and position entry scripts save their real experiment results automatically.
-No fabricated responses, sensor records or synthetic fixtures are used. Tests for
-other plants require their own recorded experiments before they can be restored.
+The required gate runs repository rules and every discovered MATLAB test:
+
+```sh
+tests/run_tests.sh /Applications/MATLAB_R2026b.app/bin/matlab
+```
+
+Pass the installed MATLAB executable explicitly on other systems. Configure the
+same automatic pre-commit gate once per checkout:
+
+```sh
+git config core.hooksPath .githooks
+git config test.matlab /absolute/path/to/matlab
+```
+
+The gate exits unsuccessfully for failed or incomplete tests, missing recordings,
+or fixture hash mismatches. Running a selected test is diagnostic only; it does
+not satisfy the gate. `AGENTS.md` requires this gate before completing changes.
+
+Tests load immutable real-hardware snapshots through `tests/hardware_fixture.m`
+and verify their SHA-256 hashes against `tests/fixtures/hardware/manifest.json`.
+They do not read mutable latest-run files or silently replace missing captures.
+Fixture updates require a new real experiment and a reviewed manifest update.
+Missing plant recordings remain explicit failures, rather than skipped tests.
+
+The interactive regression runs `run_plant_validation` and
+`ChannelValidationWorkflow.coverage`, including `Firmware.read_interactive_session`.
+Its replay connection supplies unchanged recorded TCP read/write bytes and receive
+times. The production loop performs the handshake, command echo checks, refills,
+partial callbacks, hold transitions and close-on-stop. It opens no hardware socket.
+Live interactive acquisition saves its actual wire trace beside the firmware log,
+including when an exception prevents the run from returning. Capturing a new
+fixture operates the real plant; running the regression suite does not.

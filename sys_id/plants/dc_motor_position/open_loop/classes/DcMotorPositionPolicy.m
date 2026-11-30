@@ -47,7 +47,9 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         bounds = obj.operating_envelope_limits(cfg, dynamics);
         profile = IdentificationDataAcquirer.build_identification_profile(cfg, protocol, design, ...
             bounds, signals.ActuatorInput.configured_input_limits(cfg.actuators));
-        recoveryCount = ceil(dynamics.TransientDecaySeconds / profile.SampleTimeSeconds);
+        % A full motion window needs both endpoints, even with fast electrical braking.
+        recoverySeconds = obj.deadzone_policy().recovery_seconds(dynamics);
+        recoveryCount = ceil(recoverySeconds / profile.SampleTimeSeconds)+1;
         for dataset = 1:numel(profile.DataSets)
             inputs = profile.DataSets(dataset).InputCommands;
             for run = 1:numel(inputs)
@@ -66,7 +68,27 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         profile.Design.DurationSeconds = profile.PhaseDurationSeconds;
         end
 
-        function identification = prepare_identification(~, identification)
+        function identification = prepare_identification(~, identification, deadzone)
+        window = deadzone.Timing.MeasureSampleCount;
+        stopped = deadzone.Summary.StoppedOutputThreshold;
+        for dataset = 1:numel(identification.DataSets)
+            group = identification.DataSets(dataset);
+            for run = 1:numel(group.OutputSamples)
+                command = group.InputSamples{run};
+                angle = group.OutputSamples{run}(:,1);
+                time = group.TimeSeconds{run};
+                assert(numel(angle)>window && all(command(1:window+1)==0) && ...
+                    all(command(end-window:end)==0), 'PositionIdentification:InsufficientRecovery', ...
+                    '%s run %d must include a complete measured motion window at motor-off before and after excitation.', ...
+                    group.Name,run);
+                initialRate = (angle(window+1)-angle(1))/(time(window+1)-time(1));
+                finalRate = (angle(end)-angle(end-window))/(time(end)-time(end-window));
+                assert(abs(initialRate)<=stopped && abs(finalRate)<=stopped, ...
+                    'PositionIdentification:MotionNotRecovered', ...
+                    '%s run %d has initial/final motor-off motion %.4g / %.4g rad/s (stopped threshold %.4g). Recovery is unresolved; do not fit this capture.', ...
+                    group.Name,run,initialRate,finalRate,stopped);
+            end
+        end
         offsets = cell(numel(identification.DataSets),1);
         for dataset = 1:numel(identification.DataSets)
             data = identification.DataSets(dataset).IdData;
@@ -141,7 +163,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         model = idpoly(denominator,numerator,1,1,1,loss,training.Ts{1});
         model.Structure.A.Free(end) = false; % Dependent coefficient enforcing A(1)=0.
         logLikelihood = -numel(response)/2*(log(2*pi)+1+log(loss));
-        [~, bic] = aicbic(logLikelihood, independentCount+1, numel(response));
+        bic = -2*logLikelihood + (independentCount+1)*log(numel(response));
         model.UserData = struct('IndependentParameterCount', independentCount, 'TrainingBIC', bic);
         end
 
@@ -371,6 +393,32 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         assert(lower(2)>0 && lower(1)*upper(1)>0 && all(isfinite(upper)), 'PositionProbe:UncertainTransient', ...
             'Recorded position data does not resolve finite gain, transient and delay uncertainty.');
         transientInfo = stepinfo(tf(model.Kp,[model.Tp1 1]));
+        poweredDecay = model.Td+transientInfo.SettlingTime;
+        motorOffStart = find(double(raw.u)~=0,1,'last')+1;
+        assert(~isempty(motorOffStart) && motorOffStart<=numel(y), 'PositionProbe:UnresolvedRecovery', ...
+            'The probe must contain a motor-off tail after powered motion.');
+        motorOff = y(motorOffStart:end);
+        motorOffTime = t(motorOffStart:end)-t(motorOffStart);
+        terminalWindow = ceil(poweredDecay/sampleTime)+1;
+        assert(numel(motorOff)>=terminalWindow, 'PositionProbe:UnresolvedRecovery', ...
+            'The probe must retain a motor-off tail long enough to resolve stopped motion.');
+        terminal = motorOff(end-terminalWindow+1:end);
+        quantum = 2*pi/cfg.outputs(1).encoder.countsPerRevolution;
+        assert(range(terminal)<=quantum, 'PositionProbe:UnresolvedRecovery', ...
+            'The filtered angle is still moving at the end of the motor-off probe; recovery is unresolved.');
+        lastMotion = find(abs(motorOff-median(terminal))>quantum,1,'last');
+        motorOffRecovery = poweredDecay;
+        if ~isempty(lastMotion)
+            motorOffRecovery = motorOffTime(lastMotion)+poweredDecay;
+        end
+        assert(motorOffTime(end)>=motorOffRecovery, 'PositionProbe:UnresolvedRecovery', ...
+            'The motor-off probe does not retain a complete stationary window after the measured motion decay.');
+        recovery = struct('PoweredDecaySeconds',poweredDecay, ...
+            'MotorOffRecoverySeconds',motorOffRecovery, ...
+            'MotorOffExcursionRadians',motorOff(end)-motorOff(1), ...
+            'TerminalSpanRadians',range(terminal),'EncoderQuantumRadians',quantum);
+        fprintf('Position recovery: powered transient %.4g s; recorded motor-off recovery %.4g s.\n', ...
+            poweredDecay,motorOffRecovery);
         result = struct('ModelName',"Integrating motor position (P1DI)",'Model',model, ...
             'EstimationWindow',"Stationary baseline and forward pulse before reversal", ...
             'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Full reversing record supplies the simulation-fit gate.", ...
@@ -378,7 +426,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             'VelocityGain',model.Kp,'Tau',model.Tp1,'InputDelay',model.Td, ...
             'InputDelayLowerConfidence',max(0,lower(3)), ...
             'InputDelayUpperConfidence',min(dataset.ExcitationDurationSeconds,upper(3)), ...
-            'TransientDecaySeconds',model.Td+transientInfo.SettlingTime, ...
+            'TransientDecaySeconds',max(poweredDecay,motorOffRecovery),'RecoveryAssessment',recovery, ...
             'FrequencyReferenceHz',1/(2*pi*model.Tp1), ...
             'TimeSeconds',t,'Output',y,'FittedOutput',prediction.OutputData+y(1), ...
             'Residual',data.OutputData-prediction.OutputData, ...

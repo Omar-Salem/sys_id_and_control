@@ -2,7 +2,7 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
     methods (Test)
         function recordedRunDiagnosticsPreserveAcceptanceMetrics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat'), ...
+        evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
             'motorValidation');
         recorded=evidence.motorValidation.Repeatability;
         before=recorded.Metrics;
@@ -24,7 +24,7 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
 
         function recordedThrustRunSeparatesStartupFromLaterMismatch(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat');
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat'));
         testCase.assertTrue(isfile(path),'Recorded thrust-stand repeatability capture is required.');
         evidence=load(path,'fastValidation');
         recorded=evidence.fastValidation.Repeatability;

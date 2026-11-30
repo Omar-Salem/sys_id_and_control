@@ -9,7 +9,7 @@ classdef LinearModelFitter
         end
 
         function result = run(obj, identification, richness, systemDynamics, ...
-                modelSelectionSettings, directFeedthroughTolerance)
+                modelSelectionSettings, directFeedthroughTolerance, saveEvidence)
         training = identification.Training;
         validation = identification.Validation;
         extrapolation = identification.Extrapolation;
@@ -43,7 +43,8 @@ classdef LinearModelFitter
             candidateRows = obj.search_at_delays(candidateRows, training, validation, extrapolation, ...
                 searchSettings, pendingDelays, modelSelectionSettings.ResidualMaximumLagSamples);
             searchedDelays = unique([searchedDelays(:).' pendingDelays(:).']);
-            refinementSelection = modelSelector.select(candidateRows, modelSelectionSettings, directFeedthroughTolerance);
+            refinementSelection = modelSelector.select(candidateRows, modelSelectionSettings, directFeedthroughTolerance, ...
+                @(rows) obj.retain_screening(rows,modelSelectionSettings,saveEvidence));
             preferredDelays = [refinementSelection.FamilyFinalists.InputDelaySamples];
             pendingDelays = model_fitting.InputDelaySearch.refine(searchedDelays, preferredDelays);
         end
@@ -51,7 +52,8 @@ classdef LinearModelFitter
         candidateRows = obj.attach_frequency_support_diagnostics( ...
             candidateRows, identification.Profile.MaximumExcitationHz);
         selection = modelSelector.select( ...
-            candidateRows, modelSelectionSettings, directFeedthroughTolerance);
+            candidateRows, modelSelectionSettings, directFeedthroughTolerance, ...
+            @(rows) obj.retain_screening(rows,modelSelectionSettings,saveEvidence));
         candidateRows = selection.Candidates;
         bestCandidate = selection.BestCandidate;
         result = obj.build_result( ...
@@ -88,6 +90,17 @@ classdef LinearModelFitter
     end
 
     methods (Access = private)
+        function retain_screening(obj,candidates,settings,saveEvidence)
+        report = obj.build_candidate_report(candidates);
+        saveEvidence(struct('modelFit',struct('Candidates',candidates, ...
+            'CandidateReport',report,'SelectionSettings',settings)));
+        if ~any([candidates.screenStatus] == "PASS")
+            fprintf('No candidate passed screening. Rejection details retained in modelFit.CandidateReport.\n');
+            disp(report(:,{'Candidate','Screen','ValidationWorstFitPercent', ...
+                'RejectionReasons','FitFailure'}));
+        end
+        end
+
         function candidates = search_at_delays(obj, candidates, training, validation, extrapolation, settings, delays, maximumLag)
         candidates = obj.search_transfer_function_models(candidates, training, validation, extrapolation, ...
             settings.PolynomialOrders, delays, maximumLag);

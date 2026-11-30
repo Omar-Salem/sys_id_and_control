@@ -30,21 +30,21 @@ bool Motor::begin() {
 }
 
 void Motor::setInput(float input) {
-  const float boundedInput = constrain(input, minimumCommand, maximumCommand);
-  const float dutyInput = boundedInput < 0.0f ? -boundedInput : boundedInput;
+  const auto command = MotorDriveCommand::fromInput(input,minimumCommand,maximumCommand);
 
-  if (boundedInput > 0.0f) {
+  if (command.direction > 0) {
     digitalWrite(ain1, HIGH);
     digitalWrite(ain2, LOW);
-  } else if (boundedInput < 0.0f) {
+  } else if (command.direction < 0) {
     digitalWrite(ain1, LOW);
     digitalWrite(ain2, HIGH);
   } else {
-    digitalWrite(ain1, LOW);
-    digitalWrite(ain2, LOW);
+    // TB6612FNG: IN1=IN2=HIGH selects short brake at either PWM level.
+    digitalWrite(ain1, HIGH);
+    digitalWrite(ain2, HIGH);
   }
 
-  ledcWrite(pwmChannel, static_cast<uint32_t>(dutyInput));
+  ledcWrite(pwmChannel, command.duty);
 }
 
 void Motor::stop() {

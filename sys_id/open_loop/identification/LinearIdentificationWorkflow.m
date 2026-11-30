@@ -41,7 +41,9 @@ classdef LinearIdentificationWorkflow
         policy = obj.PolicyFactory(state.systemDynamics);
         identificationAcquirer = IdentificationDataAcquirer( ...
             policy, cfg, protocol, state.systemDynamics,io.Acquire);
-        identification = policy.prepare_identification(identificationAcquirer.run());
+        identification = identificationAcquirer.run();
+        io.Save(struct('identification',identification));
+        identification = policy.prepare_identification(identification,state.deadzone);
         fields = struct('identification',identification);
         end
 
@@ -65,7 +67,7 @@ classdef LinearIdentificationWorkflow
             "ResidualSignificanceLevel", selectionConfig.residualSignificanceLevel, ...
             "ResidualMaximumLagSamples", selectionConfig.residualMaximumLagSamples);
         modelFit = modelFitter.run(state.identification, state.richness, state.systemDynamics, modelSelectionSettings, ...
-            cfg.controller.robustnessRequirements.directFeedthroughTolerance);
+            cfg.controller.robustnessRequirements.directFeedthroughTolerance,io.Save);
         io.Save(struct('modelFit',modelFit));
 
         fields = struct('modelFit',modelFit);
@@ -104,21 +106,25 @@ classdef LinearIdentificationWorkflow
         deploymentReadiness.Checks(end+1) = struct('Name',"measured motor friction implementation", ...
             'Passed',state.frictionVerification.Passed, ...
             'Context',"firmware kernel replay preserves filtered motion, direction and actuator bounds on recorded discovery data");
-        deploymentReadiness.ControllerIsDeploymentReady = all([deploymentReadiness.Checks.Passed]);
+        preflightReady = all([deploymentReadiness.Checks.Passed]);
+        deploymentReadiness.Checks(end+1)=struct('Name',"composed firmware controller verification", ...
+            'Passed',false,'Context',"Pending generated PID and composed runtime verification");
+        deploymentReadiness.ControllerIsDeploymentReady = false;
 
         io.Save(struct('controllerImplementation',controllerImplementation,'deploymentReadiness',deploymentReadiness));
-        %% Stage 10: generate firmware controller code after readiness passes.
-        if ~deploymentReadiness.ControllerIsDeploymentReady
+        %% Stage 10: verify staged code before publishing or marking readiness.
+        fprintf('Deployment readiness remains false until composed firmware verification passes.\n');
+        if ~preflightReady
             error("ControllerCodegen:DeploymentReadinessChecksFailed", ...
                 "Refusing to generate PID controller code. See deployment readiness summary above.");
         end
 
-        controllerCodegen = controllerCodeGenerator.run(cfg, controllerImplementation);
+        verifier = policy.deadzone_policy().controller_verifier(cfg,state.deadzone,state.identification);
+        controllerCodegen = controllerCodeGenerator.run(cfg,controllerImplementation, ...
+            @(data,path,limits,settings) verifier.run(data,path,limits,settings,io.Save));
         generatedCodeVerification=controllerCodegen.Verification;
-        deploymentReadiness.Checks(end+1)=struct( ...
-            'Name',"generated-code numerical agreement", ...
-            'Passed',generatedCodeVerification.Passed, ...
-            'Context',"host-compiled firmware API agrees with Simulink during limiting, reversal and recovery");
+        deploymentReadiness.Checks(end).Passed=generatedCodeVerification.Passed;
+        deploymentReadiness.Checks(end).Context="generated PID plus actual compensation, limiting and stop/reset runtime pass recorded-signal host replay";
         deploymentReadiness.ControllerIsDeploymentReady=all([deploymentReadiness.Checks.Passed]);
 
         fields = struct('modelUncertainty',modelUncertainty,'controller',controller, ...

@@ -4,6 +4,13 @@ classdef PidControllerImplementation
         DefaultFilterCoefficient = single(100)
     end
 
+    methods (Static)
+        function text = sample_time_text(data)
+        % One round-trip single-precision clock contract for model and replay.
+        text = num2str(data.sampleTimeSeconds,'%.9g');
+        end
+    end
+
     methods
         function controllerData = prepare(obj, pidController, cfg, modelName)
         sampleTimeSeconds = 1 / cfg.mcu.sampleRateHz;

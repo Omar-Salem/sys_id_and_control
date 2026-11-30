@@ -111,3 +111,23 @@ Identification requires a saved, passed validation verdict whose full resolved
 configuration matches the active configuration. Missing, failed or incompatible
 evidence stops identification before hardware acquisition and leaves existing
 identification evidence untouched. Rerun validation after configuration changes.
+
+Controller publication now requires composed runtime verification, in addition to
+the numerical generated-PID comparison. Host replay compiles the actual generated
+C PID and the firmware's shared control runtime, enable/reset state, friction
+compensation, final stop interlock and integer PWM conversion. It uses unchanged
+recorded filtered identification samples with explicit host reference/stop commands;
+sensor traces are neither fabricated nor resampled. Five independent validation
+runs must cover limiting, recovery, reversal, stop, re-enable/reset and zero target.
+Position zero remains an enabled hold target; velocity zero disables actuation.
+
+The combined report is stored in `controller_verification.mat` with numerical
+checks, scenario coverage and verified runtime sources, and in the identification
+artifact as `controllerVerification`. Failure keeps existing generated firmware
+sources intact. This is software replay, not closed-loop hardware qualification or
+an ESP32 scheduling guarantee. Position verification requires its own measured
+friction calibration and fitted controller; velocity evidence cannot substitute.
+
+The shared motor closed-loop task checks timer release counts and completes each enabled update before the next configured control deadline. A skipped release or late update stops the actuator, latches timing-fault evidence in controller telemetry, prints the missed-release count and elapsed microseconds to serial, and closes the active stream. References are rejected until firmware restart; reconnecting does not clear the fault. This detects overruns when the control task executes; it is not an independent watchdog for a hung task.
+
+The shared motor driver targets the TB6612FNG. A zero command sets both direction inputs HIGH, selecting the datasheet's explicit short-brake state independently of PWM. This same command is used for motor-off experiment segments, control output zero, and stops. Hardware evidence recorded with the former LOW/LOW stop must be reacquired after uploading this firmware; replaying it cannot verify the changed electrical braking behavior.

@@ -1,11 +1,34 @@
 classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
     methods (Test)
+        function currentFirmwareIdentityMatchesCompiledAcquisitionImages(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        for plant = ["dc_motor_position","dc_motor_velocity"]
+            cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants',plant,'config.json'));
+            identities = acquisition.FirmwareProtocol.expected_firmware(cfg.mcu);
+            for index = 1:numel(identities)
+                identity = identities(index);
+                build = fullfile(identity.Project,'.pio','build',identity.Environment);
+                manifest = jsondecode(fileread(fullfile(build,'firmware_identity.json')));
+                motor = string(fullfile(root,'firmware','plants','dc_motor_velocity','dc_motor_velocity_common','src','Motor.cpp'));
+                testCase.verifyTrue(any(startsWith(motor,string(manifest.Roots)+filesep)), ...
+                    'Shared motor-driver changes must invalidate both position and velocity fingerprints.');
+                binary = fullfile(build,'firmware.bin');
+                testCase.assertTrue(isfile(binary),'Build the actual acquisition firmware before checking its embedded identity.');
+                file = fopen(binary,'rb'); cleanup = onCleanup(@() fclose(file));
+                bytes = fread(file,Inf,'*uint8'); clear cleanup
+                testCase.verifyNotEmpty(strfind(char(bytes.'),identity.Fingerprint));
+            end
+        end
+        end
+
         function recordedProbeIsRetainedWhenDiscoveryEvidenceIsMissing(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        source = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat');
+        source = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
         testCase.assertTrue(isfile(source),'A real position validation capture is required.');
         saved = load(source,'cfg','motorValidation');
         testCase.assertTrue(saved.motorValidation.Passed,'Recorded passed position validation is required.');
+        testCase.assertTrue(ismember('FirmwareIdentity',fieldnames(saved.motorValidation)), ...
+            'Fresh hardware validation with a verified firmware identity is required for acquisition replay.');
         raw = saved.motorValidation.RawRuns.SystemDynamics{1};
         cfg = saved.cfg;
         protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
@@ -50,10 +73,12 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         function recordedPassedValidationMatchesItsExactConfiguration(testCase)
         root = fileparts(which('setup_sys_id_paths'));
         for plant = ["dc_motor_velocity","dc_motor_position"]
-            path = fullfile(root,'sys_id','plants',plant,'data',plant+"_validation.mat");
+            path = hardware_fixture(fullfile(root,'sys_id','plants',plant,'data',plant+"_validation.mat"));
             testCase.assertTrue(isfile(path),'Real motor validation evidence is required.');
             saved = load(path,'cfg','motorValidation','validationSavedAt');
             testCase.assertTrue(saved.motorValidation.Passed,'A recorded passed validation is required.');
+            testCase.assertTrue(ismember('FirmwareIdentity',fieldnames(saved.motorValidation)), ...
+                'Fresh hardware validation with a verified firmware identity is required.');
             evidence = require_plant_validation(saved.cfg,path,"motorValidation");
             testCase.verifyEqual(evidence.SavedAt,saved.validationSavedAt);
             testCase.verifyEqual(evidence.Path,string(path));
@@ -63,7 +88,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         function changedConfigurationStopsIdentificationWithoutOverwritingEvidence(testCase)
         root = fileparts(which('setup_sys_id_paths'));
         plant = 'dc_motor_velocity';
-        source = fullfile(root,'sys_id','plants',plant,'data',[plant '_validation.mat']);
+        source = hardware_fixture(fullfile(root,'sys_id','plants',plant,'data',[plant '_validation.mat']));
         saved = load(source,'cfg','motorValidation');
         testCase.assertTrue(saved.motorValidation.Passed,'A recorded passed validation is required.');
         folder = tempname; mkdir(folder);
@@ -71,7 +96,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         cfg = saved.cfg;
         copyfile(source,fullfile(folder,string(cfg.mcu.plantIdentity)+"_validation.mat"));
         identificationPath = fullfile(folder,'identification.mat');
-        copyfile(fullfile(root,'sys_id','plants',plant,'data',[plant '_open_loop.mat']),identificationPath);
+        copyfile(hardware_fixture(fullfile(root,'sys_id','plants',plant,'data',[plant '_open_loop.mat'])),identificationPath);
         before = dir(identificationPath);
         original = load(identificationPath);
         cfg.mcu.sampleRateHz = 2*cfg.mcu.sampleRateHz;
@@ -98,7 +123,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function recordedContinuousStaircasePassesMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        saved=load(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'),'cfg','fastValidation');
+        saved=load(hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat')),'cfg','fastValidation');
         raw=saved.fastValidation.RawRuns.OutputSanity{1};
         cfg=saved.cfg;current=find(string({cfg.outputs.name})=="currentMilliamps");
         cfg.outputs=cfg.outputs(current);raw.y=raw.y(:,current);
@@ -122,7 +147,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function recordedStartupWaitsForMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        saved=load(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'),'cfg','fastValidation');
+        saved=load(hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat')),'cfg','fastValidation');
         cfg=saved.cfg;current=find(string({cfg.outputs.name})=="currentMilliamps");
         cfg.outputs=cfg.outputs(current);
         protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
@@ -150,7 +175,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function selectedAuxiliaryResponseKeepsItsRoleAndRejectsRawDiagnostics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        saved=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat'),'motorValidation');
+        saved=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')),'motorValidation');
         cfg=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
         raw=saved.motorValidation.RawRuns.OutputSanity{1};
         cfg.outputs(1).signalRole=config.OutputSignalRole.Auxiliary;
@@ -162,9 +187,11 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function recordedMotorStagesRequireNewMotorOffNoiseCapture(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat'), ...
+        evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
             'cfg','motorValidation');
         recorded=evidence.motorValidation;
+        testCase.assertTrue(ismember('FirmwareIdentity',fieldnames(recorded)), ...
+            'Fresh hardware validation with a verified firmware identity is required for acquisition replay.');
         stages={'OutputSanity','SystemDynamics','NoiseProfile','Repeatability'};
         runs=cell(0,1);
         for stage=1:numel(stages)

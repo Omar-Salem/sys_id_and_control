@@ -1,0 +1,62 @@
+[
+  {
+    "Path": "interactive/dc_motor_position_contract_rejection.mat",
+    "Sha256": "921cd47e1cccbff3af6676fdcab40809fc7c6405735ea169d94cb2e04d1bbf49"
+  },
+  {
+    "Path": "interactive/dc_motor_position_output_range.mat",
+    "Sha256": "c709eb643275d9265bbf76808da09d7033211087dc3acf9c4162c0af4665d291"
+  },
+  {
+    "Path": "interactive/dc_motor_position_recovery_complete.mat",
+    "Sha256": "13bde59693d8f01aa15bdb28dc203875e2e5f07f3245bb2629356c269d60791d"
+  },
+  {
+    "Path": "interactive/dc_motor_position_zero_complete.mat",
+    "Sha256": "41476d7bca22196e382adae07b3f024b591ae4e2573a2c3cba14341424ee4e10"
+  },
+  {
+    "Path": "sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat",
+    "Sha256": "40efe34894f3710160ef75b8c43e5cc7b157824043193b019e68d2cd12b34a97"
+  },
+  {
+    "Path": "sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat",
+    "Sha256": "df1142edd333e9fb581bda81b15bdd1b84807dffb6422fc9225801760f916056"
+  },
+  {
+    "Path": "sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_closed_loop.mat",
+    "Sha256": "764e9180e16b26fbc51aa77d50d4f55a6de256d43bad95e1dd00fdd2b570a380"
+  },
+  {
+    "Path": "sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_open_loop.mat",
+    "Sha256": "c835e5846f629fe326a5df42b80c994f06d75d272910bd6b73fa7f9dea117b55"
+  },
+  {
+    "Path": "sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_validation.mat",
+    "Sha256": "d47c5b58665dbe838ae6e739c6911d7891bf7297395315472bef75ac44781d3c"
+  },
+  {
+    "Path": "sys_id/plants/thrust_stand/data/thrust_stand_validation_single_supply.mat",
+    "Sha256": "e02eb61d1074da2afba0c640f1584e479ecdf754aa8e75ba9495a17ba444a3fb"
+  },
+  {
+    "Path": "transport/blocked_result_writer_firmware.log",
+    "Sha256": "6bf92a3ad75b4b7cc0988bea2d1c6e17fcbde3d2cca03c98e7c91b490a484d6f"
+  },
+  {
+    "Path": "transport/blocked_result_writer_host_timing.csv",
+    "Sha256": "aeab5524c76e5134fb5a2b8dbdb47b694ec3cf9d93627ffe96f85e9b5e91ad0b"
+  },
+  {
+    "Path": "transport/recovery_queue_exhaustion_firmware.log",
+    "Sha256": "44f23d9bd56747dd8aade0a098c52b564b0079b8ec0bf6253f2a0f082d920e17"
+  },
+  {
+    "Path": "transport/recovery_queue_exhaustion_host_timing.csv",
+    "Sha256": "aebfed0ae364dc46279bcdda77959a5bda3b16d866430bb764431f312a8492f5"
+  },
+  {
+    "Path": "transport/recovery_queue_exhaustion_transport.mat",
+    "Sha256": "7d21a7c8b5007e3e8f162767cf285c63ed8dc790d32c3f6c110a4bc5a161719d"
+  }
+]

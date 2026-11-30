@@ -4,7 +4,7 @@ classdef SimulinkPidBuilder
     end
 
     methods
-        function verification = run(obj, controllerData, codegenPath, limits, settings)
+        function verification = run(obj, controllerData, codegenPath, limits, settings, verify)
         obj.require_codegen_products();
         temporaryBuildRoot = fullfile(tempdir, obj.TemporaryBuildFolderName);
         modelFolder = fullfile(temporaryBuildRoot, "model");
@@ -38,8 +38,10 @@ classdef SimulinkPidBuilder
         obj.copy_generated_sources(buildFolders, stagedSources);
         adapterWriter=controller_design.codegen.PidFirmwareAdapterWriter();
         adapterWriter.write(stagedSources,controllerData.modelName);
-        verification=controller_design.codegen.PidGeneratedCodeVerifier.run( ...
+        verification=verify( ...
             controllerData,stagedSources,limits,settings);
+        assert(verification.Passed,'ControllerVerification:Failed', ...
+            'Controller verification did not pass; existing firmware sources are unchanged.');
         obj.prepare_empty_folder(codegenPath);
         obj.copy_c_family_files(stagedSources,codegenPath);
         copyfile(fullfile(stagedSources,'controller_verification.mat'),codegenPath);
@@ -84,7 +86,7 @@ classdef SimulinkPidBuilder
         end
 
         function configure_model(~, modelName, controllerData)
-        sampleTimeText = num2str(controllerData.sampleTimeSeconds, "%.9g");
+        sampleTimeText = controller_design.codegen.PidControllerImplementation.sample_time_text(controllerData);
         set_param( ...
             char(modelName), ...
             "SolverType", "Fixed-step", ...
@@ -154,7 +156,7 @@ classdef SimulinkPidBuilder
         end
 
         function configure_pid_block(~, pidPath, controllerData)
-        sampleTimeText = num2str(controllerData.sampleTimeSeconds, "%.9g");
+        sampleTimeText = controller_design.codegen.PidControllerImplementation.sample_time_text(controllerData);
         set_param( ...
             char(pidPath), ...
             "Controller", "PID", ...

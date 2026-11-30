@@ -1,0 +1,18 @@
+[SYSID] log connected reset_reason=3 brownout=0 panic=0 interrupt_wdt=0 task_wdt=0 other_wdt=0 uptime_ms=855033
+[SYSID] read failed phase=request header bytes=0/20 connected=0 idle_ms=398
+[SYSID] ABORT motor-off expected=512 received=512 consumed=512
+[SYSID] transport abort: request header read failed
+[SYSID] acquisition client accepted ip=192.168.1.101 port=63652
+[SYSID] request header magic=53595136 version=4 command_bytes=2 samples=1024 endian=01020304 schema=53594436
+[SYSID] START expected=1024 primed=128 rate=300 Hz
+[SYSID] transport uptime_ms=860440 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=4 write_calls=4 write_total_us=10875 write_max_us=3489
+[SYSID] timing uptime_ms=860451 write_max_start_ms=860437 last_ingress_ms=860440 ingressed_commands=128 writable_commands=896 poll_gap_max_ms=0 poll_gap_at_ms=0
+[SYSID] transport uptime_ms=861440 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=15 write_calls=13 write_total_us=46038 write_max_us=5772
+[SYSID] timing uptime_ms=861451 write_max_start_ms=860860 last_ingress_ms=860982 ingressed_commands=736 writable_commands=288 poll_gap_max_ms=22 poll_gap_at_ms=860462
+[SYSID] transport uptime_ms=862462 wifi_status=3 rssi_dbm=-56 tcp_connected=1 queued_results=2 write_calls=23 write_total_us=82244 write_max_us=5772
+[SYSID] timing uptime_ms=862473 write_max_start_ms=860860 last_ingress_ms=860982 ingressed_commands=736 writable_commands=288 poll_gap_max_ms=22 poll_gap_at_ms=860462
+[SYSID] INVALID motor-off reason=command queue underrun expected=1024 received=736 consumed=736 queued_results=31
+[SYSID] last_command[0]=0.000
+[SYSID] runner invalid after sending 704/1024 samples
+[SYSID] transport uptime_ms=862891 wifi_status=3 rssi_dbm=-57 tcp_connected=1 queued_results=31 write_calls=26 write_total_us=93805 write_max_us=5772
+[SYSID] timing uptime_ms=862904 write_max_start_ms=860860 last_ingress_ms=860982 ingressed_commands=736 writable_commands=0 poll_gap_max_ms=22 poll_gap_at_ms=860462

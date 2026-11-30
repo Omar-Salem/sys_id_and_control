@@ -25,3 +25,9 @@ Prefer deletion and reuse over abstraction.
 - Avoid magic numbers. Centralize repeated numerical assumptions and calculations by meaning in their owning code, and update every caller. Keep plant-specific thresholds and parameters under the corresponding plant; reuse existing configuration and policies before adding anything new. Derive statistical quantities with MATLAB functionality where available. Do not merge unrelated values merely because their numbers match, or obscure standard mathematical constants and indexing with unnecessary abstractions.
 
 - Never use synthetic data, fabricated measurements, simulated sensor records, or synthetic fixtures in this repository. Tests must use recorded real hardware experiment data. Missing captures must fail explicitly; do not generate substitutes or silently skip tests.
+
+## Required regression gate
+
+- Before completing any code change, run `tests/run_tests.sh /absolute/path/to/matlab`. This runs repository rules and the complete recorded-hardware test suite. A selected subset is diagnostic only and does not satisfy the gate.
+- Never report a change ready while any test fails or is incomplete, including missing real hardware captures. Do not invent identities, responses, timing records, or replace a required fixture with a latest-run file.
+- Commits use the same gate through `.githooks/pre-commit`; configure `core.hooksPath` to `.githooks` and `test.matlab` to the installed MATLAB executable.

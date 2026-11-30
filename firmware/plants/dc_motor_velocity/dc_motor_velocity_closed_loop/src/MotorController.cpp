@@ -1,7 +1,6 @@
 #include "MotorController.h"
 
 #include "freertos/task.h"
-#include <cmath>
 
 namespace {
 MotorController* activeController = nullptr;
@@ -30,12 +29,8 @@ MotorController::MotorController(
     Encoder& encoder)
   : actuator(actuator),
     measurement(encoder),
-    friction({DC_MOTOR_FORWARD_BREAKAWAY_PWM, DC_MOTOR_FORWARD_COULOMB_PWM,
-      DC_MOTOR_REVERSE_BREAKAWAY_PWM, DC_MOTOR_REVERSE_COULOMB_PWM,
-      DC_MOTOR_MINIMUM_MEANINGFUL_FORWARD_VELOCITY_RAD_PER_SEC,
-      DC_MOTOR_MINIMUM_MEANINGFUL_REVERSE_VELOCITY_RAD_PER_SEC,
-      DC_MOTOR_STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC,
-      2.0f*PI/DC_MOTOR_OUTPUT_1_ENCODER_COUNTS_PER_REVOLUTION}) {}
+    runtime(controller,Runtime::configuredFriction(),
+      GeneratedController::minimumActuatorInput,GeneratedController::maximumActuatorInput) {}
 
 void MotorController::begin() {
   activeController = this;
@@ -51,25 +46,15 @@ void MotorController::begin() {
 }
 
 bool MotorController::setReference(float newReference) {
-  if (!std::isfinite(newReference)) {
-    stop();
-    return false;
-  }
   CriticalSection lock(stateMux);
-  if (!enabled) resetControllerOnNextTick = true;
-  reference = newReference;
-#ifdef DC_MOTOR_POSITION_CONTROL
-  enabled = true; // Zero is a real position target, not a stop command.
-#else
-  enabled = reference != 0.0f;
-#endif
-  return true;
+  const bool accepted = !latestTelemetry.timingFault && controlState.setReference(newReference);
+  if (!accepted) actuator.stop();
+  return accepted;
 }
 
 void MotorController::stop() {
   CriticalSection lock(stateMux);
-  enabled = false;
-  resetControllerOnNextTick = true;
+  controlState.stop();
   actuator.stop();
 }
 
@@ -85,9 +70,13 @@ void ARDUINO_ISR_ATTR MotorController::onControlTimer() {
   }
 
   BaseType_t higherPriorityTaskWoken = pdFALSE;
+  portENTER_CRITICAL_ISR(&activeController->stateMux);
+  ++activeController->releaseSequence;
+  activeController->releaseTimestampUs = micros();
   xSemaphoreGiveFromISR(
     activeController->timerSemaphore,
     &higherPriorityTaskWoken);
+  portEXIT_CRITICAL_ISR(&activeController->stateMux);
 
   if (higherPriorityTaskWoken) {
     portYIELD_FROM_ISR();
@@ -99,66 +88,69 @@ void MotorController::runTask(void* context) {
 }
 
 void MotorController::controlTask() {
+  bool faultReported = false;
   while (true) {
     if (xSemaphoreTake(timerSemaphore, portMAX_DELAY) == pdTRUE) {
       tick();
+      const auto telemetry = readTelemetry();
+      if (telemetry.timingFault && !faultReported) {
+        Serial.printf("Motor control timing fault: missed releases=%lu, elapsed since release=%lu us\n",
+          static_cast<unsigned long>(telemetry.missedReleases),
+          static_cast<unsigned long>(telemetry.elapsedSinceReleaseUs));
+        faultReported = true;
+      }
     }
   }
 }
 
 void MotorController::tick() {
-  const uint32_t timestampUs = micros();
-  const ControlStateSnapshot controlState = readControlStateForTick();
-  const auto sampledMeasurement = measurement.read(loopPeriodUs);
-  const float measurementValue = sampledMeasurement.filtered;
-  friction.observe(measurementValue,timestampUs);
-  if (!std::isfinite(measurementValue)) {
-    stop();
-    return;
-  }
-
-  if (!controlState.enabled) {
-    actuator.setInput(0.0f);
-    writeTelemetry(timestampUs, measurementValue, controlState.reference, 0.0f);
-    return;
-  }
-
-  if (controlState.shouldResetController) {
-    controller.reset();
-    friction.reset();
-  }
-
-  const float controllerOutput = controller.update(
-    controlState.reference,
-    measurementValue,
-    static_cast<float>(loopPeriodUs) * secondsPerMicrosecond);
-  const float compensatedMotorOutput = friction.apply(
-    controlState.reference,measurementValue,controllerOutput);
-
-  float motorOutput = constrain(
-    compensatedMotorOutput,
-    GeneratedController::minimumActuatorInput,
-    GeneratedController::maximumActuatorInput);
-
+  uint32_t timestampUs;
+  uint32_t sequence;
+  uint32_t releasedUs;
+  ControlStateSnapshot state;
   {
     CriticalSection lock(stateMux);
-    if (!enabled) motorOutput = 0.0f;
+    // Consume a release arriving after the blocking take but before this snapshot.
+    xSemaphoreTake(timerSemaphore,0);
+    sequence = releaseSequence;
+    releasedUs = releaseTimestampUs;
+    timestampUs = micros();
+    state = controlState.snapshot();
+    const uint32_t releases = sequence-handledSequence;
+    handledSequence = sequence;
+    if (state.enabled && releases != 1) {
+      latchTimingFault(releases-1,timestampUs-releasedUs);
+      return;
+    }
+  }
+  const auto sampledMeasurement = measurement.read(loopPeriodUs);
+  const float measurementValue = sampledMeasurement.filtered;
+  const auto tick = runtime.update(state,measurementValue,timestampUs,
+    static_cast<float>(loopPeriodUs)*secondsPerMicrosecond);
+  if (!tick.valid) { stop(); return; }
+  float motorOutput;
+  {
+    CriticalSection lock(stateMux);
+    const uint32_t elapsedUs = micros()-releasedUs;
+    if (state.enabled && (releaseSequence != sequence || elapsedUs >= loopPeriodUs)) {
+      latchTimingFault(releaseSequence-sequence,elapsedUs);
+      return;
+    }
+    motorOutput = runtime.commit(tick,controlState.isEnabled()).input;
     actuator.setInput(motorOutput);
   }
-  writeTelemetry(timestampUs, measurementValue, controlState.reference, motorOutput);
+  writeTelemetry(timestampUs,measurementValue,state.reference,motorOutput);
 }
 
-MotorController::ControlStateSnapshot
-MotorController::readControlStateForTick() {
-  ControlStateSnapshot snapshot;
-  CriticalSection lock(stateMux);
-
-  snapshot.reference = reference;
-  snapshot.enabled = enabled;
-  snapshot.shouldResetController = resetControllerOnNextTick;
-  resetControllerOnNextTick = false;
-
-  return snapshot;
+// Caller holds stateMux: latch once and prevent reference updates from restarting output.
+void MotorController::latchTimingFault(uint32_t missed,uint32_t elapsedUs) {
+  controlState.stop();
+  actuator.stop();
+  latestTelemetry.timestampUs = micros();
+  latestTelemetry.pwmCommand = 0.0f;
+  latestTelemetry.timingFault = true;
+  latestTelemetry.missedReleases = missed;
+  latestTelemetry.elapsedSinceReleaseUs = elapsedUs;
 }
 
 void MotorController::writeTelemetry(

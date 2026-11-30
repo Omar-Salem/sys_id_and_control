@@ -12,7 +12,7 @@ classdef LinearModelSelector
         end
 
         function selection = select(obj, candidateRows, settings, ...
-                directFeedthroughTolerance)
+                directFeedthroughTolerance, retainScreening)
         model_fitting.linear.LinearModelSelector.validate_settings( ...
             settings, directFeedthroughTolerance);
         if isempty(candidateRows)
@@ -25,6 +25,7 @@ classdef LinearModelSelector
             candidateRows, settings, directFeedthroughTolerance, obj.AssessModel);
         candidateRows = model_fitting.linear.LinearModelSelector.apply_residual_significance( ...
             candidateRows, settings);
+        retainScreening(candidateRows);
         eligibleIndices = find([candidateRows.screenStatus] == "PASS");
         if isempty(eligibleIndices)
             error("SYSID:NoLinearCandidatesPassedScreening", ...

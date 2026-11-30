@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if ! matlab_binary="$(git config --get test.matlab)"; then
+  echo 'Configure the required MATLAB executable: git config test.matlab /absolute/path/to/matlab' >&2
+  exit 1
+fi
+exec "$(git rev-parse --show-toplevel)/tests/run_tests.sh" "$matlab_binary"

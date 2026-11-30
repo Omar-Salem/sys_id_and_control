@@ -206,6 +206,11 @@ bool MotorStreamServer::sendRunSamples(WiFiClient& client) {
     }
 
     const auto sample = motorController->readTelemetry();
+    if (sample.timingFault) {
+      motorController->stop();
+      client.stop();
+      return false;
+    }
     if (sample.timestampUs == lastTimestampUs) {
       delay(1);
       continue;

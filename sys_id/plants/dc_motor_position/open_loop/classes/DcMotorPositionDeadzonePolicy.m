@@ -1,5 +1,10 @@
 classdef DcMotorPositionDeadzonePolicy < DcMotorVelocityDeadzonePolicy
     methods
+        function seconds = recovery_seconds(obj, dynamics)
+        seconds = max(recovery_seconds@DcMotorVelocityDeadzonePolicy(obj,dynamics), ...
+            dynamics.TransientDecaySeconds);
+        end
+
         function position = position_control(~)
         position = true;
         end

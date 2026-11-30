@@ -1,81 +1,78 @@
 classdef PidGeneratedCodeVerifier
-    % Host-compiled firmware API compared with normal-mode Simulink simulation.
+    % Generated PID versus normal Simulink using recorded filtered measurements.
     methods (Static)
-        function report = run(controllerData, sourceFolder, limits, settings)
-        validateattributes(limits,{'numeric'},{'vector','numel',2,'finite'});
-        assert(limits(1)<0 && limits(2)>0,'ControllerVerification:SignedLimits', ...
-            'PID verification requires configured limits spanning zero.');
-        validateattributes(settings.phaseDurationSeconds,{'numeric'},{'scalar','finite','positive'});
-        validateattributes(settings.relativeTolerance,{'numeric'},{'scalar','finite','positive'});
-        validateattributes(settings.absoluteToleranceOutputSpanFraction,{'numeric'},{'scalar','finite','positive'});
-        validateattributes(settings.saturationDemandFactor,{'numeric'},{'scalar','finite','>',1});
-        validateattributes(settings.recoveryErrorFraction,{'numeric'},{'scalar','finite','>',0,'<',1});
-        sampleTime=str2double(num2str(controllerData.sampleTimeSeconds,'%.9g'));
-        phaseSamples=ceil(settings.phaseDurationSeconds/sampleTime);
-        gain=max(abs(double(controllerData.proportionalGain)), ...
-            abs(double(controllerData.integralGain))*sampleTime);
-        assert(gain>0,'ControllerVerification:ZeroGain','Verification requires a nonzero P or I gain.');
-        demand=settings.saturationDemandFactor*max(abs(limits))/gain;
-        recovery=settings.recoveryErrorFraction*demand;
-        levels=[0 demand -recovery -demand recovery demand -recovery 0];
-        phaseNames=["baseline","upper saturation","upper recovery","lower saturation", ...
-            "lower recovery","reversal","reversal recovery","zero error"];
-        errorSignal=single(repelem(levels(:),phaseSamples));
-        measured=single(recovery*sin(2*pi*(0:numel(errorSignal)-1)'/phaseSamples));
-        reference=errorSignal+measured;
-        inputs=[reference,measured, ...
-            repmat(single(limits(:).'),numel(reference),1)];
-        time=(0:size(inputs,1)-1)'*sampleTime;
-        external=Simulink.SimulationData.Dataset;
-        names=["reference","output","outMin","outMax"];
-        for port=1:numel(names)
-            external=external.addElement(timeseries(inputs(:,port),time),names(port));
-        end
-        simulation=Simulink.SimulationInput(controllerData.modelName);
-        simulation=simulation.setExternalInput(external);
-        simulation=simulation.setModelParameter('SimulationMode','normal', ...
-            'StopTime',num2str(time(end),17),'SaveOutput','on', ...
-            'OutputSaveName','yout','SaveFormat','Dataset','ReturnWorkspaceOutputs','on');
-        result=sim(simulation);
-        expected=single(result.yout.getElement(1).Values.Data(:));
-        sources=dir(fullfile(sourceFolder,'*.c'));
-        sourcePaths=fullfile(string({sources.folder}),string({sources.name}));
-        wrapper=fullfile(fileparts(mfilename('fullpath')),'templates','controller_replay_mex.c');
-        replayName='controller_verification_replay';
-        mex('-R2018a','-outdir',sourceFolder,'-output',replayName, ...
+        function report = run(controllerData,sourceFolder,limits,settings,trials)
+        sources = dir(fullfile(sourceFolder,'*.c'));
+        sourcePaths = fullfile(string({sources.folder}),string({sources.name}));
+        wrapper = fullfile(fileparts(mfilename('fullpath')),'templates','controller_replay_mex.c');
+        name = 'controller_verification_replay';
+        mex('-R2018a','-silent','-outdir',sourceFolder,'-output',name, ...
             ['-I' char(sourceFolder)],wrapper,sourcePaths{:});
         addpath(sourceFolder);
-        cleanup=onCleanup(@() controller_design.codegen.PidGeneratedCodeVerifier.unload(sourceFolder,replayName));
-        actual=controller_verification_replay(inputs);
-        report=controller_design.codegen.PidGeneratedCodeVerifier.compare( ...
-            expected,actual,limits,settings);
-        phase=repelem(phaseNames(:),phaseSamples);
-        interior=actual>limits(1)+report.AbsoluteTolerance & actual<limits(2)-report.AbsoluteTolerance;
-        coverage=struct('UpperSaturation',any(abs(actual(phase=="upper saturation")-limits(2))<=report.AbsoluteTolerance), ...
-            'LowerSaturation',any(abs(actual(phase=="lower saturation")-limits(1))<=report.AbsoluteTolerance), ...
-            'Reversal',any(abs(actual(phase=="reversal")-limits(2))<=report.AbsoluteTolerance), ...
+        cleanup = onCleanup(@() controller_design.codegen.PidGeneratedCodeVerifier.unload(sourceFolder,name));
+        passed = true; maximum = 0;
+        for index = 1:numel(trials)
+            trial = trials(index);
+            expected = controller_design.codegen.PidGeneratedCodeVerifier.simulate(controllerData,trial);
+            actual = controller_verification_replay(trial.Inputs,trial.Enabled,trial.Reset);
+            comparison = controller_design.codegen.PidGeneratedCodeVerifier.compare(expected,actual,limits,settings);
+            trials(index).Expected = expected;
+            trials(index).Actual = actual;
+            passed = passed && comparison.Passed;
+            maximum = max(maximum,comparison.MaximumAbsoluteError);
+        end
+        values = vertcat(trials.Actual); phase = vertcat(trials.Phase);
+        tolerance = settings.absoluteToleranceOutputSpanFraction*diff(limits);
+        interior = values>limits(1)+tolerance & values<limits(2)-tolerance;
+        coverage = struct('UpperSaturation',any(abs(values(phase=="upper saturation")-limits(2))<=tolerance), ...
+            'LowerSaturation',any(abs(values(phase=="lower saturation")-limits(1))<=tolerance), ...
+            'Reversal',any(abs(values(phase=="reversal")-limits(1))<=tolerance), ...
             'UpperRecovery',any(interior(phase=="upper recovery")), ...
             'LowerRecovery',any(interior(phase=="lower recovery")), ...
             'ReversalRecovery',any(interior(phase=="reversal recovery")));
-        % Require limiting at the end of each hold, not just a derivative spike.
-        holdTail=ceil(phaseSamples/2):phaseSamples;
-        holdIndices=holdTail'+phaseSamples*[1 3 5];
-        coverage.SustainedLimiting=all(abs(double(actual(holdIndices))- ...
-            [limits(2) limits(1) limits(2)])<=report.AbsoluteTolerance,'all');
-        report.Coverage=coverage;
-        report.Passed=report.Passed && all(structfun(@(value) value,coverage));
-        report.TimeSeconds=time;
-        report.Inputs=inputs;
-        report.Phase=phase;
-        report.Expected=expected;
-        report.Actual=actual;
-        report.Settings=settings;
-        save(fullfile(sourceFolder,'controller_verification.mat'),'report');
-        assert(report.Passed,'ControllerVerification:Failed', ...
-            'Generated PID replay failed numerical, output-limit or scenario-coverage checks. See %s.', ...
-            fullfile(sourceFolder,'controller_verification.mat'));
-        fprintf('Generated PID replay PASSED: maximum absolute error %.9g; absolute tolerance %.9g; relative tolerance %.9g.\n', ...
-            report.MaximumAbsoluteError,report.AbsoluteTolerance,report.RelativeTolerance);
+        sustained = true;
+        for index = 1:numel(trials)
+            for label = ["upper saturation","lower saturation","reversal"]
+                selected = find(trials(index).Phase==label);
+                if isempty(selected), continue; end
+                tail = selected(ceil(numel(selected)/2):end);
+                bound = limits(1);
+                if label=="upper saturation", bound=limits(2); end
+                sustained = sustained && all(abs(trials(index).Actual(tail)-bound)<=tolerance);
+            end
+        end
+        coverage.SustainedLimiting = sustained;
+        report = struct('Passed',passed && all(structfun(@(x)x,coverage)), ...
+            'MaximumAbsoluteError',maximum,'Coverage',coverage,'Trials',trials, ...
+            'Settings',settings,'MeasurementSource',"Recorded filtered identification outputs; imposed host reference and stop commands.");
+        end
+
+        function expected = simulate(data,trial)
+        expected = zeros(size(trial.Enabled),'single');
+        first = 1;
+        while first<=numel(expected)
+            if ~trial.Enabled(first), first=first+1; continue; end
+            last = first;
+            while last<numel(expected) && trial.Enabled(last+1) && ~trial.Reset(last+1)
+                last=last+1;
+            end
+            samples = trial.Inputs(first:last,:);
+            sampleTime=str2double(controller_design.codegen.PidControllerImplementation.sample_time_text(data));
+            time = (0:size(samples,1)-1)'*sampleTime;
+            external = Simulink.SimulationData.Dataset;
+            names = ["reference","output","outMin","outMax"];
+            for port=1:numel(names)
+                external=external.addElement(timeseries(samples(:,port),time),names(port));
+            end
+            simulation=Simulink.SimulationInput(data.modelName);
+            simulation=simulation.setExternalInput(external);
+            simulation=simulation.setModelParameter('SimulationMode','normal', ...
+                'StopTime',num2str(time(end),17),'SaveOutput','on','OutputSaveName','yout', ...
+                'SaveFormat','Dataset','ReturnWorkspaceOutputs','on');
+            output=sim(simulation);
+            expected(first:last)=single(output.yout.getElement(1).Values.Data(:));
+            first=last+1;
+        end
         end
 
         function report = compare(expected,actual,limits,settings)

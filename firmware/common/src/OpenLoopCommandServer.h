@@ -1,9 +1,13 @@
 #pragma once
 
 #include <Arduino.h>
+#include <cerrno>
+#include <sys/socket.h>
 #include "FirmwareLog.h"
 
 #include "OpenLoopBinary.h"
+#include <FirmwareIdentity.h>
+static_assert(sizeof(firmwareBuildFingerprint)==65, "SHA-256 identity must contain 64 ASCII bytes");
 #include "WifiTcpServer.h"
 
 #ifndef OPEN_LOOP_COMMAND_INGRESS_BATCH_COUNT
@@ -70,6 +74,10 @@ private:
   uint32_t ingressedCommandCount = 0;
   uint32_t maxPollGapMs = 0;
   uint32_t maxPollGapAtMs = 0;
+  uint8_t pendingResults[resultBatchSampleCount * serializedResultSize];
+  size_t pendingResultBytes = 0;
+  size_t pendingResultOffset = 0;
+  size_t pendingResultCount = 0;
 
   void logTransport(WiFiClient& client) {
     FirmwareLog::instance().printf(
@@ -277,56 +285,43 @@ private:
       uint32_t expectedResultCount,
       uint32_t receivedCommandCount,
       uint32_t& sentResultCount) {
-    if (sentResultCount >= expectedResultCount) {
-      return true;
-    }
-
-    const size_t resultCount =
-      min(
-        resultBatchSampleCount,
-        min(
-          static_cast<size_t>(receivedCommandCount - sentResultCount),
-          static_cast<size_t>(expectedResultCount - sentResultCount)));
-
-    // Coalesce samples instead of issuing a TCP write for each timer tick.
-    // Flush a shorter batch when it exhausts the commands already accepted,
-    // so a live host waiting for results can supply the next commands.
-    if (resultCount == 0 || experimentRunner->getReadableResultCount() < resultCount) {
-      return true;
-    }
-
-    uint8_t writeBuffer[resultBatchSampleCount * serializedResultSize];
-    size_t bufferOffset = 0;
-
-    for (size_t index = 0; index < resultCount; index++) {
-      Sample sample;
-
-      if (!experimentRunner->popResult(sample)) {
-        return false;
+    if (pendingResultBytes == 0) {
+      const size_t count = min(resultBatchSampleCount,
+        min(static_cast<size_t>(receivedCommandCount-sentResultCount),
+            static_cast<size_t>(expectedResultCount-sentResultCount)));
+      if (count == 0 || experimentRunner->getReadableResultCount() < count) return true;
+      for (size_t index = 0; index < count; ++index) {
+        Sample sample;
+        if (!experimentRunner->popResult(sample)) return false;
+        const size_t bytes = ResultCodec::serializeResult(pendingResults+pendingResultBytes,sample);
+        if (bytes != serializedResultSize) return false;
+        pendingResultBytes += bytes;
       }
-
-      const size_t serializedByteCount =
-        ResultCodec::serializeResult(writeBuffer + bufferOffset, sample);
-
-      if (serializedByteCount != serializedResultSize) {
-        return false;
-      }
-
-      bufferOffset += serializedByteCount;
+      pendingResultCount = count;
+      pendingResultOffset = 0;
     }
 
-    const uint32_t submitStartMs = millis();
-    if (!writeExactly(client, writeBuffer, bufferOffset)) {
-      return false;
+    // A blocking WiFiClient::write can starve command ingress for a second.
+    // Preserve a partial batch and return to the same ingress loop when busy.
+    const uint32_t startUs = micros();
+    const int written = ::send(client.fd(),pendingResults+pendingResultOffset,
+      pendingResultBytes-pendingResultOffset,MSG_DONTWAIT);
+    const uint32_t durationUs = micros()-startUs;
+    ++writeCallCount;
+    totalWriteTimeUs += durationUs;
+    if (durationUs > maxWriteTimeUs) {
+      maxWriteTimeUs = durationUs;
+      maxWriteStartMs = millis();
     }
-
-    sentResultCount += static_cast<uint32_t>(resultCount);
-    FirmwareLog::instance().printf(
-      "[SYSID] result_batch start_ms=%lu end_ms=%lu submitted_samples=%lu batch_samples=%u\n",
-      static_cast<unsigned long>(submitStartMs),
-      static_cast<unsigned long>(millis()),
-      static_cast<unsigned long>(sentResultCount),
-      static_cast<unsigned>(resultCount));
+    if (written < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+    if (written == 0) return false;
+    pendingResultOffset += static_cast<size_t>(written);
+    if (pendingResultOffset == pendingResultBytes) {
+      sentResultCount += static_cast<uint32_t>(pendingResultCount);
+      pendingResultBytes = 0;
+      pendingResultOffset = 0;
+      pendingResultCount = 0;
+    }
     return true;
   }
 
@@ -415,10 +410,15 @@ private:
       buffer, supportedCommandSampleBytes, serializedResultSize,
       sizeof(channelContract), Runner::samplingPeriodUs);
     return encodedSize == sizeof(buffer) && writeExactly(client, buffer, sizeof(buffer)) &&
-      writeExactly(client, channelContract, sizeof(channelContract));
+      writeExactly(client, channelContract, sizeof(channelContract)) &&
+      writeExactly(client, reinterpret_cast<const uint8_t*>(firmwareBuildFingerprint),
+        sizeof(firmwareBuildFingerprint)-1);
   }
 
   void handleClient(WiFiClient& client) {
+    pendingResultBytes = 0;
+    pendingResultOffset = 0;
+    pendingResultCount = 0;
     writeCallCount = 0;
     totalWriteTimeUs = 0;
     maxWriteTimeUs = 0;
