@@ -5,6 +5,9 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
         LowerCommand
     end
     methods
+        function output = prepare_output(~, output)
+        end
+
         function obj = TwoToneRepeatabilityPolicy(upperCommand,resetCommand,lowerCommand)
         arguments
             upperCommand
@@ -32,7 +35,7 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
         description="Continuous two-tone command across selected bounds; frequencies scale with fitted plant bandwidth.";
         end
 
-        function activeInput = active_input(obj,cfg,tSeconds,systemDynamics,sampleRateHz)
+        function activeInput = active_input(obj,cfg,tSeconds,timing,sampleRateHz)
         limits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
         assert(isequal(size(limits),[1 2]),'Repeatability:InvalidCommandRange', ...
             'One actuator is required for a two-tone repeatability profile.');
@@ -44,7 +47,7 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
             obj.ResetCommand>=limits(1) && obj.ResetCommand<=limits(2), ...
             'Repeatability:InvalidCommandRange','Excitation bounds and reset must lie within configured actuator limits.');
         activeInput=obj.bounded_two_tone_input( ...
-            cfg,tSeconds,systemDynamics,sampleRateHz,lower,upper);
+            cfg,tSeconds,timing,sampleRateHz,lower,upper);
         end
 
         function command = reset_command(obj,~)

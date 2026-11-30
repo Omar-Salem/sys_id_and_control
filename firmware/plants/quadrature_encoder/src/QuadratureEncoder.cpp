@@ -56,7 +56,7 @@ void ARDUINO_ISR_ATTR QuadratureEncoder::handleInterrupt() {
   const bool channelARose =
     (lastState & 0x02) == 0 && (currentState & 0x02) != 0;
 
-  // Match the DC motor's channel A rising-edge count convention.
+  // Match both DC motor plants' channel A rising-edge count convention.
   if (channelARose) {
     totalTicks += transitionTable[stateTransaction & 0x0F];
   }

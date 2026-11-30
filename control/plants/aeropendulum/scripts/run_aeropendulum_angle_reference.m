@@ -118,7 +118,7 @@ seconds=[0;cumsum(mod(diff(timestampUs),2^32))*1e-6];
 end
 
 function bytes = build_request(referenceRadians)
-% Same framing as the DC motor client; CLA2 distinguishes angle/radian data.
+% Same framing as the shared motor reference client; CLA2 distinguishes angle/radian data.
 % uint32 magic, uint16 version/config bytes, uint32 count/endian/schema,
 % single initial reference. Runtime updates are single radians, little endian.
 [~, ~, endian] = computer;

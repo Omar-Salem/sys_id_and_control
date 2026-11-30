@@ -8,16 +8,23 @@ classdef RepeatabilityAnalysis
         Config
         Protocol
         AcquireRun
-        SystemDynamics
+        Timing
+    end
+
+    methods (Static)
+        function timing = settling_timing(dynamics)
+        timing = struct('RecoverySeconds',max([dynamics.SettlingTime]), ...
+            'FrequencyReferenceHz',max([dynamics.BandwidthHz]));
+        end
     end
 
     methods
-        function obj = RepeatabilityAnalysis(policy, cfg, protocol, systemDynamics, acquireRun)
+        function obj = RepeatabilityAnalysis(policy, cfg, protocol, timing, acquireRun)
         arguments
             policy
             cfg
             protocol
-            systemDynamics
+            timing
             acquireRun (1, 1) function_handle = @acquisition.RunAcquisition.acquire_raw_run
         end
 
@@ -25,7 +32,7 @@ classdef RepeatabilityAnalysis
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.AcquireRun = acquireRun;
-        obj.SystemDynamics = systemDynamics;
+        obj.Timing = timing;
         end
 
         function plan = plan(obj)
@@ -91,7 +98,7 @@ classdef RepeatabilityAnalysis
     methods (Access = private)
         function settings = build_settings(obj)
         sampleRateHz = obj.Config.mcu.sampleRateHz;
-        resetDurationSeconds = obj.SystemDynamics.SettlingTime;
+        resetDurationSeconds = obj.Timing.RecoverySeconds;
 
         settings = struct( ...
             "ProfileName", obj.Policy.profile_name(), ...
@@ -102,14 +109,14 @@ classdef RepeatabilityAnalysis
             "RunCount", 5, ...
             "ResetDurationSeconds", resetDurationSeconds, ...
             "CooldownSecondsBetweenRuns", resetDurationSeconds, ...
-            "ExcitationBandwidthHz", obj.SystemDynamics.BandwidthHz);
+            "ExcitationFrequencyReferenceHz", obj.Timing.FrequencyReferenceHz);
         end
 
         function activeInput = validated_active_input(obj, activeTimeSeconds, settings)
         activeInput = obj.Policy.active_input( ...
             obj.Config, ...
             activeTimeSeconds, ...
-            obj.SystemDynamics, ...
+            obj.Timing, ...
             settings.SampleRateHz);
         activeInput = signals.ActuatorInput.cast_actuator_input_values( ...
             obj.Config.actuators, ...
@@ -189,7 +196,7 @@ classdef RepeatabilityAnalysis
 
             rawRuns{runIndex} = rawRun;
             analysisRuns{runIndex} = analysisRun;
-            yMatrix(:, runIndex) = signals.RunData.primary_output(analysisRun);
+            yMatrix(:, runIndex) = obj.Policy.prepare_output(signals.RunData.primary_output(analysisRun));
 
             RepeatabilityAnalysis.apply_cooldown_between_runs( ...
                 settings.CooldownSecondsBetweenRuns, ...
@@ -228,7 +235,7 @@ classdef RepeatabilityAnalysis
             config.SignalConfig.primary_output_units(cfg), ...
             metrics.PeakDeviationTimeSeconds, ...
             metrics.PeakDeviationPercent);
-        fprintf('Diagnostic phase boundary : %.4f s (fitted settling time)\n', ...
+        fprintf('Diagnostic phase boundary : %.4f s (policy recovery window)\n', ...
             result.Diagnostics.PhaseBoundarySeconds);
         fprintf('Phase statistics use the full-response span; acceptance remains full-response.\n');
         disp(result.Diagnostics.PhaseSummary);

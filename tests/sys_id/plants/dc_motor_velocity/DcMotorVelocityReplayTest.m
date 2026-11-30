@@ -1,0 +1,203 @@
+classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
+    properties (Access = private)
+        Replay
+    end
+
+    methods (TestClassSetup)
+        function loadSavedAcquisition(testCase)
+        repositoryRoot = fileparts(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath'))))));
+        evidencePath = fullfile(repositoryRoot, 'sys_id', 'plants', 'dc_motor_velocity', 'data', 'dc_motor_velocity_open_loop.mat');
+        testCase.assertTrue(isfile(evidencePath), ...
+            'Recorded DC motor velocity open-loop evidence is required.');
+        testCase.Replay = load(evidencePath, 'cfg', 'identification', 'modelFit', 'systemDynamics', 'richness', 'protocol');
+        end
+    end
+
+    methods (Test)
+        function recordedClosedLoopRunUsesOneFigureForControlsAndMetrics(testCase)
+        root=fileparts(which('setup_sys_id_paths'));
+        evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_closed_loop.mat'), ...
+            'cfg','closedLoopRun');
+        run=evidence.closedLoopRun;
+        run.Measurement=run.FilteredVelocityRadPerSec;
+        run.Reference=run.ReferenceRadPerSec;
+        run=rmfield(run,{'FilteredVelocityRadPerSec','ReferenceRadPerSec'});
+        requirements=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
+        evidence.cfg.controller.performance=requirements.controller.performance;
+        dynamics=testCase.Replay.systemDynamics;
+        actuatorLimits=signals.ActuatorInput.configured_input_limits(evidence.cfg.actuators);
+        referenceLimits=sort(dynamics.YInitial+dynamics.Gain*(actuatorLimits-dynamics.BaselineCommand));
+        performance=DcMotorVelocityControllerPerformance.analyze(evidence.cfg,run, ...
+            dynamics.SettlingTime,referenceLimits);
+        figures=findall(groot,'Type','figure');
+        visibility=get(groot,'DefaultFigureVisible');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        limits=referenceLimits;
+        ui=DcMotorVelocityReferenceUi.make_live_telemetry_ui(limits,run.Reference(1));
+        testCase.verifyNumElements(setdiff(findall(groot,'Type','figure'),figures),1);
+        testCase.verifyEqual(ui.slider.Parent,ui.figure);
+        ui.slider.Value=min(run.Reference);
+        ui.slider.Callback(ui.slider,[]);
+        testCase.verifyEqual(getappdata(ui.figure,'referenceVelocityRadPerSec'),min(run.Reference));
+        testCase.verifyNumElements(findobj(ui.figure,'Style','pushbutton','String','Stop'),1);
+        DcMotorVelocityReferenceUi.show_performance(ui,performance);
+        testCase.verifySubstring(join(string(ui.summary.String),newline),"TRAJECTORY TRACKING");
+        testCase.verifySubstring(join(string(ui.summary.String),newline),"Normalized RMS error");
+        testCase.verifySubstring(join(string(ui.summary.String),newline), ...
+            sprintf('for %.1f%% of the run',performance.InTolerancePercent));
+        testCase.verifyEmpty(findobj(ui.figure,'Style','popupmenu'));
+        testCase.verifySubstring(join(string(ui.summary.String),newline), ...
+            sprintf('IAE   %.3g rad',performance.IAE));
+        testCase.verifyGreaterThanOrEqual(performance.InTolerancePercent,0);
+        testCase.verifyLessThanOrEqual(performance.InTolerancePercent,100);
+        testCase.verifyGreaterThanOrEqual(performance.TrackingLagSeconds,0);
+        testCase.verifyLessThanOrEqual(performance.TrackingLagSeconds,performance.LagSearchMaximumSeconds);
+        testCase.verifyEqual(performance.SampleCount,numel(run.Measurement));
+        testCase.verifyEqual(performance.AverageAbsoluteErrorRadPerSec, ...
+            performance.IAE/performance.DurationSeconds);
+        testCase.verifyEqual(performance.TrackingBandFraction,requirements.controller.performance.trackingBandFraction);
+        end
+
+        function probePoliciesReuseRecordedNonstepCommands(testCase)
+        replay = testCase.Replay;
+        data = replay.identification.Extrapolation;
+        input = data.InputData{1};
+        output = data.OutputData{1};
+        time = replay.identification.DataSets(3).TimeSeconds{1};
+        capture = struct('u', input, 'y', output, ...
+            't', time * signals.RunData.MicrosecondsPerSecond);
+        % This is the recorded hardware waveform, not a generated step.
+        candidate = struct('Name', "recorded extrapolation", 'InputVector', input, ...
+            'SampleTimeSeconds', replay.identification.Profile.SampleTimeSeconds);
+        recordedPlan = struct('Candidates', candidate, 'CandidateCount', 1);
+        root = fileparts(which('setup_sys_id_paths'));
+        cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'dc_motor_velocity', 'config.json'));
+        planner = SystemDynamicsPlanner(@(~,~) recordedPlan, cfg, replay.protocol);
+        acquisition = SystemDynamicsAcquisition(cfg, replay.protocol, @(~,~,~,~) capture);
+        acquired = acquisition.run_candidate(planner.run(), 1);
+        testCase.verifyEqual(acquired.RawRun.y, output);
+        testCase.verifyEqual(acquired.RawRun.u, input);
+        end
+
+        function probeAnalysisDoesNotRequireSettlingMetrics(testCase)
+        replay = testCase.Replay;
+        measured = replay.systemDynamics;
+        fields = {'ModelName','Model','TimeSeconds','Output','FittedOutput','Residual','FitQuality'};
+        summary = rmfield(measured, setdiff(fieldnames(measured), fields));
+        dataset = struct('RawRun', measured.RawRun, 'SampleTimeSeconds', measured.SampleTimeSeconds);
+        previousVisibility = get(groot, 'DefaultFigureVisible');
+        existingFigures = findall(groot, 'Type', 'figure');
+        testCase.addTeardown(@() set(groot, 'DefaultFigureVisible', previousVisibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
+        set(groot, 'DefaultFigureVisible', 'off');
+        analysis = SystemDynamicsAnalysis(replay.cfg, @(~) summary);
+        result = analysis.run(dataset);
+        testCase.verifyEqual(result.Output, measured.Output);
+        testCase.verifyEqual(result.FittedOutput, measured.FittedOutput);
+        testCase.verifyFalse(ismember('SettlingTime', fieldnames(result)));
+        end
+
+        function recordedStepUsesTheInjectedFitterContract(testCase)
+        recorded = testCase.Replay.systemDynamics;
+        dataset = struct('RawRun', recorded.RawRun, 'CommandDelta', recorded.CommandDelta, ...
+            'BaselineCommand', recorded.BaselineCommand, 'StepCommand', recorded.StepCommand, ...
+            'SampleTimeSeconds', recorded.SampleTimeSeconds, 'InputTiming', struct( ...
+            'StepStartTimeSeconds', recorded.StepStartTime, ...
+            'StepDurationSeconds', recorded.StepDuration, 'TotalDurationSeconds', recorded.TotalDuration));
+        fitted = FopdtStepResponseFitter().run(dataset);
+        testCase.verifyEqual(fitted.Output, recorded.Output);
+        testCase.verifyEqual(fitted.StepStartTime, recorded.StepStartTime);
+        testCase.verifyEqual(fitted.StepDuration, recorded.StepDuration);
+        testCase.verifyEqual(fitted.ModelName, "FOPDT");
+        end
+
+        function richnessAcceptsPolicyOrderWithoutBalancedReduction(testCase)
+        replay = testCase.Replay;
+        root = fileparts(which('setup_sys_id_paths'));
+        cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'dc_motor_velocity', 'config.json'));
+        profile = DcMotorVelocityIdentificationPolicy().plan(cfg, replay.protocol, replay.systemDynamics);
+        identification = replay.identification;
+        identification.Profile.Design = profile.Design;
+        policyOrder = rmfield(replay.richness, setdiff(fieldnames(replay.richness), {'CandidateOrders'}));
+        result = DataRichnessAnalysis().run(identification, @(~) policyOrder);
+        testCase.verifyEqual(result.CandidateOrders, replay.richness.CandidateOrders);
+        testCase.verifyFalse(ismember('OrderReduction', fieldnames(result)));
+        testCase.verifyEqual(height(result.CheckTable), numel(identification.DataSets));
+        end
+
+        function modelPolicyRequiresTheDeclaredIntegratorCount(testCase)
+        model = testCase.Replay.modelFit.BestModel;
+        speed = model_fitting.ModelFitMetrics.assess_integrator_structure(model, 0);
+        position = model_fitting.ModelFitMetrics.assess_integrator_structure(model, 1);
+        testCase.verifyTrue(speed.Passed);
+        testCase.verifyFalse(position.Passed);
+        end
+
+        function policyTuningAndStructureChecksUseRecordedModels(testCase)
+        replay = testCase.Replay;
+        policy = DcMotorVelocityIdentificationPolicy();
+        visibility = get(groot, 'DefaultFigureVisible');
+        figures = findall(groot, 'Type', 'figure');
+        testCase.addTeardown(@() set(groot, 'DefaultFigureVisible', visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot, 'Type', 'figure'), figures)));
+        set(groot, 'DefaultFigureVisible', 'off');
+        target = policy.controller_target(replay.systemDynamics, replay.cfg.controller.tuning);
+        controller = controller_design.LinearControllerTuner().run(replay.modelFit, target);
+        uncertainty = model_fitting.linear.LinearModelUncertaintyEstimator().run( ...
+            replay.modelFit, replay.identification, replay.cfg.identification.uncertaintyShapingFilterOrder);
+        checker = controller_design.robustness.LinearControllerRobustnessChecker();
+        requirements = replay.cfg.controller.robustnessRequirements;
+        accepted = checker.run(controller, requirements, uncertainty, @(model) policy.assess_model(model));
+        testCase.verifyTrue(accepted.PlantStructureIsValid);
+        testCase.verifyTrue(accepted.NominalMetrics.closedLoopStable);
+        testCase.verifyTrue(accepted.ControllerIsRobust);
+        rejected = checker.run(controller, requirements, uncertainty, ...
+            @(model) model_fitting.ModelFitMetrics.assess_integrator_structure(model, 1));
+        testCase.verifyFalse(rejected.PlantStructureIsValid);
+        testCase.verifyFalse(rejected.ControllerIsRobust);
+        end
+
+        function selectionMatchesSavedDecision(testCase)
+        replay = testCase.Replay;
+        selector = model_fitting.linear.LinearModelSelector(@(model) DcMotorVelocityIdentificationPolicy().assess_model(model));
+        selected = selector.select(replay.modelFit.Candidates, ...
+            replay.modelFit.SelectionSettings, ...
+            replay.cfg.controller.robustnessRequirements.directFeedthroughTolerance);
+        testCase.verifyEqual(selected.BestCandidate.name, replay.modelFit.BestCandidate.name);
+        testCase.verifyEqual([selected.FamilyFinalists.name], [replay.modelFit.FamilyFinalists.name]);
+        end
+
+        function measuredDelaySearchPreservesSavedValidationFit(testCase)
+        replay = testCase.Replay;
+        previousVisibility = get(groot, 'DefaultFigureVisible');
+        restoreVisibility = onCleanup(@() set(groot, 'DefaultFigureVisible', previousVisibility));
+        existingFigures = findall(groot, 'Type', 'figure');
+        cleanupFigures = onCleanup(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
+        set(groot, 'DefaultFigureVisible', 'off');
+        fitter = model_fitting.linear.LinearModelFitter(DcMotorVelocityIdentificationPolicy()); %#ok<NASGU> Used by evalc.
+        root = fileparts(which('setup_sys_id_paths'));
+        cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'dc_motor_velocity', 'config.json'));
+        profile = DcMotorVelocityIdentificationPolicy().plan(cfg, replay.protocol, replay.systemDynamics);
+        replay.identification.Profile.Design = profile.Design;
+        captured = evalc(['result = fitter.run(replay.identification, replay.richness, replay.systemDynamics, ' ...
+            'replay.modelFit.SelectionSettings, replay.cfg.controller.robustnessRequirements.directFeedthroughTolerance);']);
+        baseline = replay.modelFit.BestCandidate.ValidationFitPercentByExperiment;
+        tolerance = sqrt(eps) * max(1, max(abs(baseline)));
+        testCase.verifyGreaterThanOrEqual(result.BestCandidate.ValidationFitPercentByExperiment, baseline - tolerance);
+        testCase.verifyTrue(ismember(replay.modelFit.BestCandidate.effectiveInputDelaySamples, result.InputDelayCandidates));
+        testCase.verifySubstring(captured, 'Selected model');
+        end
+
+        function simulationMatchesSavedValidationScores(testCase)
+        replay = testCase.Replay;
+        actual = model_fitting.ModelFitMetrics.evaluate_dataset( ...
+            replay.identification.Validation, replay.modelFit.BestModel, ...
+            compareOptions('InitialCondition', 'z'));
+        testCase.verifyTrue(actual.Available);
+        testCase.verifyEqual(actual.MeanFitPercent, ...
+            replay.modelFit.BestCandidate.ValidationMeanFitPercent, 'AbsTol', 1e-8);
+        end
+    end
+end

@@ -1,6 +1,7 @@
 classdef (Abstract) RepeatabilityPolicy
     methods (Abstract)
-        activeInput = active_input(obj, cfg, tSeconds, systemDynamics, sampleRateHz)
+        output = prepare_output(obj, output)
+        activeInput = active_input(obj, cfg, tSeconds, timing, sampleRateHz)
         resetCommand = reset_command(obj, cfg)
         name = profile_name(obj)
         description = profile_description(obj)
@@ -8,9 +9,9 @@ classdef (Abstract) RepeatabilityPolicy
 
     methods (Access = protected)
         function activeInput = bounded_two_tone_input(~, ...
-                cfg, tSeconds, systemDynamics, sampleRateHz, inputLower, inputUpper)
+                cfg, tSeconds, timing, sampleRateHz, inputLower, inputUpper)
         activeInput = signals.TwoToneInput.bounded( ...
-            cfg, tSeconds, systemDynamics, sampleRateHz, inputLower, inputUpper);
+            cfg, tSeconds, timing.FrequencyReferenceHz, sampleRateHz, inputLower, inputUpper);
         end
     end
 end

@@ -19,6 +19,7 @@ add_plant_paths(fullfile(repoRoot, "sys_id", "plants"));
 end
 
 function add_control_paths(repoRoot)
+add_path_if_folder(fullfile(repoRoot, "control"));
 controlPlantsRoot = fullfile(repoRoot, "control", "plants");
 plantFolders = visible_child_folders(controlPlantsRoot);
 

@@ -2,10 +2,13 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
     methods (Test)
         function recordedRunDiagnosticsPreserveAcceptanceMetrics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        evidence=load(fullfile(root,'sys_id','plants','dc_motor','data','dc_motor_validation.mat'), ...
+        evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat'), ...
             'motorValidation');
         recorded=evidence.motorValidation.Repeatability;
         before=recorded.Metrics;
+        % Project historical timing metadata; measured samples remain unchanged.
+        recorded.Settings.ExcitationFrequencyReferenceHz=recorded.Settings.ExcitationBandwidthHz;
+        recorded.Settings=rmfield(recorded.Settings,'ExcitationBandwidthHz');
         diagnostics=RepeatabilityDiagnostics.run(recorded);
         testCase.verifyEqual(diagnostics.RunTable,recorded.Diagnostics.RunTable, ...
             'AbsTol',eps(max(recorded.TimeSeconds)));
@@ -26,6 +29,9 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
         evidence=load(path,'fastValidation');
         recorded=evidence.fastValidation.Repeatability;
         testCase.assertNotEmpty(recorded,'Recorded repeatability trials are required.');
+        % Project historical timing metadata; measured samples remain unchanged.
+        recorded.Settings.ExcitationFrequencyReferenceHz=recorded.Settings.ExcitationBandwidthHz;
+        recorded.Settings=rmfield(recorded.Settings,'ExcitationBandwidthHz');
         diagnostics=RepeatabilityDiagnostics.run(recorded);
         running=recorded.TimeSeconds>=recorded.Settings.ResetDurationSeconds;
         centre=median(recorded.OutputMatrix,2);

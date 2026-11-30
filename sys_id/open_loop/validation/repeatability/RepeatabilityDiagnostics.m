@@ -6,7 +6,7 @@ classdef RepeatabilityDiagnostics
         count = size(y, 2);
         fs = result.Settings.SampleRateHz;
         maxLag = min(floor((size(y, 1)-3)/4), ...
-            round(.25*fs/result.Settings.ExcitationBandwidthHz));
+            round(.25*fs/result.Settings.ExcitationFrequencyReferenceHz));
         maxLag = max(0, maxLag);
         indices = (maxLag+1:size(y, 1)-maxLag).';
         rows = cell(count, 1);

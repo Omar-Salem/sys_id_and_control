@@ -30,7 +30,7 @@ Control System Toolbox, System Identification Toolbox and Signal Processing
 Toolbox are required.
 Use the aeropendulum open-loop firmware with its matching plant configuration.
 Firmware reports `filteredPitchAngle` as the primary measurement and
-`rawPitchAngle` as a diagnostic, both in radians, matching the DC motor output
+`rawPitchAngle` as a diagnostic, both in radians, matching the DC motor velocity output
 order. Without a filter, the primary signal passes through unchanged. MATLAB
 analyses always use the primary measurement. Rebuild and flash matching firmware
 before acquisition when changing the output channel count or order.
@@ -241,7 +241,7 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    Excitation uses command coordinates without inverting the angle response;
    at least two distinct measured commands are required.
 
-3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor does: five
+3. Datasets: reuse `IdentificationDataAcquirer`, as the DC motor velocity does: five
    multi-level APRBS training runs, five swept-chirp validation runs, and five
    slew-limited extrapolation runs used as the independent test set. Frequency,
    duration, APRBS clock and transition timing come from the powered-step fit.
@@ -295,7 +295,7 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    bound. Fresh independent captures are required for confirmation.
 
 The main artifact in `data/` is `aeropendulum_open_loop.mat`. It includes settings,
-raw data and analysis. Model outputs follow the DC motor names: `modelFit`,
+raw data and analysis. Model outputs follow the DC motor velocity names: `modelFit`,
 `candidateRows`, `bestCandidate`, `best_model` and `fittingData`.
 Compare/residual plots support review; model ranking is not automatic acceptance.
 Controller design follows model fitting and uncertainty evaluation in the full
@@ -368,7 +368,7 @@ future controller. Candidate source snapshots are retained for provenance.
 The plant uses `open_loop/scripts/` for entry points and `open_loop/classes/`
 for active acquisition/analysis. The EOM stays at the plant root for `idnlgrey`.
 Aeropendulum regression tests require recorded aeropendulum hardware experiments.
-The fabricated-data tests have been removed; DC motor captures do not establish
+The fabricated-data tests have been removed; DC motor velocity captures do not establish
 aeropendulum validation coverage.
 
 Free-step noise captures retain three consecutive settled analysis windows. Each
@@ -387,7 +387,7 @@ remain stable on that same interval and cannot shorten it to improve its score.
 
 ### Controller alignment audit — 2026-10-29
 
-The controller pipeline follows the DC motor sequence: development-data tuning,
+The controller pipeline follows the DC motor velocity sequence: development-data tuning,
 family finalists, robustness evaluation, deployment checks, and code generation.
 Only development finalists undergo robustness and generation. Model fitting and
 controller evaluation share `execution.run_candidates` for process-worker
@@ -436,7 +436,7 @@ feasibility; numerical parity, full tracking/robustness and target timing/memory
 checks still determine deployment readiness. Changes to controller construction
 invalidate previous checkpoints and target benchmarks.
 The onboard fixed-step predictor, nonlinear scenarios and plant-specific
-deployment checks remain intentional differences from the linear DC motor.
+deployment checks remain intentional differences from the linear DC motor velocity.
 Verification firmware remains actuator-disabled until deployment checks pass.
 
 Equilibrium hold and target tables remain in saved acquisition results, but are
@@ -475,7 +475,7 @@ MATLAB `sim` on `Simulink.SimulationInput` directly. `AeropendulumModelBuilder.b
 the nonlinear plant/controller model and reads its logged response.
 The required Simulink/Coder entry functions live beside the plant EOM.
 The angle-reference client lives in `control/plants/aeropendulum/scripts`,
-following the DC motor reference-client layout. Offline design runs from the
+following the DC motor velocity reference-client layout. Offline design runs from the
 plant's `open_loop/scripts`.
 
 The open-loop workflow fits powered-step dynamics using incremental steps above the calibrated
@@ -547,7 +547,7 @@ checks remain in the plant validation workflow.
 `AeropendulumNoiseProfilePolicy` selects motor-off/free-step levels and the hold
 profile. Shared `NoiseProfileAnalysis` owns capture reuse, stationary-window
 selection, free-step analysis, summaries and plotting. Validation uses
-`run_free_step`; the DC motor fixed-duration `run` path is unchanged. Shared
+`run_free_step`; the DC motor velocity fixed-duration `run` path is unchanged. Shared
 window summaries use output-neutral columns (`MeanOutput`, `RmsNoise`,
 `InBandRms`, `DriftSpan`) in the configured primary output units.
 
@@ -563,7 +563,7 @@ uses the measured step displacement and checks that the fitted gain has the same
 Equilibrium discovery owns its independent discovery timing settings.
 
 Aeropendulum uses `AeropendulumRepeatabilityPolicy` with the calibrated powered
-floor, accepted step ceiling and motor-off reset. DC motor retains the shared
+floor, accepted step ceiling and motor-off reset. DC motor velocity retains the shared
 `TwoToneRepeatabilityPolicy` with its configured full input range and zero reset.
 
 Rest verification uses plant-local `AeropendulumBaselineGuard`. The plant supplies the
@@ -574,7 +574,7 @@ not block acquisition. Angle diagnostics print both
 ° and rad; other outputs use their configured units.
 
 All plant-specific controller-design classes live under `open_loop/classes`,
-with `Aeropendulum` prefixes, following the DC motor plant layout. There is no
+with `Aeropendulum` prefixes, following the DC motor velocity plant layout. There is no
 plant controller package folder. Required MATLAB EOM, Simulink and Coder entry
 functions remain at the plant root; shared infrastructure stays in
 `+controller_design`. Reference-client scripts remain under `control/plants`.
@@ -584,11 +584,11 @@ experiment in the main script. `AeropendulumEquilibriumAcquisition.plan` owns th
 staircase plan. `AeropendulumEquilibriumMap` has no acquisition or persistence wrapper.
 Rejected-capture evidence is saved before the main script's acceptance checks.
 
-DC motor output validation, mapped sanity checks and aeropendulum equilibrium
+DC motor velocity output validation, mapped sanity checks and aeropendulum equilibrium
 experiments share `signals.StaircaseInput` for command expansion and hold bounds.
 Its observed-hold helper recovers complete plateaus from echoed commands.
 `PlateauAnalysis` supplies common median, robust sigma, mean, span and fitted-drift
-statistics to DC motor validation and equilibrium analysis. Experiment timing,
+statistics to DC motor velocity validation and equilibrium analysis. Experiment timing,
 reference interpretation and live angle supervision remain plant choices.
 
 Reusable controller mechanics live in shared classes: `ControllerCandidateSelection`
@@ -687,7 +687,7 @@ controller-family dispatch, quantization and fault classification. The Simulink
 S-function adapter only schedules that update, stores its state and logs the
 returned diagnostics. The Coder entry function only exposes the same update and
 sets generated C type names. Host parity replay calls the same class method.
-Simulation update timings include quantization and fault handling. DC motor uses
+Simulation update timings include quantization and fault handling. DC motor velocity uses
 the native Simulink PID block and generates that block's implementation.
 
 ### Firmware diagnostics

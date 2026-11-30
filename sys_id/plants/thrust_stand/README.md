@@ -38,7 +38,7 @@ run("sys_id/plants/thrust_stand/open_loop/scripts/run_thrust_stand_validation.m"
 
 The script prompts for five source settings derived from the requested range: currently 8, 9, 10, 11 and 12 V. A recorded motor-off voltage probe checks each setting before powered qualification. The complete staged workflow runs at every setting. `fastValidation` is an ordered array of supply-session results, and `supplyProbes` preserves their motor-off evidence. Single-supply qualification cannot qualify the new voltage range.
 
-The stand calls the same `run_plant_validation` workflow used by DC-motor and self-balancing motor validation. Current is selected explicitly as the response; it retains its `auxiliary` role. Voltage retains its `disturbance` role and is recorded with every experiment. Raw diagnostic channels are excluded from response validation.
+The stand calls the same `run_plant_validation` workflow used by DC motor velocity and self-balancing motor validation. Current is selected explicitly as the response; it retains its `auxiliary` role. Voltage retains its `disturbance` role and is recorded with every experiment. Raw diagnostic channels are excluded from response validation.
 
 | Stage | Electrical interpretation |
 | --- | --- |

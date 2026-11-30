@@ -64,14 +64,14 @@ codegen/
 firmware/wifi_credentials.txt
 
 # Generated firmware inputs
-firmware/plants/dc_motor/dc_motor_deadzone_parameters.txt
+firmware/plants/dc_motor_velocity/dc_motor_velocity_deadzone_parameters.txt
 plants/aeropendulum/config.generated.json
 
 # Generated controller code
-firmware/plants/dc_motor/dc_motor_closed_loop/src/generated_controller/
+firmware/plants/dc_motor_velocity/dc_motor_velocity_closed_loop/src/generated_controller/
 firmware/plants/aeropendulum/aeropendulum_closed_loop/src/generated_controller/
 sys_id/plants/aeropendulum/data/controller_design/
-firmware/plants/dc_motor/dc_motor_common/src/generated_measurement_filter/
+firmware/plants/dc_motor_velocity/dc_motor_velocity_common/src/generated_measurement_filter/
 firmware/plants/aeropendulum/aeropendulum_common/src/generated_measurement_filter/
 
 *.fig
@@ -81,7 +81,14 @@ firmware/plants/aeropendulum/aeropendulum_common/src/generated_measurement_filte
 *.pyc
 *.csv
 
-# Retain the latest DC motor hardware experiment evidence.
-!sys_id/plants/dc_motor/data/dc_motor_validation.mat
-!sys_id/plants/dc_motor/data/dc_motor_open_loop.mat
-!sys_id/plants/dc_motor/data/dc_motor_closed_loop.mat
+# Retain the latest DC motor velocity hardware experiment evidence.
+!sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_validation.mat
+!sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_open_loop.mat
+!sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_closed_loop.mat
+
+# Position-specific generated code and recorded hardware evidence.
+firmware/plants/dc_motor_position/dc_motor_position_closed_loop/src/generated_controller/
+firmware/plants/dc_motor_position/dc_motor_position_common/src/generated_measurement_filter/
+!sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat
+!sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat
+!sys_id/plants/dc_motor_position/data/dc_motor_position_closed_loop.mat

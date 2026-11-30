@@ -28,9 +28,9 @@ workflowTimer = tic;
 try
     %% Stage 1: output sanity for each selected response.
     currentStage = "OutputSanity";
-    result.OutputSanity = run_output_sanity(cfg, protocol, outputIndices, @capture_run, options, policies.OutputSanityDelta);
+    result.OutputSanity = run_output_sanity(cfg, protocol, outputIndices, @capture_run, options, policies.OutputSanity);
 
-    %% Stage 2: fit each selected response to its configured actuator step.
+    %% Stage 2: fit each response to its policy-defined probe.
     currentStage = "SystemDynamics";
     result.SystemDynamics = run_stage( ...
         cfg, protocol, outputIndices, @capture_run, options, ...
@@ -44,40 +44,34 @@ try
     audits = cell(1, numel(outputIndices));
     for channel = 1:numel(outputIndices)
         channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
-        audit = SampleRateAudit(channelCfg, result.SystemDynamics(channel));
+        audit = SampleRateAudit(channelCfg, policies.SamplingReferences(result.SystemDynamics(channel)));
         audits{channel} = audit.run();
     end
 
     result.SampleRateAudit = [audits{:}];
 
-    %% Stage 4: evaluate noise against each channel's fitted bandwidth.
+    %% Stage 4: qualify noise with each response policy.
     currentStage = "NoiseProfile";
     result.NoiseProfile = run_stage( ...
         cfg, protocol, outputIndices, @capture_run, options, ...
-        @(channelCfg, channelProtocol, channel) plan(NoiseProfileAnalysis( ...
-            policies.NoiseProfile, channelCfg, channelProtocol, result.SystemDynamics(channel), acquireRun)), ...
-        @(channelCfg, channelProtocol, readRun, channel) run(NoiseProfileAnalysis( ...
-            policies.NoiseProfile, channelCfg, channelProtocol, result.SystemDynamics(channel), readRun)));
+        @(channelCfg, channelProtocol, channel) policies.NoiseProfile.Plan( ...
+            channelCfg, channelProtocol, result.SystemDynamics(channel), acquireRun), ...
+        @(channelCfg, channelProtocol, readRun, channel) policies.NoiseProfile.Run( ...
+            channelCfg, channelProtocol, result.SystemDynamics(channel), readRun));
     noiseFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
     for channel = 1:numel(outputIndices)
         previousFigures = findall(groot, 'Type', 'figure');
         noiseProfile = result.NoiseProfile(channel);
-        labels = compose("Command %.4g %s", noiseProfile.Spectrum.InputLevels, ...
-            string(cfg.actuators(options.ActuatorIndices(channel)).units));
-        reporting.NoiseProfileReport.plot_dynamics_band(noiseProfile.Spectrum, labels, ...
-            vertcat(noiseProfile.SegmentStats.Residual), result.SystemDynamics(channel), ...
-            noiseProfile, string(cfg.outputs(outputIndices(channel)).units));
+        channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+        policies.NoiseProfile.Report(channelCfg, noiseProfile, result.SystemDynamics(channel));
         organize_new_figures(previousFigures, options.Label, ...
             string(cfg.outputs(outputIndices(channel)).name), noiseFigures, channel, numel(outputIndices));
         NoiseProfileAnalysis.require_clean_signal(result.NoiseProfile(channel));
     end
 
-    % Shared excitation covers the faster response; shared settling time allows
-    % the slower response to settle before the next repeat or steady window.
-    sharedDynamics = struct('BandwidthHz', max([result.SystemDynamics.BandwidthHz]), ...
-        'SettlingTime', max([result.SystemDynamics.SettlingTime]));
+    repeatabilityTiming = policies.RepeatabilityTiming(result.SystemDynamics);
 
-    %% Stage 5: repeat two-tone commands within each motor's configured limits.
+    %% Stage 5: repeat policy-defined commands within configured limits.
     firstRepeatabilityError = [];
     for profile = ["Repeatability", "PoweredRepeatability"]
         currentStage = profile;
@@ -85,9 +79,9 @@ try
         for channel = 1:numel(outputIndices)
             channelCfg = channel_config(cfg,outputIndices,options.ActuatorIndices,channel);
             if profile == "Repeatability"
-                selectedPolicies{channel} = policies.Repeatability;
+                selectedPolicies{channel} = policies.Repeatability(channelCfg,result.SystemDynamics(channel),result.OutputSanity(channel));
             else
-                selectedPolicies{channel} = policies.PoweredRepeatability(channelCfg,result.OutputSanity(channel));
+                selectedPolicies{channel} = policies.PoweredRepeatability(channelCfg,result.SystemDynamics(channel),result.OutputSanity(channel));
             end
         end
         if all(cellfun(@isempty,selectedPolicies)), continue; end
@@ -98,9 +92,9 @@ try
             reports = run_stage( ...
                 cfg, protocol, outputIndices, @capture_run, options, ...
                 @(channelCfg, channelProtocol, channel) plan(RepeatabilityAnalysis( ...
-                    selectedPolicies{channel}, channelCfg, channelProtocol, sharedDynamics, acquireRun)), ...
+                    selectedPolicies{channel}, channelCfg, channelProtocol, repeatabilityTiming, acquireRun)), ...
                 @(channelCfg, channelProtocol, readRun, channel) run(RepeatabilityAnalysis( ...
-                    selectedPolicies{channel}, channelCfg, channelProtocol, sharedDynamics, readRun), ...
+                    selectedPolicies{channel}, channelCfg, channelProtocol, repeatabilityTiming, readRun), ...
                     ResultObserver=@(partial) retain_repeatability(partial, channel)));
             for channel = 1:numel(reports)
                 retain_repeatability(reports(channel), channel);
@@ -125,11 +119,11 @@ try
         rethrow(firstRepeatabilityError);
     end
 
-    %% Stage 6: measure each output range using the shared settling time.
+    %% Stage 6: qualify output coverage using measured policy-defined holds.
     currentStage = "OutputRange";
     result.OutputRange = run_output_range( ...
         cfg,protocol,outputIndices,readInteractive,@retain_range_run,options, ...
-        sharedDynamics,result.NoiseProfile,result.OutputSanity,policies.OutputRange);
+        result.SystemDynamics,result.NoiseProfile,result.OutputSanity,policies.OutputRange);
 
     result.RawRuns = rawRuns;
     result.Passed = true;
@@ -184,14 +178,12 @@ cfg.actuators = cfg.actuators(actuatorIndices(channel));
 cfg.outputs = cfg.outputs(outputIndices(channel));
 end
 
-function results = run_output_sanity(cfg, protocol, outputIndices, acquireRun, options, deltaPolicy)
+function results = run_output_sanity(cfg, protocol, outputIndices, acquireRun, options, policy)
 channelCount = numel(outputIndices);
-analyses = cell(1, channelCount);
 plans = cell(1, channelCount);
 for channel = 1:channelCount
     channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
-    analyses{channel} = OutputSanityAnalysis(channelCfg);
-    plans{channel} = analyses{channel}.plan();
+    plans{channel} = policy.Plan(channelCfg);
 end
 commands = zeros(numel(plans{1}.InputVector), numel(cfg.actuators));
 fprintf('\n===================================================\n');
@@ -208,14 +200,13 @@ for channel = 1:channelCount
     commands(:, options.ActuatorIndices(channel)) = inputPlan.InputVector;
     fprintf('  %s -> %s (%s):\n    %s\n', ...
         string(channelCfg.actuators.name), string(channelCfg.outputs.name), string(channelCfg.actuators.units), ...
-        strjoin(compose('%.4g', inputPlan.InputLevels), ' -> '));
+        sprintf('%.4g to %.4g', min(inputPlan.InputVector), max(inputPlan.InputVector)));
 end
-fprintf('Sample rate: %.2f Hz | Plateau duration: %.2f s | Steady window: final %.0f%%\n', ...
-    cfg.mcu.sampleRateHz, plans{1}.PlateauDurationSeconds, 100 * plans{1}.SteadyWindowFraction);
+fprintf('Sample rate: %.2f Hz | Planned duration: %.2f s\n', cfg.mcu.sampleRateHz, size(commands,1)/cfg.mcu.sampleRateHz);
 fprintf('Acquiring...\n');
 commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, commands);
-hardwareRun = acquireRun(cfg, protocol, commands, "output sanity staircase");
-acquisition.RunValidator.validate_acquisition(hardwareRun, commands, protocol, cfg.mcu.sampleRateHz, "output sanity staircase");
+hardwareRun = acquireRun(cfg, protocol, commands, "output sanity");
+acquisition.RunValidator.validate_acquisition(hardwareRun, commands, protocol, cfg.mcu.sampleRateHz, "output sanity");
 fprintf('Acquisition complete.\n');
 channelResults = cell(1, channelCount);
 groupedFigures = containers.Map('KeyType', 'char', 'ValueType', 'any');
@@ -228,33 +219,13 @@ for channel = 1:channelCount
     previousFigures = findall(groot, 'Type', 'figure');
     figureCleanup = onCleanup(@() organize_new_figures(previousFigures, options.Label, ...
         string(cfg.outputs(outputIndices(channel)).name), groupedFigures, channel, channelCount));
-    channelResults{channel} = analyses{channel}.analyze(rawRun, deltaPolicy);
+    channelCfg = channel_config(cfg, outputIndices, options.ActuatorIndices, channel);
+    acquisition.RunValidator.validate_output_sanity(rawRun, "output sanity", channelCfg,1);
+    channelResults{channel} = policy.Analyze(channelCfg,rawRun);
     clear figureCleanup;
 end
 results = [channelResults{:}];
-fprintf('\n===================================================\n');
-fprintf('    OUTPUT SANITY RESULTS\n');
-fprintf('===================================================\n');
-rowNames = {'Status', 'Finite samples', 'Signal not stuck', 'Plausible sample delta', ...
-    'Follows input', 'Gain', 'R squared', 'Steady noise band / response', 'Minimum steady coverage'};
-comparison = strings(numel(rowNames), channelCount);
-for channel = 1:channelCount
-    result = results(channel);
-    checks = result.Checks;
-    metrics = result.Metrics;
-    comparison(:, channel) = [string(reporting.StatusText.pass_fail(result.Passed)); ...
-        compose('%d/%d', metrics.FiniteOutputCount, metrics.OutputSampleCount); ...
-        string(reporting.StatusText.pass_fail(checks.SignalNotStuck)); ...
-        string(reporting.StatusText.pass_fail(checks.DeltaPlausible)); ...
-        string(reporting.StatusText.pass_fail(checks.ProportionalResponse)); ...
-        compose('%.4g %s/%s', metrics.Gain, string(cfg.outputs(outputIndices(channel)).units), ...
-            string(cfg.actuators(options.ActuatorIndices(channel)).units)); ...
-        compose('%.3f', metrics.ResponseRSquared); ...
-        compose('%.2f%%', 100 * metrics.SteadyNoiseBandRatio); ...
-        compose('%.2f%%', 100 * metrics.MinimumSteadyThreeSigmaCoverage)];
-end
-disp(array2table(comparison, 'RowNames', rowNames, ...
-    'VariableNames', cellstr(string({cfg.outputs(outputIndices).name}))));
+policy.Report(cfg, outputIndices, options.ActuatorIndices, results);
 failedChannel = find(~[results.Passed], 1);
 if ~isempty(failedChannel)
     error('OutputSanity:ChecksFailed', '%s: %s -> %s (actuator %d, output %d): Output sanity failed. See comparison above.', ...
@@ -355,10 +326,10 @@ plans=cell(1,channelCount);
 for channel=1:channelCount
     channelCfg=channel_config(cfg,outputIndices,options.ActuatorIndices,channel);
     channelProtocol=acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators,channelCfg.outputs);
-    condition=rangePolicy.stop_condition(channelCfg);
+    condition=rangePolicy.Policy.stop_condition(channelCfg);
     assert(~condition.Enabled,'OutputRange:StopConditionUnsupported', ...
-        'Measured-settled output range requires a policy without an output-triggered stop.');
-    analyses{channel}=OutputRangeAnalysis(rangePolicy,channelCfg,channelProtocol,dynamics,noiseProfiles(channel),sanity(channel));
+        'Continuous output-range validation requires a policy without an output-triggered stop.');
+    analyses{channel}=rangePolicy.Analysis(rangePolicy.Policy,channelCfg,channelProtocol,dynamics,noiseProfiles(channel),sanity(channel));
     plans{channel}=analyses{channel}.plan();
 end
 levelCount=cellfun(@(plan)numel(plan.InputLevels),plans);
@@ -381,12 +352,12 @@ failureDescription="";
 fprintf('\nAdaptive continuous output range: %d levels; maximum observed hold %.3f s.\n', ...
     levelCount(1),holdBudget/cfg.mcu.sampleRateHz);
 raw=readInteractive(cfg.mcu,protocol,current,maximum,lead,@command,@observe,@command, ...
-    'measured-settled output range staircase',@(~,~) [],CloseOnStop=true);
+    'output range validation',@(~,~) [],CloseOnStop=true);
 retainRun(raw);
 acquisition.RunValidator.validate_acquisition(raw,raw.requestedInput,protocol,cfg.mcu.sampleRateHz, ...
-    'measured-settled output range staircase');
-assert(~timedOut,'OutputRange:SettlingTimeout','%s',failureDescription);
-assert(completed,'OutputRange:Incomplete','Acquisition ended before every command hold passed measured settling checks.');
+    'output range validation');
+assert(~timedOut,'OutputRange:HoldTimeout','%s',failureDescription);
+assert(completed,'OutputRange:Incomplete','Acquisition ended before every command hold passed its policy checks.');
 channelResults=cell(1,channelCount);
 groupedFigures=containers.Map('KeyType','char','ValueType','any');
 for channel=1:channelCount
@@ -420,26 +391,26 @@ results=[channelResults{:}];
         transition=find(any(diff(double(run.u(:,options.ActuatorIndices)),1,1)~=0,2),1,'last');
         first=1;
         if ~isempty(transition), first=transition+1; end
-        settled=true;
+        holdsPassed=true;
         for selected=1:channelCount
             values=double(run.y(first:n,outputIndices(selected)));
             % Evaluate no later than the observed hold budget, even if a TCP
             % batch includes samples beyond its deadline.
             values=values(1:min(numel(values),plans{selected}.MaximumHoldSampleCount));
             check=analyses{selected}.assess_hold(values);
-            settled=settled && check.Passed;
+            holdsPassed=holdsPassed && check.Passed;
             if check.TimedOut
                 timedOut=true;
-                failureDescription=sprintf('%s at %.4g %s did not settle within the %.3f s recorded sanity hold.', ...
+                failureDescription=sprintf('%s at %.4g %s did not pass %s within the %.3f s planned hold.', ...
                     cfg.outputs(outputIndices(selected)).name,current(options.ActuatorIndices(selected)), ...
-                    cfg.actuators(options.ActuatorIndices(selected)).units, ...
+                    cfg.actuators(options.ActuatorIndices(selected)).units,plans{selected}.HoldDescription, ...
                     plans{selected}.MaximumHoldSampleCount/cfg.mcu.sampleRateHz);
                 stop=true;
                 return
             end
         end
-        if ~settled, return; end
-        fprintf('Output range level %d/%d settled after %.3f s.\n',level,levelCount(1),(n-first+1)/cfg.mcu.sampleRateHz);
+        if ~holdsPassed, return; end
+        fprintf('Output range level %d/%d passed its hold checks after %.3f s.\n',level,levelCount(1),(n-first+1)/cfg.mcu.sampleRateHz);
         if level==levelCount(1)
             completed=true;
             stop=true;
@@ -495,6 +466,6 @@ end
 function result = run_system_dynamics(cfg, protocol, acquireRun,inputPolicy,fitter)
 planner = SystemDynamicsPlanner(inputPolicy, cfg, protocol);
 acquirer = SystemDynamicsAcquisition(cfg, protocol, acquireRun);
-analysis = SystemDynamicsAnalysis(cfg,@(dataset) fitter.run(dataset));
+analysis = SystemDynamicsAnalysis(cfg,@(dataset) fitter(cfg,dataset));
 result = analysis.run_candidate(planner.run(), acquirer);
 end

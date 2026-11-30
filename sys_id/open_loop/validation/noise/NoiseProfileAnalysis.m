@@ -70,6 +70,20 @@ classdef NoiseProfileAnalysis
     end
 
     methods (Static)
+        function policy = validation_policy(noisePolicy)
+        policy = struct('Plan', @(cfg,protocol,dynamics,readRun) ...
+            NoiseProfileAnalysis(noisePolicy,cfg,protocol,dynamics,readRun).plan(), ...
+            'Run', @(cfg,protocol,dynamics,readRun) ...
+            NoiseProfileAnalysis(noisePolicy,cfg,protocol,dynamics,readRun).run(), ...
+            'Report', @NoiseProfileAnalysis.report_validation);
+        end
+
+        function report_validation(cfg, result, dynamics)
+        labels = compose("Command %.4g %s", result.Spectrum.InputLevels, string(cfg.actuators.units));
+        reporting.NoiseProfileReport.plot_dynamics_band(result.Spectrum,labels, ...
+            vertcat(result.SegmentStats.Residual),dynamics,result,string(cfg.outputs.units));
+        end
+
         function result = assess_signal(cfg, output, stats, spectrum)
         settings = NoiseProfileAnalysis.build_quality_settings(cfg);
         metrics = NoiseProfileAnalysis.calculate_metrics( ...
@@ -86,29 +100,8 @@ classdef NoiseProfileAnalysis
             return
         end
 
-        failedCriteria = strings(0, 1);
-        if ismember('SteadyStateEstablished', fieldnames(noiseProfile.Checks)) && ...
-                ~noiseProfile.Checks.SteadyStateEstablished
-            failedCriteria(end + 1) = "consecutive windows did not establish steady state";
-        end
-        if ismember('DynamicNoiseClean', fieldnames(noiseProfile.Checks)) && ...
-                ~noiseProfile.Checks.DynamicNoiseClean
-            failedCriteria(end + 1) = "dynamic noise trials exceed the response-variation limit";
-        end
-        if ~noiseProfile.Checks.OutputFinite
-            failedCriteria(end + 1) = "output contains non-finite samples";
-        end
-        if ~noiseProfile.Checks.ResponseSpanUsable
-            failedCriteria(end + 1) = "response span is too small relative to noise";
-        end
-        if ~noiseProfile.Checks.NoiseAmplitudeClean
-            failedCriteria(end + 1) = "P95 RMS noise exceeds its response-span limit";
-        end
-        if ~noiseProfile.Checks.SpectralBandResolved
-            failedCriteria(end + 1) = "plant bandwidth is unresolved by the noise-profile spectrum";
-        elseif ~noiseProfile.Checks.InBandNoiseClean
-            failedCriteria(end + 1) = "in-band RMS noise exceeds its response-span limit";
-        end
+        criteria = string(fieldnames(noiseProfile.Checks));
+        failedCriteria = criteria(structfun(@(passed) ~passed,noiseProfile.Checks));
         error("NoiseProfile:SignalNotClean", ...
             "Noise profile failed: %s. Review the measured signal and filter design before continuing.", ...
             char(strjoin(failedCriteria, ", ")));

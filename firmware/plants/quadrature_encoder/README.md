@@ -6,7 +6,7 @@ Set the encoder pins and Wi-Fi endpoint in `config.json`, add Wi-Fi credentials 
 firmware/plants/quadrature_encoder/upload.sh
 ```
 
-The decoder uses both channels to determine direction and counts only rising edges on channel A. This matches the DC motor encoder convention of 102 counts per revolution. The firmware streams one signed count per line over TCP at the configured sample rate. GPIO 34 and 35 do not provide internal pull-ups on the ESP32, so use external pull-ups with these default pins.
+The decoder uses both channels to determine direction and counts only rising edges on channel A. Both DC motor plants use this encoder convention: 102 counts per revolution. The firmware streams one signed count per line over TCP at the configured sample rate. GPIO 34 and 35 do not provide internal pull-ups on the ESP32, so use external pull-ups with these default pins.
 
 Read the count stream from a terminal with:
 

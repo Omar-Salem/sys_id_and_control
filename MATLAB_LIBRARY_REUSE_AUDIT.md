@@ -92,7 +92,7 @@ Scope: a fresh inventory of the current 177 repository MATLAB files, emphasizing
 
 ### A. Torque regression standard error — resolved with lscov
 
-Location: `sys_id/plants/dc_motor/open_loop/classes/TorqueExperiment.m:396–411`, `fit_velocity_slope`.
+Location: `sys_id/plants/dc_motor_velocity/open_loop/classes/TorqueExperiment.m:396–411`, `fit_velocity_slope`.
 
 The slope is already estimated by native `polyfit`, but its standard error is rebuilt from `std(residual,0)/sqrt(sum(centeredTime.^2))`. `std(residual,0)` uses n−1 normalization, whereas ordinary regression with an estimated slope and intercept uses residual mean square SSE/(n−2). Consequently the reported slope error is too small by approximately sqrt((n−2)/(n−1)). The residual standard deviation itself can remain a descriptive statistic; using it as the regression error estimate is the problem.
 
@@ -137,7 +137,7 @@ Reference: [freqz CTF syntax](https://www.mathworks.com/help/signal/ref/freqz.ht
 
 ### D. Fixed-intercept torque regression — resolved with native backslash
 
-Location: `sys_id/plants/dc_motor/open_loop/classes/TorqueCharacterizationAnalysis.m:129–136`.
+Location: `sys_id/plants/dc_motor_velocity/open_loop/classes/TorqueCharacterizationAnalysis.m:129–136`.
 
 The slope is computed from a manual sum of cross-products divided by a sum of squares. Use native least squares:
 

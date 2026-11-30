@@ -5,7 +5,7 @@ classdef TwoToneInput
             min(max(.25, .70*bandwidthHz), .35*sampleRateHz)];
         end
 
-        function activeInput = bounded(cfg, tSeconds, systemDynamics, sampleRateHz, inputLower, inputUpper)
+        function activeInput = bounded(cfg, tSeconds, frequencyReferenceHz, sampleRateHz, inputLower, inputUpper)
         if inputUpper <= inputLower
             error("Signals:InvalidCommandRange", ...
                 "Two-tone input upper limit must exceed the lower limit.");
@@ -13,7 +13,7 @@ classdef TwoToneInput
 
         inputCenter = 0.5 * (inputLower + inputUpper);
         inputAmplitude = 0.5 * (inputUpper - inputLower);
-        frequencies = signals.TwoToneInput.frequencies(systemDynamics.BandwidthHz, sampleRateHz);
+        frequencies = signals.TwoToneInput.frequencies(frequencyReferenceHz, sampleRateHz);
         firstFrequencyHz = frequencies(1);
         secondFrequencyHz = frequencies(2);
         shape = 0.65 * sin(2 * pi * firstFrequencyHz * tSeconds) + ...

@@ -49,8 +49,8 @@ Follow these steps once, then use the guide for the plant you want to run.
 
 6. **Choose a plant workflow.** Follow its guide from the repository root:
 
-   - **DC motor:** the [DC motor guide](sys_id/plants/dc_motor/README.md) covers validation, identification, controller generation, firmware upload, and the velocity reference UI.
-   - **DC motor estimator comparison:** run [run_dc_motor_velocity_comparison.m](sys_id/plants/dc_motor/open_loop/scripts/run_dc_motor_velocity_comparison.m) in MATLAB. It tests T, M, and Hybrid sequentially, prompting you to upload each estimator variant of the DC motor open-loop firmware and close the serial monitor before acquisition.
+   - **DC motor velocity:** the [DC motor velocity guide](sys_id/plants/dc_motor_velocity/README.md) covers validation, identification, controller generation, firmware upload, and the velocity reference UI.
+   - **DC motor position:** the [position guide](sys_id/plants/dc_motor_position/README.md) covers validation, unwrapped startup-relative angle, pulse identification, position firmware and the angle reference client.
    - **Aeropendulum:** the [aeropendulum guide](sys_id/plants/aeropendulum/README.md) covers validation, nonlinear identification, and control workflows.
    - **Self-balancing motors:** the [self-balancing guide](sys_id/plants/self_balancing/README.md) covers simultaneous motor validation. Use [run_self_balancing_validation_sequence.m](sys_id/plants/self_balancing/open_loop/scripts/run_self_balancing_validation_sequence.m) to complete one motor's validation before starting the other, with the inactive motor held at zero.
    - **Thrust stand:** the [thrust stand guide](sys_id/plants/thrust_stand/README.md) covers MATLAB prompted thrust readings and static map fitting.
@@ -77,21 +77,28 @@ policies derive these decisions from their existing measured dynamics.
 Linear identification injects its plant policy into `LinearModelFitter`, including
 the three family estimators and model-structure assessment. Selection and controller
 robustness use that assessment; closed-loop stability and robustness requirements
-remain mandatory. A position policy must supply bounded motion experiments and
-estimators that retain its declared integrators. Changing the configured output
-from speed to angle alone is insufficient. No motor-position hardware policy or
-position experiment capture is provided by this change. The separate commissioning
-checks for steady noise, repeatability, and output range remain settling-response
-checks; they are not position-plant qualification.
+remain mandatory. `dc_motor_position` supplies reversing pulse experiments and
+estimators that retain one position integrator. Changing the configured output
+from speed to angle alone is insufficient. Position hardware captures are still
+required to validate that plant.
+
+Each motor plant has a validation entry script using `run_plant_validation`.
+Policies supply sanity planning/analysis/reporting, probe fitting, sampling
+references, noise qualification, repeatability timing and output-range hold
+criteria. The runner owns acquisition, channel projection, capture retention,
+failure handling and figure grouping. Settling-response policies retain their
+steady-window checks; the position policy qualifies finite motion, motor-off
+noise, startup-relative trajectory repeatability and observed excursion without
+requiring position settling or claiming finite position limits.
 
 ## Recorded hardware regression tests
 
 Run `setup_sys_id_paths`, then `runtests('tests','IncludeSubfolders',true)`.
-Tests load the tracked DC motor experiments from
-`sys_id/plants/dc_motor/data/dc_motor_validation.mat` and
-`sys_id/plants/dc_motor/data/dc_motor_open_loop.mat`. They replay unchanged measured
+Tests load the tracked DC motor velocity experiments from
+`sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_validation.mat` and
+`sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_open_loop.mat`. They replay unchanged measured
 samples through validation, model evaluation, selection and controller readiness.
 These replays do not acquire new hardware data or validate a different plant.
-The two DC motor entry scripts save their real experiment results automatically.
+The velocity and position entry scripts save their real experiment results automatically.
 No fabricated responses, sensor records or synthetic fixtures are used. Tests for
 other plants require their own recorded experiments before they can be restored.

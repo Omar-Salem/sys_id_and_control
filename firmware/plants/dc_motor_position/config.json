@@ -1,0 +1,24 @@
+{
+  "extends": "../dc_motor_velocity/config.json",
+  "mcu": {
+    "plantIdentity": "dc_motor_position",
+    "host": "dc-motor-position.local"
+  },
+  "outputs": [
+    {
+      "name": "filteredAngleRadians",
+      "units": "rad",
+      "signalType": "direct",
+      "signalRole": "operational",
+      "encoder": {
+        "countsPerRevolution": 102
+      }
+    },
+    {
+      "name": "rawAngleRadians",
+      "units": "rad",
+      "signalType": "direct",
+      "signalRole": "diagnostic"
+    }
+  ]
+}

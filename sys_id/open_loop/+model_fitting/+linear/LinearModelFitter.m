@@ -309,7 +309,7 @@ classdef LinearModelFitter
             residualDiagnostics = model_fitting.ModelFitMetrics.unavailable_residual_diagnostics( ...
                 exception.message);
         end
-        complexity = model_fitting.ModelFitMetrics.model_complexity(candidateModel);
+        complexity = obj.Policy.model_complexity(candidateModel);
 
         candidateRows(end).model = candidateModel;
         candidateRows(end).ValidationFitPercentByExperiment = ...
@@ -347,8 +347,7 @@ classdef LinearModelFitter
             complexity.MinrealRemovedStateCount;
         candidateRows(end).StabilityMargin = complexity.StabilityMargin;
         candidateRows(end).StabilityMarginUnits = complexity.StabilityMarginUnits;
-        candidateRows(end).BIC = model_fitting.ModelFitMetrics.information_criterion( ...
-            candidateModel, "BIC");
+        candidateRows(end).BIC = obj.Policy.training_bic(candidateModel);
         end
 
         function print_model_summary(~, summaryTitle, candidate)

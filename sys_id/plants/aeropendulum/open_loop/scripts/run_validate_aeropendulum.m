@@ -98,7 +98,7 @@ try
 
     %% Stage 2: sample-rate checks use the fitted step dynamics.
     currentStage = "SampleRateAudit";
-    audit = SampleRateAudit(cfg, aeropendulumValidation.SystemDynamics);
+    audit = SampleRateAudit(cfg, SampleRateAudit.settling_references(aeropendulumValidation.SystemDynamics));
     aeropendulumValidation.SampleRateAudit = audit.run();
 
     %% Stage 3: resolve free-rig noise.
@@ -198,7 +198,7 @@ try
         runCfg, runProtocol, commands, runName, repeatabilityCaptures, ...
         readFromRest);
     repeatabilityAnalysis = RepeatabilityAnalysis(repeatabilityPolicy, cfg, protocol, ...
-        aeropendulumValidation.SystemDynamics, readRepeat);
+        RepeatabilityAnalysis.settling_timing(aeropendulumValidation.SystemDynamics), readRepeat);
     aeropendulumValidation.Repeatability = repeatabilityAnalysis.run( ...
         ResultObserver=@(result) save_repeatability_result(plantRoot, cfg, result));
     rawRuns.Repeatability = repeatabilityCaptures('RawRuns');

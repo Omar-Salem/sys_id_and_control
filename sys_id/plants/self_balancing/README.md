@@ -14,11 +14,11 @@ Validation noise and spike thresholds are in this plant's MATLAB `config.json`.
 
 The script drives both motors simultaneously, using each motor's configured
 command range and shared experiment timing. It uses `run_plant_validation`
-from `sys_id/plants/dc_motor/open_loop/functions/` for output sanity, dynamics,
+from `sys_id/plants/dc_motor_velocity/open_loop/functions/` for output sanity, dynamics,
 sample-rate audit, noise, repeatability and output range. Each wheel is analyzed
 independently from the same acquisitions. Both encoder channels are recorded.
 
-Velocity sampling follows the DC motor firmware: the configured nominal sample
+Velocity sampling follows the DC motor velocity firmware: the configured nominal sample
 interval feeds each estimator, and each motor has a separate instance of the
 shared measurement filter. With no generated filter, the filtered channel passes
 through unchanged. The five output columns are:
@@ -55,5 +55,5 @@ measurement. Set the flag to `1`, rebuild, and flash to restore pitch sensing.
 The two-input, three-output wire format stays the same in either mode.
 
 Self-balancing regression tests require recorded measurements from both motors.
-The current repository replay suite uses recorded single DC motor experiments;
+The current repository replay suite uses recorded single DC motor velocity experiments;
 it does not establish self-balancing two-motor validation coverage.

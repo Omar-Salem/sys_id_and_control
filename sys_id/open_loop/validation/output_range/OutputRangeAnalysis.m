@@ -10,6 +10,17 @@ classdef OutputRangeAnalysis
         SystemDynamics
         NoiseProfile
     end
+    methods (Static)
+        function policy = validation_policy(rangePolicy)
+        policy = struct('Policy',rangePolicy,'Analysis',@OutputRangeAnalysis.for_validation);
+        end
+
+        function analysis = for_validation(policy,cfg,protocol,dynamics,noise,sanity)
+        shared = struct('SettlingTime',max([dynamics.SettlingTime]));
+        analysis = OutputRangeAnalysis(policy,cfg,protocol,shared,noise,sanity);
+        end
+    end
+
     methods
         function obj = OutputRangeAnalysis(policy,cfg,protocol,systemDynamics,noiseProfile,outputSanity)
         obj.Policy=policy;
@@ -33,7 +44,7 @@ classdef OutputRangeAnalysis
             'Recorded sanity holds must cover fitted settling and both observation windows.');
         tolerance=max(obj.NoiseProfile.Metrics.NoiseBand, ...
             eps(max(1,obj.NoiseProfile.Metrics.ResponseSpan)));
-        plan=struct('InputLevels',levels,'SettlingSampleCount',settling, ...
+        plan=struct('InputLevels',levels,'HoldDescription',"measured settling",'SettlingSampleCount',settling, ...
             'MinimumHoldSampleCount',minimumHold,'MaximumHoldSampleCount',maximumHold, ...
             'WindowSampleCount',window,'Tolerance',tolerance);
         end

@@ -325,7 +325,7 @@
                         </File>
                     </File>
                 </File>
-                <File Location="dc_motor">
+                <File Location="dc_motor_velocity">
                     <Info/>
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
@@ -342,7 +342,7 @@
                                 </Category>
                             </Info>
                         </File>
-                        <File Location="DcMotorReferenceUi.m">
+                        <File Location="DcMotorVelocityReferenceUi.m">
                             <Info>
                                 <Category UUID="FileClassCategory">
                                     <Label UUID="design"/>
@@ -611,7 +611,7 @@
                         <Info/>
                     </File>
                 </File>
-                <File Location="dc_motor">
+                <File Location="dc_motor_velocity">
                     <Info/>
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
@@ -619,7 +619,7 @@
                     <File Location="config.json">
                         <Info/>
                     </File>
-                    <File Location="dc_motor_closed_loop">
+                    <File Location="dc_motor_velocity_closed_loop">
                         <Info/>
                         <DIR_SIGNIFIER Location="1">
                             <Info/>
@@ -646,28 +646,28 @@
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="VelocityController.cpp">
+                            <File Location="MotorController.cpp">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="VelocityController.h">
+                            <File Location="MotorController.h">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="VelocityStreamServer.cpp">
+                            <File Location="MotorStreamServer.cpp">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="VelocityStreamServer.h">
+                            <File Location="MotorStreamServer.h">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
@@ -686,7 +686,7 @@
                             <Info/>
                         </File>
                     </File>
-                    <File Location="dc_motor_common">
+                    <File Location="dc_motor_velocity_common">
                         <Info/>
                         <DIR_SIGNIFIER Location="1">
                             <Info/>
@@ -725,10 +725,10 @@
                             </File>
                         </File>
                     </File>
-                    <File Location="dc_motor_deadzone_parameters.example.txt">
+                    <File Location="dc_motor_velocity_deadzone_parameters.example.txt">
                         <Info/>
                     </File>
-                    <File Location="dc_motor_open_loop">
+                    <File Location="dc_motor_velocity_open_loop">
                         <Info/>
                         <DIR_SIGNIFIER Location="1">
                             <Info/>
@@ -777,7 +777,7 @@
                             <Info/>
                         </File>
                     </File>
-                    <File Location="load_dc_motor_deadzone_parameters.py">
+                    <File Location="load_dc_motor_velocity_deadzone_parameters.py">
                         <Info/>
                     </File>
                     <File Location="platformio_config.py">
@@ -1604,7 +1604,7 @@
                         </File>
                     </File>
                 </File>
-                <File Location="dc_motor">
+                <File Location="dc_motor_velocity">
                     <Info/>
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
@@ -1625,28 +1625,28 @@
                             <DIR_SIGNIFIER Location="1">
                                 <Info/>
                             </DIR_SIGNIFIER>
-                            <File Location="DcMotorDeadzonePolicy.m">
+                            <File Location="DcMotorVelocityDeadzonePolicy.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="DcMotorIdentificationPolicy.m">
+                            <File Location="DcMotorVelocityIdentificationPolicy.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="DcMotorSystemDynamicsInputPolicy.m">
+                            <File Location="DcMotorVelocitySystemDynamicsInputPolicy.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="DcMotorTorqueRigDeadzonePolicy.m">
+                            <File Location="DcMotorVelocityTorqueRigDeadzonePolicy.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
@@ -1673,21 +1673,21 @@
                             <DIR_SIGNIFIER Location="1">
                                 <Info/>
                             </DIR_SIGNIFIER>
-                            <File Location="run_dc_motor_open_loop.m">
+                            <File Location="run_dc_motor_velocity_open_loop.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="run_dc_motor_ramp.m">
+                            <File Location="run_dc_motor_velocity_ramp.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
                                     </Category>
                                 </Info>
                             </File>
-                            <File Location="run_dc_motor_validation.m">
+                            <File Location="run_dc_motor_velocity_validation.m">
                                 <Info>
                                     <Category UUID="FileClassCategory">
                                         <Label UUID="design"/>
@@ -2250,12 +2250,12 @@
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
                     </DIR_SIGNIFIER>
-                    <File Location="dc_motor">
+                    <File Location="dc_motor_velocity">
                         <Info/>
                         <DIR_SIGNIFIER Location="1">
                             <Info/>
                         </DIR_SIGNIFIER>
-                        <File Location="DcMotorReplayTest.m">
+                        <File Location="DcMotorVelocityReplayTest.m">
                             <Info>
                                 <Category UUID="FileClassCategory">
                                     <Label UUID="test"/>
@@ -2269,7 +2269,7 @@
                                 </Category>
                             </Info>
                         </File>
-                        <File Location="DcMotorReferenceUiTest.m">
+                        <File Location="DcMotorVelocityReferenceUiTest.m">
                             <Info>
                                 <Category UUID="FileClassCategory">
                                     <Label UUID="test"/>
@@ -2375,19 +2375,19 @@
             <Info Ref="sys_id/plants/aeropendulum/open_loop/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="685b59e2-2f30-4985-b38b-eb4870353749">
-            <Info Ref="sys_id/plants/dc_motor" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor_velocity" Type="Relative"/>
         </Reference>
         <Reference Location="e8ae7fb2-373a-5b10-b0ca-61e2f7ba5272">
-            <Info Ref="sys_id/plants/dc_motor/open_loop" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor_velocity/open_loop" Type="Relative"/>
         </Reference>
         <Reference Location="5e5ddb1a-1f3e-40b5-bfa0-af9dbbaf44d6">
-            <Info Ref="sys_id/plants/dc_motor/open_loop/classes" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor_velocity/open_loop/classes" Type="Relative"/>
         </Reference>
         <Reference Location="b96dc0da-8c9c-4f70-979e-7609c54a437e">
-            <Info Ref="sys_id/plants/dc_motor/open_loop/functions" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor_velocity/open_loop/functions" Type="Relative"/>
         </Reference>
         <Reference Location="a1d1f89b-8290-4864-ae1a-70a1c9abb171">
-            <Info Ref="sys_id/plants/dc_motor/open_loop/scripts" Type="Relative"/>
+            <Info Ref="sys_id/plants/dc_motor_velocity/open_loop/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="111f283a-8fbe-596b-b302-9b24bff78d86">
             <Info Ref="sys_id/plants/quadrature_encoder" Type="Relative"/>
@@ -2423,7 +2423,7 @@
             <Info Ref="control/plants/aeropendulum/scripts" Type="Relative"/>
         </Reference>
         <Reference Location="85e17f19-7984-438e-b552-ff34fe0a3b8c">
-            <Info Ref="control/plants/dc_motor/scripts" Type="Relative"/>
+            <Info Ref="control/plants/dc_motor_velocity/scripts" Type="Relative"/>
         </Reference>
     </ProjectPath>
     <EntryPoints Location="Root">

@@ -1,6 +1,6 @@
 # Quadrature encoder counter
 
-Complete the [shared project setup](../../../README.md) first. The firmware counts one rising edge per channel A pulse, so configure `encoder.countsPerRevolution` to the same 1× count convention used by the DC motor.
+Complete the [shared project setup](../../../README.md) first. The firmware counts one rising edge per channel A pulse, so configure `encoder.countsPerRevolution` to the same 1× count convention used by both DC motor plants.
 
 Upload the ESP32 firmware over USB:
 
