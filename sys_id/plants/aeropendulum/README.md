@@ -117,9 +117,12 @@ reuse one baseline throughout their respective sessions; results retain it.
    dynamic noise headroom. Reduced RMS does not demonstrate correction of bias,
    aliasing or performance outside the captured operating conditions.
 5. Repeatability: after noise profiling and filter validation pass, the shared
-   `RepeatabilityAnalysis` acquires five fresh 5-second bounded two-tone runs
-   across the same measured envelope. It enforces its 5% limits on robust scatter
-   and the worst trial's P95 deviation immediately. Its captures are never
+   `RepeatabilityAnalysis` acquires five fresh identification chirp runs across
+   the measured operating envelope, using identification's duration, motor-off
+   baseline and powered preparation. Each run must match the mean of the other
+   runs at the configured minimum validation fit, using the shared normalized-error
+   check. It also enforces its 5% limits on robust scatter and the worst trial's
+   P95 deviation immediately. Its captures are never
    inputs to filter design. Diagnostics report starting conditions, command
    mismatches, cadence, peak deviations and descriptive lag/gain/offset fits;
    these fits never alter acceptance. Results are saved before the gate to
@@ -562,9 +565,12 @@ uses the measured step displacement and checks that the fitted gain has the same
 
 Equilibrium discovery owns its independent discovery timing settings.
 
-Aeropendulum uses `AeropendulumRepeatabilityPolicy` with the calibrated powered
-floor, accepted step ceiling and motor-off reset. DC motor velocity retains the shared
-`TwoToneRepeatabilityPolicy` with its configured full input range and zero reset.
+Aeropendulum and DC motor velocity reuse their identification policies for
+repeatability chirps, operating bounds and preparation. Both use the shared
+leave-one-run-out fit qualification. Aeropendulum's independent dynamic noise
+captures retain bounded two-tone excitation for filter design. Standalone
+calibration checks without an identification model retain their explicit two-tone,
+response-span qualification.
 
 Rest verification uses plant-local `AeropendulumBaselineGuard`. The plant supplies the
 allowed filtered-output span in native units and the wait budget.

@@ -8,6 +8,20 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
         RequestedAnglesDegrees
     end
     methods
+        function command = reset_command(~,cfg)
+        command = signals.ActuatorInput.lower_limit(cfg.actuators);
+        end
+
+        function [input,baselineCount,preparationCount] = preparation_input(obj,cfg,timing)
+        fs = cfg.mcu.sampleRateHz;
+        baselineCount = ceil(obj.MotorOffBaselineSeconds*fs);
+        preparationCount = max(1,ceil(timing.RecoverySeconds*fs));
+        bounds = obj.operating_envelope_limits(cfg,timing);
+        input = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
+            [repmat(obj.reset_command(cfg),baselineCount,1); ...
+             repmat(mean(bounds),preparationCount,1)]);
+        end
+
         function obj = AeropendulumIdentificationPolicy(equilibriumMap,maximumExcursionDegrees)
         arguments
             equilibriumMap struct
@@ -47,7 +61,8 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
             'Identification:MapCommandRange','Mapped targets must span distinct commands within configured ESC limits.');
         bounds = double(signals.ActuatorInput.cast_actuator_input_values( ...
             cfg.actuators,[obj.CommandsUs(1);obj.CommandsUs(end)])).';
-        assert(bounds(1)<bounds(2),'Identification:MapCommandRange','Mapped command span collapses after quantization.');
+        assert(bounds(1)>configured(1) && bounds(1)<bounds(2), ...
+            'Identification:MapCommandRange','Mapped powered commands must span distinct levels above motor-off after quantization.');
         end
 
         function bounds = extrapolation_envelope_limits(obj,cfg,dynamics)
@@ -57,22 +72,18 @@ classdef AeropendulumIdentificationPolicy < IdentificationPolicy
 
         function profile = prepare_profile(obj,profile,cfg,dynamics)
         fs = cfg.mcu.sampleRateHz;
-        baselineCount = ceil(obj.MotorOffBaselineSeconds*fs);
-        validateattributes(baselineCount,{'numeric'},{'scalar','integer','positive'});
-        preparationCount = max(1,ceil(dynamics.SettlingTime*fs));
+        [preparation,baselineCount,preparationCount] = obj.preparation_input( ...
+            cfg,RepeatabilityAnalysis.settling_timing(dynamics));
         bounds = obj.operating_envelope_limits(cfg,dynamics);
         training=profile.DataSets(1).InputCommands;
         runCount=numel(training);
         lowerAngle = min(obj.AnglesDegrees);upperAngle = max(obj.AnglesDegrees);
-        initialCommand = mean(bounds);
-        motorOff = signals.ActuatorInput.lower_limit(cfg.actuators);
         for dataset = 1:numel(profile.DataSets)
             inputs = profile.DataSets(dataset).InputCommands;
             for run = 1:numel(inputs)
                 excitation = inputs{run};
                 inputs{run} = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
-                    [repmat(motorOff,baselineCount,1); ...
-                    repmat(initialCommand,preparationCount,1);excitation]);
+                    [preparation;excitation]);
             end
             profile.DataSets(dataset).InputCommands = inputs;
         end

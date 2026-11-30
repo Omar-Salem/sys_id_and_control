@@ -110,6 +110,11 @@ motor and electrical validation with the existing policies.
 `AeropendulumValidationWorkflow` preserves protected ringdowns and dynamics before
 its sanity staircase, adaptive and dynamic noise qualification, filter design and
 independent repeatability. Its output coverage reuses the qualified sanity map.
+Plants with an identification workflow reuse its chirp, duration and operating
+bounds for repeatability and apply the configured model-fit baseline to
+leave-one-run-out response predictions. Plant policies retain physical preparation,
+balanced commands and measurement coordinates. Calibration-only motor and ESC
+checks retain their explicit two-tone response-span qualification.
 A generated filter returns `Status="RequiresFirmwareValidation"` with `Passed=false`;
 identification stays blocked until deployment and fresh successful validation.
 

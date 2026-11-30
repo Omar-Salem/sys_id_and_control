@@ -58,5 +58,13 @@
   {
     "Path": "transport/recovery_queue_exhaustion_transport.mat",
     "Sha256": "7d21a7c8b5007e3e8f162767cf285c63ed8dc790d32c3f6c110a4bc5a161719d"
+  },
+  {
+    "Path": "interactive/dc_motor_position_rejected_identification.mat",
+    "Sha256": "8ef2613156954ba5788eae2f58ff035eb438aa358a0543c17495c439224a308f"
+  },
+  {
+    "Path": "interactive/dc_motor_position_repeatability_rejection.mat",
+    "Sha256": "89cb658470c048709e80cda2f9e462fd7a74f3b8966af2b0d03d58e77f879ac0"
   }
 ]

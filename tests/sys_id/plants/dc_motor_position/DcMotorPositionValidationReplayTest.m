@@ -1,5 +1,48 @@
 classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
     methods (Test)
+        function identificationLengthReplayRejectsMeasuredDriftBeforeFitting(testCase)
+        saved = load(hardware_fixture('interactive/dc_motor_position_rejected_identification.mat'));
+        policy = DcMotorPositionPolicy(saved.systemDynamics);
+        cfg = saved.cfg;
+        protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+        analysis = RepeatabilityAnalysis(policy,cfg,protocol, ...
+            DcMotorPositionPolicy.validation_timing(saved.systemDynamics),@replay);
+        profile = policy.plan(cfg,protocol,saved.systemDynamics);
+        plan = analysis.plan();
+        testCase.verifyEqual(double(plan.InputVector),double(profile.DataSets(2).InputCommands{1}), ...
+            'Validation must exercise the exact identification chirp, duration, bounds and recovery.');
+        captured = []; calls = 0;
+        visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        testCase.verifyError(@() analysis.run(ResultObserver=@retain),'SYSID:RepeatabilityCriticalFailure');
+        testCase.verifyEqual(calls,numel(saved.identification.Validation.OutputData));
+        testCase.assertNotEmpty(captured,'Qualification failures must retain real captures and metrics.');
+        testCase.verifyFalse(captured.Qualification.Passed);
+        testCase.verifyLessThan(captured.Qualification.MinimumFitPercent, ...
+            cfg.identification.modelSelection.minimumValidationFitPercent);
+        testCase.verifyEqual(captured.Qualification.RequiredFitPercent, ...
+            cfg.identification.modelSelection.minimumValidationFitPercent);
+        testCase.verifyGreaterThan(captured.Settings.ActiveDurationSeconds,5);
+        testCase.verifyNumElements(captured.Qualification.FitPercentByExperiment,calls);
+            function raw = replay(~,~,commands,~)
+                calls = calls+1;
+                raw = saved.RawRuns.Identification{numel(saved.identification.Training.OutputData)+calls};
+                testCase.assertEqual(double(commands),double(raw.u));
+            end
+            function retain(result)
+                captured = result;
+            end
+        end
+
+        function olderShortValidationCannotAuthorizeIdentification(testCase)
+        path = hardware_fixture(fullfile('sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
+        saved = load(path,'cfg');
+        testCase.verifyError(@() require_plant_validation(saved.cfg,path,"motorValidation"), ...
+            'PlantValidation:RepeatabilityQualificationRequired');
+        end
+
         function recordedMultiRunPositionMotionHasItsOwnAcceptanceGate(testCase)
         root = fileparts(which('setup_sys_id_paths'));
         path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat'));

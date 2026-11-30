@@ -107,7 +107,43 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
             end
         end
 
-        function recordedWireExchangeRunsCompleteAdaptiveValidation(testCase)
+        function completeValidationRejectsRecordedDriftBeforeInteractiveCoverage(testCase)
+        capture = load(hardware_fixture('interactive/dc_motor_position_repeatability_rejection.mat'));
+        visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        runs = cell(0,1); acquired = 0;
+        for name = {'OutputSanity','SystemDynamics','NoiseProfile','Repeatability'}
+            runs = [runs;capture.recorded.RawRuns.(name{1})(:)]; %#ok<AGROW>
+        end
+        options = struct('ActuatorIndices',1,'Label',"DC motor position",'ThrowOnFailure',false);
+        workflow = ChannelValidationWorkflow(DcMotorPositionPolicy.validation_policy());
+        result = run_plant_validation(capture.cfg,capture.recorded.ValidatedOutputIndices,workflow, ...
+            @read_recorded_run,@deny_interactive,options);
+        testCase.verifyFalse(result.Passed);
+        testCase.verifyEqual(result.Failure.Stage,"Repeatability");
+        testCase.verifyEqual(result.Failure.Identifier,"SYSID:RepeatabilityCriticalFailure");
+        testCase.verifyEqual(result.Repeatability.OutputMatrix,capture.recorded.Repeatability.OutputMatrix);
+        testCase.verifyEqual(result.Repeatability.Qualification.FitPercentByExperiment, ...
+            capture.recorded.Repeatability.Qualification.FitPercentByExperiment);
+        testCase.verifyEqual(result.Repeatability.Qualification.RequiredFitPercent, ...
+            capture.recorded.Repeatability.Qualification.RequiredFitPercent);
+        testCase.verifyFalse(result.Repeatability.Qualification.Passed);
+        testCase.verifyEmpty(result.RawRuns.OutputRange);
+        testCase.verifyEqual(acquired,numel(runs));
+            function raw = read_recorded_run(~,~,commands,~)
+                acquired = acquired+1;
+                testCase.assertLessThanOrEqual(acquired,numel(runs));
+                raw = runs{acquired};
+                testCase.assertEqual(double(commands),double(raw.u));
+            end
+            function raw = deny_interactive(~,~,~,~,~,~,~,~,~,~,~,~) %#ok<STOUT>
+                error('Tests:UnexpectedCoverage','Failed repeatability must stop before interactive coverage.');
+            end
+        end
+
+        function recordedWireExchangeRunsCompleteAdaptiveCoverage(testCase)
         capture = testCase.Capture;
         folder = tempname; mkdir(folder);
         testCase.addTeardown(@() rmdir(folder,'s'));
@@ -115,19 +151,15 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         set(groot,'DefaultFigureVisible','off');
         testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
         testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
-        streams = 0; acquired = 0;
+        streams = 0;
         connection = [];
-        names = {'OutputSanity','SystemDynamics','NoiseProfile','Repeatability'};
-        runs = cell(0,1);
-        for name=names
-            runs = [runs;capture.recorded.RawRuns.(name{1})(:)]; %#ok<AGROW>
-        end
+        retained = [];
         workflow = ChannelValidationWorkflow(DcMotorPositionPolicy.validation_policy());
-        result = run_plant_validation(capture.cfg,capture.recorded.ValidatedOutputIndices,workflow, ...
-            @read_recorded_run,@read_recorded_stream,capture.options);
-        testCase.verifyTrue(result.Passed,result.Failure.Message);
+        io = struct('Config',capture.cfg,'OutputIndices',capture.recorded.ValidatedOutputIndices, ...
+            'Options',capture.options,'Stage',@(~) [],'ReadInteractive',@read_recorded_stream, ...
+            'ReplaceCapture',@retain);
+        result = workflow.coverage(capture.state,io);
         testCase.verifyEqual(streams,1);
-        testCase.verifyEqual(acquired,numel(runs));
         testCase.verifyEqual(result.OutputRange.Characterization,capture.fields.OutputRange.Characterization);
         testCase.verifyEqual(result.OutputRange.RawRun.t,capture.raw.t);
         testCase.verifyEqual(result.OutputRange.RawRun.y,capture.raw.y);
@@ -135,15 +167,11 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(result.OutputRange.RawRun.FirmwareIdentity,capture.raw.FirmwareIdentity);
         testCase.verifyTrue(result.OutputRange.RawRun.stoppedByCondition);
         testCase.verifyEqual(result.OutputRange.RawRun.sentCommandCount,capture.raw.sentCommandCount);
-        testCase.verifyEqual(result.RawRuns.OutputRange{1}.FirmwareIdentity,capture.raw.FirmwareIdentity);
+        testCase.verifyEqual(retained.FirmwareIdentity,capture.raw.FirmwareIdentity);
         testCase.verifyTrue(connection.Closed);
         connection.assert_consumed();
-            function raw = read_recorded_run(~,~,commands,~)
-                acquired = acquired+1;
-                testCase.assertLessThanOrEqual(acquired,numel(runs));
-                raw = runs{acquired};
-                testCase.assertEqual(double(commands),double(raw.u), ...
-                    'Do not substitute or regenerate recorded hardware commands.');
+            function retain(raw)
+                retained = raw;
             end
             function raw = read_recorded_stream(mcu,protocol,initial,maximum,lead,provide,stop,recover,name,progress,optionName,closeOnStop)
                 streams = streams+1;

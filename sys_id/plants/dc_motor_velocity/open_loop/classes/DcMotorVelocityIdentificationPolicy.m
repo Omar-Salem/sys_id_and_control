@@ -1,5 +1,9 @@
 classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
     methods
+        function command = reset_command(~,~)
+        command = 0;
+        end
+
         function assessment = assess_candidate(obj,model,~,~)
         assessment = obj.assess_model(model);
         end
@@ -79,7 +83,7 @@ classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
             'Fitter',@(~,dataset) FopdtStepResponseFitter().run(dataset),'NoiseProfile',NoiseProfileAnalysis.validation_policy(NoiseProfilePolicy()), ...
             'RepeatabilityRequired',@(~) true, ...
             'PoweredRepeatability',@(~,~,~) [], ...
-            'Repeatability',@(~,~,~) TwoToneRepeatabilityPolicy([],0,[]),'OutputRange',OutputRangeAnalysis.validation_policy(OutputRangePolicy()), ...
+            'Repeatability',@(~,~,~) DcMotorVelocityIdentificationPolicy(),'OutputRange',OutputRangeAnalysis.validation_policy(OutputRangePolicy()), ...
             'ValidateCapture',@(~,~,~) []);
         end
     end

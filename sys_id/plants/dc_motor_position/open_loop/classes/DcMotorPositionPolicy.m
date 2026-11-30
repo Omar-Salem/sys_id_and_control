@@ -48,8 +48,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         profile = IdentificationDataAcquirer.build_identification_profile(cfg, protocol, design, ...
             bounds, signals.ActuatorInput.configured_input_limits(cfg.actuators));
         % A full motion window needs both endpoints, even with fast electrical braking.
-        recoverySeconds = obj.deadzone_policy().recovery_seconds(dynamics);
-        recoveryCount = ceil(recoverySeconds / profile.SampleTimeSeconds)+1;
+        recoveryCount = round(obj.repeatability_recovery_seconds(cfg,[]) / profile.SampleTimeSeconds);
         for dataset = 1:numel(profile.DataSets)
             inputs = profile.DataSets(dataset).InputCommands;
             for run = 1:numel(inputs)
@@ -215,19 +214,28 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function description = profile_description(~)
-        description = "Balanced reversing excitation; compare filtered angles relative to each run's first active sample.";
+        description = "Identification-duration balanced chirp within identification operating bounds; filtered angles relative to each run's first active sample.";
+        end
+
+        function seconds = repeatability_duration_seconds(obj,cfg,~)
+        seconds = 2*repeatability_duration_seconds@DcMotorVelocityIdentificationPolicy( ...
+            obj,cfg,DcMotorPositionPolicy.validation_timing(obj.Dynamics));
+        end
+
+        function seconds = repeatability_recovery_seconds(obj,cfg,~)
+        recoverySeconds = obj.deadzone_policy().recovery_seconds(obj.Dynamics);
+        seconds = (ceil(recoverySeconds*cfg.mcu.sampleRateHz)+1)/cfg.mcu.sampleRateHz;
         end
 
         function command = reset_command(~,~)
         command = 0;
         end
 
-        function input = active_input(~,cfg,time,timing,sampleRateHz)
+        function input = active_input(obj,cfg,time,~,sampleRateHz)
         half = floor(numel(time)/2);
-        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
-        pulse = signals.TwoToneInput.bounded(cfg,time(1:half),timing.FrequencyReferenceHz, ...
-            sampleRateHz,limits(1),limits(2));
-        input = [pulse; zeros(mod(numel(time),2),1,'like',pulse); -flipud(pulse)];
+        pulse = active_input@DcMotorVelocityIdentificationPolicy(obj,cfg,time(1:half), ...
+            DcMotorPositionPolicy.validation_timing(obj.Dynamics),sampleRateHz);
+        input = [pulse; -flipud(pulse)];
         end
 
         function levels = build_input_levels(~,cfg)

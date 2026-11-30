@@ -147,11 +147,11 @@ classdef AeropendulumValidationWorkflow < handle
 
         coveragePolicy=AeropendulumIdentificationPolicy(state.OutputSanity.EquilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);
         validationBounds=coveragePolicy.operating_envelope_limits(cfg,state.SystemDynamics);
-        repeatabilityPolicy = AeropendulumRepeatabilityPolicy( ...
-            validationBounds(1),validationBounds(2),signals.ActuatorInput.lower_limit(cfg.actuators));
+        noiseExcitation = TwoToneRepeatabilityPolicy(validationBounds(2), ...
+            signals.ActuatorInput.lower_limit(cfg.actuators),validationBounds(1));
         dynamicNoise = NoiseProfileAnalysis.acquire_dynamic( ...
-            cfg, protocol, aeropendulumValidation.SystemDynamics, @(runCfg,runProtocol,input,name) obj.RestGuard.acquire(runCfg,runProtocol,input,name), repeatabilityPolicy);
-        obj.RepeatabilityPolicy = repeatabilityPolicy;
+            cfg, protocol, aeropendulumValidation.SystemDynamics, @(runCfg,runProtocol,input,name) obj.RestGuard.acquire(runCfg,runProtocol,input,name), noiseExcitation);
+        obj.RepeatabilityPolicy = coveragePolicy;
         noiseProfile.DynamicCapture = dynamicNoise;
         steadyPolicy = measurement_filtering.RecordedStepFilterDesignPolicy(cfg,aeropendulumValidation.SystemDynamics,noiseProfile,find(string({cfg.outputs.name})=="rawPitchAngle",1));
         rawColumn = find(string({cfg.outputs.name}) == "rawPitchAngle", 1);

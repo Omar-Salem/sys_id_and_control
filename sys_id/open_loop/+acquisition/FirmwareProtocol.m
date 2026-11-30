@@ -102,7 +102,6 @@ classdef FirmwareProtocol
         assert(~isempty(index),'SYSID:FirmwareBuildMismatch', ...
             'MCU firmware fingerprint %s does not match the current local build inputs. Build and upload the matching open-loop firmware before acquiring data.',actual);
         identity = identities(index);
-        fprintf('Verified acquisition firmware %s (%s).\n',actual,string(identity.Environment));
         end
 
         function write_request_header(tcpClient, protocol, commandSampleCount)

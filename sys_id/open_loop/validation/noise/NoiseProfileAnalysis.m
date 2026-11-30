@@ -577,7 +577,7 @@ classdef NoiseProfileAnalysis
         activeCount = ceil(settings.minimumCycles/lowFrequency*fs);
         time = (0:activeCount-1).'/fs;
         resetCommand = excitationPolicy.reset_command(cfg);
-        active = excitationPolicy.active_input(cfg, time, dynamics, fs);
+        active = excitationPolicy.active_input(cfg, time, RepeatabilityAnalysis.settling_timing(dynamics), fs);
         resetCount = max(2, ceil(dynamics.SettlingTime*fs));
         reset = repmat(resetCommand, resetCount, 1);
         commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, [reset; active; reset]);

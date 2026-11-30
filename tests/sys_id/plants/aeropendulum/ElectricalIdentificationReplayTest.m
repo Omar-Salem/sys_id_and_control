@@ -1,5 +1,27 @@
 classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
     methods (Test)
+        function repeatabilityUsesRecordedIdentificationPreparationAndChirp(testCase)
+        saved = load(hardware_fixture(fullfile('sys_id','plants','aeropendulum','data','aeropendulum_open_loop.mat')));
+        cfg = saved.cfg;
+        policy = AeropendulumIdentificationPolicy(saved.equilibriumMap,cfg.safeStep.maximumExcursionFromHangingDegrees);
+        protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+        analysis = RepeatabilityAnalysis(policy,cfg,protocol, ...
+            RepeatabilityAnalysis.settling_timing(saved.systemDynamics),@deny_acquisition);
+        plan = analysis.plan();
+        firstValidation = numel(saved.identification.Training.OutputData)+1;
+        testCase.verifyEqual(double(plan.ActiveInput),double(saved.captures{firstValidation}.u));
+        data = saved.identification.Validation;
+        outputs = cellfun(@(y) y(:,1),data.OutputData,'UniformOutput',false);
+        outputs = cat(2,outputs{:});
+        metrics = RepeatabilityAnalysis.calculate_metrics((0:size(outputs,1)-1).'/cfg.mcu.sampleRateHz,outputs);
+        qualification = policy.qualify_repeatability(cfg,outputs,metrics);
+        testCase.verifyEqual(qualification.RequiredFitPercent,cfg.identification.modelSelection.minimumValidationFitPercent);
+        testCase.verifyNumElements(qualification.FitPercentByExperiment,numel(data.OutputData));
+            function raw = deny_acquisition(~,~,~,~) %#ok<STOUT>
+                error('Tests:UnexpectedHardware','Repeatability planning uses recorded aeropendulum data only.');
+            end
+        end
+
         function recordedEscStartupRequiresCommandAwarePolicy(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'));

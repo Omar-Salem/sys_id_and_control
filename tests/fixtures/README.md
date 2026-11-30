@@ -29,6 +29,19 @@ host-loop regression coverage, not emulation or timing qualification of the ESP3
 The shared firmware sender is compiled separately and was exercised by the full
 hardware validation used for this fixture.
 
+`interactive/dc_motor_position_rejected_identification.mat` is the unchanged real
+identification capture inspected after the short validation passed. Its five
+identical long chirp commands produce differing filtered-angle trajectories.
+The position repeatability regression replays those actual runs and requires
+rejection before model fitting. The older short validation is historical evidence;
+it cannot authorize identification under the current qualification contract.
+
+`interactive/dc_motor_position_repeatability_rejection.mat` retains the fresh
+complete validation attempt under the longer profile. The actual hardware run
+stopped at repeatability (20.86% worst leave-one-run-out fit versus 80% required).
+The end-to-end replay requires that same rejection before interactive coverage;
+the earlier wire fixture separately exercises the complete adaptive coverage stage.
+
 To update an input, record the real experiment, review its provenance and outcome,
 copy it deliberately, then update its manifest hash. Do not regenerate responses,
 attach invented firmware identities, silently skip tests or substitute another plant.

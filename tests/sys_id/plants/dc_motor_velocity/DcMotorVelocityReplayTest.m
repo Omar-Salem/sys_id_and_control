@@ -14,6 +14,35 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function repeatabilityReusesRecordedIdentificationChirpAndFitRequirement(testCase)
+        saved = testCase.Replay;
+        cfg = saved.cfg;
+        policy = DcMotorVelocityIdentificationPolicy();
+        timing = RepeatabilityAnalysis.settling_timing(saved.systemDynamics);
+        analysis = RepeatabilityAnalysis(policy,cfg,saved.protocol,timing,@deny_acquisition);
+        plan = analysis.plan();
+        measured = saved.identification.Validation;
+        testCase.verifyEqual(double(plan.ActiveInput),double(measured.InputData{1}));
+        testCase.verifyGreaterThan(numel(plan.ActiveInput)/cfg.mcu.sampleRateHz,5);
+        outputs = cat(2,measured.OutputData{:});
+        metrics = RepeatabilityAnalysis.calculate_metrics( ...
+            (0:size(outputs,1)-1).'/cfg.mcu.sampleRateHz,outputs);
+        qualification = policy.qualify_repeatability(cfg,outputs,metrics);
+        referenceFit = zeros(size(outputs,2),1);
+        for run = 1:size(outputs,2)
+            reference = mean(outputs(:,setdiff(1:size(outputs,2),run)),2);
+            referenceFit(run) = 100*(1-goodnessOfFit(reference,outputs(:,run),'NRMSE'));
+        end
+        testCase.verifyEqual(qualification.FitPercentByExperiment,referenceFit,'AbsTol',1e-10);
+        testCase.verifyEqual(qualification.RequiredFitPercent, ...
+            cfg.identification.modelSelection.minimumValidationFitPercent);
+        testCase.verifyEqual(qualification.Passed, ...
+            all(isfinite(referenceFit)) && all(referenceFit>=qualification.RequiredFitPercent));
+            function raw = deny_acquisition(~,~,~,~) %#ok<STOUT>
+                error('Tests:UnexpectedHardware','Planning and qualification use recorded hardware data only.');
+            end
+        end
+
         function recordedDeadzoneVerifiesNativeFirmwareCompensation(testCase)
         root = fileparts(which('setup_sys_id_paths'));
         saved = load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_open_loop.mat')));

@@ -23,6 +23,10 @@ run('sys_id/plants/dc_motor_velocity/open_loop/scripts/run_dc_motor_velocity_val
 
 This uses the shared `run_plant_validation` workflow with velocity policies and
 retains real captures and failure details before reporting a failed validation.
+Repeatability repeats the identification chirp five times with the same operating
+bounds and duration. Each measured run must match the mean of the other runs at
+the configured minimum validation fit, using the shared normalized-error check.
+The existing response-span scatter and worst-run deviation limits also apply.
 Confirm the MCU joined Wi-Fi and the configured host and port are reachable.
 
 ## 3. Identify the motor and generate the controller

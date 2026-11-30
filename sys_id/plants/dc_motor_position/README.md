@@ -27,7 +27,14 @@ This uses the same `run_plant_validation` runner as the velocity plant. The
 position policy checks filtered-angle direction and resolvable motion, fits the
 finite pulse probe, audits motor-transient sampling, measures repeated motor-off and powered noise
 holds, checks motor-off drift and motion-rate stability, and compares repeated reversing trajectories relative to each run's first
-active angle. The range stage reports terminal motion rate and measured excursion across the
+active angle. These five repeats use the same balanced chirp, operating bounds,
+duration and recovery samples as identification validation. Each run must also
+match the mean of the other four runs at the configured minimum validation fit,
+using full-record normalized error; the existing span-based checks still apply.
+This checks accumulated angle drift over the identification horizon, without
+removing trends or fitting a model to the validation repeats. It does not guarantee
+that a linear model will pass subsequent identification.
+The range stage reports terminal motion rate and measured excursion across the
 same command staircase used for velocity characterization, with finite holds and the declared unrestricted rotation; it does not infer mechanical limits.
 Recovery segments cover motor-transient decay without waiting for angle settling.
 The script saves successful or failed evidence, including retained captures, to
@@ -125,6 +132,8 @@ Identification requires a saved, passed validation verdict whose full resolved
 configuration matches the active configuration. Missing, failed or incompatible
 evidence stops identification before hardware acquisition and leaves existing
 identification evidence untouched. Rerun validation after configuration changes.
+Saved verdicts without the current repeatability qualification must also be rerun;
+a historical short-profile pass cannot authorize identification.
 
 Controller publication now requires composed runtime verification, in addition to
 the numerical generated-PID comparison. Host replay compiles the actual generated

@@ -5,6 +5,17 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
         LowerCommand
     end
     methods
+        function seconds = repeatability_duration_seconds(~,~,~)
+        seconds = 5;
+        end
+
+        function qualification = qualify_repeatability(~,~,~,metrics)
+        limit = RepeatabilityAnalysis.MaximumDeviationPercent;
+        values = [metrics.RepeatabilityNoisePercent,metrics.WorstRunDeviationP95Percent];
+        qualification = struct('Passed',all(isfinite(values)) && all(values<=limit), ...
+            'Message',"Calibration repeatability uses the measured response-span limits.");
+        end
+
         function output = prepare_output(~, output)
         end
 
@@ -46,8 +57,8 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
         assert(lower>=limits(1) && upper>lower && upper<=limits(2) && ...
             obj.ResetCommand>=limits(1) && obj.ResetCommand<=limits(2), ...
             'Repeatability:InvalidCommandRange','Excitation bounds and reset must lie within configured actuator limits.');
-        activeInput=obj.bounded_two_tone_input( ...
-            cfg,tSeconds,timing,sampleRateHz,lower,upper);
+        activeInput=signals.TwoToneInput.bounded( ...
+            cfg,tSeconds,timing.FrequencyReferenceHz,sampleRateHz,lower,upper);
         end
 
         function command = reset_command(obj,~)
