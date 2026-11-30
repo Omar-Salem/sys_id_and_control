@@ -1,54 +1,13 @@
-clc;
-clear;
-close all;
-
-scriptTimer = tic;
-
-try
-    scriptRoot = fileparts(mfilename("fullpath"));
-    plantRoot = fileparts(fileparts(scriptRoot));
-    dataRoot = fullfile(plantRoot, "data");
-    configPath = fullfile(plantRoot, "config.json");
-
-    cfg = config.ProjectConfig.build_cfg(configPath);
-    protocol = acquisition.Firmware.build_firmware_protocol_contract( ...
-        cfg.actuators, ...
-        cfg.outputs);
-
-    %% Stage 1: fit the low-order step response used to size later experiments.
-    dynamicsPlanner = SystemDynamicsPlanner( ...
-        @(cfg, protocol) DcMotorVelocitySystemDynamicsInputPolicy().plan(cfg, protocol), cfg, protocol);
-    dynamicsAcquisition = SystemDynamicsAcquisition(cfg, protocol);
-    dynamicsAnalysis = SystemDynamicsAnalysis(cfg, @(dataset) FopdtStepResponseFitter().run(dataset));
-    dynamicsPlan = dynamicsPlanner.run();
-    systemDynamics = dynamicsAnalysis.run_candidate(dynamicsPlan, dynamicsAcquisition);
-    save_system_dynamics_cache(dataRoot, cfg, systemDynamics);
-
-    %% Stage 2: find the DC motor velocity plant breakaway and hold commands.
-    deadzoneDiscovery = DeadzoneDiscovery(DcMotorVelocityDeadzonePolicy(), cfg, protocol, systemDynamics, ...
-        @acquisition.RunAcquisition.acquire_raw_run);
-    deadzone = deadzoneDiscovery.run();
-
-    evidencePath = fullfile(dataRoot, 'dc_motor_velocity_open_loop.mat');
-    result = run_linear_identification(cfg, protocol, systemDynamics, DcMotorVelocityIdentificationPolicy(), evidencePath);
-    result.deadzone = deadzone;
-    result.validationSavedAt = datetime('now','TimeZone','UTC');
-    save(evidencePath, '-struct', 'result');
-    fprintf('Saved hardware open-loop evidence: %s\n', evidencePath);
-
-    print_script_elapsed_time("DC motor velocity open-loop", scriptTimer, "completed");
-catch scriptError
-    print_script_elapsed_time("DC motor velocity open-loop", scriptTimer, "failed");
-    rethrow(scriptError);
-end
-
-function print_script_elapsed_time(scriptName, scriptTimer, completionState)
-elapsedSeconds = toc(scriptTimer);
-fprintf("\n%s %s in %.2f seconds.\n", ...
-    scriptName, ...
-    completionState, ...
-    elapsedSeconds);
-end
+clc; clear; close all;
+plantRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+dataRoot = fullfile(plantRoot,'data');
+cfg = config.ProjectConfig.build_cfg(fullfile(plantRoot,'config.json'));
+protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+workflow = LinearIdentificationWorkflow(DcMotorVelocityIdentificationPolicy.validation_policy(), ...
+    @(~) DcMotorVelocityIdentificationPolicy(),"motorValidation");
+result = run_identification(cfg,protocol,workflow,fullfile(dataRoot,'dc_motor_velocity_open_loop.mat'), ...
+    @acquisition.RunAcquisition.acquire_raw_run,@acquisition.Firmware.read_interactive_hardware_run);
+save_system_dynamics_cache(dataRoot,cfg,result.systemDynamics);
 
 function save_system_dynamics_cache(dataRoot, cfg, systemDynamics)
 if ~isfolder(dataRoot)

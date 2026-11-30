@@ -97,7 +97,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
             'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
         options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',true);
         calls=0;
-        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,@replay_interactive,options);
+        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,ChannelValidationWorkflow(policies),@replay,@replay_interactive,options);
         result=ThrustStandCalibrationValidation.finalize_fast(result,cfg);
         testCase.verifyEqual(result.Passed,recorded.Passed);
         testCase.verifyEqual(result.Failure,recorded.Failure);

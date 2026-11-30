@@ -1,5 +1,13 @@
 classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
     methods
+        function assessment = assess_candidate(obj,model,~,~)
+        assessment = obj.assess_model(model);
+        end
+
+        function policy = deadzone_policy(~)
+        policy = DcMotorVelocityDeadzonePolicy();
+        end
+
         function identification = prepare_identification(~, identification)
         end
 
@@ -60,6 +68,19 @@ classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
         operatingInputBounds = [ ...
             inputLower + 0.25 * inputSpan, ...
             inputLower + 0.85 * inputSpan];
+        end
+    end
+    methods (Static)
+        function policies = validation_policy()
+        policies = struct('OutputSanity',OutputSanityAnalysis.validation_policy(@OutputSanityAnalysis.assess_deltas), ...
+            'SamplingReferences',@SampleRateAudit.settling_references, ...
+            'RepeatabilityTiming',@RepeatabilityAnalysis.settling_timing, ...
+            'SystemDynamicsInput',@(cfg,protocol) DcMotorVelocitySystemDynamicsInputPolicy().plan(cfg,protocol), ...
+            'Fitter',@(~,dataset) FopdtStepResponseFitter().run(dataset),'NoiseProfile',NoiseProfileAnalysis.validation_policy(NoiseProfilePolicy()), ...
+            'RepeatabilityRequired',@(~) true, ...
+            'PoweredRepeatability',@(~,~,~) [], ...
+            'Repeatability',@(~,~,~) TwoToneRepeatabilityPolicy([],0,[]),'OutputRange',OutputRangeAnalysis.validation_policy(OutputRangePolicy()), ...
+            'ValidateCapture',@(~,~,~) []);
         end
     end
 end

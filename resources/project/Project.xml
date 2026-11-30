@@ -777,7 +777,7 @@
                             <Info/>
                         </File>
                     </File>
-                    <File Location="load_dc_motor_velocity_deadzone_parameters.py">
+                    <File Location="load_motor_deadzone_parameters.py">
                         <Info/>
                     </File>
                     <File Location="platformio_config.py">

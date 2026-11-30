@@ -20,8 +20,8 @@ classdef DeadzoneDiscovery
         obj.Policy = policy;
         obj.Config = cfg;
         obj.Planner = DeadzonePlanner(policy, cfg, systemDynamics);
-        obj.Acquisition = DeadzoneAcquisition(cfg, protocol, acquireRun);
-        obj.Analysis = DeadzoneAnalysis(cfg);
+        obj.Acquisition = DeadzoneAcquisition(policy, cfg, protocol, acquireRun);
+        obj.Analysis = DeadzoneAnalysis(policy.measurement_config(cfg));
         end
 
         function deadzone = run(obj)
@@ -45,6 +45,7 @@ classdef DeadzoneDiscovery
         end
 
         deadzone = obj.Analysis.summarize(plan, results, runSummaries);
+        deadzone.Timing = plan.Timing;
         obj.Policy.handle_result(obj.Config, deadzone);
         end
     end

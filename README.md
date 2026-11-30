@@ -82,14 +82,30 @@ estimators that retain one position integrator. Changing the configured output
 from speed to angle alone is insufficient. Position hardware captures are still
 required to validate that plant.
 
-Each motor plant has a validation entry script using `run_plant_validation`.
-Policies supply sanity planning/analysis/reporting, probe fitting, sampling
-references, noise qualification, repeatability timing and output-range hold
-criteria. The runner owns acquisition, channel projection, capture retention,
-failure handling and figure grouping. Settling-response policies retain their
-steady-window checks; the position policy qualifies finite motion, motor-off
-noise, startup-relative trajectory repeatability and observed excursion without
-requiring position settling or claiming finite position limits.
+Velocity, position and aeropendulum identification all enter `run_identification`.
+It owns the validation prerequisite, fixed characterization/acquisition/richness/
+fitting/control sequence, primary evidence file, capture retention and failure
+status. `LinearIdentificationWorkflow` supplies the existing linear fitting and
+verified PID implementation using motor policies. `AeropendulumIdentificationWorkflow`
+supplies the existing protected characterization and nonlinear fitting, including
+its measured thrust calibration and per-round candidate checkpoints.
+
+Artifacts distinguish `IdentificationPassed`, `ControlStatus`, and
+`ControllerIsDeploymentReady`. Aeropendulum currently ends with
+`Status="IdentificationComplete"`, `ControlStatus="NotImplemented"`, and
+`Passed=false`; it has no implemented control pipeline and is not deployment ready.
+A successful motor workflow ends with `Status="DeploymentReady"` and `Passed=true`.
+
+Current dynamic validation entry points use `run_plant_validation`. The shared
+runner owns characterization, sampling audit, noise/filter qualification,
+repeatability and output-coverage phases, capture retention, partial results and
+failure handling. `ChannelValidationWorkflow` preserves simultaneous per-channel
+motor and electrical validation with the existing policies.
+`AeropendulumValidationWorkflow` preserves protected ringdowns and dynamics before
+its sanity staircase, adaptive and dynamic noise qualification, filter design and
+independent repeatability. Its output coverage reuses the qualified sanity map.
+A generated filter returns `Status="RequiresFirmwareValidation"` with `Passed=false`;
+identification stays blocked until deployment and fresh successful validation.
 
 ## Recorded hardware regression tests
 

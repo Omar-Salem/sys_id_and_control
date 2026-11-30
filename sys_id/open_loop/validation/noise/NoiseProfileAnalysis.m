@@ -51,7 +51,14 @@ classdef NoiseProfileAnalysis
             timeSeconds, measuredOutput, profile, settings);
         spectrum = NoiseProfileAnalysis.analyze_spectrum(segmentStats, settings);
         assessment = NoiseProfileAnalysis.assess_signal( ...
-            obj.Config, measuredOutput, segmentStats, spectrum);
+            obj.Config, measuredOutput, segmentStats, spectrum, ...
+            obj.Policy.noise_response_span(segmentStats,obj.SystemDynamics));
+        motionChecks = obj.Policy.noise_motion_checks(obj.Config,segmentStats,obj.SystemDynamics);
+        names = fieldnames(motionChecks);
+        for index = 1:numel(names)
+            assessment.Checks.(names{index}) = motionChecks.(names{index});
+        end
+        assessment.SignalIsClean = all(structfun(@(value) value,assessment.Checks));
 
         result = struct( ...
             "RawRun", rawRun, ...
@@ -75,19 +82,13 @@ classdef NoiseProfileAnalysis
             NoiseProfileAnalysis(noisePolicy,cfg,protocol,dynamics,readRun).plan(), ...
             'Run', @(cfg,protocol,dynamics,readRun) ...
             NoiseProfileAnalysis(noisePolicy,cfg,protocol,dynamics,readRun).run(), ...
-            'Report', @NoiseProfileAnalysis.report_validation);
+            'Report', @(cfg,result,dynamics) noisePolicy.report_noise(cfg,result,dynamics));
         end
 
-        function report_validation(cfg, result, dynamics)
-        labels = compose("Command %.4g %s", result.Spectrum.InputLevels, string(cfg.actuators.units));
-        reporting.NoiseProfileReport.plot_dynamics_band(result.Spectrum,labels, ...
-            vertcat(result.SegmentStats.Residual),dynamics,result,string(cfg.outputs.units));
-        end
-
-        function result = assess_signal(cfg, output, stats, spectrum)
+        function result = assess_signal(cfg, output, stats, spectrum, responseSpan)
         settings = NoiseProfileAnalysis.build_quality_settings(cfg);
         metrics = NoiseProfileAnalysis.calculate_metrics( ...
-            output, stats, spectrum, settings);
+            output, stats, spectrum, settings, responseSpan);
         checks = NoiseProfileAnalysis.build_checks(metrics);
         result = struct("Metrics", metrics, "Checks", checks, ...
             "SignalIsClean", checks.OutputFinite && ...
@@ -144,23 +145,14 @@ classdef NoiseProfileAnalysis
     methods (Access = private)
         function settings = build_settings(obj)
         settings = NoiseProfileAnalysis.build_quality_settings(obj.Config);
-        fittedBandwidthHz = double(obj.SystemDynamics.BandwidthHz(:));
-        upperConfidenceBandwidthHz = double( ...
-            obj.SystemDynamics.BandwidthUpperConfidenceHz(:));
-        if isempty(fittedBandwidthHz) || isempty(upperConfidenceBandwidthHz) || ...
-                any(~isfinite(fittedBandwidthHz)) || ...
-                any(~isfinite(upperConfidenceBandwidthHz)) || ...
-                any(fittedBandwidthHz <= 0) || any(upperConfidenceBandwidthHz <= 0)
-            error("NoiseProfile:InvalidPlantBandwidth", ...
-                "System dynamics must provide positive finite fitted and upper-confidence bandwidths.");
-        end
-        spectralBandUpperHz = min( ...
-            max([fittedBandwidthHz; upperConfidenceBandwidthHz]), settings.SampleRateHz / 2);
+        references = obj.Policy.noise_references(obj.SystemDynamics);
+        validateattributes(references.FrequencyUpperHz,{'numeric'},{'scalar','finite','positive'});
+        spectralBandUpperHz = min(references.FrequencyUpperHz,settings.SampleRateHz/2);
         settings.RepeatCount = 3;
         settings.SteadyWindowFraction = 0.40;
         steadySeconds=NoiseProfilePolicy.window_sample_count(settings.SampleRateHz,spectralBandUpperHz)/settings.SampleRateHz;
         settings.HoldDurationSeconds=max([2.0, ...
-            obj.SystemDynamics.SettlingTime/(1-settings.SteadyWindowFraction), ...
+            references.RecoverySeconds/(1-settings.SteadyWindowFraction), ...
             steadySeconds/settings.SteadyWindowFraction]);
         settings.SpectralBandUpperHz = spectralBandUpperHz;
         settings.MinimumSpectralBandBinCount = 3;
@@ -351,13 +343,11 @@ classdef NoiseProfileAnalysis
         end
         end
 
-        function metrics = calculate_metrics(output, stats, spectrum, settings)
-        steadyMedians = [stats.SteadyMedian].';
+        function metrics = calculate_metrics(output, stats, spectrum, settings, responseSpan)
         robustSigmas = [stats.RobustSigma].';
         rmsNoises = [stats.RmsNoise].';
         driftSpans = [stats.DriftSpan].';
         lagCorrelations = abs([stats.LagOneCorrelation].');
-        responseSpan = range(steadyMedians);
         worstRobustSigma = max(robustSigmas);
         noiseBand = settings.NoiseBandSigmaMultiplier * worstRobustSigma;
         rmsNoiseP95 = prctile(rmsNoises, 95);
@@ -476,9 +466,9 @@ classdef NoiseProfileAnalysis
         raw = readRun(cfg.mcu, protocol, dynamics.BaselineCommand, maximumSamples, ...
             lead, @command, @should_stop, ...
             @motor_off_remainder, ...
-            'adaptive free-step noise profile');
+            'adaptive free-step noise profile',@(~,~) [],CloseOnStop=false);
         acquisition.RunValidator.validate_acquisition(raw, raw.requestedInput, protocol, fs, ...
-            'adaptive free-step noise profile');
+            'adaptive free-step noise profile',@(~,~) [],CloseOnStop=false);
         if isempty(decisionEnd)
             error('NoiseProfile:IncompleteHold', 'The observation ended without a stationarity decision.');
         end
@@ -618,7 +608,7 @@ classdef NoiseProfileAnalysis
         function capture = prepare_adaptive_free_capture(obj, acquireHold)
         arguments
             obj
-            acquireHold (1, 1) function_handle = @NoiseProfileAnalysis.acquire_hold
+            acquireHold (1, 1) function_handle
         end
         dynamics = obj.SystemDynamics;
         capture = NoiseProfileAnalysis.step_capture(dynamics);
@@ -695,9 +685,9 @@ classdef NoiseProfileAnalysis
     end
 
     methods (Static)
-        function capture = acquire_hold(cfg,protocol,dynamics,profile)
+        function capture = acquire_hold(cfg,protocol,dynamics,profile,readRun)
         assess=@(capture) NoiseProfileAnalysis.analyze_captures(cfg,dynamics,capture);
-        capture=NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile,assess);
+        capture=NoiseProfileAnalysis.acquire_adaptive(cfg,protocol,dynamics,profile,assess,readRun);
         end
 
         function result = analyze_captures(cfg, dynamics, freeCapture)
@@ -769,7 +759,7 @@ classdef NoiseProfileAnalysis
             % Preserve the powered window's native frequency resolution.
             spectrum = free.Spectrum;
         end
-        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum);
+        result = NoiseProfileAnalysis.assess_signal(cfg, output, stats, spectrum,range([stats.SteadyMedian]));
         result.Off = off;
         result.Free = free;
         result.FreeWindowSummary = windows;

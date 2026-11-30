@@ -32,7 +32,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
             'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
         calls=0;
         options=struct('ActuatorIndices',1,'Label',recorded.Label,'ThrowOnFailure',false);
-        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,@replay_interactive,options);
+        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,ChannelValidationWorkflow(policies),@replay,@replay_interactive,options);
         testCase.verifyFalse(result.Passed);
         testCase.verifyEqual(result.Failure.Stage,"OutputRange");
         testCase.verifyEqual(result.Failure.Identifier,"SYSID:RecordedOutputRangeCaptureRequired");

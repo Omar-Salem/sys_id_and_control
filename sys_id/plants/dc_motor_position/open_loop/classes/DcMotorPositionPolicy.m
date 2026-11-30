@@ -4,6 +4,37 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
     end
 
     methods
+        function bounds = operating_envelope_limits(obj,cfg,dynamics)
+        envelope = operating_envelope_limits@DcMotorVelocityIdentificationPolicy(obj,cfg,dynamics);
+        magnitude = min(abs(envelope));
+        bounds = [-magnitude,magnitude];
+        end
+
+        function assessment = assess_candidate(obj,model,validation,minimumFit)
+        assessment = obj.assess_model(model);
+        if ~assessment.Passed, return; end
+        measured = validation.OutputData;
+        fits = zeros(numel(measured),1);
+        for index = 1:numel(measured)
+            run = getexp(validation,index);
+            prediction = compare(run,model,Inf,compareOptions('InitialCondition','z'));
+            fitted = prediction.OutputData;
+            lag = max(1,ceil(obj.Dynamics.Tau/run.Ts));
+            actual = measured{index}(lag+1:end)-measured{index}(1:end-lag);
+            predicted = fitted(lag+1:end)-fitted(1:end-lag);
+            fits(index) = 100*(1-norm(actual-predicted)/norm(actual-mean(actual)));
+        end
+        assessment.MotionIncrementFitPercentByExperiment = fits;
+        assessment.Passed = all(isfinite(fits)) && all(fits>=minimumFit);
+        assessment.Message = string(sprintf( ...
+            'One integrator with stable remaining modes; worst filtered-angle increment fit %.2f%% (required %.2f%%).', ...
+            min(fits),minimumFit));
+        end
+
+        function policy = deadzone_policy(~)
+        policy = DcMotorPositionDeadzonePolicy();
+        end
+
         function obj = DcMotorPositionPolicy(dynamics)
         obj.Dynamics = dynamics;
         end
@@ -30,11 +61,9 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             profile.DataSets(dataset).PlotTitle = profile.DataSets(dataset).Name + ...
                 ": balanced reversing position excitation";
         end
+        profile.ExcitationStartSample = recoveryCount+1;
         profile.PhaseDurationSeconds = size(inputs{1},1) * profile.SampleTimeSeconds;
-        end
-
-        function bounds = operating_envelope_limits(~, cfg, ~)
-        bounds = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        profile.Design.DurationSeconds = profile.PhaseDurationSeconds;
         end
 
         function identification = prepare_identification(~, identification)
@@ -179,6 +208,48 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         input = [pulse; zeros(mod(numel(time),2),1,'like',pulse); -flipud(pulse)];
         end
 
+        function levels = build_input_levels(~,cfg)
+        levels = NoiseProfilePolicy().build_input_levels(cfg);
+        end
+
+        function references = noise_references(~,dynamics)
+        references = struct('RecoverySeconds',dynamics.TransientDecaySeconds, ...
+            'FrequencyUpperHz',dynamics.FrequencyUpperConfidenceHz);
+        end
+
+        function span = noise_response_span(~,~,dynamics)
+        span = range(dynamics.Output);
+        end
+
+        function checks = noise_motion_checks(~,cfg,stats,dynamics)
+        limit = cfg.validation.noiseProfile.maximumRmsNoiseToResponseSpanRatio*range(dynamics.Output);
+        off = [stats.InputLevel]==0;
+        checks = struct('MotorOffDriftClean',any(off) && all([stats(off).DriftSpan]<=limit));
+        % A linear angle trend represents motion, but curvature must remain
+        % visible. Compare the two halves' slopes over the whole window.
+        deviation = zeros(numel(stats),1);
+        for index = 1:numel(stats)
+            output = stats(index).SteadyOutput;
+            split = floor(numel(output)/2);
+            time = (0:numel(output)-1)'/cfg.mcu.sampleRateHz;
+            first = polyfit(time(1:split),output(1:split),1);
+            last = polyfit(time(split+1:end),output(split+1:end),1);
+            deviation(index) = abs(last(1)-first(1))*range(time);
+        end
+        checks.MotionRateStable = all(deviation<=limit);
+        end
+
+        function report_noise(~,~,result,~)
+        disp(struct2table(result.Checks));
+        fprintf('Position noise: motor-off and powered holds; linear travel is separated from residual noise, while off drift and changes of motion rate are gated.\n');
+        stats = result.SegmentStats;
+        disp(table([stats.InputLevel]',[stats.RmsNoise]',[stats.DriftSpan]', ...
+            'VariableNames',{'Command','ResidualRmsRadians','ObservedTravelOrDriftRadians'}));
+        figure('Name','Position off and powered noise','NumberTitle','off');
+        plot(result.Spectrum.FrequencyHz,result.Spectrum.MeanPowerDensity);
+        xlabel('Frequency (Hz)'); ylabel('Filtered angle residual PSD (rad^2/Hz)'); grid on;
+        end
+
         function target = controller_target(~, dynamics, tuning)
         ratio = tuning.closedLoopBandwidthToPlantBandwidthRatio;
         target = struct('FrequencyReferenceHz', dynamics.FrequencyReferenceHz, ...
@@ -195,8 +266,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             'Fitter',@DcMotorPositionPolicy.fit_probe, ...
             'SamplingReferences',@DcMotorPositionPolicy.sampling_references, ...
             'RepeatabilityTiming',@DcMotorPositionPolicy.validation_timing, ...
-            'NoiseProfile',struct('Plan',@DcMotorPositionPolicy.noise_plan, ...
-            'Run',@DcMotorPositionPolicy.measure_noise,'Report',@DcMotorPositionPolicy.report_noise), ...
+            'NoiseProfile',NoiseProfileAnalysis.validation_policy(DcMotorPositionPolicy([])), ...
             'Repeatability',@(~,dynamics,~) DcMotorPositionPolicy(dynamics), ...
             'PoweredRepeatability',@(~,~,~) [],'RepeatabilityRequired',@(~) true, ...
             'OutputRange',struct('Policy',OutputRangePolicy(),'Analysis',@DcMotorPositionRangeAnalysis), ...
@@ -241,49 +311,6 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         function timing = validation_timing(dynamics)
         timing = struct('FrequencyReferenceHz',max([dynamics.FrequencyReferenceHz]), ...
             'RecoverySeconds',max([dynamics.TransientDecaySeconds]));
-        end
-
-        function plan = noise_plan(cfg,~,dynamics,~)
-        recovery = ceil(dynamics.TransientDecaySeconds*cfg.mcu.sampleRateHz);
-        window = NoiseProfilePolicy.window_sample_count(cfg.mcu.sampleRateHz,dynamics.FrequencyReferenceHz);
-        plan = struct('InputVector',signals.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuators,zeros(recovery+window,1)), ...
-            'AnalysisIndices',recovery+(1:window));
-        end
-
-        function result = measure_noise(cfg,protocol,dynamics,readRun)
-        plan = DcMotorPositionPolicy.noise_plan(cfg,protocol,dynamics,readRun);
-        raw = readRun(cfg,protocol,plan.InputVector,"position motor-off noise");
-        acquisition.RunValidator.validate_output_sanity(raw,"position motor-off noise",cfg,1);
-        t = signals.RunData.elapsed_time_seconds(raw.t);
-        output = double(signals.RunData.primary_output(raw));
-        indices = plan.AnalysisIndices;
-        window = output(indices);
-        stats = NoiseProfileAnalysis.analyze_window(t(indices),window,cfg.mcu.sampleRateHz,dynamics.FrequencyReferenceHz);
-        spectrum = stats.Spectrum;
-        span = range(dynamics.Output);
-        totalRms = rms(window-mean(window));
-        settings = cfg.validation.noiseProfile;
-        rmsLimit = settings.maximumRmsNoiseToResponseSpanRatio*span;
-        inBandLimit = settings.maximumInBandNoiseToResponseSpanRatio*span;
-        inBandRms = spectrum.SegmentInBandRms(1);
-        checks = struct('OutputFinite',all(isfinite(output)),'ResponseSpanUsable',isfinite(span) && span>0, ...
-            'NoiseAmplitudeClean',totalRms<=rmsLimit, ...
-            'SpectralBandResolved',spectrum.SpectralBandResolved,'InBandNoiseClean',inBandRms<=inBandLimit);
-        result = struct('RawRun',raw,'TimeSeconds',t,'MeasuredOutput',output, ...
-            'SegmentStats',stats,'Spectrum',spectrum,'Checks',checks, ...
-            'SignalIsClean',all(structfun(@(value) value,checks)), ...
-            'Metrics',struct('RmsNoise',totalRms,'RmsLimit',rmsLimit,'InBandRmsNoise',inBandRms, ...
-            'InBandRmsLimit',inBandLimit,'DriftSpan',stats.DriftSpan,'ResponseSpan',span));
-        end
-
-        function report_noise(~,result,dynamics)
-        fprintf('Position motor-off noise: RMS %.4g rad (limit %.4g); drift span %.4g rad; clean=%s.\n', ...
-            result.Metrics.RmsNoise,result.Metrics.RmsLimit,result.Metrics.DriftSpan,string(result.SignalIsClean));
-        figure('Name','Position motor-off noise spectrum','NumberTitle','off');
-        plot(result.Spectrum.FrequencyHz,result.Spectrum.MeanPowerDensity);
-        xline(dynamics.FrequencyReferenceHz,'--','Motor transient reference');
-        xlabel('Frequency (Hz)'); ylabel('Filtered angle PSD (rad^2/Hz)'); grid on;
         end
 
         function plan = probe_plan(cfg, ~)
@@ -347,6 +374,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         result = struct('ModelName',"Integrating motor position (P1DI)",'Model',model, ...
             'EstimationWindow',"Stationary baseline and forward pulse before reversal", ...
             'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Full reversing record supplies the simulation-fit gate.", ...
+            'FrequencyUpperConfidenceHz',1/(2*pi*lower(2)), ...
             'VelocityGain',model.Kp,'Tau',model.Tp1,'InputDelay',model.Td, ...
             'InputDelayLowerConfidence',max(0,lower(3)), ...
             'InputDelayUpperConfidence',min(dataset.ExcitationDurationSeconds,upper(3)), ...

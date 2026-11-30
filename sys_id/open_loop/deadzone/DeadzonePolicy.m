@@ -6,5 +6,8 @@ classdef (Abstract, HandleCompatible) DeadzonePolicy
     methods (Abstract)
         profile = discovery_profile(obj, cfg)
         handle_result(obj, cfg, result)
+        gain = response_gain(obj, dynamics)
+        output = motion_output(obj, raw, windowSamples)
+        cfg = measurement_config(obj, cfg)
     end
 end

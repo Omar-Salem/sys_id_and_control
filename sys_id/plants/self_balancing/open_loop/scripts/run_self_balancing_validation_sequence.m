@@ -18,7 +18,7 @@ policies=struct('OutputSanity',OutputSanityAnalysis.validation_policy(@OutputSan
 motorResults = cell(1, numel(cfg.actuators));
 for motor = 1:numel(cfg.actuators)
     options=struct('ActuatorIndices',motor,'Label',string(cfg.actuators(motor).name)+" only",'ThrowOnFailure',false);
-    motorResults{motor}=run_plant_validation(cfg,motor,policies,@acquisition.RunAcquisition.acquire_raw_run, ...
+    motorResults{motor}=run_plant_validation(cfg,motor,ChannelValidationWorkflow(policies),@acquisition.RunAcquisition.acquire_raw_run, ...
     @acquisition.Firmware.read_interactive_hardware_run,options);
 end
 motorValidation = [motorResults{:}];

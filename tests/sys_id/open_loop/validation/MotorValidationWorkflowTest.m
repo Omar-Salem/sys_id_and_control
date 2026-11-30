@@ -1,5 +1,101 @@
 classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
     methods (Test)
+        function recordedProbeIsRetainedWhenDiscoveryEvidenceIsMissing(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        source = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat');
+        testCase.assertTrue(isfile(source),'A real position validation capture is required.');
+        saved = load(source,'cfg','motorValidation');
+        testCase.assertTrue(saved.motorValidation.Passed,'Recorded passed position validation is required.');
+        raw = saved.motorValidation.RawRuns.SystemDynamics{1};
+        cfg = saved.cfg;
+        protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+        folder = tempname; mkdir(folder);
+        testCase.addTeardown(@() rmdir(folder,'s'));
+        copyfile(source,fullfile(folder,string(cfg.mcu.plantIdentity)+"_validation.mat"));
+        path = fullfile(folder,'identification.mat');
+        workflow = LinearIdentificationWorkflow(DcMotorPositionPolicy.validation_policy(), ...
+            @DcMotorPositionPolicy,"motorValidation");
+        visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        calls = 0;
+        testCase.verifyError(@() run_identification(cfg,protocol,workflow,path,@replay,@deny_interactive), ...
+            'SYSID:RecordedDiscoveryRequired');
+        retained = load(path);
+        testCase.verifyEqual(calls,2);
+        testCase.verifyEqual(retained.Failure.Stage,"Characterization");
+        testCase.verifyEqual(retained.Status,"Failed");
+        testCase.verifyFalse(retained.Passed);
+        testCase.verifyFalse(retained.IdentificationPassed);
+        testCase.verifyEqual(retained.Stages.Status,"Failed");
+        testCase.verifyEqual(retained.RawRuns.Characterization{1},raw);
+        testCase.verifyEqual(retained.probeDataset.RawRun,raw);
+        testCase.verifyTrue(isfinite(retained.systemDynamics.Tau));
+        testCase.verifyTrue(isdatetime(retained.validationSavedAt));
+            function recorded = replay(~,~,commands,~)
+                calls = calls+1;
+                if calls>1
+                    error('SYSID:RecordedDiscoveryRequired', ...
+                        'A recorded position deadzone acquisition is required; no hardware or substitute data is permitted.');
+                end
+                testCase.assertEqual(double(commands),double(raw.u));
+                recorded = raw;
+            end
+            function recorded = deny_interactive(~,~,~,~,~,~,~,~,~,~,~,~) %#ok<STOUT> Replay must never operate hardware.
+                error('SYSID:UnexpectedHardware','This replay must not start interactive acquisition.');
+            end
+        end
+
+        function recordedPassedValidationMatchesItsExactConfiguration(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        for plant = ["dc_motor_velocity","dc_motor_position"]
+            path = fullfile(root,'sys_id','plants',plant,'data',plant+"_validation.mat");
+            testCase.assertTrue(isfile(path),'Real motor validation evidence is required.');
+            saved = load(path,'cfg','motorValidation','validationSavedAt');
+            testCase.assertTrue(saved.motorValidation.Passed,'A recorded passed validation is required.');
+            evidence = require_plant_validation(saved.cfg,path,"motorValidation");
+            testCase.verifyEqual(evidence.SavedAt,saved.validationSavedAt);
+            testCase.verifyEqual(evidence.Path,string(path));
+        end
+        end
+
+        function changedConfigurationStopsIdentificationWithoutOverwritingEvidence(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        plant = 'dc_motor_velocity';
+        source = fullfile(root,'sys_id','plants',plant,'data',[plant '_validation.mat']);
+        saved = load(source,'cfg','motorValidation');
+        testCase.assertTrue(saved.motorValidation.Passed,'A recorded passed validation is required.');
+        folder = tempname; mkdir(folder);
+        testCase.addTeardown(@() rmdir(folder,'s'));
+        cfg = saved.cfg;
+        copyfile(source,fullfile(folder,string(cfg.mcu.plantIdentity)+"_validation.mat"));
+        identificationPath = fullfile(folder,'identification.mat');
+        copyfile(fullfile(root,'sys_id','plants',plant,'data',[plant '_open_loop.mat']),identificationPath);
+        before = dir(identificationPath);
+        original = load(identificationPath);
+        cfg.mcu.sampleRateHz = 2*cfg.mcu.sampleRateHz;
+        testCase.verifyError(@() run_identification(cfg,struct(),LinearIdentificationWorkflow([],[],"motorValidation"),identificationPath, ...
+            @acquisition.RunAcquisition.acquire_raw_run,@acquisition.Firmware.read_interactive_hardware_run), ...
+            'PlantValidation:ConfigurationChanged');
+        after = dir(identificationPath);
+        testCase.verifyEqual(after.bytes,before.bytes);
+        testCase.verifyEqual(after.datenum,before.datenum);
+        testCase.verifyEqual(load(identificationPath),original);
+        end
+
+        function missingValidationStopsBeforeCreatingIdentificationEvidence(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
+        folder = tempname; mkdir(folder);
+        testCase.addTeardown(@() rmdir(folder,'s'));
+        path = fullfile(folder,'identification.mat');
+        testCase.verifyError(@() run_identification(cfg,struct(),LinearIdentificationWorkflow([],[],"motorValidation"),path, ...
+            @acquisition.RunAcquisition.acquire_raw_run,@acquisition.Firmware.read_interactive_hardware_run), ...
+            'PlantValidation:EvidenceRequired');
+        testCase.verifyFalse(isfile(path));
+        end
+
         function recordedContinuousStaircasePassesMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         saved=load(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'),'cfg','fastValidation');
@@ -64,7 +160,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             raw,'recorded raw diagnostic',cfg,2),'SYSID:DiagnosticResponse');
         end
 
-        function recordedMotorStagesRequireNewAdaptiveRangeCapture(testCase)
+        function recordedMotorStagesRequireNewMotorOffNoiseCapture(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat'), ...
             'cfg','motorValidation');
@@ -97,57 +193,27 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             'Repeatability',@(~,~,~) TwoToneRepeatabilityPolicy([],0,[]),'OutputRange',OutputRangeAnalysis.validation_policy(OutputRangePolicy()), ...
             'ValidateCapture',@(~,~,~) []);
         options=struct('ActuatorIndices',recorded.ActuatorIndices,'Label',"",'ThrowOnFailure',false);
-        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,policies,@replay,@replay_interactive,options);
+        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,ChannelValidationWorkflow(policies),@replay,@replay_interactive,options);
         testCase.verifyFalse(result.Passed);
-        testCase.verifyEqual(result.Failure.Stage,"OutputRange");
-        testCase.verifyEqual(result.Failure.Identifier,"SYSID:ContinuousRangeCaptureRequired");
-        testCase.verifyTrue(result.Repeatability.QualificationRequired);
-        testCase.verifyEqual(calls,numel(runs)+1);
-        testCase.verifyNotEmpty(result.RawRuns.OutputRange);
-        retained=result.RawRuns.OutputRange{1};
-        source=recorded.RawRuns.OutputSanity{1};
-        testCase.verifyEqual(retained.y,source.y(1:numel(retained.t),:));
+        testCase.verifyEqual(result.Failure.Stage,"NoiseProfile");
+        testCase.verifyEqual(result.Failure.Identifier,"SYSID:MotorOffNoiseCaptureRequired");
+        testCase.verifyEqual(calls,3);
+        testCase.verifyNotEmpty(result.RawRuns.SystemDynamics);
         testCase.verifyEqual(result.OutputSanity.Checks,recorded.OutputSanity.Checks);
-        testCase.verifyEqual(result.Repeatability.Metrics,recorded.Repeatability.Metrics, ...
-            'AbsTol',eps(max(recorded.Repeatability.TimeSeconds)));
             function raw=replay(cfg,protocol,commands,name)
                 calls=calls+1;
                 testCase.assertLessThanOrEqual(calls,numel(runs));
                 raw=runs{calls};
+                if calls==3
+                    error('SYSID:MotorOffNoiseCaptureRequired', ...
+                        'The historical noise capture lacks the explicit motor-off hold; record the current noise profile.');
+                end
                 testCase.assertEqual(double(commands),double(raw.u));
                 acquisition.RunValidator.validate_acquisition(raw,commands,protocol,cfg.mcu.sampleRateHz,name);
             end
-            function raw=replay_interactive(~,liveProtocol,initial,maximum,lead,provide,observe,~,~,~,optionName,closeOnStop)
-                calls=calls+1;
-                testCase.verifyEqual(optionName,"CloseOnStop");
-                testCase.verifyTrue(closeOnStop);
-                testCase.verifyGreaterThan(maximum,liveProtocol.preResponseCommandSampleCount);
-                testCase.verifyEqual(lead,liveProtocol.commandChunkSampleCount);
-                raw=recorded.RawRuns.OutputSanity{1};
-                channelCfg=cfg;
-                channelCfg.actuators=cfg.actuators(recorded.ActuatorIndices);
-                channelCfg.outputs=cfg.outputs(recorded.ValidatedOutputIndices);
-                analysis=OutputRangeAnalysis(OutputRangePolicy(),channelCfg, ...
-                    acquisition.Firmware.build_firmware_protocol_contract(channelCfg.actuators,channelCfg.outputs), ...
-                    recorded.SystemDynamics,recorded.NoiseProfile,recorded.OutputSanity);
-                plan=analysis.plan();
-                counts=unique([plan.MinimumHoldSampleCount-1:lead:plan.MaximumHoldSampleCount,plan.MaximumHoldSampleCount]);
-                advanced=false;
-                for count=counts
-                    prefix=raw;prefix.t=raw.t(1:count);prefix.u=raw.u(1:count,:);prefix.y=raw.y(1:count,:);
-                    testCase.verifyFalse(observe(prefix));
-                    command=provide(prefix);
-                    if count<plan.MinimumHoldSampleCount
-                        testCase.verifyEqual(double(command),double(initial));
-                    elseif isequal(double(command),double(plan.InputLevels(2)))
-                        advanced=true;
-                        break
-                    else
-                        testCase.verifyEqual(double(command),double(initial));
-                    end
-                end
-                testCase.verifyTrue(advanced,'The recorded hold must settle before the observed hold budget expires.');
-                error('SYSID:ContinuousRangeCaptureRequired','A fresh adaptive output-range hardware capture is required.');
+            function raw=replay_interactive(~,~,~,~,~,~,~,~,~,~,~,~) %#ok<STOUT> Always throws; replay must never access hardware.
+                error('SYSID:UnexpectedRangeAcquisition', ...
+                    'Missing required motor-off noise evidence must stop validation before range acquisition.');
             end
         end
     end

@@ -25,10 +25,10 @@ run('sys_id/plants/dc_motor_position/open_loop/scripts/run_dc_motor_position_val
 
 This uses the same `run_plant_validation` runner as the velocity plant. The
 position policy checks filtered-angle direction and resolvable motion, fits the
-finite pulse probe, audits motor-transient sampling, measures motor-off noise and
-drift, and compares repeated reversing trajectories relative to each run's first
-active angle. The range stage reports measured excursion under finite command
-holds and the declared unrestricted rotation; it does not infer mechanical limits.
+finite pulse probe, audits motor-transient sampling, measures repeated motor-off and powered noise
+holds, checks motor-off drift and motion-rate stability, and compares repeated reversing trajectories relative to each run's first
+active angle. The range stage reports terminal motion rate and measured excursion across the
+same command staircase used for velocity characterization, with finite holds and the declared unrestricted rotation; it does not infer mechanical limits.
 Recovery segments cover motor-transient decay without waiting for angle settling.
 The script saves successful or failed evidence, including retained captures, to
 `data/dc_motor_position_validation.mat` and raises the recorded failure after saving.
@@ -48,7 +48,18 @@ It never waits for angle settling. The residual motor time constant sets the
 excitation reference and velocity-decay segments, not a fictitious position
 settling time or finite position DC gain.
 
+Both motor entry scripts use the same `run_identification` sequence:
+probe, directional deadzone/stiction discovery, native friction-kernel verification,
+training/validation/extrapolation acquisition, model selection and controller gates.
+Deadzone motion is measured from filtered angle differences over a motor-transient
+window; the finite position itself is never treated as a velocity or DC gain.
+Verified discovery exports this plant's `dc_motor_position_deadzone_parameters.txt`.
+The closed-loop build requires its complete measured calibration, including the
+motion observation window; velocity calibration is not substituted.
+
 The shared workflow then acquires training, validation and extrapolation runs.
+Training and validation use the existing narrower motor operating envelope;
+extrapolation uses the wider configured command limits.
 Each excitation is paired with its opposite time reverse to balance quantized
 command impulse. This limits ideal linear-model drift but does not guarantee
 return to the original angle under friction or disturbances. Runs retain the
@@ -60,13 +71,16 @@ itself. The transfer function fixes its continuous denominator constant at zero;
 ARX constrains the sum of its denominator coefficients to zero; state space fixes
 its position mode at z=1. All finalists must retain exactly one integrator with
 strictly stable remaining modes. The same model-structure assessment is applied
-before controller robustness checks. No velocity fit is substituted for angle
+before controller robustness checks. Candidate qualification additionally checks
+filtered-angle increments over the fitted transient time scale on every validation
+run, using the existing fit baseline. This score is reported separately from the
+angle fit so long travel cannot hide poorly modeled motion. No velocity fit is substituted for angle
 identification.
 
-Set up a supported host C compiler with `mex -setup C` before generation.
+Set up a supported host C compiler with `mex -setup C` and `mex -setup C++` before generation.
 
 Tuning, robustness, MCU deployment readiness and generated-code replay use the
-same `run_linear_identification` workflow as the velocity plant. Controller code
+same `run_identification` workflow as the velocity plant. Controller code
 is generated only after the measured position model passes those gates.
 Evidence is saved to `data/dc_motor_position_open_loop.mat`. The same primary
 file retains acquired probe and identification data if a subsequent fit or
@@ -92,12 +106,22 @@ holds zero. **Stop**, closing the UI, or disconnecting the client disables motor
 actuation; it does not command a return to zero. The position stream uses `CLP2`,
 which the velocity client rejects, and connects to `dc-motor-position.local`.
 Filtered angle and applied reference are logged from the same control tick.
+Friction compensation uses the sign of target error and motion derived from the
+same filtered-angle sample history. Within one encoder quantum of the target it
+adds no minimum-effort floor; the generated controller still determines holding
+effort. Stop disables actuation independently of the target.
 
 ## Hardware validation status
 
 A retained failed position probe can be replayed independently of later stages.
 `DcMotorPositionValidationReplayTest` still requires a successful complete validation
-for its full-workflow check; `DcMotorPositionReplayTest` requires real identification
-evidence. Failed captures do not establish plant qualification. Existing velocity captures are not
+for its full-workflow check. The updated powered-noise, staircase and deadzone
+stages require new real captures. `DcMotorPositionReplayTest` requires complete
+real identification evidence. Failed captures do not establish plant qualification. Existing velocity captures are not
 position evidence. Firmware builds and MATLAB code analysis do not establish
 position tracking performance or safe operation of a mechanically limited rig.
+
+Identification requires a saved, passed validation verdict whose full resolved
+configuration matches the active configuration. Missing, failed or incompatible
+evidence stops identification before hardware acquisition and leaves existing
+identification evidence untouched. Rerun validation after configuration changes.

@@ -10,6 +10,7 @@
 #include <EncoderMeasurement.h>
 
 #include "GeneratedController.h"
+#include <MotorFrictionCompensation.h>
 
 #ifndef DC_MOTOR_CONTROL_LOOP_RATE_HZ
 #error "DC_MOTOR_CONTROL_LOOP_RATE_HZ must be set from the active plant config."
@@ -40,6 +41,12 @@ private:
   Actuator& actuator;
   EncoderMeasurement measurement;
   GeneratedController controller;
+#ifdef DC_MOTOR_POSITION_CONTROL
+  using Friction = MotorFrictionCompensation<true,DC_MOTOR_MOTION_WINDOW_SAMPLES>;
+#else
+  using Friction = MotorFrictionCompensation<false,DC_MOTOR_MOTION_WINDOW_SAMPLES>;
+#endif
+  Friction friction;
 
   hw_timer_t* timer = nullptr;
   SemaphoreHandle_t timerSemaphore = nullptr;
@@ -63,18 +70,5 @@ private:
   void tick();
   ControlStateSnapshot readControlStateForTick();
   void writeTelemetry(uint32_t timestampUs, float value, float reference, float pwm);
-#ifndef DC_MOTOR_POSITION_CONTROL
-  float applyFrictionCompensation(
-    float reference,
-    float measurementValue,
-    float motorOutput) const;
-  float applyDirectionalFrictionCompensation(
-    float reference,
-    float measurementValue,
-    float motorOutput,
-    float direction,
-    float breakawayPwm,
-    float coulombPwm,
-    float minimumMeaningfulVelocityRadPerSec) const;
-#endif
+
 };

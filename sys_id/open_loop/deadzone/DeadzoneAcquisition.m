@@ -1,18 +1,21 @@
 classdef DeadzoneAcquisition
     properties (Access = private)
         Config
+        Policy
         Protocol
         AcquireRun
     end
 
     methods
-        function obj = DeadzoneAcquisition(cfg, protocol, acquireRun)
+        function obj = DeadzoneAcquisition(policy, cfg, protocol, acquireRun)
         arguments
+            policy
             cfg
             protocol
             acquireRun (1,1) function_handle
         end
 
+        obj.Policy = policy;
         obj.Config = cfg;
         obj.Protocol = protocol;
         obj.AcquireRun = acquireRun;
@@ -33,7 +36,7 @@ classdef DeadzoneAcquisition
 
         output = zeros(numel(inputSequence), 1);
         samples = cell(numel(inputSequence), 1);
-        y = signals.RunData.primary_output(rawRun);
+        y = obj.Policy.motion_output(rawRun,sequencePlan.MeasureSampleCount);
 
         for levelIndex = 1:numel(inputSequence)
             levelEnd = levelIndex * sequencePlan.SamplesPerLevel;

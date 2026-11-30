@@ -36,7 +36,8 @@ classdef LinearModelFitter
         candidateRows = repmat(obj.candidate_template(), 0, 1);
         pendingDelays = unique([searchSettings.InputDelayCandidates, ...
             model_fitting.InputDelaySearch.refine(searchSettings.InputDelayCandidates, searchSettings.InputDelayCandidates)]);
-        modelSelector = model_fitting.linear.LinearModelSelector(@(model) obj.Policy.assess_model(model));
+        modelSelector = model_fitting.linear.LinearModelSelector(@(model) obj.Policy.assess_candidate( ...
+            model,validation,modelSelectionSettings.MinimumValidationFitPercent));
         searchedDelays = [];
         while ~isempty(pendingDelays)
             candidateRows = obj.search_at_delays(candidateRows, training, validation, extrapolation, ...
@@ -56,6 +57,9 @@ classdef LinearModelFitter
         result = obj.build_result( ...
             candidateRows, selection, searchSettings, validationRepeatability);
         delayBounds = searchSettings.InputDelayCandidates([1 end]);
+        result.ResponseAssessment = obj.Policy.assess_candidate( ...
+            result.BestModel,validation,modelSelectionSettings.MinimumValidationFitPercent);
+        fprintf('Selected model response qualification: %s\n',result.ResponseAssessment.Message);
         result.DelaySearchBoundsSamples = delayBounds;
         result.DelaySearch = struct('Evidence', searchSettings.DelaySearchEvidence, ...
             'Samples', searchSettings.InputDelayCandidates, 'SelectedSamples', bestCandidate.InputDelaySamples);

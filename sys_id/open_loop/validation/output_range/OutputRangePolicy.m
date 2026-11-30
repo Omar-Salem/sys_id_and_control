@@ -1,4 +1,7 @@
 classdef OutputRangePolicy
+    properties (Constant)
+        InputStepFraction = .05
+    end
     methods
         function levels = input_levels(~,cfg,inputStepFraction)
         levels=OutputRangePolicy.full_actuator_range_input_levels(cfg.actuators,inputStepFraction);

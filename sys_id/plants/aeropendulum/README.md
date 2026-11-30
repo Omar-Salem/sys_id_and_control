@@ -295,12 +295,12 @@ held-out validation. The subsequent powered stages follow the shared plant patte
    bound. Fresh independent captures are required for confirmation.
 
 The main artifact in `data/` is `aeropendulum_open_loop.mat`. It includes settings,
-raw data and analysis. Model outputs follow the DC motor velocity names: `modelFit`,
-`candidateRows`, `bestCandidate`, `best_model` and `fittingData`.
-Compare/residual plots support review; model ranking is not automatic acceptance.
-Controller design follows model fitting and uncertainty evaluation in the full
-pipeline. The dedicated controller-design script reuses the
-saved model evidence without acquiring new hardware data.
+raw data, `modelFit`, `best_model` and `fittingData`. Candidates and the selected
+candidate are in `modelFit.Candidates` and `modelFit.BestCandidate`. The entry script
+returns these fields in `result`, alongside the shared stage and failure status.
+Compare/residual plots support review; model ranking is followed by the existing
+independent test acceptance gate. Controller design is not implemented by this
+identification workflow; model acceptance does not establish deployment readiness.
 
 ## Physics and model assumptions
 
@@ -854,3 +854,28 @@ capture remain saved. Existing R-squared and normalized-RMSE
 acceptance criteria also remain active.
 
 The thrust calibration consumed by nonlinear identification is voltage-aware: command PCHIP curves at measured calibration voltages, with interpolation inside measured command/voltage support. The thrust-stand workflow qualifies 8–12 V by default and requires independent manual checks at held-out commands and voltages. Every powered NLARX regressor uses both the measured command and voltage with its identified path delay. Additional fitted voltage corrections are compared inside the same nonlinear family. Old command-only calibration artifacts must be replaced and the model refitted; a passed static map alone does not verify dynamic battery-sag robustness.
+
+Identification requires a saved, passed validation verdict whose full resolved
+configuration matches the active configuration. Missing, failed or incompatible
+evidence stops identification before hardware acquisition and leaves existing
+identification evidence untouched. Rerun validation after configuration changes.
+
+Identification now enters the same `run_identification` lifecycle as both DC motor
+plants. `AeropendulumIdentificationWorkflow` supplies the existing ringdowns,
+protected steps, equilibrium map, coordinate preparation, nonlinear candidates,
+checkpointed delay search and independent test gate. The entry script no longer
+owns orchestration. The runner records stage failures and retains completed
+standard and interactive captures in the primary identification artifact.
+
+Control is not implemented by this workflow: successful identification reports
+`IdentificationPassed=true`, `Status="IdentificationComplete"`,
+`ControlStatus="NotImplemented"`, `ControllerIsDeploymentReady=false` and
+`Passed=false`. These values do not describe a deployment-ready controller.
+
+Validation also enters the shared `run_plant_validation` lifecycle through
+`AeropendulumValidationWorkflow`. Protected dynamics precede powered output sanity;
+this physical ordering differs from channel-wise motor validation. Existing
+sampling, adaptive/dynamic noise, filter and fresh repeatability gates remain.
+Output coverage reuses the sanity staircase's measured equilibrium map. A generated
+filter returns `Status="RequiresFirmwareValidation"` and `Passed=false`; later
+phases and identification cannot proceed until fresh deployed-filter validation.

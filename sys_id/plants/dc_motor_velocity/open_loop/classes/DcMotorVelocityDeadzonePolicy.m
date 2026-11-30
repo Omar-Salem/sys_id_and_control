@@ -1,5 +1,74 @@
 classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
     methods
+        function export_parameters(~,cfg,result)
+        DcMotorVelocityDeadzonePolicy.write_deadzone_parameters(cfg,result);
+        end
+
+        function position = position_control(~)
+        position = false;
+        end
+
+        function report = verify_implementation(obj,cfg,result)
+        % Replay actual discovery measurements/commands through the firmware
+        % kernel. The observed endpoint is an offline target, not new sensor data.
+        root = fileparts(which('setup_sys_id_paths'));
+        source = fullfile(fileparts(mfilename('fullpath')),'MotorFrictionReplay.cpp');
+        include = fullfile(root,'firmware','plants','dc_motor_velocity','dc_motor_velocity_common','src');
+        folder = tempname; mkdir(folder);
+        cleanup = onCleanup(@() rmdir(folder,'s'));
+        samples = result.Timing.MeasureSampleCount;
+        name = 'motor_friction_replay';
+        mex('-R2018a','-silent',['-I' include], ...
+            sprintf('-DPOSITION_CONTROL=%d',obj.position_control()), ...
+            sprintf('-DMOTION_WINDOW_SAMPLES=%d',samples),source,'-outdir',folder,'-output',name);
+        addpath(folder);
+        pathCleanup = onCleanup(@() rmpath(folder));
+        summary = result.Summary;
+        parameters = single([summary.ForwardBreakawayCommand,summary.ForwardHoldCommand, ...
+            summary.ReverseBreakawayCommand,summary.ReverseHoldCommand, ...
+            summary.MinimumMeaningfulForwardOutput,summary.MinimumMeaningfulReverseOutput, ...
+            summary.StoppedOutputThreshold,2*pi/cfg.outputs(1).encoder.countsPerRevolution]);
+        finite = true; motionMatches = true; directionPreserved = true; noExtraEffortAtTarget = true;
+        tolerance = cfg.controller.generatedCodeVerification;
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        count = 0;
+        for index = 1:numel(result.RunSummaries)
+            raw = result.RunSummaries{index}.RawRun;
+            measured = single(signals.RunData.primary_output(raw));
+            effort = single(raw.u);
+            reference = repmat(measured(end),size(measured));
+            [actual,motion] = motor_friction_replay(measured,reference,effort,parameters,uint32(mod(raw.t,2^32)));
+            expected = obj.motion_output(raw,samples);
+            errorLimit = tolerance.absoluteToleranceOutputSpanFraction*range(double(measured))+ ...
+                tolerance.relativeTolerance*max(abs(double(expected)));
+            motionMatches = motionMatches && all(abs(double(motion)-double(expected))<=errorLimit);
+            finite = finite && all(isfinite(actual)) && all(actual>=limits(1) & actual<=limits(2));
+            directionPreserved = directionPreserved && all(sign(actual)==sign(effort));
+            noExtraEffortAtTarget = noExtraEffortAtTarget && actual(end)==effort(end);
+            count = count+numel(measured);
+        end
+        clear motor_friction_replay
+        clear pathCleanup
+        report = struct('Passed',finite && motionMatches && directionPreserved && noExtraEffortAtTarget, ...
+            'FiniteAndBounded',finite,'FilteredMotionMatches',motionMatches, ...
+            'EffortDirectionPreserved',directionPreserved,'NoExtraEffortAtTarget',noExtraEffortAtTarget, ...
+            'RecordedSampleCount',count, ...
+            'Interpretation',"Native firmware compensation kernel replay on recorded discovery signals; endpoint target is taken from each capture. This is not closed-loop hardware qualification.");
+        assert(report.Passed,'MotorFriction:VerificationFailed', ...
+            'Recorded-data firmware friction replay failed.');
+        end
+
+        function gain = response_gain(~, dynamics)
+        gain = dynamics.Gain;
+        end
+
+        function output = motion_output(~, raw, ~)
+        output = signals.RunData.primary_output(raw);
+        end
+
+        function cfg = measurement_config(~, cfg)
+        end
+
         function profile = discovery_profile(obj, cfg)
         inputStepFraction = 0.01;
         forwardInputLevels = DcMotorVelocityDeadzonePolicy.build_input_levels( ...
@@ -25,12 +94,10 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
             "RequireBreakawayAboveHold", true);
         end
 
-        function handle_result(~, cfg, result)
-        if result.Summary.IsComplete
-            DcMotorVelocityDeadzonePolicy.write_deadzone_parameters(cfg, result.Summary);
-        else
+        function handle_result(~, ~, result)
+        if ~result.Summary.IsComplete
             error("Deadzone:IncompleteThresholdSet", ...
-                "dc_motor_velocity_deadzone_parameters.txt was not written because the threshold set is incomplete. Fix the deadzone/stiction run before continuing to identification and controller code generation.");
+                "Motor deadzone parameters were not written because the threshold set is incomplete. Fix the deadzone/stiction run before continuing to identification and controller code generation.");
         end
         end
     end
@@ -53,11 +120,12 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
         end
         end
 
-        function write_deadzone_parameters(cfg, summary)
+        function write_deadzone_parameters(cfg, result)
+        summary = result.Summary;
         deadzoneParametersPath = fullfile( ...
             string(cfg.closedLoopMCUProject.path), ...
             "..", ...
-            "dc_motor_velocity_deadzone_parameters.txt");
+            string(cfg.mcu.plantIdentity)+"_deadzone_parameters.txt");
         fileId = fopen(deadzoneParametersPath, "w");
 
         if fileId < 0
@@ -67,7 +135,7 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
         end
 
         cleanup = onCleanup(@() fclose(fileId));
-        fprintf(fileId, "# Generated by DC motor velocity deadzone/stiction discovery.\n\n");
+        fprintf(fileId, "# Generated by measured motor deadzone/stiction discovery.\n\n");
         fprintf(fileId, "FORWARD_BREAKAWAY_PWM=%.9g\n", ...
             summary.ForwardBreakawayCommand);
         fprintf(fileId, "FORWARD_COULOMB_PWM=%.9g\n", ...
@@ -85,6 +153,7 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
         fprintf(fileId, ...
             "STOPPED_VELOCITY_THRESHOLD_RAD_PER_SEC=%.9g\n", ...
             summary.StoppedOutputThreshold);
+        fprintf(fileId, "MOTION_WINDOW_SAMPLES=%d\n",result.Timing.MeasureSampleCount);
         clear cleanup
         fprintf("Wrote deadzone/stiction parameters: %s\n", deadzoneParametersPath);
         end

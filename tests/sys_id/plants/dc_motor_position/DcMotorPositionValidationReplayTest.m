@@ -1,5 +1,54 @@
 classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
     methods (Test)
+        function recordedMultiRunPositionMotionHasItsOwnAcceptanceGate(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat');
+        testCase.assertTrue(isfile(path),'A real position identification capture is required.');
+        saved = load(path,'systemDynamics','identification');
+        policy = DcMotorPositionPolicy(saved.systemDynamics);
+        model = saved.systemDynamics.Model;
+        data = saved.identification.Validation;
+        model.InputName = data.InputName;
+        model.OutputName = data.OutputName;
+        cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
+        report = policy.assess_candidate(model,data,cfg.identification.modelSelection.minimumValidationFitPercent);
+        angle = model_fitting.ModelFitMetrics.evaluate_dataset(data,model,compareOptions('InitialCondition','z'));
+        testCase.verifyTrue(angle.Available);
+        testCase.verifyNotEqual(angle.MinimumFitPercent,min(report.MotionIncrementFitPercentByExperiment));
+        testCase.verifyFalse(report.Passed,'The saved probe does not resolve motion across the recorded identification trajectories.');
+        testCase.verifyNumElements(report.MotionIncrementFitPercentByExperiment,numel(data.ExperimentName));
+        end
+
+        function recordedProbeDrivesSharedDiscoveryAndNoisePlans(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        saved = load(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
+        cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
+        probe = DcMotorPositionPolicy.probe_plan(cfg,[]);
+        dataset = probe.Candidates(1);
+        testCase.assertNotEmpty(saved.motorValidation.RawRuns.SystemDynamics);
+        dataset.RawRun = saved.motorValidation.RawRuns.SystemDynamics{1};
+        dynamics = DcMotorPositionPolicy.fit_probe(cfg,dataset);
+        policy = DcMotorPositionPolicy(dynamics);
+        protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
+        discovery = DeadzonePlanner(policy.deadzone_policy(),cfg,dynamics).run();
+        motion = policy.deadzone_policy().motion_output(dataset.RawRun,discovery.Timing.MeasureSampleCount);
+        testCase.verifyTrue(any(motion>0) && any(motion<0));
+        testCase.verifyEqual(discovery.Sweeps(1).OneStepOutput, ...
+            abs(dynamics.VelocityGain)*discovery.Sweeps(1).InputIncrement);
+        noise = NoiseProfileAnalysis(policy,cfg,protocol,dynamics).plan();
+        testCase.verifyTrue(any(noise.InputVector==0) && any(noise.InputVector>0) && any(noise.InputVector<0));
+        profile = policy.plan(cfg,protocol,dynamics);
+        testCase.verifyGreaterThan(profile.ExcitationStartSample,1);
+        testCase.verifyTrue(all(profile.OperatingInputBounds(:,1)>profile.ExtrapolationInputBounds(:,1)));
+        testCase.verifyTrue(all(profile.OperatingInputBounds(:,2)<profile.ExtrapolationInputBounds(:,2)));
+        for group = profile.DataSets'
+            for run = group.InputCommands'
+                testCase.verifyEqual(sum(double(run{1})),0);
+                testCase.verifyEqual(numel(run{1})*profile.SampleTimeSeconds,profile.PhaseDurationSeconds);
+            end
+        end
+        end
+
         function recordedProbeResolvesStartupBeforeFullRecordValidation(testCase)
         root = fileparts(which('setup_sys_id_paths'));
         path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat');

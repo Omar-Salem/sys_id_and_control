@@ -37,7 +37,7 @@ classdef OutputRangeAnalysis
         window=min([stats.SteadyEndIndex]-[stats.SteadyStartIndex]+1);
         validateattributes(window,{'numeric'},{'scalar','integer','>=',NoiseProfilePolicy.MinimumWindowSamples});
         settling=ceil(obj.SystemDynamics.SettlingTime*cfg.mcu.sampleRateHz);
-        levels=obj.Policy.input_levels(cfg,.05);
+        levels=obj.Policy.input_levels(cfg,OutputRangePolicy.InputStepFraction);
         maximumHold=max(obj.OutputSanity.PlateauEnds-obj.OutputSanity.PlateauStarts+1);
         minimumHold=settling+obj.SettledWindowCount*window;
         assert(maximumHold>=minimumHold,'OutputRange:HoldBudgetTooShort', ...

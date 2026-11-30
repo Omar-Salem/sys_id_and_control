@@ -14,6 +14,19 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function recordedDeadzoneVerifiesNativeFirmwareCompensation(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        saved = load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_open_loop.mat'));
+        cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
+        policy = DcMotorVelocityDeadzonePolicy();
+        plan = DeadzonePlanner(policy,cfg,saved.systemDynamics).run();
+        recorded = saved.deadzone;
+        recorded.Timing = plan.Timing;
+        report = policy.verify_implementation(cfg,recorded);
+        testCase.verifyTrue(report.Passed);
+        testCase.verifyGreaterThan(report.RecordedSampleCount,0);
+        end
+
         function recordedClosedLoopRunUsesOneFigureForControlsAndMetrics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         evidence=load(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_closed_loop.mat'), ...
@@ -176,13 +189,16 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
         existingFigures = findall(groot, 'Type', 'figure');
         cleanupFigures = onCleanup(@() close(setdiff(findall(groot, 'Type', 'figure'), existingFigures)));
         set(groot, 'DefaultFigureVisible', 'off');
-        fitter = model_fitting.linear.LinearModelFitter(DcMotorVelocityIdentificationPolicy()); %#ok<NASGU> Used by evalc.
+        workflow = LinearIdentificationWorkflow(DcMotorVelocityIdentificationPolicy.validation_policy(), ...
+            @(~) DcMotorVelocityIdentificationPolicy(),"motorValidation");
         root = fileparts(which('setup_sys_id_paths'));
         cfg = config.ProjectConfig.build_cfg(fullfile(root, 'sys_id', 'plants', 'dc_motor_velocity', 'config.json'));
         profile = DcMotorVelocityIdentificationPolicy().plan(cfg, replay.protocol, replay.systemDynamics);
         replay.identification.Profile.Design = profile.Design;
-        captured = evalc(['result = fitter.run(replay.identification, replay.richness, replay.systemDynamics, ' ...
-            'replay.modelFit.SelectionSettings, replay.cfg.controller.robustnessRequirements.directFeedthroughTolerance);']);
+        replay.cfg = cfg;
+        io = struct('Save',@(~) []);
+        evaluate = @() workflow.fit(replay,io); %#ok<NASGU> Used by evalc.
+        captured = evalc('fields = evaluate(); result = fields.modelFit;');
         baseline = replay.modelFit.BestCandidate.ValidationFitPercentByExperiment;
         tolerance = sqrt(eps) * max(1, max(abs(baseline)));
         testCase.verifyGreaterThanOrEqual(result.BestCandidate.ValidationFitPercentByExperiment, baseline - tolerance);

@@ -33,8 +33,15 @@ Run:
 run("sys_id/plants/dc_motor_velocity/open_loop/scripts/run_dc_motor_velocity_open_loop.m")
 ```
 
+Both motor plants now use the same probe, deadzone/stiction discovery, dataset
+acquisition and controller-generation sequence. Discovery is replayed through the
+actual firmware friction kernel before its measured calibration is exported.
+The calibration includes `MOTION_WINDOW_SAMPLES`, derived from measured dynamics;
+regenerate older calibration files rather than supplying default or mirrored values.
+Noise validation includes explicit motor-off and powered holds.
+
 This runs the open-loop experiments and readiness checks, then generates the dynamics cache, deadzone parameters, and closed-loop controller code. Controller code generation proceeds only when deployment readiness passes.
-Set up a supported host C compiler with `mex -setup C` before generation.
+Set up a supported host C compiler with `mex -setup C` and `mex -setup C++` before generation.
 Before replacing the firmware's generated sources, the pipeline compiles the generated
 C and firmware adapter on the host and compares every output sample with normal-mode
 single-precision Simulink. The test covers baseline, upper/lower saturation holds,
@@ -99,3 +106,8 @@ A completed `run_dc_motor_velocity_open_loop.m` saves acquisitions, fitted model
 and controller readiness to `data/dc_motor_velocity_open_loop.mat`. Both files are tracked.
 Run `runtests('tests','IncludeSubfolders',true)` after project setup to replay these
 real records. Replaying saved measurements does not run a fresh hardware experiment.
+
+Identification requires a saved, passed validation verdict whose full resolved
+configuration matches the active configuration. Missing, failed or incompatible
+evidence stops identification before hardware acquisition and leaves existing
+identification evidence untouched. Rerun validation after configuration changes.

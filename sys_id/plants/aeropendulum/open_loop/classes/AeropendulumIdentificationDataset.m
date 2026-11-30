@@ -43,13 +43,6 @@ classdef AeropendulumIdentificationDataset
             'TestAngleRangeRadians',IdentificationDataset.output_range(identification.Test(:,1,:)));
         end
 
-        function record_capture(path,rawRun)
-        saved=load(path,'captures');
-        captures=saved.captures;
-        captures{end+1,1}=rawRun;
-        save(path,'captures','-append');
-        end
-
         function result = richness_data(identification)
         % Assess excitation only; preserve preparation for model initial history.
         result=identification;
