@@ -402,7 +402,7 @@ classdef DeadzoneAnalysis
         end
 
         function draw_finite_xline(~, value, lineStyle, label)
-        if ~isfinite(value)
+        if isempty(value) || ~isfinite(value)
             return
         end
 

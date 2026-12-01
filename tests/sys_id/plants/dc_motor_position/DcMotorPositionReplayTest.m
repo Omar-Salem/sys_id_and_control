@@ -10,6 +10,8 @@ classdef DcMotorPositionReplayTest < matlab.unittest.TestCase
         testCase.assertTrue(isfile(path), ...
             'Recorded DC motor position pulse, identification and validation experiments are required. Run the position hardware workflow; speed recordings cannot substitute.');
         testCase.Evidence = load(path);
+        testCase.assertEqual(signals.ActuatorInput.lower_limit(testCase.Evidence.cfg.actuators),0, ...
+            'Reacquire forward-only position open-loop data; reversing captures cannot qualify the active plant.');
         end
     end
 

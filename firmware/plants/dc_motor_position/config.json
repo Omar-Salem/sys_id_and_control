@@ -26,5 +26,15 @@
       "signalType": "direct",
       "signalRole": "diagnostic"
     }
+  ],
+  "actuators": [
+    {
+      "name": "pwm",
+      "units": "pwm",
+      "dataType": "int16",
+      "fullScaleLowerLimit": 0,
+      "fullScaleUpperLimit": 255,
+      "operatingLimitPercent": 90
+    }
   ]
 }

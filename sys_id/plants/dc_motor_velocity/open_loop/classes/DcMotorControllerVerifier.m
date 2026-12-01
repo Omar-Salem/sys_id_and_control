@@ -108,8 +108,8 @@ classdef DcMotorControllerVerifier
     methods (Access=private)
         function trials = trials(obj,data,limits,settings)
         validateattributes(limits,{'numeric'},{'vector','numel',2,'finite'});
-        assert(limits(1)<0 && limits(2)>0,'ControllerVerification:SignedLimits', ...
-            'PID verification requires configured limits spanning zero.');
+        assert(limits(1)<=0 && limits(2)>0,'ControllerVerification:ActuatorLimits', ...
+            'Motor verification requires zero and a positive command in the configured range.');
         validateattributes(settings.phaseDurationSeconds,{'numeric'},{'scalar','finite','positive'});
         validateattributes(settings.relativeTolerance,{'numeric'},{'scalar','finite','positive'});
         validateattributes(settings.absoluteToleranceOutputSpanFraction,{'numeric'},{'scalar','finite','positive'});

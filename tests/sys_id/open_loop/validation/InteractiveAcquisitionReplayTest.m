@@ -137,7 +137,7 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(streams,1);
         testCase.verifyEqual(result.Repeatability.Qualification,recorded.Repeatability.Qualification);
         testCase.verifyEqual(result.Repeatability.OutputMatrix,recorded.Repeatability.OutputMatrix);
-        testCase.verifyLessThan(result.Repeatability.Diagnostics.Plant.WholeAngleQualification.MinimumFitPercent, ...
+        testCase.verifyGreaterThanOrEqual(result.Repeatability.Qualification.WholeAngleQualification.MinimumFitPercent, ...
             result.Repeatability.Qualification.RequiredFitPercent);
         testCase.verifyEqual(result.OutputRange.RawRun.y,recorded.OutputRange.RawRun.y);
         testCase.verifyEqual(result.FirmwareIdentity,recorded.FirmwareIdentity);

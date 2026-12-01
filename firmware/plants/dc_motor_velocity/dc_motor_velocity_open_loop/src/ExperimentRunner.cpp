@@ -21,10 +21,13 @@ bool ExperimentRunner::configureInput(const uint8_t* bytes,size_t size,size_t co
     std::memcpy(&window,bytes,sizeof(window));
     std::memcpy(&parameters,bytes+sizeof(window),sizeof(parameters));
     if (window==0 || window>commandCount) return false;
-    for (float value : {parameters.forwardBreakaway,parameters.forwardHold,parameters.reverseBreakaway,
-        parameters.reverseHold,parameters.minimumForwardMotion,parameters.minimumReverseMotion,
+    for (float value : {parameters.forwardBreakaway,parameters.forwardHold,parameters.minimumForwardMotion,
         parameters.stoppedMotion,parameters.angleQuantum}) {
       if (!std::isfinite(value) || value<=0.0f) return false;
+    }
+    const bool reverseEnabled = DC_MOTOR_ACTUATOR_1_INPUT_LOWER_LIMIT<0;
+    for (float value : {parameters.reverseBreakaway,parameters.reverseHold,parameters.minimumReverseMotion}) {
+      if (!std::isfinite(value) || (reverseEnabled ? value<=0.0f : value!=0.0f)) return false;
     }
     if (parameters.forwardHold>parameters.forwardBreakaway || parameters.reverseHold>parameters.reverseBreakaway ||
         parameters.forwardBreakaway>DC_MOTOR_ACTUATOR_1_INPUT_UPPER_LIMIT ||

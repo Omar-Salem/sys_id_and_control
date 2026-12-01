@@ -4,12 +4,6 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
     end
 
     methods
-        function bounds = operating_envelope_limits(obj,cfg,dynamics)
-        envelope = operating_envelope_limits@DcMotorVelocityIdentificationPolicy(obj,cfg,dynamics);
-        magnitude = min(abs(envelope));
-        bounds = [-magnitude,magnitude];
-        end
-
         function assessment = assess_candidate(obj,model,validation,minimumFit)
         assessment = obj.assess_model(model);
         if ~assessment.Passed, return; end
@@ -39,41 +33,41 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function qualification = qualify_repeatability(obj,cfg,report)
-        [increments,lag] = obj.motion_increments(report.OutputMatrix,1/cfg.mcu.sampleRateHz);
-        qualification = RepeatabilityPolicy.qualify_fit(increments, ...
-            cfg.identification.modelSelection.minimumValidationFitPercent);
-        qualification.Method = "MotionIncrementRepeatability";
+        outputs = cellfun(@(raw) obj.prepare_output(double(signals.RunData.primary_output(raw))), ...
+            report.RawRuns,'UniformOutput',false);
+        outputs = horzcat(outputs{:});
+        minimumFit = cfg.identification.modelSelection.minimumValidationFitPercent;
+        wholeAngle = RepeatabilityPolicy.qualify_fit(outputs,minimumFit);
+        [increments,lag] = obj.motion_increments(outputs,1/cfg.mcu.sampleRateHz);
+        motion = RepeatabilityPolicy.qualify_fit(increments,minimumFit);
+        qualification = wholeAngle;
+        qualification.Method = "PositionTrajectoryRepeatability";
+        qualification.WholeAngleQualification = wholeAngle;
+        qualification.MotionIncrementQualification = motion;
+        qualification.FitPercentByExperiment = min(wholeAngle.FitPercentByExperiment,motion.FitPercentByExperiment);
+        qualification.MinimumFitPercent = min(qualification.FitPercentByExperiment);
+        qualification.Passed = wholeAngle.Passed && motion.Passed;
         qualification.IncrementLagSamples = lag;
         qualification.IncrementIntervalSeconds = lag/cfg.mcu.sampleRateHz;
-        qualification.Message = "Position motion increments: " + qualification.Message + ...
-            string(sprintf(' Interval %.4f s (%d samples).',qualification.IncrementIntervalSeconds,lag));
+        qualification.Message = "Full-record position angle: " + wholeAngle.Message + ...
+            " Motion increments: " + motion.Message + string(sprintf( ...
+            ' Interval %.4f s (%d samples); motor-off recovery is included.', ...
+            qualification.IncrementIntervalSeconds,lag));
         end
 
         function diagnostics = repeatability_diagnostics(~,cfg,result)
         count = numel(result.RawRuns);
-        summaries = cell(count,1); phases = summaries; matched = summaries;
+        summaries = cell(count,1); phases = summaries;
         quantum = 2*pi/cfg.outputs(1).encoder.countsPerRevolution;
         for run = 1:count
-            [summaries{run},phases{run},matched{run}] = DcMotorPositionPolicy.directional_run( ...
+            [summaries{run},phases{run}] = DcMotorPositionPolicy.directional_run( ...
                 result.RawRuns{run},run,result.Settings.ResetDurationSeconds,quantum);
         end
         byPhase = vertcat(phases{:});
-        matchedCommands = vertcat(matched{:});
-        usable = matchedCommands.MatchedSamples>0;
         diagnostics = struct('RunSummary',vertcat(summaries{:}),'ByPhase',byPhase, ...
             'PhaseSummary',groupsummary(byPhase,'Phase',{'mean','std'},'NetTravelRadians'), ...
-            'MatchedCommands',matchedCommands, ...
-            'MatchedCommandSummary',groupsummary(matchedCommands(usable,:), ...
-                {'Phase','MagnitudePwm'},{'mean','std'}, ...
-                {'ForwardRateRadPerSec','ReverseRateRadPerSec','RateDifferenceRadPerSec'}), ...
-            'WholeAngleQualification',RepeatabilityPolicy.qualify_fit(result.OutputMatrix, ...
-                cfg.identification.modelSelection.minimumValidationFitPercent), ...
-            'ReversalRecoverySeconds',result.Settings.ResetDurationSeconds, ...
-            'Interpretation',"Full-record travel includes motor-off recovery. Matched nominal requested PWM uses the first equal-count intervals per run and phase, normalized by measured duration. Actual conditioned effort is diagnostic appliedPwm. " + ...
-                "Detailed tables: Diagnostics.Plant.MatchedCommands and MatchedCommandSummary. " + ...
-                "After-recovery is not steady state; these diagnostics do not validate the encoder or change acceptance.");
-        diagnostics.Interpretation = diagnostics.Interpretation + ...
-            " Whole-angle fit (diagnostic only): " + diagnostics.WholeAngleQualification.Message;
+            'MotionRecoverySeconds',result.Settings.ResetDurationSeconds, ...
+            'Interpretation',"Full-record travel includes powered motion and motor-off recovery; whole-angle and motion-increment repeatability are both required for acceptance.");
         end
 
         function profile = plan(obj, cfg, protocol, dynamics)
@@ -90,14 +84,12 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             inputs = profile.DataSets(dataset).InputCommands;
             for run = 1:numel(inputs)
                 pulse = inputs{run};
-                % Exact quantized command balance limits net travel; the final
-                % motor-off segment covers velocity decay, not angle settling.
                 inputs{run} = [zeros(recoveryCount,1,'like',pulse); pulse; ...
-                    -flipud(pulse); zeros(recoveryCount,1,'like',pulse)];
+                    zeros(recoveryCount,1,'like',pulse)];
             end
             profile.DataSets(dataset).InputCommands = inputs;
             profile.DataSets(dataset).PlotTitle = profile.DataSets(dataset).Name + ...
-                ": balanced reversing position excitation";
+                ": forward position excitation";
         end
         profile.ExcitationStartSample = recoveryCount+1;
         profile.PhaseDurationSeconds = size(inputs{1},1) * profile.SampleTimeSeconds;
@@ -247,15 +239,15 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function name = profile_name(~)
-        name = "POSITION REVERSING MOTION";
+        name = "POSITION FORWARD MOTION";
         end
 
         function description = profile_description(~)
-        description = "Identification-duration balanced chirp within identification operating bounds; filtered angles relative to each run's first active sample.";
+        description = "Identification-duration forward chirp within identification operating bounds; filtered angles relative to each run's first active sample.";
         end
 
         function seconds = repeatability_duration_seconds(obj,cfg,~)
-        seconds = 2*repeatability_duration_seconds@DcMotorVelocityIdentificationPolicy( ...
+        seconds = repeatability_duration_seconds@DcMotorVelocityIdentificationPolicy( ...
             obj,cfg,DcMotorPositionPolicy.validation_timing(obj.Dynamics));
         end
 
@@ -269,10 +261,8 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function input = active_input(obj,cfg,time,~,sampleRateHz)
-        half = floor(numel(time)/2);
-        pulse = active_input@DcMotorVelocityIdentificationPolicy(obj,cfg,time(1:half), ...
+        input = active_input@DcMotorVelocityIdentificationPolicy(obj,cfg,time, ...
             DcMotorPositionPolicy.validation_timing(obj.Dynamics),sampleRateHz);
-        input = [pulse; -flipud(pulse)];
         end
 
         function levels = build_input_levels(~,cfg)
@@ -335,7 +325,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
     end
 
     methods (Static, Access=private)
-        function [summary,byPhase,matched] = directional_run(raw,run,recoverySeconds,quantum)
+        function [summary,byPhase] = directional_run(raw,run,recoverySeconds,quantum)
         angle = double(signals.RunData.primary_output(raw));
         time = signals.RunData.elapsed_time_seconds(raw.t);
         command = double(raw.u(:));
@@ -352,9 +342,9 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         summary = table(run,sum(command.*duration),forwardTravel,reverseTravel,offTravel, ...
             netTravel,netTravel/quantum,'VariableNames',{'Run','CommandImpulseBalancePwmSeconds', ...
             'ForwardTravelRadians','ReverseTravelRadians','MotorOffTravelRadians','NetTravelRadians','NetTravelInEncoderCounts'});
-        phaseNames = ["Motor off";"Reversal recovery";"After reversal recovery"];
+        phaseNames = ["Motor off";"Powered startup";"After powered startup"];
         masks = {off,~off & age<=recoverySeconds,~off & age>recoverySeconds};
-        phaseRows = cell(numel(masks),1); matchedRows = cell(0,1);
+        phaseRows = cell(numel(masks),1);
         for phase = 1:numel(masks)
             selected = masks{phase};
             phaseRows{phase} = table(run,phaseNames(phase),nnz(selected),sum(duration(selected)), ...
@@ -362,37 +352,10 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
                 sum(travel(selected & off)),sum(travel(selected)), ...
                 'VariableNames',{'Run','Phase','IntervalCount','ObservationSeconds', ...
                 'ForwardTravelRadians','ReverseTravelRadians','MotorOffTravelRadians','NetTravelRadians'});
-            magnitudes = unique(abs(command(selected & ~off)));
-            for magnitude = magnitudes.'
-                matchedRows{end+1,1} = DcMotorPositionPolicy.matched_motion( ...
-                    run,phaseNames(phase),magnitude,command,travel,duration,selected); %#ok<AGROW>
-            end
         end
         byPhase = vertcat(phaseRows{:});
-        matched = vertcat(matchedRows{:});
         end
 
-        function row = matched_motion(run,phase,magnitude,command,travel,duration,selected)
-        forward = find(selected & command==magnitude);
-        reverse = find(selected & command==-magnitude);
-        forwardCount = numel(forward); reverseCount = numel(reverse);
-        count = min(forwardCount,reverseCount);
-        forward = forward(1:count); reverse = reverse(1:count);
-        forwardSeconds = sum(duration(forward)); reverseSeconds = sum(duration(reverse));
-        forwardTravel = sum(travel(forward)); reverseTravel = -sum(travel(reverse));
-        forwardRate = NaN; reverseRate = NaN;
-        if count>0
-            forwardRate = forwardTravel/forwardSeconds;
-            reverseRate = reverseTravel/reverseSeconds;
-        end
-        row = table(run,phase,magnitude,forwardCount,reverseCount,count, ...
-            forwardSeconds,reverseSeconds,forwardTravel,reverseTravel, ...
-            forwardRate,reverseRate,forwardRate-reverseRate, ...
-            'VariableNames',{'Run','Phase','MagnitudePwm','ForwardAvailableSamples', ...
-            'ReverseAvailableSamples','MatchedSamples','ForwardObservationSeconds', ...
-            'ReverseObservationSeconds','ForwardTravelRadians','ReverseTravelRadians', ...
-            'ForwardRateRadPerSec','ReverseRateRadPerSec','RateDifferenceRadPerSec'});
-        end
     end
 
     methods (Static)
@@ -420,22 +383,21 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         u = double(raw.u(:));
         increments = diff(y);
         quantum = 2*pi/cfg.outputs(1).encoder.countsPerRevolution;
-        forward = sum(increments(u(1:end-1)>0));
-        reverse = -sum(increments(u(1:end-1)<0));
+        forward = sum(increments(u(2:end)>0));
         checks = struct('OutputFinite',all(isfinite(y)), ...
             'MotionResolved',range(y)>=quantum,'ForwardMotion',forward>=quantum, ...
-            'ReverseMotion',reverse>=quantum);
+            'ForwardCommandsOnly',all(u>=0));
         result = struct('Passed',all(structfun(@(value) value,checks)), 'Checks',checks, ...
             'Metrics',struct('ResponseSpan',range(y),'ForwardMotionRadians',forward, ...
-            'ReverseMotionRadians',reverse,'EncoderQuantumRadians',quantum), ...
+            'EncoderQuantumRadians',quantum), ...
             'RawRun',raw);
         end
 
         function report_sanity(cfg,outputs,~,results)
         metrics = [results.Metrics];
         disp(table(string({cfg.outputs(outputs).name}).',[results.Passed].', ...
-            [metrics.ForwardMotionRadians].',[metrics.ReverseMotionRadians].', ...
-            'VariableNames',{'Output','Passed','ForwardMotionRadians','ReverseMotionRadians'}));
+            [metrics.ForwardMotionRadians].', ...
+            'VariableNames',{'Output','Passed','ForwardMotionRadians'}));
         end
 
         function references = sampling_references(dynamics)
@@ -458,9 +420,9 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         poweredCount = round(candidate.InputTiming.StepDurationSeconds*fs);
         command = candidate.StepCommand;
         candidate.InputVector = [zeros(baselineCount,1); repmat(command,poweredCount,1); ...
-            repmat(-command,poweredCount,1); zeros(baselineCount,1)];
+            zeros(baselineCount,1)];
         candidate.InputVector = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators,candidate.InputVector);
-        candidate = struct('Name', "position forward/reverse pulse probe", ...
+        candidate = struct('Name', "position forward pulse probe", ...
             'InputVector', candidate.InputVector, 'SampleTimeSeconds', candidate.SampleTimeSeconds, ...
             'ExcitationDurationSeconds', candidate.InputTiming.StepDurationSeconds);
         plan = struct('Candidates', candidate, 'CandidateCount', 1);
@@ -473,12 +435,12 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         sampleTime = dataset.SampleTimeSeconds;
         data = iddata(y-y(1), double(raw.u), sampleTime);
         data.InterSample = 'zoh';
-        % Estimate startup dynamics before reversal. A global angle loss can
-        % hide the startup lag by trading it against directional/coast error.
-        reverseStart = find(double(raw.u)<0,1,'first');
-        assert(~isempty(reverseStart), 'PositionProbe:MissingReversal', ...
-            'The recorded position probe must include its reverse pulse.');
-        startup = data(1:reverseStart-1);
+        assert(all(double(raw.u)>=0),'PositionProbe:ReverseCommand', ...
+            'Forward-only position characterization requires a new nonnegative-command hardware capture.');
+        motorOffStart = find(double(raw.u)~=0,1,'last')+1;
+        assert(~isempty(motorOffStart) && motorOffStart<=numel(y), 'PositionProbe:UnresolvedRecovery', ...
+            'The probe must contain a motor-off tail after powered motion.');
+        startup = data(1:motorOffStart-1);
         initial = idproc('P1DI');
         minimumTransientSamples = 3;
         initial.Structure.Tp1.Minimum = minimumTransientSamples*sampleTime;
@@ -509,9 +471,6 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             'Recorded position data does not resolve finite gain, transient and delay uncertainty.');
         transientInfo = stepinfo(tf(model.Kp,[model.Tp1 1]));
         poweredDecay = model.Td+transientInfo.SettlingTime;
-        motorOffStart = find(double(raw.u)~=0,1,'last')+1;
-        assert(~isempty(motorOffStart) && motorOffStart<=numel(y), 'PositionProbe:UnresolvedRecovery', ...
-            'The probe must contain a motor-off tail after powered motion.');
         motorOff = y(motorOffStart:end);
         motorOffTime = t(motorOffStart:end)-t(motorOffStart);
         terminalWindow = ceil(poweredDecay/sampleTime)+1;
@@ -535,8 +494,8 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         fprintf('Position recovery: powered transient %.4g s; recorded motor-off recovery %.4g s.\n', ...
             poweredDecay,motorOffRecovery);
         result = struct('ModelName',"Integrating motor position (P1DI)",'Model',model, ...
-            'EstimationWindow',"Stationary baseline and forward pulse before reversal", ...
-            'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Full reversing record supplies the simulation-fit gate.", ...
+            'EstimationWindow',"Stationary baseline and forward pulse", ...
+            'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Full forward pulse and motor-off record supplies the simulation-fit gate.", ...
             'FrequencyUpperConfidenceHz',1/(2*pi*lower(2)), ...
             'VelocityGain',model.Kp,'Tau',model.Tp1,'InputDelay',model.Td, ...
             'InputDelayLowerConfidence',max(0,lower(3)), ...
