@@ -14,7 +14,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         outputs = cellfun(@(y) y(:,1),data.OutputData,'UniformOutput',false);
         outputs = cat(2,outputs{:});
         metrics = RepeatabilityAnalysis.calculate_metrics((0:size(outputs,1)-1).'/cfg.mcu.sampleRateHz,outputs);
-        qualification = policy.qualify_repeatability(cfg,outputs,metrics);
+        qualification = policy.qualify_repeatability(cfg,struct('OutputMatrix',outputs,'Metrics',metrics));
         testCase.verifyEqual(qualification.RequiredFitPercent,cfg.identification.modelSelection.minimumValidationFitPercent);
         testCase.verifyNumElements(qualification.FitPercentByExperiment,numel(data.OutputData));
             function raw = deny_acquisition(~,~,~,~) %#ok<STOUT>

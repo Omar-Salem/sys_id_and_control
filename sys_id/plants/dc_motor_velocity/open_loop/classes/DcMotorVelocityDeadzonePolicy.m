@@ -22,6 +22,12 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
         verifier = DcMotorControllerVerifier(obj,cfg,deadzone,identification);
         end
 
+        function protocol = condition_protocol(obj,cfg,protocol,result)
+        parameters = obj.friction_parameters(cfg,result);
+        protocol.InputCalibration = [typecast(uint32(result.Timing.MeasureSampleCount),'uint8').'; ...
+            reshape(typecast(parameters,'uint8'),[],1)];
+        end
+
         function export_parameters(~,cfg,result)
         DcMotorVelocityDeadzonePolicy.write_deadzone_parameters(cfg,result);
         end
@@ -47,27 +53,31 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
         pathCleanup = onCleanup(@() rmpath(folder));
         parameters = obj.friction_parameters(cfg,result);
         finite = true; motionMatches = true; directionPreserved = true; noExtraEffortAtTarget = true;
+        zeroEffortStops = true;
         limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
         count = 0;
-        for index = 1:numel(result.RunSummaries)
-            raw = result.RunSummaries{index}.RawRun;
+        captures = [result.RunSummaries;result.SearchSummaries];
+        for index = 1:numel(captures)
+            raw = captures{index}.RawRun;
             measured = single(signals.RunData.primary_output(raw));
             effort = single(raw.u);
             reference = repmat(measured(end),size(measured));
-            [actual,motion] = motor_friction_replay(measured,reference,effort,parameters,uint32(mod(raw.t,2^32)));
+            [actual,motion,conditioned] = motor_friction_replay(measured,reference,effort,parameters,uint32(mod(raw.t,2^32)));
             expected = obj.motion_output(raw,samples);
             errorLimit = obj.motion_tolerance(cfg,measured,expected);
             motionMatches = motionMatches && all(abs(double(motion)-double(expected))<=errorLimit);
-            finite = finite && all(isfinite(actual)) && all(actual>=limits(1) & actual<=limits(2));
-            directionPreserved = directionPreserved && all(sign(actual)==sign(effort));
+            finite = finite && all(isfinite([actual;conditioned])) && all([actual;conditioned]>=limits(1) & [actual;conditioned]<=limits(2));
+            directionPreserved = directionPreserved && all(sign(actual)==sign(effort)) && all(sign(conditioned)==sign(effort));
             noExtraEffortAtTarget = noExtraEffortAtTarget && actual(end)==effort(end);
+            zeroEffortStops = zeroEffortStops && all(conditioned(effort==0)==0);
             count = count+numel(measured);
         end
         clear motor_friction_replay
         clear pathCleanup
-        report = struct('Passed',finite && motionMatches && directionPreserved && noExtraEffortAtTarget, ...
+        report = struct('Passed',finite && motionMatches && directionPreserved && noExtraEffortAtTarget && zeroEffortStops, ...
             'FiniteAndBounded',finite,'FilteredMotionMatches',motionMatches, ...
             'EffortDirectionPreserved',directionPreserved,'NoExtraEffortAtTarget',noExtraEffortAtTarget, ...
+            'ZeroEffortStops',zeroEffortStops, ...
             'RecordedSampleCount',count, ...
             'Interpretation',"Native firmware compensation kernel replay on recorded discovery signals; endpoint target is taken from each capture. This is not closed-loop hardware qualification.");
         assert(report.Passed,'MotorFriction:VerificationFailed', ...

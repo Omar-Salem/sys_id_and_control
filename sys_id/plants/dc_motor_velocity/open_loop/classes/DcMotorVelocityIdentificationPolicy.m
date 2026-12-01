@@ -1,5 +1,9 @@
 classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
     methods
+        function percent = maximum_deviation_percent(~)
+        percent = 5.5;
+        end
+
         function command = reset_command(~,~)
         command = 0;
         end

@@ -13,6 +13,11 @@ classdef AeropendulumIdentificationWorkflow < handle
         obj.PlantRoot = plantRoot;
         end
 
+        function policy = validation_repeatability_policy(~,cfg,result)
+        policy = AeropendulumIdentificationPolicy(result.OutputSanity.EquilibriumMap, ...
+            cfg.safeStep.maximumExcursionFromHangingDegrees);
+        end
+
         function fields = characterize(obj,state,io)
         cfg = state.cfg; protocol = state.protocol;
         settings = cfg.identification.modelSelection;

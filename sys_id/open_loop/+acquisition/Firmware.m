@@ -97,6 +97,7 @@ classdef Firmware
 
             rawRun.FirmwareIdentity = acquisition.Firmware.validate_handshake( ...
                 tcpClient,protocol,mcu,runName,expected);
+            rawRun.InputCalibration = protocol.InputCalibration;
 
             acquisition.FirmwareProtocol.write_request_header( ...
                 tcpClient, ...
@@ -353,6 +354,7 @@ classdef Firmware
                 runName);
             rawRun.FirmwareLogPath = firmwareLog.Path;
             rawRun.FirmwareIdentity = firmwareIdentity;
+            rawRun.InputCalibration = protocol.InputCalibration;
         catch runError
             clear tcpClient
             if ~isempty(firmwareLog)

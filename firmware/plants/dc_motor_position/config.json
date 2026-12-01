@@ -11,12 +11,18 @@
       "signalType": "direct",
       "signalRole": "operational",
       "encoder": {
-        "countsPerRevolution": 102
+        "countsPerRevolution": 408
       }
     },
     {
       "name": "rawAngleRadians",
       "units": "rad",
+      "signalType": "direct",
+      "signalRole": "diagnostic"
+    },
+    {
+      "name": "appliedPwm",
+      "units": "pwm",
       "signalType": "direct",
       "signalRole": "diagnostic"
     }

@@ -2,7 +2,7 @@
 #include <WiFi.h>
 #include <WifiTcpServer.h>
 
-#include "QuadratureEncoder.h"
+#include <Encoder.h>
 
 #ifndef QUADRATURE_ENCODER_ENCODER_A_PIN
 #error "Encoder A pin must be set from the plant config."
@@ -21,9 +21,9 @@ constexpr uint32_t wifiConnectTimeoutMs = 15000;
 constexpr uint32_t sampleIntervalMs =
   1000U / QUADRATURE_ENCODER_SAMPLE_RATE_HZ;
 
-QuadratureEncoder encoder(
+Encoder encoder(
   QUADRATURE_ENCODER_ENCODER_A_PIN,
-  QUADRATURE_ENCODER_ENCODER_B_PIN);
+  QUADRATURE_ENCODER_ENCODER_B_PIN, Encoder::Decoding::Quadrature);
 WifiTcpServer tcpServer;
 WiFiClient client;
 }
@@ -48,7 +48,7 @@ void loop() {
   const uint32_t nowMs = millis();
   if (client && nowMs - lastSampleMs >= sampleIntervalMs) {
     lastSampleMs = nowMs;
-    client.println(static_cast<long long>(encoder.getTicks()));
+    client.println(static_cast<long long>(encoder.getCount()));
   }
 
   delay(1);

@@ -14,6 +14,34 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function recordedIdentificationTimestampRolloverPreservesElapsedTimeAndPlots(testCase)
+        saved = load(hardware_fixture('transport/dc_motor_velocity_timestamp_rollover.mat'));
+        raw = saved.rawRuns{end};
+        testCase.assertEqual(nnz(diff(raw.t)<0),1,'The real capture must contain a timestamp rollover.');
+        elapsed = signals.RunData.elapsed_time_seconds(raw.t);
+        expectedDuration = (double(raw.t(end))+2^32-double(raw.t(1))) / ...
+            signals.RunData.MicrosecondsPerSecond;
+        testCase.verifyEqual(elapsed(1),0);
+        testCase.verifyGreaterThan(diff(elapsed),0);
+        testCase.verifyEqual(elapsed(end),expectedDuration,'AbsTol',1e-12);
+        visibility = get(groot,'DefaultFigureVisible');
+        figures = findall(groot,'Type','figure');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        calls = 0;
+        acquirer = IdentificationDataAcquirer(DcMotorVelocityIdentificationPolicy(), ...
+            saved.cfg,saved.protocol,saved.systemDynamics,@replay);
+        result = acquirer.run();
+        testCase.verifyEqual(calls,numel(saved.rawRuns));
+        testCase.verifyEqual(result.DataSets(end).TimeSeconds{end},elapsed);
+            function run = replay(~,~,commands,~)
+                calls = calls+1;
+                run = saved.rawRuns{calls};
+                testCase.assertEqual(double(commands),double(run.u));
+            end
+        end
+
         function repeatabilityReusesRecordedIdentificationChirpAndFitRequirement(testCase)
         saved = testCase.Replay;
         cfg = saved.cfg;
@@ -27,7 +55,7 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
         outputs = cat(2,measured.OutputData{:});
         metrics = RepeatabilityAnalysis.calculate_metrics( ...
             (0:size(outputs,1)-1).'/cfg.mcu.sampleRateHz,outputs);
-        qualification = policy.qualify_repeatability(cfg,outputs,metrics);
+        qualification = policy.qualify_repeatability(cfg,struct('OutputMatrix',outputs,'Metrics',metrics));
         referenceFit = zeros(size(outputs,2),1);
         for run = 1:size(outputs,2)
             reference = mean(outputs(:,setdiff(1:size(outputs,2),run)),2);
@@ -37,7 +65,10 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(qualification.RequiredFitPercent, ...
             cfg.identification.modelSelection.minimumValidationFitPercent);
         testCase.verifyEqual(qualification.Passed, ...
-            all(isfinite(referenceFit)) && all(referenceFit>=qualification.RequiredFitPercent));
+            all(isfinite(referenceFit)) && all(referenceFit>=qualification.RequiredFitPercent) && ...
+            all(isfinite([metrics.RepeatabilityNoisePercent,metrics.WorstRunDeviationP95Percent])) && ...
+            metrics.RepeatabilityNoisePercent<=RepeatabilityAnalysis.MaximumDeviationPercent && ...
+            metrics.WorstRunDeviationP95Percent<=policy.maximum_deviation_percent());
             function raw = deny_acquisition(~,~,~,~) %#ok<STOUT>
                 error('Tests:UnexpectedHardware','Planning and qualification use recorded hardware data only.');
             end

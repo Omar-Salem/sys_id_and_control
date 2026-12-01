@@ -1,0 +1,68 @@
+#pragma once
+
+#include <cstdint>
+
+// Count every valid Gray-code transition; the GPIO driver and replay use this state.
+class QuadratureDecoder final {
+public:
+  struct Snapshot {
+    int64_t count = 0;
+    uint32_t lastPulseTimeUs = 0;
+    uint32_t lastPulsePeriodUs = 0;
+    int8_t lastPulseDirection = 1;
+    bool hasLastPulseTime = false;
+    bool hasPulsePeriod = false;
+  };
+
+  void reset(uint8_t state) {
+    lastState = state;
+    value = Snapshot{};
+  }
+
+  inline __attribute__((always_inline)) void observe(uint8_t state, uint32_t nowUs) {
+    const uint8_t changed = lastState ^ state;
+    if (changed == 0) {
+      return;
+    }
+    if (changed == 0x03) {
+      // Both bits changed: the skipped path has unknown displacement and timing.
+      lastState = state;
+      value.hasLastPulseTime = false;
+      value.hasPulsePeriod = false;
+      value.lastPulsePeriodUs = 0;
+      return;
+    }
+
+    // For adjacent states, previous A XOR current B determines direction.
+    const int8_t direction = (((lastState >> 1) ^ state) & 0x01) ? -1 : 1;
+    lastState = state;
+    const uint32_t periodUs = nowUs - value.lastPulseTimeUs;
+    value.hasPulsePeriod = value.hasLastPulseTime &&
+      direction == value.lastPulseDirection && periodUs > 0;
+    value.lastPulsePeriodUs = value.hasPulsePeriod ? periodUs : 0;
+    value.lastPulseTimeUs = nowUs;
+    value.lastPulseDirection = direction;
+    value.hasLastPulseTime = true;
+    value.count += direction;
+  }
+
+  Snapshot snapshot() const { return value; }
+
+  inline __attribute__((always_inline)) void observeRisingA(bool channelBHigh, uint32_t nowUs) {
+    if (value.hasLastPulseTime) {
+      const uint32_t periodUs = nowUs - value.lastPulseTimeUs;
+      if (periodUs > 0) {
+        value.lastPulsePeriodUs = periodUs;
+        value.hasPulsePeriod = true;
+      }
+    }
+    value.lastPulseTimeUs = nowUs;
+    value.lastPulseDirection = channelBHigh ? -1 : 1;
+    value.hasLastPulseTime = true;
+    value.count += value.lastPulseDirection;
+  }
+
+private:
+  uint8_t lastState = 0;
+  Snapshot value;
+};

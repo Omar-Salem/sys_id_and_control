@@ -6,7 +6,16 @@ Set the encoder pins and Wi-Fi endpoint in `config.json`, add Wi-Fi credentials 
 firmware/plants/quadrature_encoder/upload.sh
 ```
 
-The decoder uses both channels to determine direction and counts only rising edges on channel A. Both DC motor plants use this encoder convention: 102 counts per revolution. The firmware streams one signed count per line over TCP at the configured sample rate. GPIO 34 and 35 do not provide internal pull-ups on the ESP32, so use external pull-ups with these default pins.
+The counter uses the shared `Encoder` implementation and counts every valid A/B
+quadrature transition. Retracing a transition subtracts the count it added. The
+firmware streams one signed transition count per line over TCP at the configured
+sample rate. The DC motor position plant uses 408 transition counts per revolution. The
+velocity plant retains 102 channel-A rising edges per revolution and measures
+pulse periods between those rising edges. Self-balancing encoders also retain
+their channel-A rising-edge calibrations.
+Two-bit state jumps cannot resolve the skipped displacement and are not counted;
+they invalidate pulse timing. Direction changes also invalidate timing until two
+consecutive same-direction transitions establish another period.
 
 Read the count stream from a terminal with:
 

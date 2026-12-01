@@ -19,9 +19,8 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             run = getexp(validation,index);
             prediction = compare(run,model,Inf,compareOptions('InitialCondition','z'));
             fitted = prediction.OutputData;
-            lag = max(1,ceil(obj.Dynamics.Tau/run.Ts));
-            actual = measured{index}(lag+1:end)-measured{index}(1:end-lag);
-            predicted = fitted(lag+1:end)-fitted(1:end-lag);
+            actual = obj.motion_increments(measured{index},run.Ts);
+            predicted = obj.motion_increments(fitted,run.Ts);
             fits(index) = 100*(1-norm(actual-predicted)/norm(actual-mean(actual)));
         end
         assessment.MotionIncrementFitPercentByExperiment = fits;
@@ -37,6 +36,44 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
 
         function obj = DcMotorPositionPolicy(dynamics)
         obj.Dynamics = dynamics;
+        end
+
+        function qualification = qualify_repeatability(obj,cfg,report)
+        [increments,lag] = obj.motion_increments(report.OutputMatrix,1/cfg.mcu.sampleRateHz);
+        qualification = RepeatabilityPolicy.qualify_fit(increments, ...
+            cfg.identification.modelSelection.minimumValidationFitPercent);
+        qualification.Method = "MotionIncrementRepeatability";
+        qualification.IncrementLagSamples = lag;
+        qualification.IncrementIntervalSeconds = lag/cfg.mcu.sampleRateHz;
+        qualification.Message = "Position motion increments: " + qualification.Message + ...
+            string(sprintf(' Interval %.4f s (%d samples).',qualification.IncrementIntervalSeconds,lag));
+        end
+
+        function diagnostics = repeatability_diagnostics(~,cfg,result)
+        count = numel(result.RawRuns);
+        summaries = cell(count,1); phases = summaries; matched = summaries;
+        quantum = 2*pi/cfg.outputs(1).encoder.countsPerRevolution;
+        for run = 1:count
+            [summaries{run},phases{run},matched{run}] = DcMotorPositionPolicy.directional_run( ...
+                result.RawRuns{run},run,result.Settings.ResetDurationSeconds,quantum);
+        end
+        byPhase = vertcat(phases{:});
+        matchedCommands = vertcat(matched{:});
+        usable = matchedCommands.MatchedSamples>0;
+        diagnostics = struct('RunSummary',vertcat(summaries{:}),'ByPhase',byPhase, ...
+            'PhaseSummary',groupsummary(byPhase,'Phase',{'mean','std'},'NetTravelRadians'), ...
+            'MatchedCommands',matchedCommands, ...
+            'MatchedCommandSummary',groupsummary(matchedCommands(usable,:), ...
+                {'Phase','MagnitudePwm'},{'mean','std'}, ...
+                {'ForwardRateRadPerSec','ReverseRateRadPerSec','RateDifferenceRadPerSec'}), ...
+            'WholeAngleQualification',RepeatabilityPolicy.qualify_fit(result.OutputMatrix, ...
+                cfg.identification.modelSelection.minimumValidationFitPercent), ...
+            'ReversalRecoverySeconds',result.Settings.ResetDurationSeconds, ...
+            'Interpretation',"Full-record travel includes motor-off recovery. Matched nominal requested PWM uses the first equal-count intervals per run and phase, normalized by measured duration. Actual conditioned effort is diagnostic appliedPwm. " + ...
+                "Detailed tables: Diagnostics.Plant.MatchedCommands and MatchedCommandSummary. " + ...
+                "After-recovery is not steady state; these diagnostics do not validate the encoder or change acceptance.");
+        diagnostics.Interpretation = diagnostics.Interpretation + ...
+            " Whole-angle fit (diagnostic only): " + diagnostics.WholeAngleQualification.Message;
         end
 
         function profile = plan(obj, cfg, protocol, dynamics)
@@ -285,6 +322,76 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         target = struct('FrequencyReferenceHz', dynamics.FrequencyReferenceHz, ...
             'BandwidthRatio', ratio, 'BandwidthHz', dynamics.FrequencyReferenceHz*ratio, ...
             'CrossoverRadPerSecond', 2*pi*dynamics.FrequencyReferenceHz*ratio);
+        end
+    end
+
+    methods (Access=private)
+        function [increments,lag] = motion_increments(obj,output,sampleTime)
+        lag = max(1,ceil(obj.Dynamics.Tau/sampleTime));
+        assert(size(output,1)>lag,'PositionMotion:InsufficientSamples', ...
+            'Recorded filtered angles must cover the motor-transient increment interval.');
+        increments = output(lag+1:end,:)-output(1:end-lag,:);
+        end
+    end
+
+    methods (Static, Access=private)
+        function [summary,byPhase,matched] = directional_run(raw,run,recoverySeconds,quantum)
+        angle = double(signals.RunData.primary_output(raw));
+        time = signals.RunData.elapsed_time_seconds(raw.t);
+        command = double(raw.u(:));
+        direction = sign(command);
+        changes = [true;diff(direction)~=0];
+        lastChange = cummax((1:numel(command)).'.*changes);
+        % The echoed command drove the interval ending at this sample.
+        age = time(2:end)-time(max(1,lastChange(2:end)-1));
+        command = command(2:end);
+        travel = diff(angle); duration = diff(time);
+        forward = command>0; reverse = command<0; off = command==0;
+        forwardTravel = sum(travel(forward)); reverseTravel = -sum(travel(reverse));
+        offTravel = sum(travel(off)); netTravel = angle(end)-angle(1);
+        summary = table(run,sum(command.*duration),forwardTravel,reverseTravel,offTravel, ...
+            netTravel,netTravel/quantum,'VariableNames',{'Run','CommandImpulseBalancePwmSeconds', ...
+            'ForwardTravelRadians','ReverseTravelRadians','MotorOffTravelRadians','NetTravelRadians','NetTravelInEncoderCounts'});
+        phaseNames = ["Motor off";"Reversal recovery";"After reversal recovery"];
+        masks = {off,~off & age<=recoverySeconds,~off & age>recoverySeconds};
+        phaseRows = cell(numel(masks),1); matchedRows = cell(0,1);
+        for phase = 1:numel(masks)
+            selected = masks{phase};
+            phaseRows{phase} = table(run,phaseNames(phase),nnz(selected),sum(duration(selected)), ...
+                sum(travel(selected & forward)),-sum(travel(selected & reverse)), ...
+                sum(travel(selected & off)),sum(travel(selected)), ...
+                'VariableNames',{'Run','Phase','IntervalCount','ObservationSeconds', ...
+                'ForwardTravelRadians','ReverseTravelRadians','MotorOffTravelRadians','NetTravelRadians'});
+            magnitudes = unique(abs(command(selected & ~off)));
+            for magnitude = magnitudes.'
+                matchedRows{end+1,1} = DcMotorPositionPolicy.matched_motion( ...
+                    run,phaseNames(phase),magnitude,command,travel,duration,selected); %#ok<AGROW>
+            end
+        end
+        byPhase = vertcat(phaseRows{:});
+        matched = vertcat(matchedRows{:});
+        end
+
+        function row = matched_motion(run,phase,magnitude,command,travel,duration,selected)
+        forward = find(selected & command==magnitude);
+        reverse = find(selected & command==-magnitude);
+        forwardCount = numel(forward); reverseCount = numel(reverse);
+        count = min(forwardCount,reverseCount);
+        forward = forward(1:count); reverse = reverse(1:count);
+        forwardSeconds = sum(duration(forward)); reverseSeconds = sum(duration(reverse));
+        forwardTravel = sum(travel(forward)); reverseTravel = -sum(travel(reverse));
+        forwardRate = NaN; reverseRate = NaN;
+        if count>0
+            forwardRate = forwardTravel/forwardSeconds;
+            reverseRate = reverseTravel/reverseSeconds;
+        end
+        row = table(run,phase,magnitude,forwardCount,reverseCount,count, ...
+            forwardSeconds,reverseSeconds,forwardTravel,reverseTravel, ...
+            forwardRate,reverseRate,forwardRate-reverseRate, ...
+            'VariableNames',{'Run','Phase','MagnitudePwm','ForwardAvailableSamples', ...
+            'ReverseAvailableSamples','MatchedSamples','ForwardObservationSeconds', ...
+            'ReverseObservationSeconds','ForwardTravelRadians','ReverseTravelRadians', ...
+            'ForwardRateRadPerSec','ReverseRateRadPerSec','RateDifferenceRadPerSec'});
         end
     end
 

@@ -10,7 +10,17 @@ classdef RunData
                 "Hardware run returned no timestamp samples.");
         end
 
-        tSeconds = (tRaw - tRaw(1)) / signals.RunData.MicrosecondsPerSecond;
+        tSeconds = [0; cumsum(signals.RunData.calculate_uint32_elapsed_diff(tRaw))] / ...
+            signals.RunData.MicrosecondsPerSecond;
+        end
+
+        function dt = calculate_uint32_elapsed_diff(t)
+        t = double(t(:));
+        previousTimestamp = t(1:(end - 1));
+        currentTimestamp = t(2:end);
+        dt = currentTimestamp - previousTimestamp;
+        wrapped = currentTimestamp < previousTimestamp;
+        dt(wrapped) = currentTimestamp(wrapped) + (2^32 - previousTimestamp(wrapped));
         end
 
         function ratio = calculate_safe_ratio(numerator, denominator)

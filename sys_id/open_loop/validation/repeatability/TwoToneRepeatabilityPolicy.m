@@ -9,7 +9,8 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
         seconds = 5;
         end
 
-        function qualification = qualify_repeatability(~,~,~,metrics)
+        function qualification = qualify_repeatability(~,~,report)
+        metrics = report.Metrics;
         limit = RepeatabilityAnalysis.MaximumDeviationPercent;
         values = [metrics.RepeatabilityNoisePercent,metrics.WorstRunDeviationP95Percent];
         qualification = struct('Passed',all(isfinite(values)) && all(values<=limit), ...

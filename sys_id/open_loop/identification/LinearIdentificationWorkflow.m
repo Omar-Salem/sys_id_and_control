@@ -15,6 +15,10 @@ classdef LinearIdentificationWorkflow
         obj.ValidationResultVariable = validationResultVariable;
         end
 
+        function policy = validation_repeatability_policy(obj,~,result)
+        policy = obj.PolicyFactory(result.SystemDynamics);
+        end
+
         function fields = characterize(obj,state,io)
         cfg = state.cfg; protocol = state.protocol;
         planner = SystemDynamicsPlanner(obj.ProbePolicy.SystemDynamicsInput,cfg,protocol);

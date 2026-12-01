@@ -72,14 +72,19 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function recordedPassedValidationMatchesItsExactConfiguration(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        for plant = ["dc_motor_velocity","dc_motor_position"]
+        plants = ["dc_motor_velocity","dc_motor_position"];
+        factories = {@(~,~) DcMotorVelocityIdentificationPolicy(), ...
+            @(~,result) DcMotorPositionPolicy(result.SystemDynamics)};
+        for index = 1:numel(plants)
+            plant = plants(index);
             path = hardware_fixture(fullfile(root,'sys_id','plants',plant,'data',plant+"_validation.mat"));
             testCase.assertTrue(isfile(path),'Real motor validation evidence is required.');
             saved = load(path,'cfg','motorValidation','validationSavedAt');
             testCase.assertTrue(saved.motorValidation.Passed,'A recorded passed validation is required.');
             testCase.assertTrue(ismember('FirmwareIdentity',fieldnames(saved.motorValidation)), ...
                 'Fresh hardware validation with a verified firmware identity is required.');
-            evidence = require_plant_validation(saved.cfg,path,"motorValidation");
+            evidence = require_plant_validation(saved.cfg,path,"motorValidation", ...
+                factories{index});
             testCase.verifyEqual(evidence.SavedAt,saved.validationSavedAt);
             testCase.verifyEqual(evidence.Path,string(path));
         end

@@ -11,7 +11,8 @@ end
 workflowTimer = tic;
 dataRoot = fileparts(evidencePath);
 validationPath = fullfile(dataRoot,string(cfg.mcu.plantIdentity)+"_validation.mat");
-validationEvidence = require_plant_validation(cfg,validationPath,workflow.ValidationResultVariable);
+validationEvidence = require_plant_validation(cfg,validationPath,workflow.ValidationResultVariable, ...
+    @(current,saved) workflow.validation_repeatability_policy(current,saved));
 if ~isfolder(dataRoot), mkdir(dataRoot); end
 result = struct('FirmwareIdentity',validationEvidence.FirmwareIdentity,'cfg',cfg,'protocol',protocol,'validationEvidence',validationEvidence, ...
     'Passed',false,'IdentificationPassed',false,'ControllerIsDeploymentReady',false, ...

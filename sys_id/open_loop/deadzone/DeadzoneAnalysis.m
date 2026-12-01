@@ -68,16 +68,21 @@ classdef DeadzoneAnalysis
             emptySweep.Name, emptySweep.CommandDirection);
         end
 
-        function result = summarize(obj, plan, results, runSummaries)
+        function result = summarize(obj, plan, results, runSummaries,searchResults,searchSummaries)
         cfg = obj.Config;
         resultTable = struct2table(results);
-        summary = obj.summarize_results(resultTable, plan.Profile.RepeatCount,plan.Profile.RequireBreakawayAboveHold);
+        searchTable = struct2table(searchResults);
+        summary = obj.summarize_results(resultTable,searchTable,plan.Profile.RepeatCount,plan.Profile.RequireBreakawayAboveHold);
         result = struct();
         result.Profile = plan.Profile;
         result.Sweeps = plan.Sweeps;
         result.Sweep = plan.Sweeps;
         result.Runs = results;
         result.RunSummaries = runSummaries;
+        result.SearchRuns = searchResults;
+        result.SearchSummaries = searchSummaries;
+        result.SearchResultTable = searchTable;
+        result.CalibrationRule = "Maximum confirmed start across search and final sweeps; maximum measured hold. Noise thresholds remain measured independently.";
         result.ResultTable = resultTable;
         result.Summary = summary;
 
@@ -205,13 +210,13 @@ classdef DeadzoneAnalysis
             abs(breakawayCommand) - abs(holdCommand);
         end
 
-        function summary = summarize_results(~, resultTable, repeatCount, requireBreakawayAboveHold)
+        function summary = summarize_results(~, resultTable, searchTable,repeatCount,requireBreakawayAboveHold)
         forwardSummary = DeadzoneAnalysis.summarize_direction_results( ...
-            resultTable, ...
+            resultTable,searchTable, ...
             1, ...
             repeatCount,requireBreakawayAboveHold);
         reverseSummary = DeadzoneAnalysis.summarize_direction_results( ...
-            resultTable, ...
+            resultTable,searchTable, ...
             -1, ...
             repeatCount,requireBreakawayAboveHold);
         hasReverseSweep = any(resultTable.CommandDirection < 0);
@@ -407,17 +412,17 @@ classdef DeadzoneAnalysis
 
     methods (Static, Access = private)
         function directionSummary = summarize_direction_results( ...
-                resultTable, commandDirection, repeatCount, requireBreakawayAboveHold)
+                resultTable, searchTable,commandDirection,repeatCount,requireBreakawayAboveHold)
         directionRows = resultTable.CommandDirection == commandDirection;
         directionTable = resultTable(directionRows, :);
-        breakawayCommand = median( ...
-            abs(directionTable.UpBreakawayCommand), "omitmissing");
-        holdCommand = median( ...
-            abs(directionTable.DownHoldCommand), "omitmissing");
+        starts = [directionTable.UpBreakawayCommand; ...
+            searchTable.UpBreakawayCommand(searchTable.CommandDirection==commandDirection)];
+        breakawayCommand = max(abs(starts),[],"omitmissing");
+        holdCommand = max( ...
+            abs(directionTable.DownHoldCommand),[],"omitmissing");
         dropoutCommand = median( ...
             abs(directionTable.DownDropoutCommand), "omitmissing");
-        hysteresisCommand = median( ...
-            directionTable.HysteresisCommand, "omitmissing");
+        hysteresisCommand = breakawayCommand-holdCommand;
         minimumMeaningfulOutput = median( ...
             directionTable.MovementThreshold, "omitmissing");
         stoppedOutputThreshold = median( ...

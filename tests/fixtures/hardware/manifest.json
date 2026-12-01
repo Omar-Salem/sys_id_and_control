@@ -1,19 +1,19 @@
 [
   {
     "Path": "interactive/dc_motor_position_contract_rejection.mat",
-    "Sha256": "921cd47e1cccbff3af6676fdcab40809fc7c6405735ea169d94cb2e04d1bbf49"
+    "Sha256": "5251d2ec3e793e4c73ceb06331f4c44503f06e03730a32c7d40e752d2a3287b7"
   },
   {
     "Path": "interactive/dc_motor_position_output_range.mat",
-    "Sha256": "c709eb643275d9265bbf76808da09d7033211087dc3acf9c4162c0af4665d291"
+    "Sha256": "89808bfcc9e845185c03eafe36760c226d799a017b1aa141f6d3f6d3d9cda9fa"
   },
   {
     "Path": "interactive/dc_motor_position_recovery_complete.mat",
-    "Sha256": "13bde59693d8f01aa15bdb28dc203875e2e5f07f3245bb2629356c269d60791d"
+    "Sha256": "2e82aa39dc7f01510fd9230f3f3cadd5821bc6a9c76e9e65802bcd774ef27218"
   },
   {
     "Path": "interactive/dc_motor_position_zero_complete.mat",
-    "Sha256": "41476d7bca22196e382adae07b3f024b591ae4e2573a2c3cba14341424ee4e10"
+    "Sha256": "74ee9862a7c1306f2b1286cee0a1906cb7a2c69795ede40fd728bc9d86b7a2b6"
   },
   {
     "Path": "sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat",
@@ -66,5 +66,17 @@
   {
     "Path": "interactive/dc_motor_position_repeatability_rejection.mat",
     "Sha256": "89cb658470c048709e80cda2f9e462fd7a74f3b8966af2b0d03d58e77f879ac0"
+  },
+  {
+    "Path": "interactive/dc_motor_position_friction_comparison.mat",
+    "Sha256": "4e28dc53dc8a9a9d64c342f7d262b4c460396b40e7bd9c900fccf2c2d400aa30"
+  },
+  {
+    "Path": "interactive/dc_motor_position_motion_validation.mat",
+    "Sha256": "d928e0c7358818063dbea8bd438de8deaabf4083dfbc456c755f0b8cbd15cfa9"
+  },
+  {
+    "Path": "transport/dc_motor_velocity_timestamp_rollover.mat",
+    "Sha256": "7737d74ab22e921095f6e49695cdb5eacb9ae8729628ade6528afa73900ee502"
   }
 ]

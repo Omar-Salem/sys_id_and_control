@@ -27,6 +27,9 @@ public:
   static constexpr uint32_t samplingPeriodUs = timerBaseClockHz / LoopRateHz;
   static constexpr size_t commandBufferCapacity = CommandBufferCapacity;
   static constexpr size_t resultBufferCapacity = ResultBufferCapacity;
+  static constexpr size_t maximumCalibrationSize = 0;
+
+  bool configureInput(const uint8_t*,size_t size,size_t) { return size==0; }
 
   void begin() {
     activeRunnerSlot() = this;
@@ -104,7 +107,7 @@ public:
       reset(State::idle);
     }
 
-    derived().stopActuator();
+    stopOutput();
     FirmwareLog::instance().printf("[SYSID] ABORT motor-off expected=%u received=%u consumed=%u\n",
       static_cast<unsigned>(expected), static_cast<unsigned>(received), static_cast<unsigned>(consumed));
   }
@@ -182,6 +185,7 @@ private:
   hw_timer_t* timer = nullptr;
   SemaphoreHandle_t timerSemaphore = nullptr;
   portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
+  portMUX_TYPE actuatorMux = portMUX_INITIALIZER_UNLOCKED;
 
   Command commandBuffer[commandBufferCapacity];
   Sample resultBuffer[resultBufferCapacity];
@@ -353,7 +357,7 @@ private:
     }
 
     if (shouldStop) {
-      derived().stopActuator();
+      stopOutput();
       FirmwareLog::instance().printf("[SYSID] COMPLETE motor-off samples=%u\n", static_cast<unsigned>(consumed));
     }
   }
@@ -379,7 +383,7 @@ private:
     }
 
     if (shouldStop) {
-      derived().stopActuator();
+      stopOutput();
       FirmwareLog::instance().printf("[SYSID] INVALID motor-off reason=%s expected=%u received=%u consumed=%u queued_results=%u\n",
         reason, static_cast<unsigned>(expected), static_cast<unsigned>(received),
         static_cast<unsigned>(consumed), static_cast<unsigned>(queued));
@@ -459,6 +463,7 @@ private:
   }
 
   void applyCommand(uint32_t generation, Command command) {
+    OpenLoopCriticalSection actuatorLock(actuatorMux);
     bool shouldApply = false;
 
     {
@@ -473,6 +478,11 @@ private:
     if (shouldApply) {
       derived().applyCommand(command);
     }
+  }
+
+  void stopOutput() {
+    OpenLoopCriticalSection actuatorLock(actuatorMux);
+    derived().stopActuator();
   }
 };
 

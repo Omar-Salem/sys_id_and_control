@@ -1,9 +1,10 @@
-function evidence = require_plant_validation(cfg,path,resultVariable)
+function evidence = require_plant_validation(cfg,path,resultVariable,policyFactory)
 % Require the explicitly named saved verdict before identification can acquire.
 arguments
     cfg struct
     path (1,1) string
     resultVariable (1,1) string
+    policyFactory (1,1) function_handle
 end
 assert(isfile(path),'PlantValidation:EvidenceRequired', ...
     'Passed validation evidence is required before identification. Run this plant''s validation script: %s',path);
@@ -26,15 +27,14 @@ assert(isequaln(savedConfig,cfg),'PlantValidation:ConfigurationChanged', ...
 assert(isdatetime(savedAt) && isscalar(savedAt) && ~isnat(savedAt), ...
     'PlantValidation:InvalidEvidence','Validation needs a valid save timestamp. Rerun validation: %s',path);
 try
+    policy = policyFactory(cfg,result);
     for report = [result.Repeatability,result.PoweredRepeatability]
         if report.QualificationRequired
-            qualification = report.Qualification;
-            minimumFit = cfg.identification.modelSelection.minimumValidationFitPercent;
-            fits = qualification.FitPercentByExperiment;
-            assert(qualification.Passed && qualification.RequiredFitPercent==minimumFit && ...
-                numel(fits)==report.Settings.RunCount && all(isfinite(fits)) && all(fits>=minimumFit), ...
+            current = policy.qualify_repeatability(cfg,report);
+            assert(numel(report.RawRuns)==report.Settings.RunCount && current.Passed && ...
+                isequaln(report.Qualification,current), ...
                 'PlantValidation:RepeatabilityFailed', ...
-                'Saved repeatability must pass the configured identification-fit requirement on every recorded run.');
+                'Saved repeatability must pass the current plant policy on every recorded run.');
         end
     end
 catch failure

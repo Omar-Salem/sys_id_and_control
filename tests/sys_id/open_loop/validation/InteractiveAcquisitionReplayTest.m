@@ -47,13 +47,13 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         [connection,path] = testCase.replay_connection(capture);
         observed = false;
         raw = acquisition.Firmware.read_interactive_session(connection,path,capture.raw.Transport.ExpectedFirmware, ...
-            capture.cfg.mcu,capture.recorded.Protocol,0,capture.raw.expectedSampleCount, ...
-            capture.recorded.Protocol.preResponseCommandSampleCount,@(~) 0,@stop,@(~) 0, ...
+            capture.cfg.mcu,capture.protocol,0,capture.raw.expectedSampleCount, ...
+            capture.protocol.preResponseCommandSampleCount,@(~) 0,@stop,@(~) 0, ...
             'recorded early close',@(~,~) [],true);
         testCase.verifyTrue(observed);
         testCase.verifyTrue(connection.Closed);
         testCase.verifyTrue(raw.stoppedByCondition && raw.isPartial);
-        testCase.verifyEqual(raw.y,capture.recorded.RawRuns.OutputRange{1}.y(1:numel(raw.t),:));
+        testCase.verifyEqual(raw.y,capture.transportRun.y(1:numel(raw.t),:));
             function done=stop(run)
                 done = false;
                 if isempty(run.t), return; end
@@ -82,8 +82,8 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         capture = testCase.Capture;
         [connection,path] = testCase.replay_connection(capture);
         testCase.verifyError(@() acquisition.Firmware.read_interactive_session( ...
-            connection,path,capture.raw.Transport.ExpectedFirmware,capture.cfg.mcu,capture.recorded.Protocol, ...
-            0,capture.raw.expectedSampleCount,capture.recorded.Protocol.commandChunkSampleCount, ...
+            connection,path,capture.raw.Transport.ExpectedFirmware,capture.cfg.mcu,capture.protocol, ...
+            0,capture.raw.expectedSampleCount,capture.protocol.commandChunkSampleCount, ...
             @(~) 0,@(~) false,@(~) 0,'recorded reserve regression',@(~,~) [],true), ...
             'SYSID:TcpInteractiveTimeout');
         testCase.verifyTrue(connection.Closed);
@@ -93,8 +93,8 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         capture = testCase.Capture;
         [connection,path] = testCase.replay_connection(capture);
         testCase.verifyError(@() acquisition.Firmware.read_interactive_session( ...
-            connection,path,capture.raw.Transport.ExpectedFirmware,capture.cfg.mcu,capture.recorded.Protocol, ...
-            0,capture.raw.expectedSampleCount,capture.recorded.Protocol.preResponseCommandSampleCount, ...
+            connection,path,capture.raw.Transport.ExpectedFirmware,capture.cfg.mcu,capture.protocol, ...
+            0,capture.raw.expectedSampleCount,capture.protocol.preResponseCommandSampleCount, ...
             @(~) 0,@fail_observer,@(~) 0,'recorded observer failure',@(~,~) [],true), ...
             'Tests:ObserverFailure');
         testCase.verifyGreaterThan(connection.WrittenByteCount,0);
@@ -107,7 +107,7 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
             end
         end
 
-        function completeValidationRejectsRecordedDriftBeforeInteractiveCoverage(testCase)
+        function completeValidationAdvancesPastRepeatableMotionDespiteAngleDrift(testCase)
         capture = load(hardware_fixture('interactive/dc_motor_position_repeatability_rejection.mat'));
         visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
         set(groot,'DefaultFigureVisible','off');
@@ -122,14 +122,17 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         result = run_plant_validation(capture.cfg,capture.recorded.ValidatedOutputIndices,workflow, ...
             @read_recorded_run,@deny_interactive,options);
         testCase.verifyFalse(result.Passed);
-        testCase.verifyEqual(result.Failure.Stage,"Repeatability");
-        testCase.verifyEqual(result.Failure.Identifier,"SYSID:RepeatabilityCriticalFailure");
+        testCase.verifyEqual(result.Failure.Stage,"OutputRange");
+        testCase.verifyEqual(result.Failure.Identifier,"Tests:CoverageReached");
         testCase.verifyEqual(result.Repeatability.OutputMatrix,capture.recorded.Repeatability.OutputMatrix);
-        testCase.verifyEqual(result.Repeatability.Qualification.FitPercentByExperiment, ...
-            capture.recorded.Repeatability.Qualification.FitPercentByExperiment);
-        testCase.verifyEqual(result.Repeatability.Qualification.RequiredFitPercent, ...
-            capture.recorded.Repeatability.Qualification.RequiredFitPercent);
-        testCase.verifyFalse(result.Repeatability.Qualification.Passed);
+        expected = DcMotorPositionPolicy(capture.recorded.SystemDynamics).qualify_repeatability( ...
+            capture.cfg,capture.recorded.Repeatability);
+        testCase.verifyEqual(result.Repeatability.Qualification,expected);
+        testCase.verifyTrue(result.Repeatability.Qualification.Passed);
+        directional = result.Repeatability.Diagnostics.Plant;
+        testCase.verifyEqual(height(directional.RunSummary),numel(result.Repeatability.RawRuns));
+        testCase.verifyNotEmpty(directional.MatchedCommands, ...
+            'Directional evidence must be retained when motion qualifies despite angle drift.');
         testCase.verifyEmpty(result.RawRuns.OutputRange);
         testCase.verifyEqual(acquired,numel(runs));
             function raw = read_recorded_run(~,~,commands,~)
@@ -139,7 +142,55 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
                 testCase.assertEqual(double(commands),double(raw.u));
             end
             function raw = deny_interactive(~,~,~,~,~,~,~,~,~,~,~,~) %#ok<STOUT>
-                error('Tests:UnexpectedCoverage','Failed repeatability must stop before interactive coverage.');
+                error('Tests:CoverageReached','Recorded motion qualified and reached interactive coverage; no matching coverage capture belongs to this historical run.');
+            end
+        end
+
+        function recordedCompleteValidationQualifiesMotionAndReplaysWireCoverage(testCase)
+        fixture = hardware_fixture('interactive/dc_motor_position_motion_validation.mat');
+        saved = load(fixture);
+        recorded = saved.motorValidation;
+        testCase.assertTrue(recorded.Passed,'A real completed validation is required.');
+        visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        runs = cell(0,1); acquired = 0; streams = 0;
+        for stage = {'OutputSanity','SystemDynamics','NoiseProfile','FilterDesign','Repeatability'}
+            runs = [runs;recorded.RawRuns.(stage{1})(:)]; %#ok<AGROW>
+        end
+        rangeRun = recorded.RawRuns.OutputRange{1};
+        [connection,path] = testCase.replay_connection(struct('raw',rangeRun,'cfg',saved.cfg));
+        options = struct('ActuatorIndices',1,'Label',"DC motor position",'ThrowOnFailure',false);
+        workflow = ChannelValidationWorkflow(DcMotorPositionPolicy.validation_policy());
+        result = run_plant_validation(saved.cfg,recorded.ValidatedOutputIndices,workflow, ...
+            @read_recorded_run,@read_recorded_stream,options);
+        testCase.assertTrue(result.Passed,result.Failure.Message);
+        testCase.verifyEqual(acquired,numel(runs));
+        testCase.verifyEqual(streams,1);
+        testCase.verifyEqual(result.Repeatability.Qualification,recorded.Repeatability.Qualification);
+        testCase.verifyEqual(result.Repeatability.OutputMatrix,recorded.Repeatability.OutputMatrix);
+        testCase.verifyLessThan(result.Repeatability.Diagnostics.Plant.WholeAngleQualification.MinimumFitPercent, ...
+            result.Repeatability.Qualification.RequiredFitPercent);
+        testCase.verifyEqual(result.OutputRange.RawRun.y,recorded.OutputRange.RawRun.y);
+        testCase.verifyEqual(result.FirmwareIdentity,recorded.FirmwareIdentity);
+        testCase.verifyTrue(connection.Closed);
+        connection.assert_consumed();
+        evidence = require_plant_validation(saved.cfg,fixture,"motorValidation", ...
+            @(~,state) DcMotorPositionPolicy(state.SystemDynamics));
+        testCase.verifyEqual(evidence.SavedAt,saved.validationSavedAt);
+            function raw = read_recorded_run(~,~,commands,~)
+                acquired = acquired+1;
+                testCase.assertLessThanOrEqual(acquired,numel(runs));
+                raw = runs{acquired};
+                testCase.assertEqual(double(commands),double(raw.u));
+            end
+            function raw = read_recorded_stream(mcu,protocol,initial,maximum,lead,provide,stop,recover,name,progress,optionName,closeOnStop)
+                streams = streams+1;
+                testCase.assertEqual(string(optionName),"CloseOnStop");
+                testCase.assertEqual(protocol,recorded.Protocol);
+                raw = acquisition.Firmware.read_interactive_session(connection,path,rangeRun.Transport.ExpectedFirmware, ...
+                    mcu,protocol,initial,maximum,lead,provide,stop,recover,name,progress,closeOnStop);
             end
         end
 
@@ -155,7 +206,7 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         connection = [];
         retained = [];
         workflow = ChannelValidationWorkflow(DcMotorPositionPolicy.validation_policy());
-        io = struct('Config',capture.cfg,'OutputIndices',capture.recorded.ValidatedOutputIndices, ...
+        io = struct('Config',capture.cfg,'OutputIndices',capture.outputIndices, ...
             'Options',capture.options,'Stage',@(~) [],'ReadInteractive',@read_recorded_stream, ...
             'ReplaceCapture',@retain);
         result = workflow.coverage(capture.state,io);
@@ -177,7 +228,7 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
                 streams = streams+1;
                 connection = RecordedFirmwareConnection(capture.raw.Transport,capture.cfg.mcu.timeoutSeconds);
                 testCase.assertEqual(string(optionName),"CloseOnStop");
-                testCase.assertEqual(protocol,capture.recorded.Protocol);
+                testCase.assertEqual(protocol,capture.protocol);
                 raw = acquisition.Firmware.read_interactive_session(connection, ...
                     string(fullfile(folder,'recorded_firmware.log')),capture.raw.Transport.ExpectedFirmware, ...
                     mcu,protocol,initial,maximum,lead,provide,stop,recover,name,progress,closeOnStop);

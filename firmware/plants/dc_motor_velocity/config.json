@@ -6,13 +6,10 @@
     "timeoutSeconds": 5,
     "sampleRateHz": 300,
     "pins": {
-
       "encoderA1": 16,
       "encoderA2": 17,
-
       "motorAIn1": 14,
       "motorAIn2": 12,
-      
       "motorAPwm": 13
     }
   },
@@ -40,6 +37,12 @@
       "name": "rawVelocityEstimateRadPerSec",
       "units": "rad/s",
       "signalType": "differentiated",
+      "signalRole": "diagnostic"
+    },
+    {
+      "name": "appliedPwm",
+      "units": "pwm",
+      "signalType": "direct",
       "signalRole": "diagnostic"
     }
   ]

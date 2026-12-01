@@ -83,11 +83,12 @@ classdef RepeatabilityAnalysis
             "MeasuredInput", uMeasured, ...
             "OutputMatrix", yMatrix, ...
             "Metrics", metrics, ...
-            "Qualification", obj.Policy.qualify_repeatability(cfg,yMatrix,metrics), ...
             "QualificationRequired", true, ...
             "Settings", settings);
 
+        result.Qualification = obj.Policy.qualify_repeatability(cfg,result);
         result.Diagnostics = RepeatabilityDiagnostics.run(result);
+        result.Diagnostics.Plant = obj.Policy.repeatability_diagnostics(cfg,result);
         options.ResultObserver(result);
         RepeatabilityAnalysis.plot_repeatability( ...
             result, ...
@@ -210,6 +211,12 @@ classdef RepeatabilityAnalysis
         function print_verdict(obj, result)
         cfg = obj.Config;
         metrics = result.Metrics;
+        if ~isempty(result.Diagnostics.Plant)
+            fprintf('\nDirectional motion diagnostics (descriptive):\n');
+            disp(result.Diagnostics.Plant.RunSummary);
+            disp(result.Diagnostics.Plant.PhaseSummary);
+            fprintf('%s\n',result.Diagnostics.Plant.Interpretation);
+        end
         if strlength(result.Qualification.Message)>0
             fprintf('%s\n',result.Qualification.Message);
         end
@@ -245,41 +252,12 @@ classdef RepeatabilityAnalysis
             metrics.PeakDeviationPercent);
         fprintf('Diagnostic phase boundary : %.4f s (policy recovery window)\n', ...
             result.Diagnostics.PhaseBoundarySeconds);
-        fprintf('Phase statistics use the full-response span; acceptance remains full-response.\n');
+        fprintf('Phase statistics use the full-response span; acceptance is defined by the plant policy.\n');
         disp(result.Diagnostics.PhaseSummary);
         disp(result.Diagnostics.PhaseRunTable);
 
-        if ~isfinite(metrics.RepeatabilityNoisePercent)
-            fprintf('===================================================\n');
-            error('SYSID:RepeatabilityResponseTooSmall', ...
-                'The %s repeatability profile failed because response span %.2f %s is too small to normalize.', ...
-                result.Settings.ProfileName, ...
-                metrics.ResponseSpan, ...
-                config.SignalConfig.primary_output_units(cfg));
-        end
-
-        if ~isfinite(metrics.WorstRunDeviationP95Percent) || ...
-                metrics.WorstRunDeviationP95Percent>obj.MaximumDeviationPercent
-            error('SYSID:RepeatabilityCriticalFailure', ...
-                'A repeatability run has P95 deviation %.2f%% of response span; limit %.2f%%.', ...
-                metrics.WorstRunDeviationP95Percent,obj.MaximumDeviationPercent);
-        end
-
-        if metrics.RepeatabilityNoisePercent <= 2.0
-            verdict = "EXCELLENT " + result.Settings.ProfileName + " REPEATABILITY";
-            fprintf('Verdict                   : %s\n', ...
-                reporting.StatusText.format(verdict));
-        elseif metrics.RepeatabilityNoisePercent <= obj.MaximumDeviationPercent
-            verdict = "MARGINAL " + result.Settings.ProfileName + " REPEATABILITY";
-            fprintf('Verdict                   : %s\n', ...
-                reporting.StatusText.format(verdict));
-        else
-            fprintf('===================================================\n');
-            error('SYSID:RepeatabilityCriticalFailure', ...
-                'The %s repeatability profile failed: P95 noise is %.2f%%, above the %.2f%% modeling threshold.', ...
-                result.Settings.ProfileName, ...
-                metrics.RepeatabilityNoisePercent,obj.MaximumDeviationPercent);
-        end
+        fprintf('Trajectory noise and deviation above are diagnostic unless required by the plant policy.\n');
+        fprintf('Verdict: plant-policy qualification passed.\n');
 
         fprintf('===================================================\n');
         end

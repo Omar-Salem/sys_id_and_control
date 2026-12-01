@@ -32,7 +32,7 @@ template <bool PositionControl, std::size_t WindowSamples, class Controller>
 class MotorControlRuntime final {
 public:
   using State = MotorControlState<PositionControl>;
-  using Friction = MotorFrictionCompensation<PositionControl,WindowSamples>;
+  using Friction = MotorFrictionCompensation<PositionControl>;
   static typename Friction::Parameters configuredFriction() {
     return {static_cast<float>(DC_MOTOR_FORWARD_BREAKAWAY_PWM),
       static_cast<float>(DC_MOTOR_FORWARD_COULOMB_PWM),
@@ -52,11 +52,11 @@ public:
   };
   MotorControlRuntime(Controller& controller,const typename Friction::Parameters& parameters,
       float minimum,float maximum)
-    : controller(controller),friction(parameters),minimum(minimum),maximum(maximum) {}
+    : controller(controller),friction(parameters,WindowSamples),minimum(minimum),maximum(maximum) {}
   Tick update(const typename State::Snapshot& state,float measured,uint32_t time,float dt) {
     Tick result;
     friction.observe(measured,time);
-    result.valid = std::isfinite(measured);
+    result.valid = std::isfinite(measured) && friction.configured();
     if (!result.valid || !state.enabled) return result;
     if (state.shouldResetController) { controller.reset(); friction.reset(); }
     result.motion = friction.measuredMotion();

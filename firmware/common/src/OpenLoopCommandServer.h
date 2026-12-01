@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <cerrno>
+#include <array>
 #include <sys/socket.h>
 #include "FirmwareLog.h"
 
@@ -450,6 +451,16 @@ private:
           requestHeader, supportedCommandSampleBytes, ResultCodec::schemaId)) {
       abortRun("invalid request header");
       discardAvailableInput(client);
+      sendEmptyResponse(client);
+      return;
+    }
+
+    experimentRunner->abort();
+    std::array<uint8_t,Runner::maximumCalibrationSize> calibration;
+    if (requestHeader.calibrationByteCount>calibration.size() ||
+        !readExactly(client,calibration.data(),requestHeader.calibrationByteCount,"input calibration") ||
+        !experimentRunner->configureInput(calibration.data(),requestHeader.calibrationByteCount,requestHeader.commandSampleCount)) {
+      abortRun("invalid input calibration");
       sendEmptyResponse(client);
       return;
     }

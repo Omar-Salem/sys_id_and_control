@@ -169,7 +169,7 @@ classdef RunValidator
         function validate_timestamps(t, sampleRateHz, runName)
         acquisition.RunValidator.validate_finite_vector(t, "t", runName);
 
-        dt = acquisition.RunValidator.calculate_uint32_elapsed_diff(t);
+        dt = signals.RunData.calculate_uint32_elapsed_diff(t);
         if all(dt > 0)
             acquisition.RunValidator.validate_sample_period(dt, sampleRateHz, runName);
             return
@@ -184,15 +184,6 @@ classdef RunValidator
         if isvector(values)
             values = values(:);
         end
-        end
-
-        function dt = calculate_uint32_elapsed_diff(t)
-        t = t(:);
-        previousTimestamp = t(1:(end - 1));
-        currentTimestamp = t(2:end);
-        dt = currentTimestamp - previousTimestamp;
-        wrapped = currentTimestamp < previousTimestamp;
-        dt(wrapped) = currentTimestamp(wrapped) + (2^32 - previousTimestamp(wrapped));
         end
 
         function validate_sample_period(dtUs, sampleRateHz, runName)

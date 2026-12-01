@@ -28,6 +28,8 @@ classdef DeadzoneDiscovery
         plan = obj.Planner.run();
         results = repmat(obj.Analysis.empty_result(), plan.ResultCount, 1);
         runSummaries = cell(plan.ResultCount, 1);
+        searchSummaries = cell(0,1);
+        searchResults = repmat(obj.Analysis.empty_result(),0,1);
         resultIndex = 0;
 
         for sweepIndex = 1:plan.SweepCount
@@ -38,20 +40,24 @@ classdef DeadzoneDiscovery
                 resultIndex = resultIndex + 1;
                 fprintf('\n%s sweep %.0f/%.0f\n', ...
                     char(sweep.Name), runIndex, plan.Profile.RepeatCount);
-                [runSummaries{resultIndex}, results(resultIndex)] = ...
+                [runSummaries{resultIndex}, results(resultIndex), searches, searchRows] = ...
                     obj.run_sweep(plan, sweep, runIndex);
+                searchSummaries = [searchSummaries;searches]; %#ok<AGROW>
+                searchResults = [searchResults;searchRows]; %#ok<AGROW>
                 obj.Analysis.print_run_summary(results(resultIndex));
             end
         end
 
-        deadzone = obj.Analysis.summarize(plan, results, runSummaries);
+        deadzone = obj.Analysis.summarize(plan, results, runSummaries,searchResults,searchSummaries);
         deadzone.Timing = plan.Timing;
         obj.Policy.handle_result(obj.Config, deadzone);
         end
     end
 
     methods (Access = private)
-        function [summary, result] = run_sweep(obj, plan, sweep, runIndex)
+        function [summary, result, searches, searchRows] = run_sweep(obj, plan, sweep, runIndex)
+        searches = cell(0,1);
+        searchRows = repmat(obj.Analysis.empty_result(),0,1);
         levelCount = numel(sweep.InputLevels);
         searchSettings = sweep.SearchSettings;
         confirmationCount = plan.Profile.ConfirmationCount;
@@ -66,6 +72,12 @@ classdef DeadzoneDiscovery
             fprintf("analyzing...");
             searchResult = obj.Analysis.analyze_search( ...
                 searchSummary, sweep, searchSettings);
+            entry = obj.Analysis.make_result(runIndex,sweep.InputLevels(peakIndex),searchResult.Threshold,sweep);
+            if isfinite(searchResult.BreakawayIndex)
+                entry.UpBreakawayCommand = sweep.InputLevels(searchResult.BreakawayIndex);
+            end
+            searches{end+1,1} = searchSummary;
+            searchRows(end+1,1) = entry;
             fprintf("done\n");
 
             if isfinite(searchResult.BreakawayIndex) || peakIndex == levelCount

@@ -52,9 +52,9 @@ inline size_t encodeUint64(uint8_t* buffer, size_t offset, uint64_t value) {
 
 constexpr uint32_t requestMagic = 0x53595136;
 constexpr uint32_t responseMagic = 0x53595236;
-constexpr uint16_t protocolVersion = 4;
+constexpr uint16_t protocolVersion = 5;
 constexpr uint32_t endianMarker = 0x01020304;
-constexpr size_t requestHeaderSize = 20;
+constexpr size_t requestHeaderSize = 22;
 constexpr size_t responseHeaderSize = 20;
 constexpr size_t handshakeHeaderSize = 20;
 
@@ -65,6 +65,7 @@ struct RequestHeader {
   uint32_t commandSampleCount;
   uint32_t endianMarker;
   uint32_t schemaId;
+  uint16_t calibrationByteCount;
 };
 
 inline RequestHeader decodeRequestHeader(const uint8_t* buffer) {
@@ -81,6 +82,8 @@ inline RequestHeader decodeRequestHeader(const uint8_t* buffer) {
   header.endianMarker = decodeUint32(buffer + offset);
   offset += sizeof(header.endianMarker);
   header.schemaId = decodeUint32(buffer + offset);
+  offset += sizeof(header.schemaId);
+  header.calibrationByteCount = decodeUint16(buffer + offset);
   return header;
 }
 

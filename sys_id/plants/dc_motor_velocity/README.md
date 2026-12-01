@@ -23,6 +23,10 @@ run('sys_id/plants/dc_motor_velocity/open_loop/scripts/run_dc_motor_velocity_val
 
 This uses the shared `run_plant_validation` workflow with velocity policies and
 retains real captures and failure details before reporting a failed validation.
+The velocity plant counts channel-A rising edges at 102 counts/revolution and
+measures pulse periods between those edges. Full quadrature decoding at 408
+counts/revolution is selected only by the position plant. Upload matching firmware
+and rerun validation; historical captures retain their original units and configuration.
 Repeatability repeats the identification chirp five times with the same operating
 bounds and duration. Each measured run must match the mean of the other runs at
 the configured minimum validation fit, using the shared normalized-error check.
@@ -42,6 +46,20 @@ acquisition and controller-generation sequence. Discovery is replayed through th
 actual firmware friction kernel before its measured calibration is exported.
 The calibration includes `MOTION_WINDOW_SAMPLES`, derived from measured dynamics;
 regenerate older calibration files rather than supplying default or mirrored values.
+Directional start floors use the largest confirmed breakaway from search and final
+sweeps; hold floors use the largest measured final-sweep hold. Noise and stopped
+thresholds remain independently measured. No guessed PWM margin is added.
+The position runtime allocates its measured motion window before acquisition;
+its controller target/error guards remain unchanged.
+
+Open-loop protocol 5 uses a 22-byte request header, including a uint16 calibration
+payload length. Empty calibration requests raw commands. A measured motor
+calibration supplies the uint32 motion-window length and eight single-precision
+friction parameters. The shared MCU kernel conditions commands using the same
+filtered sample that is logged. Zero command always stops; conditioning preserves
+command direction. `appliedPwm` records the actual integer driver command as a
+diagnostic channel, excluded from identification and response validation.
+
 Noise validation includes explicit motor-off and powered holds.
 
 This runs the open-loop experiments and readiness checks, then generates the dynamics cache, deadzone parameters, and closed-loop controller code. Controller code generation proceeds only when deployment readiness passes.

@@ -16,7 +16,11 @@ Motor motor(
   MOTOR_PWM_CHANNEL,
   DC_MOTOR_ACTUATOR_1_INPUT_LOWER_LIMIT,
   DC_MOTOR_ACTUATOR_1_INPUT_UPPER_LIMIT);
-Encoder encoder(DC_MOTOR_ENCODER_A1_PIN, DC_MOTOR_ENCODER_A2_PIN);
+#ifdef DC_MOTOR_POSITION_CONTROL
+Encoder encoder(DC_MOTOR_ENCODER_A1_PIN, DC_MOTOR_ENCODER_A2_PIN, Encoder::Decoding::Quadrature);
+#else
+Encoder encoder(DC_MOTOR_ENCODER_A1_PIN, DC_MOTOR_ENCODER_A2_PIN, Encoder::Decoding::RisingA);
+#endif
 ExperimentRunner experimentRunner(motor, encoder);
 WifiCommandServer commandServer;
 

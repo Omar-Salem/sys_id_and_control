@@ -1,8 +1,9 @@
 #include "Encoder.h"
+#include <soc/gpio_struct.h>
 
-Encoder::Encoder(int channelAPin, int channelBPin)
+Encoder::Encoder(int channelAPin, int channelBPin, Decoding decoding)
   : pinA(channelAPin),
-    pinB(channelBPin) {}
+    pinB(channelBPin), decoding(decoding) {}
 
 void ARDUINO_ISR_ATTR Encoder::isrHandler(void* argument) {
   Encoder* encoder = static_cast<Encoder*>(argument);
@@ -15,43 +16,38 @@ void ARDUINO_ISR_ATTR Encoder::isrHandler(void* argument) {
 }
 
 void ARDUINO_ISR_ATTR Encoder::handlePulse() {
-  const uint32_t nowUs = micros();
-  const int8_t pulseDirection = readPulseDirection();
-
   portENTER_CRITICAL_ISR(&encoderStateMux);
-  if (hasLastPulseTime) {
-    const uint32_t pulsePeriodUs = elapsedMicros(lastPulseTimeUs, nowUs);
-
-    if (pulsePeriodUs > 0) {
-      lastPulsePeriodUs = pulsePeriodUs;
-      hasPulsePeriod = true;
-    }
+  const uint32_t nowUs = micros();
+  if (decoding == Decoding::Quadrature) {
+    decoder.observe(readState(), nowUs);
+  } else {
+    decoder.observeRisingA(digitalRead(pinB) == HIGH, nowUs);
   }
-
-  lastPulseTimeUs = nowUs;
-  lastPulseDirection = pulseDirection;
-  hasLastPulseTime = true;
-  encoderCount += pulseDirection;
   portEXIT_CRITICAL_ISR(&encoderStateMux);
 }
 
-int8_t ARDUINO_ISR_ATTR Encoder::readPulseDirection() const {
-  return digitalRead(pinB) == HIGH ? -1 : 1;
+uint8_t ARDUINO_ISR_ATTR Encoder::readState() const {
+  // Read each GPIO bank once so channels in the same bank share one sample.
+  const uint32_t low = GPIO.in;
+  const uint32_t high = GPIO.in1.val;
+  const uint8_t a = pinA < 32 ? (low >> pinA) & 1U : (high >> (pinA - 32)) & 1U;
+  const uint8_t b = pinB < 32 ? (low >> pinB) & 1U : (high >> (pinB - 32)) & 1U;
+  return static_cast<uint8_t>((a << 1) | b);
 }
 
 void Encoder::begin() {
-  portENTER_CRITICAL(&encoderStateMux);
-  encoderCount = 0;
-  lastPulseTimeUs = 0;
-  lastPulsePeriodUs = 0;
-  lastPulseDirection = 1;
-  hasLastPulseTime = false;
-  hasPulsePeriod = false;
-  portEXIT_CRITICAL(&encoderStateMux);
-
   pinMode(pinA, pinSupportsInternalPullup(pinA) ? INPUT_PULLUP : INPUT);
   pinMode(pinB, pinSupportsInternalPullup(pinB) ? INPUT_PULLUP : INPUT);
-  attachInterruptArg(digitalPinToInterrupt(pinA), isrHandler, this, RISING);
+  portENTER_CRITICAL(&encoderStateMux);
+  decoder.reset(readState());
+  portEXIT_CRITICAL(&encoderStateMux);
+
+  if (decoding == Decoding::Quadrature) {
+    attachInterruptArg(digitalPinToInterrupt(pinA), isrHandler, this, CHANGE);
+    attachInterruptArg(digitalPinToInterrupt(pinB), isrHandler, this, CHANGE);
+  } else {
+    attachInterruptArg(digitalPinToInterrupt(pinA), isrHandler, this, RISING);
+  }
 }
 
 int64_t Encoder::getCount() {
@@ -60,13 +56,7 @@ int64_t Encoder::getCount() {
 
 Encoder::Snapshot Encoder::readSnapshot() {
   portENTER_CRITICAL(&encoderStateMux);
-  Snapshot snapshot;
-  snapshot.count = encoderCount;
-  snapshot.lastPulseTimeUs = lastPulseTimeUs;
-  snapshot.lastPulsePeriodUs = lastPulsePeriodUs;
-  snapshot.lastPulseDirection = lastPulseDirection;
-  snapshot.hasLastPulseTime = hasLastPulseTime;
-  snapshot.hasPulsePeriod = hasPulsePeriod;
+  const Snapshot snapshot = decoder.snapshot();
   portEXIT_CRITICAL(&encoderStateMux);
 
   return snapshot;
@@ -74,8 +64,4 @@ Encoder::Snapshot Encoder::readSnapshot() {
 
 bool Encoder::pinSupportsInternalPullup(int pin) {
   return pin < 34 || pin > 39;
-}
-
-uint32_t Encoder::elapsedMicros(uint32_t startUs, uint32_t endUs) {
-  return endUs - startUs;
 }

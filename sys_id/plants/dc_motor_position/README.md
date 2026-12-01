@@ -5,6 +5,13 @@ This plant uses the same motor wiring and encoder resolution as
 MCU startup, not modulo one revolution. Rebooting establishes a new zero; there
 is no homing procedure or travel-limit claim.
 
+The position plant explicitly selects the shared reversible quadrature decoder:
+408 decoded transitions/revolution replaces its former 102 channel-A rising counts/revolution.
+Position configuration, angle conversion and controller motion resolution use
+decoded-transition counts; the velocity plant retains channel-A rising-edge decoding.
+Upload the corrected firmware and
+rerun validation before identification; older captures remain unchanged.
+
 Complete the [shared project setup](../../../../README.md) first. Run shell commands from the repository root and run `setup_sys_id_paths` before MATLAB commands.
 
 ## 1. Upload position open-loop firmware
@@ -28,12 +35,25 @@ position policy checks filtered-angle direction and resolvable motion, fits the
 finite pulse probe, audits motor-transient sampling, measures repeated motor-off and powered noise
 holds, checks motor-off drift and motion-rate stability, and compares repeated reversing trajectories relative to each run's first
 active angle. These five repeats use the same balanced chirp, operating bounds,
-duration and recovery samples as identification validation. Each run must also
-match the mean of the other four runs at the configured minimum validation fit,
-using full-record normalized error; the existing span-based checks still apply.
-This checks accumulated angle drift over the identification horizon, without
-removing trends or fitting a model to the validation repeats. It does not guarantee
-that a linear model will pass subsequent identification.
+duration and recovery samples as identification validation. Each run's motion is
+represented by filtered-angle increments over `ceil(Tau/Ts)` samples, using the
+same measured motor-transient interval as position model assessment. Every run
+must match the mean increments of the other four runs at the configured 80%
+minimum validation fit. No trend is removed from the measured angles.
+Net drift, whole-angle fit, noise and deviation remain diagnostic for this
+position check; returning to the starting angle is not required. Other plants
+retain their existing trajectory requirements. The identification prerequisite
+re-evaluates saved repeatability with the current plant policy; historical
+verdicts are not upgraded automatically.
+Before qualification, `Repeatability.Diagnostics.Plant` retains full-run forward,
+reverse and motor-off travel, their contributions around each direction change,
+and matched-PWM motion rates across repeats. Matching uses equal counts of actual
+sample intervals with rates normalized by measured elapsed time. The recorded
+command is attributed to the interval ending at its measurement, matching firmware
+logging. The existing recovery duration separates reversal recovery from later
+motion; later motion can still have changing PWM and is not a steady-state gain
+measurement. Summary tables print even on rejection; detailed matched-command
+tables are saved without changing the acceptance metrics or filtered measurements.
 The range stage reports terminal motion rate and measured excursion across the
 same command staircase used for velocity characterization, with finite holds and the declared unrestricted rotation; it does not infer mechanical limits.
 Recovery segments cover motor-transient decay without waiting for angle settling.
@@ -63,6 +83,14 @@ window; the finite position itself is never treated as a velocity or DC gain.
 Verified discovery exports this plant's `dc_motor_position_deadzone_parameters.txt`.
 The closed-loop build requires its complete measured calibration, including the
 motion observation window; velocity calibration is not substituted.
+
+Discovery retains search captures as well as final sweeps. Each direction's start
+floor covers its largest confirmed observed breakaway; its hold floor covers the
+largest observed hold. The shared velocity-plant firmware kernel and acquisition
+protocol support paired raw/conditioned experiments with diagnostic `appliedPwm`.
+These experiments do not authorize identification when repeatability fails.
+Directional reports group nominal requested PWM; with conditioning enabled, use
+`appliedPwm` to audit the actual driver magnitude.
 
 The shared workflow then acquires training, validation and extrapolation runs.
 Training and validation use the existing narrower motor operating envelope;
