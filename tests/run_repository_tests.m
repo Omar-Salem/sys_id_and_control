@@ -10,7 +10,12 @@ assert(status==0,'Tests:RepositoryRules','Repository rule checks failed.');
 suite = testsuite(fullfile(root,'tests'),'IncludeSubfolders',true);
 assert(~isempty(suite),'Tests:NoTests','No regression tests were discovered.');
 runner = matlab.unittest.TestRunner.withTextOutput();
-results = runner.run(suite);
+pool = parpool('Processes',2);
+poolCleanup = onCleanup(@() delete(pool));
+fprintf('Running %d recorded-hardware tests on %d process workers.\n',numel(suite),pool.NumWorkers);
+results = runner.runInParallel(suite);
+assert(numel(results)==numel(suite),'Tests:IncompleteParallelRun', ...
+    'The parallel run must return a result for every discovered test.');
 disp(table(string({results.Name}).',[results.Passed].',[results.Failed].', ...
     [results.Incomplete].',[results.Duration].', ...
     'VariableNames',{'Test','Passed','Failed','Incomplete','Seconds'}));

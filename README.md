@@ -134,6 +134,11 @@ git config core.hooksPath .githooks
 git config test.matlab /absolute/path/to/matlab
 ```
 
+The MATLAB suite requires Parallel Computing Toolbox and uses two local process
+workers to limit contention during model fitting and code generation. Every test
+contributes to the same complete gate result. Code-generation runs use isolated
+temporary folders.
+
 The gate exits unsuccessfully for failed or incomplete tests, missing recordings,
 or fixture hash mismatches. Running a selected test is diagnostic only; it does
 not satisfy the gate. `AGENTS.md` requires this gate before completing changes.

@@ -48,13 +48,16 @@ classdef SystemDynamicsAnalysis
         cfg = obj.Config;
         figure('Name', sprintf('%s Curve Fit Explorer', result.ModelName), 'NumberTitle', 'off');
         yyaxis left;
-        measured = plot(result.TimeSeconds, result.Output, 'Color', [0.7 0.7 0.7], 'LineWidth', 0.8);
+        measured = plot(result.TimeSeconds, result.Output, 'r', 'LineWidth', 0.8);
         hold on;
-        fitted = plot(result.TimeSeconds, result.FittedOutput, 'r', 'LineWidth', 2);
+        fitted = plot(result.TimeSeconds, result.FittedOutput, '--', ...
+            'Color', measured.Color, 'LineWidth', 2);
+        set(gca,'YColor',measured.Color);
         ylabel(sprintf('%s (%s)', config.SignalConfig.primary_output_name(cfg), ...
             config.SignalConfig.primary_output_units(cfg)));
         yyaxis right;
         applied = stairs(result.TimeSeconds, result.MeasuredInput, 'b', 'LineWidth', 1);
+        set(gca,'YColor',applied.Color);
         ylabel(sprintf('%s (%s)', config.SignalConfig.primary_input_name(cfg), ...
             config.SignalConfig.primary_input_units(cfg)));
         title(sprintf('Plant %s Probe Fit', result.ModelName));

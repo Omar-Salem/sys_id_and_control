@@ -352,10 +352,12 @@ classdef OutputSanityAnalysis
 
         yyaxis left;
         inputLine = stairs(tSeconds, uMeasured, "Color", [0.45 0.45 0.45], "LineWidth", 1.1);
+        set(gca,'YColor',inputLine.Color);
         ylabel(sprintf("Input (%s)", actuatorUnits));
 
         yyaxis right;
         outputLine = plot(tSeconds, yMeasured, "b", "LineWidth", 1.2);
+        set(gca,'YColor',outputLine.Color);
         hold on;
         for plateauIndex = 1:numel(steadyMedians)
             plot(tSeconds([steadyStarts(plateauIndex), steadyEnds(plateauIndex)]), ...

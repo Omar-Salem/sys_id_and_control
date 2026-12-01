@@ -1,18 +1,14 @@
 classdef SimulinkPIDBuilder
-    properties (Constant, Access = private)
-        TemporaryBuildFolderName = "sys_id_simulink_pid_codegen"
-    end
-
     methods
         function verification = run(obj, controllerData, codegenPath, limits, settings, verify)
         obj.require_codegen_products();
-        temporaryBuildRoot = fullfile(tempdir, obj.TemporaryBuildFolderName);
+        temporaryBuildRoot = tempname;
         modelFolder = fullfile(temporaryBuildRoot, "model");
         generatedWorkingRoot = fullfile(temporaryBuildRoot, "generated");
         cacheFolder = fullfile(temporaryBuildRoot, "cache");
         previousFileGenConfig = Simulink.fileGenControl("getConfig");
         cleanup = onCleanup(@() obj.restore_codegen_environment( ...
-            previousFileGenConfig, controllerData.modelName));
+            previousFileGenConfig, controllerData.modelName,temporaryBuildRoot));
 
         obj.prepare_empty_folder(temporaryBuildRoot);
         mkdir(char(modelFolder));
@@ -60,11 +56,14 @@ classdef SimulinkPIDBuilder
         end
         end
 
-        function restore_codegen_environment(~, previousFileGenConfig, modelName)
+        function restore_codegen_environment(~, previousFileGenConfig, modelName,temporaryBuildRoot)
         if bdIsLoaded(char(modelName))
             close_system(char(modelName), 0);
         end
         Simulink.fileGenControl("setConfig", "config", previousFileGenConfig);
+        if isfolder(temporaryBuildRoot)
+            rmdir(temporaryBuildRoot,'s');
+        end
         end
 
         function prepare_empty_folder(~, folderPath)

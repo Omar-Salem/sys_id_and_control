@@ -59,6 +59,7 @@ classdef IdentificationDataAcquirer
                 hold on;
             end
             ylabel("Model inputs ("+strjoin(string(dataSet.IdData.InputUnit),', ')+")");
+            set(gca,'YColor',inputLines(1).Color);
             if dataSet.ShowOperatingBounds
                 yline(profile.OperatingInputBounds(:),'--r','HandleVisibility','off');
             end
@@ -77,6 +78,7 @@ classdef IdentificationDataAcquirer
                 hold on;
             end
             ylabel("Filtered output ("+strjoin(units,', ')+")");
+            set(gca,'YColor',outputLines(1).Color);
             title(dataSet.PlotTitle);
             legend([inputLines(1),outputLines(1)],{'Model inputs','Filtered model outputs'}, ...
                 'Location','best');
@@ -333,7 +335,7 @@ classdef IdentificationDataAcquirer
             seedOffset = 100 + (generationAttempt - 1) * experimentCount;
 
             for experimentIndex = 1:experimentCount
-                rng(seedOffset + experimentIndex);
+                rng(seedOffset + experimentIndex, 'twister');
                 rawAmplitudes = signals.IdentificationInput.random_input_levels( ...
                     operatingInputBounds, ...
                     bitCount, ...
