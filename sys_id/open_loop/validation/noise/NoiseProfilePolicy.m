@@ -31,11 +31,11 @@ classdef NoiseProfilePolicy
 
         function inputLevels = build_input_levels(~,cfg)
         inputLimits=signals.ActuatorInput.configured_input_limits(cfg.actuators);
-        inputSpan=signals.ActuatorInput.calculate_actuator_input_span(cfg.actuators);
         inputFractions=[0,0.30,0.60,0.90];
-        baselineCommand=max(inputLimits(1),min(0,inputLimits(2)));
+        baselineCommand=signals.ActuatorInput.baseline_command(inputLimits);
+        levels=signals.ActuatorInput.commands_at_fractions(cfg.actuators,inputFractions);
         inputLevels=unique(signals.ActuatorInput.cast_actuator_input_values( ...
-            cfg.actuators,[inputLimits(1)+inputFractions*inputSpan,baselineCommand]),'stable');
+            cfg.actuators,[levels,baselineCommand]),'stable');
         inputLevels=inputLevels(:);
         end
     end

@@ -2,6 +2,7 @@ classdef SystemDynamicsPlanner
     properties (Constant)
         DefaultPreStepDurationSeconds = 1.0
         DefaultStepDurationSeconds = 5.0
+        DefaultStepInputFraction = 0.90
     end
 
     properties (Access = private)
@@ -31,6 +32,13 @@ classdef SystemDynamicsPlanner
     end
 
     methods (Static)
+        function plan = default_step_plan(cfg,baselineCommand)
+        command = signals.ActuatorInput.commands_at_fractions( ...
+            cfg.actuators,SystemDynamicsPlanner.DefaultStepInputFraction);
+        command = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators,command);
+        plan = SystemDynamicsPlanner.step_plan(cfg,baselineCommand,command);
+        end
+
         function plan = step_plan(cfg, baselineCommand, stepCommands)
         validateattributes(baselineCommand, {'numeric'}, {'scalar','real','finite'});
         validateattributes(stepCommands, {'numeric'}, {'vector','real','finite','nonempty'});

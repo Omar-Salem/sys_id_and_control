@@ -1,4 +1,4 @@
-classdef SimulinkPidBuilder
+classdef SimulinkPIDBuilder
     properties (Constant, Access = private)
         TemporaryBuildFolderName = "sys_id_simulink_pid_codegen"
     end
@@ -36,7 +36,7 @@ classdef SimulinkPidBuilder
         buildFolders = RTW.getBuildDir(char(controllerData.modelName));
         stagedSources=fullfile(temporaryBuildRoot,"verified_sources");
         obj.copy_generated_sources(buildFolders, stagedSources);
-        adapterWriter=controller_design.codegen.PidFirmwareAdapterWriter();
+        adapterWriter=controller_design.codegen.PIDFirmwareAdapterWriter();
         adapterWriter.write(stagedSources,controllerData.modelName);
         verification=verify( ...
             controllerData,stagedSources,limits,settings);
@@ -86,7 +86,7 @@ classdef SimulinkPidBuilder
         end
 
         function configure_model(~, modelName, controllerData)
-        sampleTimeText = controller_design.codegen.PidControllerImplementation.sample_time_text(controllerData);
+        sampleTimeText = controller_design.codegen.PIDControllerImplementation.sample_time_text(controllerData);
         set_param( ...
             char(modelName), ...
             "SolverType", "Fixed-step", ...
@@ -156,7 +156,7 @@ classdef SimulinkPidBuilder
         end
 
         function configure_pid_block(~, pidPath, controllerData)
-        sampleTimeText = controller_design.codegen.PidControllerImplementation.sample_time_text(controllerData);
+        sampleTimeText = controller_design.codegen.PIDControllerImplementation.sample_time_text(controllerData);
         set_param( ...
             char(pidPath), ...
             "Controller", "PID", ...

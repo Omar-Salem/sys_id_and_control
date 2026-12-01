@@ -37,7 +37,7 @@ classdef DcMotorPositionRangeAnalysis
         acquisition.RunValidator.validate_output_sanity(raw,"position excursion",cfg,1);
         motion = DcMotorPositionPolicy.analyze_sanity(cfg,raw);
         assert(motion.Passed,'PositionRange:MotionNotResolved', ...
-            'The recorded full-command excursion must resolve filtered angle forward motion without reverse commands.');
+            'The recorded full-command excursion must resolve filtered angle motion only in the configured command direction.');
         output = double(signals.RunData.primary_output(raw));
         edges = [1;find(diff(double(raw.u))~=0)+1;numel(output)+1];
         command = zeros(numel(edges)-1,1);

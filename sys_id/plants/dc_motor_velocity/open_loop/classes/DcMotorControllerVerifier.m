@@ -12,7 +12,7 @@ classdef DcMotorControllerVerifier
         end
         function report = run(obj,data,folder,limits,settings,saveEvidence)
         trials=obj.trials(data,limits,settings);
-        report=controller_design.codegen.PidGeneratedCodeVerifier.run(data,folder,limits,settings,trials);
+        report=controller_design.codegen.PIDGeneratedCodeVerifier.run(data,folder,limits,settings,trials);
         common=fullfile(fileparts(which('setup_sys_id_paths')),'firmware','plants','dc_motor_velocity');
         source=fullfile(fileparts(mfilename('fullpath')),'MotorControllerReplay.cpp');
         runtime=fullfile(common,'dc_motor_velocity_closed_loop','src');
@@ -34,13 +34,13 @@ classdef DcMotorControllerVerifier
             ['-I' char(folder)],['-I' runtime],['-I' fullfile(common,'dc_motor_velocity_common','src')], ...
             sprintf('-DPOSITION_CONTROL=%d',obj.Policy.position_control()), ...
             sprintf('-DMOTION_WINDOW_SAMPLES=%d',window), ...
-            sprintf('-DSAMPLE_TIME_SECONDS=%sf',controller_design.codegen.PidControllerImplementation.sample_time_text(data)), ...
+            sprintf('-DSAMPLE_TIME_SECONDS=%sf',controller_design.codegen.PIDControllerImplementation.sample_time_text(data)), ...
             sprintf('-DDC_MOTOR_ACTUATOR_1_INPUT_LOWER_LIMIT=%.9g',limits(1)), ...
             sprintf('-DDC_MOTOR_ACTUATOR_1_INPUT_UPPER_LIMIT=%.9g',limits(2)), ...
             sprintf('-DDC_MOTOR_OUTPUT_1_ENCODER_COUNTS_PER_REVOLUTION=%d',obj.Config.outputs(1).encoder.countsPerRevolution), ...
             calibrationDefines{:},source,fullfile(runtime,'GeneratedController.cpp'),objectPaths{:});
         addpath(folder);
-        cleanup=onCleanup(@() controller_design.codegen.PidGeneratedCodeVerifier.unload(folder,name));
+        cleanup=onCleanup(@() controller_design.codegen.PIDGeneratedCodeVerifier.unload(folder,name));
         checks=struct('PidMatchesSimulink',true,'CompensationMatchesReference',true, ...
             'CommandMatchesReference',true,'FilteredMotionMatches',true, ...
             'EnableResetStateMatches',true,'FiniteAndBounded',true,'IntegerDutyAndDirection',true, ...
@@ -55,8 +55,8 @@ classdef DcMotorControllerVerifier
             trial=report.Trials(index);
             actual=motor_controller_replay(trial.Inputs(:,1:2),trial.TimestampUs,trial.Events);
             expected=obj.reference(trial,parameters,limits);
-            pid=controller_design.codegen.PidGeneratedCodeVerifier.compare(trial.Expected,actual(:,1),limits,settings);
-            command=controller_design.codegen.PidGeneratedCodeVerifier.compare(expected.Command,actual(:,3),limits,settings);
+            pid=controller_design.codegen.PIDGeneratedCodeVerifier.compare(trial.Expected,actual(:,1),limits,settings);
+            command=controller_design.codegen.PIDGeneratedCodeVerifier.compare(expected.Command,actual(:,3),limits,settings);
             checks.PidMatchesSimulink=checks.PidMatchesSimulink && pid.Passed;
             checks.CommandMatchesReference=checks.CommandMatchesReference && command.Passed;
             errorLimit=tolerance+settings.relativeTolerance*abs(expected.Compensated);
@@ -75,9 +75,9 @@ classdef DcMotorControllerVerifier
             coverage.CompensationExercised=coverage.CompensationExercised || any(abs(actual(:,2)-actual(:,1))>tolerance);
             coverage.Stopped=coverage.Stopped || any(stopped);
             coverage.StopBeforeApply=coverage.StopBeforeApply || any(race & abs(actual(:,1))>tolerance);
-            coverage.ReenabledWithReset=coverage.ReenabledWithReset || any(trial.Phase=="re-enabled" & trial.Reset);
-            coverage.ExplicitReset=coverage.ExplicitReset || any(trial.Phase=="reset" & trial.Reset);
-            zero=trial.Phase=="zero reference";
+            coverage.ReenabledWithReset=coverage.ReenabledWithReset || any(trial.Enabled & [false;~trial.Enabled(1:end-1)] & trial.Reset);
+            coverage.ExplicitReset=coverage.ExplicitReset || any(trial.Events(:,1) & trial.Events(:,2) & trial.Reset);
+            zero=trial.Inputs(:,1)==0;
             coverage.ZeroReference=coverage.ZeroReference || any(zero);
             if obj.Policy.position_control()
                 coverage.ZeroPositionRemainsEnabled=coverage.ZeroPositionRemainsEnabled || any(zero & trial.Enabled);
@@ -108,27 +108,38 @@ classdef DcMotorControllerVerifier
     methods (Access=private)
         function trials = trials(obj,data,limits,settings)
         validateattributes(limits,{'numeric'},{'vector','numel',2,'finite'});
-        assert(limits(1)<=0 && limits(2)>0,'ControllerVerification:ActuatorLimits', ...
-            'Motor verification requires zero and a positive command in the configured range.');
+        assert(limits(1)<=0 && limits(2)>=0 && limits(1)<limits(2),'ControllerVerification:ActuatorLimits', ...
+            'Motor verification requires zero and a nonzero command in the configured range.');
         validateattributes(settings.phaseDurationSeconds,{'numeric'},{'scalar','finite','positive'});
         validateattributes(settings.relativeTolerance,{'numeric'},{'scalar','finite','positive'});
         validateattributes(settings.absoluteToleranceOutputSpanFraction,{'numeric'},{'scalar','finite','positive'});
         validateattributes(settings.saturationDemandFactor,{'numeric'},{'scalar','finite','>',1});
         validateattributes(settings.recoveryErrorFraction,{'numeric'},{'scalar','finite','>',0,'<',1});
         recorded=obj.Identification.DataSets(2);
-        sampleTime=str2double(controller_design.codegen.PidControllerImplementation.sample_time_text(data));
+        sampleTime=str2double(controller_design.codegen.PIDControllerImplementation.sample_time_text(data));
         phaseCount=ceil(settings.phaseDurationSeconds/sampleTime);
         gain=max(abs(double(data.proportionalGain)),abs(double(data.integralGain))*data.sampleTimeSeconds);
         assert(gain>0,'ControllerVerification:ZeroGain','A nonzero P or I gain is required.');
         demand=settings.saturationDemandFactor*max(abs(limits))/gain;
         recovery=settings.recoveryErrorFraction*demand;
-        labels={ ["baseline","upper saturation","upper recovery"], ...
-            ["baseline","lower saturation","lower recovery"], ...
-            ["upper saturation","reversal","reversal recovery"], ...
+        endpoints=signals.ActuatorInput.active_endpoints(obj.Config.actuators);
+        drivenBound=endpoints(end);
+        opposingBound=sum(limits)-drivenBound;
+        baseline=signals.ActuatorInput.baseline_command(limits);
+        direction=sign(drivenBound-baseline);
+        labels={ ["baseline","driven saturation","drive recovery"], ...
+            ["baseline","opposing saturation","opposing recovery"], ...
+            ["driven saturation","direction change","change recovery"], ...
             ["enabled","stopped","re-enabled","zero reference"], ...
-            ["upper saturation","reset","upper recovery","zero error"] };
+            ["driven saturation","reset","drive recovery","zero error"] };
         errors={ [0,demand,-recovery], [0,-demand,recovery], [demand,-demand,recovery], ...
             [recovery,0,recovery,0], [demand,-demand,-recovery,0] };
+        errors=cellfun(@(values) direction*values,errors,'UniformOutput',false);
+        targets={ [NaN,drivenBound,NaN], [NaN,opposingBound,NaN], ...
+            [drivenBound,opposingBound,NaN], nan(1,4), [drivenBound,NaN,NaN,NaN] };
+        recoveries={ [NaN,NaN,drivenBound], [NaN,NaN,opposingBound], ...
+            [NaN,NaN,opposingBound], nan(1,4), [NaN,NaN,drivenBound,NaN] };
+        reversals={ false(1,3),false(1,3),[false,true,true],false(1,4),false(1,4) };
         assert(numel(recorded.OutputSamples)>=numel(labels),'ControllerVerification:RecordedRunsRequired', ...
             'Five real validation runs are required for the independent controller replay scenarios.');
         trials=cell(numel(labels),1);
@@ -140,19 +151,27 @@ classdef DcMotorControllerVerifier
             assert(abs(recorded.IdData.Ts{index}-data.sampleTimeSeconds)<=eps(data.sampleTimeSeconds), ...
                 'ControllerVerification:SampleTime','Recorded and controller sample times must agree; sensor records are not resampled.');
             measured=measured(1:count);
+            phaseIndex=repelem((1:numel(labels{index})).',phaseCount);
             phase=repelem(labels{index}(:),phaseCount);
+            phases=table(labels{index}(:),targets{index}(:),recoveries{index}(:),reversals{index}(:), ...
+                'VariableNames',{'Name','TargetBound','RecoveryFrom','IsReversal'});
             requested=measured+single(repelem(errors{index}(:),phaseCount));
-            requested(phase=="zero reference")=0;
             events=[true(count,1),false(count,2)];
-            events(phase=="stopped",1)=false;
-            events(phase=="stopped",2)=true;
-            if index==4, events(phaseCount,3)=true; end
-            if index==5, events(phaseCount+1,2)=true; end
+            if index==4
+                events(phaseIndex==2,1)=false;
+                events(phaseIndex==2,2)=true;
+                events(phaseCount,3)=true;
+                requested(phaseIndex==4)=0;
+            end
+            if index==5
+                events(phaseCount+1,2)=true;
+            end
             [reference,enabled,reset]=obj.state(requested,events);
             time=recorded.TimeSeconds{index}(1:count);
             trial=struct('Inputs',[reference,measured,repmat(single(limits),count,1)], ...
                 'TimestampUs',uint32(mod(round(time(:)*1e6),2^32)),'Events',events, ...
-                'Enabled',enabled,'Reset',reset,'Phase',phase,'RecordedExperiment',index);
+                'Enabled',enabled,'Reset',reset,'Phase',phase,'PhaseIndex',phaseIndex, ...
+                'Phases',phases,'RecordedExperiment',index);
             trials{index}=trial;
         end
         trials=vertcat(trials{:});

@@ -89,7 +89,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             end
             profile.DataSets(dataset).InputCommands = inputs;
             profile.DataSets(dataset).PlotTitle = profile.DataSets(dataset).Name + ...
-                ": forward position excitation";
+                ": single-direction position excitation";
         end
         profile.ExcitationStartSample = recoveryCount+1;
         profile.PhaseDurationSeconds = size(inputs{1},1) * profile.SampleTimeSeconds;
@@ -239,11 +239,11 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function name = profile_name(~)
-        name = "POSITION FORWARD MOTION";
+        name = "POSITION SINGLE-DIRECTION MOTION";
         end
 
         function description = profile_description(~)
-        description = "Identification-duration forward chirp within identification operating bounds; filtered angles relative to each run's first active sample.";
+        description = "Identification-duration single-direction chirp within identification operating bounds; filtered angles relative to each run's first active sample.";
         end
 
         function seconds = repeatability_duration_seconds(obj,cfg,~)
@@ -359,6 +359,15 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
     end
 
     methods (Static)
+        function direction = command_direction(cfg)
+        endpoints = signals.ActuatorInput.active_endpoints(cfg.actuators);
+        assert(numel(endpoints)==1,'Position:SingleDirectionRequired', ...
+            'Position experiments require one nonzero command direction with a motor-off endpoint.');
+        baseline = signals.ActuatorInput.baseline_command( ...
+            signals.ActuatorInput.configured_input_limits(cfg.actuators));
+        direction = sign(endpoints-baseline);
+        end
+
         function policies = validation_policy()
         policies = struct('OutputSanity',struct('Plan',@DcMotorPositionPolicy.sanity_plan, ...
             'Analyze',@DcMotorPositionPolicy.analyze_sanity,'Report',@DcMotorPositionPolicy.report_sanity), ...
@@ -383,12 +392,13 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         u = double(raw.u(:));
         increments = diff(y);
         quantum = 2*pi/cfg.outputs(1).encoder.countsPerRevolution;
-        forward = sum(increments(u(2:end)>0));
+        direction = DcMotorPositionPolicy.command_direction(cfg);
+        motion = direction*sum(increments(u(2:end)~=0));
         checks = struct('OutputFinite',all(isfinite(y)), ...
-            'MotionResolved',range(y)>=quantum,'ForwardMotion',forward>=quantum, ...
-            'ForwardCommandsOnly',all(u>=0));
+            'MotionResolved',range(y)>=quantum,'CommandedDirectionMotion',motion>=quantum, ...
+            'ConfiguredDirectionOnly',all(direction*u>=0));
         result = struct('Passed',all(structfun(@(value) value,checks)), 'Checks',checks, ...
-            'Metrics',struct('ResponseSpan',range(y),'ForwardMotionRadians',forward, ...
+            'Metrics',struct('ResponseSpan',range(y),'DirectedMotionRadians',motion, ...
             'EncoderQuantumRadians',quantum), ...
             'RawRun',raw);
         end
@@ -396,8 +406,8 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         function report_sanity(cfg,outputs,~,results)
         metrics = [results.Metrics];
         disp(table(string({cfg.outputs(outputs).name}).',[results.Passed].', ...
-            [metrics.ForwardMotionRadians].', ...
-            'VariableNames',{'Output','Passed','ForwardMotionRadians'}));
+            [metrics.DirectedMotionRadians].', ...
+            'VariableNames',{'Output','Passed','DirectedMotionRadians'}));
         end
 
         function references = sampling_references(dynamics)
@@ -413,7 +423,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function plan = probe_plan(cfg, ~)
-        step = DcMotorVelocitySystemDynamicsInputPolicy().plan(cfg, []);
+        step = SystemDynamicsPlanner.default_step_plan(cfg,0);
         candidate = step.Candidates(1);
         fs = cfg.mcu.sampleRateHz;
         baselineCount = round(candidate.InputTiming.StepStartTimeSeconds*fs);
@@ -422,7 +432,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         candidate.InputVector = [zeros(baselineCount,1); repmat(command,poweredCount,1); ...
             zeros(baselineCount,1)];
         candidate.InputVector = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators,candidate.InputVector);
-        candidate = struct('Name', "position forward pulse probe", ...
+        candidate = struct('Name', "position single-direction pulse probe", ...
             'InputVector', candidate.InputVector, 'SampleTimeSeconds', candidate.SampleTimeSeconds, ...
             'ExcitationDurationSeconds', candidate.InputTiming.StepDurationSeconds);
         plan = struct('Candidates', candidate, 'CandidateCount', 1);
@@ -435,8 +445,9 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         sampleTime = dataset.SampleTimeSeconds;
         data = iddata(y-y(1), double(raw.u), sampleTime);
         data.InterSample = 'zoh';
-        assert(all(double(raw.u)>=0),'PositionProbe:ReverseCommand', ...
-            'Forward-only position characterization requires a new nonnegative-command hardware capture.');
+        direction = DcMotorPositionPolicy.command_direction(cfg);
+        assert(all(direction*double(raw.u)>=0),'PositionProbe:WrongCommandDirection', ...
+            'Position characterization requires a new hardware capture in the configured command direction.');
         motorOffStart = find(double(raw.u)~=0,1,'last')+1;
         assert(~isempty(motorOffStart) && motorOffStart<=numel(y), 'PositionProbe:UnresolvedRecovery', ...
             'The probe must contain a motor-off tail after powered motion.');
@@ -494,8 +505,8 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         fprintf('Position recovery: powered transient %.4g s; recorded motor-off recovery %.4g s.\n', ...
             poweredDecay,motorOffRecovery);
         result = struct('ModelName',"Integrating motor position (P1DI)",'Model',model, ...
-            'EstimationWindow',"Stationary baseline and forward pulse", ...
-            'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Full forward pulse and motor-off record supplies the simulation-fit gate.", ...
+            'EstimationWindow',"Stationary baseline and single-direction pulse", ...
+            'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Full single-direction pulse and motor-off record supplies the simulation-fit gate.", ...
             'FrequencyUpperConfidenceHz',1/(2*pi*lower(2)), ...
             'VelocityGain',model.Kp,'Tau',model.Tp1,'InputDelay',model.Td, ...
             'InputDelayLowerConfidence',max(0,lower(3)), ...

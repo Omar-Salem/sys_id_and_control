@@ -1,4 +1,4 @@
-classdef PidFirmwareAdapterWriter
+classdef PIDFirmwareAdapterWriter
     methods
         function write(obj, codegenPath, modelName)
         obj.write_template( ...

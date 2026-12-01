@@ -12,10 +12,20 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
 
         function parameters = friction_parameters(~,cfg,result)
         summary = result.Summary;
-        parameters = single([summary.ForwardBreakawayCommand,summary.ForwardHoldCommand, ...
-            summary.ReverseBreakawayCommand,summary.ReverseHoldCommand, ...
-            summary.MinimumMeaningfulForwardOutput,summary.MinimumMeaningfulReverseOutput, ...
-            summary.StoppedOutputThreshold,2*pi/cfg.outputs(1).encoder.countsPerRevolution]);
+        parameters = zeros(1,8,'single');
+        parameters(7:8) = single([summary.StoppedOutputThreshold, ...
+            2*pi/cfg.outputs(1).encoder.countsPerRevolution]);
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        baseline = signals.ActuatorInput.baseline_command(limits);
+        for endpoint = signals.ActuatorInput.active_endpoints(cfg.actuators)
+            if endpoint>baseline
+                parameters([1,2,5]) = single([summary.ForwardBreakawayCommand, ...
+                    summary.ForwardHoldCommand,summary.MinimumMeaningfulForwardOutput]);
+            else
+                parameters([3,4,6]) = single([summary.ReverseBreakawayCommand, ...
+                    summary.ReverseHoldCommand,summary.MinimumMeaningfulReverseOutput]);
+            end
+        end
         end
 
         function verifier = controller_verifier(obj,cfg,deadzone,identification)
@@ -97,19 +107,18 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
 
         function profile = discovery_profile(obj, cfg)
         inputStepFraction = 0.01;
-        forwardInputLevels = DcMotorVelocityDeadzonePolicy.build_input_levels( ...
-            cfg.actuators, ...
-            0, ...
-            signals.ActuatorInput.upper_limit(cfg.actuators), ...
-            inputStepFraction);
-        sweeps = struct("Name", "forward", "InputLevels", forwardInputLevels);
-        if signals.ActuatorInput.lower_limit(cfg.actuators)<0
-            reverseInputLevels = DcMotorVelocityDeadzonePolicy.build_input_levels( ...
-                cfg.actuators, ...
-                0, ...
-                signals.ActuatorInput.lower_limit(cfg.actuators), ...
-                inputStepFraction);
-            sweeps(end+1) = struct("Name", "reverse", "InputLevels", reverseInputLevels);
+        sweeps = struct('Name',{},'InputLevels',{});
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        baseline = signals.ActuatorInput.baseline_command(limits);
+        endpoints = signals.ActuatorInput.active_endpoints(cfg.actuators);
+        % Preserve the established forward-then-reverse discovery order.
+        for endpoint = sort(endpoints,'descend')
+            direction = sign(endpoint-baseline);
+            names = ["reverse","forward"];
+            name = names(1+(direction>0));
+            levels = signals.ActuatorInput.command_sweep( ...
+                cfg.actuators,baseline,endpoint,inputStepFraction);
+            sweeps(end+1) = struct("Name",name,"InputLevels",levels);
         end
 
         profile = struct( ...
@@ -129,23 +138,6 @@ classdef DcMotorVelocityDeadzonePolicy < DeadzonePolicy
     end
 
     methods (Static, Access = private)
-        function inputLevels = build_input_levels( ...
-                actuatorCfg, startCommand, stopCommand, inputStepFraction)
-        inputSpan = abs(stopCommand - startCommand);
-        inputStep = sign(stopCommand - startCommand) * inputStepFraction * inputSpan;
-        rawLevels = startCommand:inputStep:stopCommand;
-        rawLevels = [rawLevels, stopCommand];
-        inputLevels = unique( ...
-            signals.ActuatorInput.cast_actuator_input_values(actuatorCfg, rawLevels), ...
-            "stable");
-        inputLevels = inputLevels(:);
-
-        if numel(inputLevels) < 2
-            error("Deadzone:InsufficientCommandLevels", ...
-                "Deadzone discovery requires at least two command levels.");
-        end
-        end
-
         function write_deadzone_parameters(cfg, result, parameters)
         deadzoneParametersPath = fullfile( ...
             string(cfg.closedLoopMCUProject.path), ...

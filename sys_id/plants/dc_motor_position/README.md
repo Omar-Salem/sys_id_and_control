@@ -5,11 +5,14 @@ This plant uses the same motor wiring as
 MCU startup, not modulo one revolution. Rebooting establishes a new zero; there
 is no homing procedure or travel-limit claim.
 
-For now, this plant commands forward motion only: PWM is limited to 0–230
-(90% of 255). Probes, deadzone discovery, noise holds, output-range checks and
-identification use that same range. The velocity plant remains bidirectional.
-Upload the position firmware and reacquire validation and open-loop evidence;
-existing reversing captures do not qualify this configuration.
+For this isolation experiment, the plant commands reverse motion only: PWM is
+limited to −230–0 (90% of the magnitude of −255). Probes, deadzone discovery,
+noise holds, output-range checks and identification use that same direction and
+use the forward experiment's absolute command ranges. The velocity plant remains
+bidirectional. Upload position open-loop firmware, then run validation and open-loop
+identification with the existing scripts. The latest reverse captures replace the
+forward captures in the same two canonical files; the forward result is not evidence
+that reverse-only motion or reversals pass.
 
 The position plant explicitly selects the shared reversible quadrature decoder:
 408 decoded transitions/revolution replaces its former 102 channel-A rising counts/revolution.
@@ -39,8 +42,8 @@ run('sys_id/plants/dc_motor_position/open_loop/scripts/run_dc_motor_position_val
 This uses the same `run_plant_validation` runner as the velocity plant. The
 position policy checks filtered-angle direction and resolvable motion, fits the
 finite pulse probe, audits motor-transient sampling, measures repeated motor-off and powered noise
-holds, checks motor-off drift and motion-rate stability, and compares repeated forward trajectories relative to each run's first
-recorded angle. These five repeats use the same forward chirp, operating bounds,
+holds, checks motor-off drift and motion-rate stability, and compares repeated single-direction trajectories relative to each run's first
+recorded angle. These five repeats use the same single-direction chirp, operating bounds,
 duration and recovery samples as identification validation. Each run's motion is
 represented by filtered-angle increments over `ceil(Tau/Ts)` samples, using the
 same measured motor-transient interval as position model assessment. Every run
@@ -72,16 +75,16 @@ The script saves successful or failed evidence, including retained captures, to
 run('sys_id/plants/dc_motor_position/open_loop/scripts/run_dc_motor_position_open_loop.m')
 ```
 
-The probe applies a finite forward pulse followed by motor-off. It
+The probe applies a finite single-direction pulse followed by motor-off. It
 fits the measured filtered angle with MATLAB's integrating `P1DI` process model.
-It estimates startup dynamics from the stationary baseline and forward pulse,
-then checks simulation fit against the entire forward pulse and motor-off record.
+It estimates startup dynamics from the stationary baseline and single-direction pulse,
+then checks simulation fit against the entire single-direction pulse and motor-off record.
 It never waits for angle settling. The residual motor time constant sets the
 excitation reference and velocity-decay segments, not a fictitious position
 settling time or finite position DC gain.
 
 Both motor entry scripts use the same `run_identification` sequence:
-probe, forward deadzone/stiction discovery, native friction-kernel verification,
+probe, single-direction deadzone/stiction discovery, native friction-kernel verification,
 training/validation/extrapolation acquisition, model selection and controller gates.
 Deadzone motion is measured from filtered angle differences over a motor-transient
 window; the finite position itself is never treated as a velocity or DC gain.
@@ -89,9 +92,9 @@ Verified discovery exports this plant's `dc_motor_position_deadzone_parameters.t
 The closed-loop build requires its complete measured calibration, including the
 motion observation window; velocity calibration is not substituted.
 
-Discovery retains search captures as well as final sweeps. The forward start
+Discovery retains search captures as well as final sweeps. The active direction's start
 floor covers its largest confirmed observed breakaway; its hold floor covers the
-largest observed hold. Reverse compensation parameters are zero (disabled),
+largest observed hold. Compensation parameters for the disabled direction are zero,
 not mirrored measurements. The shared velocity-plant firmware kernel and acquisition
 protocol support paired raw/conditioned experiments with diagnostic `appliedPwm`.
 These experiments do not authorize identification when repeatability fails.
@@ -101,7 +104,7 @@ Directional reports group nominal requested PWM; with conditioning enabled, use
 The shared workflow then acquires training, validation and extrapolation runs.
 Training and validation use the existing narrower motor operating envelope;
 extrapolation uses the wider configured command limits.
-Each forward excitation has motor-off recovery before and after it. Runs retain the
+Each single-direction excitation has motor-off recovery before and after it. Runs retain the
 measured startup-relative angle; model datasets subtract each run's first
 filtered angle sample and record those offsets.
 
@@ -139,10 +142,10 @@ Close the serial monitor and run:
 run('control/plants/dc_motor_position/scripts/run_dc_motor_position_reference.m')
 ```
 
-Enter a target ahead of the measured angle, in radians from startup. The
-controller can apply forward effort or brake; it cannot return to a lower angle
-or correct overshoot by reversing. A zero target remains enabled, but cannot
-return an advanced shaft to startup zero. **Stop**, closing the UI, or disconnecting the client disables motor
+Enter a target below the measured angle, in radians from startup. The
+controller can apply reverse effort or brake; it cannot return to a higher angle
+or correct overshoot by moving forward. A zero target remains enabled, but cannot
+return a shaft at a negative angle to startup zero. **Stop**, closing the UI, or disconnecting the client disables motor
 actuation; it does not command a return to zero. The position stream uses `CLP2`,
 which the velocity client rejects, and connects to `dc-motor-position.local`.
 Filtered angle and applied reference are logged from the same control tick.
@@ -175,8 +178,8 @@ compensation, final stop interlock and integer PWM conversion. It uses unchanged
 recorded filtered identification samples with explicit host reference/stop commands;
 sensor traces are neither fabricated nor resampled. Five independent validation
 runs must cover upper and lower command limiting, recovery, error-sign changes,
-stop, re-enable/reset and zero target. For this plant the lower command limit is
-zero; an error-sign change must never produce reverse actuation.
+stop, re-enable/reset and zero target. For this experiment the upper command limit is
+zero; an error-sign change must never produce forward actuation.
 Position zero remains an enabled hold target; velocity zero disables actuation.
 
 The combined report is stored in `controller_verification.mat` with numerical

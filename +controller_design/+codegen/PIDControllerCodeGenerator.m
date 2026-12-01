@@ -1,4 +1,4 @@
-classdef PidControllerCodeGenerator
+classdef PIDControllerCodeGenerator
     properties (Constant, Access = private)
         ModelName = "pid_controller_codegen_step"
         GeneratedControllerFolderName = "generated_controller"
@@ -6,7 +6,7 @@ classdef PidControllerCodeGenerator
 
     methods
         function controllerData = prepare_controller_data(obj, cfg, controller)
-        implementation = controller_design.codegen.PidControllerImplementation();
+        implementation = controller_design.codegen.PIDControllerImplementation();
         controllerData = implementation.prepare( ...
             controller.PidController, cfg, obj.ModelName);
         end
@@ -15,7 +15,7 @@ classdef PidControllerCodeGenerator
         codegenPath = obj.build_codegen_path(cfg.closedLoopMCUProject.path);
         fprintf("Controller codegen: running Simulink Coder PID Controller block...\n");
 
-        builder = controller_design.codegen.SimulinkPidBuilder();
+        builder = controller_design.codegen.SimulinkPIDBuilder();
         limits=[signals.ActuatorInput.lower_limit(cfg.actuators), ...
             signals.ActuatorInput.upper_limit(cfg.actuators)];
         verification=builder.run(controllerData,codegenPath,limits, ...

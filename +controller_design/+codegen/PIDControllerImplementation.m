@@ -1,4 +1,4 @@
-classdef PidControllerImplementation
+classdef PIDControllerImplementation
     properties (Constant, Access = private)
         AntiWindupMode = "clamping"
         DefaultFilterCoefficient = single(100)

@@ -71,7 +71,7 @@ classdef ActuatorLimits
         function [lowerLimit, upperLimit] = calculate_limits( ...
                 fullScaleLowerLimit, fullScaleUpperLimit, operatingScale)
         if config.ActuatorLimits.is_symmetric_signed_range( ...
-                fullScaleLowerLimit, fullScaleUpperLimit)
+                fullScaleLowerLimit, fullScaleUpperLimit) || fullScaleUpperLimit==0
             lowerLimit = fullScaleLowerLimit * operatingScale;
             upperLimit = fullScaleUpperLimit * operatingScale;
             return

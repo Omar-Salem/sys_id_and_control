@@ -181,9 +181,9 @@ def calculate_operating_limits(
         full_scale_lower_limit,
         full_scale_upper_limit,
         operating_scale):
-    if is_symmetric_signed_range(
+    if (is_symmetric_signed_range(
             full_scale_lower_limit,
-            full_scale_upper_limit):
+            full_scale_upper_limit) or full_scale_upper_limit == 0):
         return (
             full_scale_lower_limit * operating_scale,
             full_scale_upper_limit * operating_scale)

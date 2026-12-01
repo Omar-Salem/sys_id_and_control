@@ -1,13 +1,5 @@
 classdef DcMotorPositionDeadzonePolicy < DcMotorVelocityDeadzonePolicy
     methods
-        function parameters = friction_parameters(~,cfg,result)
-        summary = result.Summary;
-        % Reverse compensation is disabled by the forward-only actuator contract.
-        parameters = single([summary.ForwardBreakawayCommand,summary.ForwardHoldCommand, ...
-            0,0,summary.MinimumMeaningfulForwardOutput,0, ...
-            summary.StoppedOutputThreshold,2*pi/cfg.outputs(1).encoder.countsPerRevolution]);
-        end
-
         function seconds = recovery_seconds(obj, dynamics)
         seconds = max(recovery_seconds@DcMotorVelocityDeadzonePolicy(obj,dynamics), ...
             dynamics.TransientDecaySeconds);

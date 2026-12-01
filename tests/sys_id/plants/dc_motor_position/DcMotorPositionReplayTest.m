@@ -10,12 +10,64 @@ classdef DcMotorPositionReplayTest < matlab.unittest.TestCase
         testCase.assertTrue(isfile(path), ...
             'Recorded DC motor position pulse, identification and validation experiments are required. Run the position hardware workflow; speed recordings cannot substitute.');
         testCase.Evidence = load(path);
-        testCase.assertEqual(signals.ActuatorInput.lower_limit(testCase.Evidence.cfg.actuators),0, ...
-            'Reacquire forward-only position open-loop data; reversing captures cannot qualify the active plant.');
+        current = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
+        testCase.assertEqual(testCase.Evidence.cfg,current, ...
+            'The latest position hardware capture must match the active configuration.');
+        testCase.assertTrue(testCase.Evidence.Passed && testCase.Evidence.IdentificationPassed && ...
+            testCase.Evidence.ControllerIsDeploymentReady, ...
+            'The latest real position open-loop run must pass identification and controller verification.');
+        testCase.assertEqual(signals.ActuatorInput.upper_limit(testCase.Evidence.cfg.actuators),0, ...
+            'Reacquire reverse-only position open-loop data for the active plant configuration.');
         end
     end
 
     methods (Test)
+        function recordedSingleDirectionRunReplaysAcquisitionRichnessAndModelSelection(testCase)
+        evidence = testCase.Evidence;
+        workflow = LinearIdentificationWorkflow(DcMotorPositionPolicy.validation_policy(), ...
+            @DcMotorPositionPolicy,"motorValidation");
+        visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
+        set(groot,'DefaultFigureVisible','off');
+        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
+        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
+        calls = 0;
+        io = struct('Acquire',@replay,'Save',@(~) []);
+        acquired = workflow.acquire(evidence,io);
+        testCase.verifyEqual(calls,numel(evidence.RawRuns.Identification));
+        for index = 1:numel(acquired.identification.DataSets)
+            actual = acquired.identification.DataSets(index);
+            recorded = evidence.identification.DataSets(index);
+            testCase.verifyEqual(actual.InputSamples,recorded.InputSamples);
+            testCase.verifyEqual(actual.OutputSamples,recorded.OutputSamples);
+            testCase.verifyEqual(actual.TimeSeconds,recorded.TimeSeconds);
+            testCase.verifyEqual(actual.IdData.InputData,recorded.IdData.InputData);
+            testCase.verifyEqual(actual.IdData.OutputData,recorded.IdData.OutputData);
+            testCase.verifyEqual(actual.IdData.OutputName,{'filteredAngleRadians'});
+        end
+        state = evidence;
+        state.identification = acquired.identification;
+        richness = workflow.richness(state,io);
+        testCase.verifyEqual(richness.richness.CandidateOrders,evidence.richness.CandidateOrders);
+        state.richness = richness.richness;
+        fitted = workflow.fit(state,io);
+        result = fitted.modelFit;
+        testCase.verifyEqual(result.BestCandidate.name,evidence.modelFit.BestCandidate.name);
+        baseline = evidence.modelFit.BestCandidate.ValidationFitPercentByExperiment;
+        tolerance = sqrt(eps)*max(1,max(abs(baseline)));
+        testCase.verifyGreaterThanOrEqual(result.BestCandidate.ValidationFitPercentByExperiment,baseline-tolerance);
+        minimumFit = evidence.cfg.identification.modelSelection.minimumValidationFitPercent;
+        testCase.verifyGreaterThanOrEqual(result.BestCandidate.ValidationMinimumFitPercent,minimumFit);
+        testCase.verifyTrue(result.ResponseAssessment.Passed);
+        testCase.verifyGreaterThanOrEqual(result.ResponseAssessment.MotionIncrementFitPercentByExperiment,minimumFit);
+            function raw = replay(~,~,commands,~)
+                calls = calls+1;
+                raw = evidence.RawRuns.Identification{calls};
+                testCase.assertEqual(double(commands),double(raw.u));
+                direction = DcMotorPositionPolicy.command_direction(evidence.cfg);
+                testCase.assertGreaterThanOrEqual(direction*double(commands),0);
+            end
+        end
+
         function recordedAngleFitsConstrainedArxWithoutEconometricsToolbox(testCase)
         evidence = testCase.Evidence;
         testCase.assertTrue(ismember('identification',fieldnames(evidence)), ...

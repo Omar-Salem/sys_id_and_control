@@ -1,5 +1,36 @@
 classdef ActuatorInput
     methods (Static)
+        function baseline = baseline_command(inputLimits)
+        baseline = max(inputLimits(:,1),min(0,inputLimits(:,2)));
+        end
+
+        function commands = commands_at_fractions(actuatorCfg,fractions)
+        validateattributes(fractions,{'numeric'},{'vector','real','finite','>=',0,'<=',1});
+        limits = signals.ActuatorInput.configured_input_limits(actuatorCfg);
+        baseline = signals.ActuatorInput.baseline_command(limits);
+        descending = limits(:,2)==baseline & limits(:,1)<baseline;
+        limits(descending,:) = fliplr(limits(descending,:));
+        commands = limits(:,1)+diff(limits,1,2)*fractions(:).';
+        end
+
+        function endpoints = active_endpoints(actuatorCfg)
+        assert(isscalar(actuatorCfg),'SYSID:SingleActuatorRequired', ...
+            'Directional command sweeps require one selected actuator.');
+        limits = signals.ActuatorInput.configured_input_limits(actuatorCfg);
+        baseline = signals.ActuatorInput.baseline_command(limits);
+        endpoints = limits(limits~=baseline);
+        end
+
+        function commands = command_sweep(actuatorCfg,startCommand,stopCommand,stepFraction)
+        validateattributes(stepFraction,{'numeric'},{'scalar','real','finite','>',0,'<=',1});
+        inputStep = sign(stopCommand-startCommand)*stepFraction*abs(stopCommand-startCommand);
+        levels = [startCommand:inputStep:stopCommand,stopCommand];
+        commands = signals.ActuatorInput.cast_actuator_input_values(actuatorCfg,levels);
+        commands = unique(commands(:),'stable');
+        assert(numel(commands)>1,'SYSID:InsufficientCommandLevels', ...
+            'A command sweep requires at least two quantized levels.');
+        end
+
         function inputSpan = calculate_actuator_input_span(actuatorCfg)
         inputSpan = signals.ActuatorInput.upper_limit(actuatorCfg) - ...
             signals.ActuatorInput.lower_limit(actuatorCfg);

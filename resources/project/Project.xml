@@ -78,16 +78,16 @@
                 <File Location="MatlabControllerCodeGenerator.m">
                     <Info/>
                 </File>
-                <File Location="PidControllerCodeGenerator.m">
+                <File Location="PIDControllerCodeGenerator.m">
                     <Info/>
                 </File>
-                <File Location="PidControllerImplementation.m">
+                <File Location="PIDControllerImplementation.m">
                     <Info/>
                 </File>
-                <File Location="PidFirmwareAdapterWriter.m">
+                <File Location="PIDFirmwareAdapterWriter.m">
                     <Info/>
                 </File>
-                <File Location="SimulinkPidBuilder.m">
+                <File Location="SimulinkPIDBuilder.m">
                     <Info/>
                 </File>
                 <File Location="templates">
@@ -2039,7 +2039,7 @@
                     <DIR_SIGNIFIER Location="1">
                         <Info/>
                     </DIR_SIGNIFIER>
-                    <File Location="PidControllerCodeGeneratorTest.m">
+                    <File Location="PIDControllerCodeGeneratorTest.m">
                         <Info>
                             <Category UUID="FileClassCategory">
                                 <Label UUID="test"/>

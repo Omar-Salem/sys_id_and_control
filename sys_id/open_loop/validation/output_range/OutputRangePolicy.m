@@ -54,13 +54,9 @@ classdef OutputRangePolicy
         end
 
         function inputLevels = full_actuator_range_input_levels(actuatorCfg, inputStepFraction)
-        inputLimits = signals.ActuatorInput.configured_input_limits(actuatorCfg);
-        inputSpan = signals.ActuatorInput.calculate_actuator_input_span(actuatorCfg);
-        inputStep = inputStepFraction * inputSpan;
-        rawInputLevels = inputLimits(1):inputStep:inputLimits(2);
-        rawInputLevels = [rawInputLevels inputLimits(2)];
-        inputLevels = signals.ActuatorInput.cast_actuator_input_values(actuatorCfg, rawInputLevels);
-        inputLevels = unique(inputLevels(:), "stable");
+        endpoints = signals.ActuatorInput.commands_at_fractions(actuatorCfg,[0,1]);
+        inputLevels = signals.ActuatorInput.command_sweep( ...
+            actuatorCfg,endpoints(1),endpoints(2),inputStepFraction);
         end
     end
 end

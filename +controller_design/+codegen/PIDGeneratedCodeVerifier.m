@@ -1,4 +1,4 @@
-classdef PidGeneratedCodeVerifier
+classdef PIDGeneratedCodeVerifier
     % Generated PID versus normal Simulink using recorded filtered measurements.
     methods (Static)
         function report = run(controllerData,sourceFolder,limits,settings,trials)
@@ -9,36 +9,50 @@ classdef PidGeneratedCodeVerifier
         mex('-R2018a','-silent','-outdir',sourceFolder,'-output',name, ...
             ['-I' char(sourceFolder)],wrapper,sourcePaths{:});
         addpath(sourceFolder);
-        cleanup = onCleanup(@() controller_design.codegen.PidGeneratedCodeVerifier.unload(sourceFolder,name));
+        cleanup = onCleanup(@() controller_design.codegen.PIDGeneratedCodeVerifier.unload(sourceFolder,name));
         passed = true; maximum = 0;
         for index = 1:numel(trials)
             trial = trials(index);
-            expected = controller_design.codegen.PidGeneratedCodeVerifier.simulate(controllerData,trial);
+            expected = controller_design.codegen.PIDGeneratedCodeVerifier.simulate(controllerData,trial);
             actual = controller_verification_replay(trial.Inputs,trial.Enabled,trial.Reset);
-            comparison = controller_design.codegen.PidGeneratedCodeVerifier.compare(expected,actual,limits,settings);
+            comparison = controller_design.codegen.PIDGeneratedCodeVerifier.compare(expected,actual,limits,settings);
             trials(index).Expected = expected;
             trials(index).Actual = actual;
             passed = passed && comparison.Passed;
             maximum = max(maximum,comparison.MaximumAbsoluteError);
         end
-        values = vertcat(trials.Actual); phase = vertcat(trials.Phase);
         tolerance = settings.absoluteToleranceOutputSpanFraction*diff(limits);
-        interior = values>limits(1)+tolerance & values<limits(2)-tolerance;
-        coverage = struct('UpperSaturation',any(abs(values(phase=="upper saturation")-limits(2))<=tolerance), ...
-            'LowerSaturation',any(abs(values(phase=="lower saturation")-limits(1))<=tolerance), ...
-            'Reversal',any(abs(values(phase=="reversal")-limits(1))<=tolerance), ...
-            'UpperRecovery',any(interior(phase=="upper recovery")), ...
-            'LowerRecovery',any(interior(phase=="lower recovery")), ...
-            'ReversalRecovery',any(interior(phase=="reversal recovery")));
+        coverage = struct('UpperSaturation',false,'LowerSaturation',false,'Reversal',false, ...
+            'UpperRecovery',false,'LowerRecovery',false,'ReversalRecovery',false);
         sustained = true;
         for index = 1:numel(trials)
-            for label = ["upper saturation","lower saturation","reversal"]
-                selected = find(trials(index).Phase==label);
-                if isempty(selected), continue; end
-                tail = selected(ceil(numel(selected)/2):end);
-                bound = limits(1);
-                if label=="upper saturation", bound=limits(2); end
-                sustained = sustained && all(abs(trials(index).Actual(tail)-bound)<=tolerance);
+            trial = trials(index);
+            for phaseIndex = 1:height(trial.Phases)
+                phase = trial.Phases(phaseIndex,:);
+                selected = find(trial.PhaseIndex==phaseIndex);
+                values = trial.Actual(selected);
+                if isfinite(phase.TargetBound)
+                    atBound = abs(values-phase.TargetBound)<=tolerance;
+                    tail = ceil(numel(selected)/2):numel(selected);
+                    sustained = sustained && all(atBound(tail));
+                    if phase.IsReversal
+                        coverage.Reversal = coverage.Reversal || any(atBound);
+                    elseif phase.TargetBound==limits(2)
+                        coverage.UpperSaturation = coverage.UpperSaturation || any(atBound);
+                    else
+                        coverage.LowerSaturation = coverage.LowerSaturation || any(atBound);
+                    end
+                end
+                if isfinite(phase.RecoveryFrom)
+                    interior = values>limits(1)+tolerance & values<limits(2)-tolerance;
+                    if phase.IsReversal
+                        coverage.ReversalRecovery = coverage.ReversalRecovery || any(interior);
+                    elseif phase.RecoveryFrom==limits(2)
+                        coverage.UpperRecovery = coverage.UpperRecovery || any(interior);
+                    else
+                        coverage.LowerRecovery = coverage.LowerRecovery || any(interior);
+                    end
+                end
             end
         end
         coverage.SustainedLimiting = sustained;
@@ -57,7 +71,7 @@ classdef PidGeneratedCodeVerifier
                 last=last+1;
             end
             samples = trial.Inputs(first:last,:);
-            sampleTime=str2double(controller_design.codegen.PidControllerImplementation.sample_time_text(data));
+            sampleTime=str2double(controller_design.codegen.PIDControllerImplementation.sample_time_text(data));
             time = (0:size(samples,1)-1)'*sampleTime;
             external = Simulink.SimulationData.Dataset;
             names = ["reference","output","outMin","outMax"];
