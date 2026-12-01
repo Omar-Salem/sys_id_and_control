@@ -10,6 +10,20 @@ FIRMWARE_SOCKET_TYPE = re.compile(r"\b(?:WiFiClient|WiFiServer)\b")
 
 
 def violations():
+    for plant in sorted((ROOT / "sys_id/plants").iterdir()):
+        if not plant.is_dir():
+            continue
+        for stage in ("validation", "open_loop"):
+            canonical = plant / "data" / f"{plant.name}_{stage}.mat"
+            pattern = re.compile(rf"{re.escape(plant.name)}_{stage}(?:_[0-9].*)?\.mat$")
+            for path in sorted(plant.rglob("*.mat")):
+                if pattern.fullmatch(path.name) and path != canonical:
+                    yield f"{path.relative_to(ROOT)}: use the latest canonical {stage} file"
+    for path in sorted((ROOT / "tests/fixtures").rglob("*.mat")):
+        if path.parent.name == "data" or any(label in path.stem for label in
+                ("short_validation", "motion_validation", "repeatability_rejection", "rejected_identification", "timestamp_rollover")):
+            yield f"{path.relative_to(ROOT)}: do not retain historical validation/open-loop copies"
+
     files = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT, text=True,
@@ -45,4 +59,4 @@ if __name__ == "__main__":
     failures = list(violations())
     if failures:
         raise SystemExit("\n".join(failures))
-    print("Repository rules passed: forbidden MATLAB calls and shared actuator acquisition transport.")
+    print("Repository rules passed: MATLAB calls, shared acquisition transport and canonical hardware captures.")

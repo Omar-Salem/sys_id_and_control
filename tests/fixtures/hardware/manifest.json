@@ -4,40 +4,12 @@
     "Sha256": "5251d2ec3e793e4c73ceb06331f4c44503f06e03730a32c7d40e752d2a3287b7"
   },
   {
-    "Path": "interactive/dc_motor_position_output_range.mat",
-    "Sha256": "89808bfcc9e845185c03eafe36760c226d799a017b1aa141f6d3f6d3d9cda9fa"
-  },
-  {
     "Path": "interactive/dc_motor_position_recovery_complete.mat",
     "Sha256": "2e82aa39dc7f01510fd9230f3f3cadd5821bc6a9c76e9e65802bcd774ef27218"
   },
   {
     "Path": "interactive/dc_motor_position_zero_complete.mat",
     "Sha256": "74ee9862a7c1306f2b1286cee0a1906cb7a2c69795ede40fd728bc9d86b7a2b6"
-  },
-  {
-    "Path": "sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat",
-    "Sha256": "40efe34894f3710160ef75b8c43e5cc7b157824043193b019e68d2cd12b34a97"
-  },
-  {
-    "Path": "sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat",
-    "Sha256": "df1142edd333e9fb581bda81b15bdd1b84807dffb6422fc9225801760f916056"
-  },
-  {
-    "Path": "sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_closed_loop.mat",
-    "Sha256": "764e9180e16b26fbc51aa77d50d4f55a6de256d43bad95e1dd00fdd2b570a380"
-  },
-  {
-    "Path": "sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_open_loop.mat",
-    "Sha256": "c835e5846f629fe326a5df42b80c994f06d75d272910bd6b73fa7f9dea117b55"
-  },
-  {
-    "Path": "sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_validation.mat",
-    "Sha256": "d47c5b58665dbe838ae6e739c6911d7891bf7297395315472bef75ac44781d3c"
-  },
-  {
-    "Path": "sys_id/plants/thrust_stand/data/thrust_stand_validation_single_supply.mat",
-    "Sha256": "e02eb61d1074da2afba0c640f1584e479ecdf754aa8e75ba9495a17ba444a3fb"
   },
   {
     "Path": "transport/blocked_result_writer_firmware.log",
@@ -60,23 +32,11 @@
     "Sha256": "7d21a7c8b5007e3e8f162767cf285c63ed8dc790d32c3f6c110a4bc5a161719d"
   },
   {
-    "Path": "interactive/dc_motor_position_rejected_identification.mat",
-    "Sha256": "8ef2613156954ba5788eae2f58ff035eb438aa358a0543c17495c439224a308f"
-  },
-  {
-    "Path": "interactive/dc_motor_position_repeatability_rejection.mat",
-    "Sha256": "89cb658470c048709e80cda2f9e462fd7a74f3b8966af2b0d03d58e77f879ac0"
-  },
-  {
     "Path": "interactive/dc_motor_position_friction_comparison.mat",
     "Sha256": "4e28dc53dc8a9a9d64c342f7d262b4c460396b40e7bd9c900fccf2c2d400aa30"
   },
   {
-    "Path": "interactive/dc_motor_position_motion_validation.mat",
-    "Sha256": "d928e0c7358818063dbea8bd438de8deaabf4083dfbc456c755f0b8cbd15cfa9"
-  },
-  {
-    "Path": "transport/dc_motor_velocity_timestamp_rollover.mat",
-    "Sha256": "7737d74ab22e921095f6e49695cdb5eacb9ae8729628ade6528afa73900ee502"
+    "Path": "interactive/dc_motor_position_output_range.mat",
+    "Sha256": "89808bfcc9e845185c03eafe36760c226d799a017b1aa141f6d3f6d3d9cda9fa"
   }
 ]

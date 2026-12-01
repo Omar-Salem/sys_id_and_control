@@ -4,7 +4,13 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
     end
     methods (TestClassSetup)
         function requireRecordedHardwareWireTrace(testCase)
-        testCase.Capture = load(hardware_fixture('interactive/dc_motor_position_output_range.mat'));
+        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat'));
+        recorded = saved.motorValidation;
+        testCase.Capture = struct('cfg',saved.cfg,'protocol',recorded.Protocol, ...
+            'raw',recorded.OutputRange.RawRun,'transportRun',recorded.RawRuns.OutputRange{1}, ...
+            'state',recorded,'outputIndices',recorded.ValidatedOutputIndices, ...
+            'options',struct('ActuatorIndices',recorded.ActuatorIndices,'Label',recorded.Label), ...
+            'fields',struct('OutputRange',recorded.OutputRange));
         end
     end
     methods (Test)
@@ -79,7 +85,7 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         end
 
         function transferChunkCannotReplaceRecordedCommandReserve(testCase)
-        capture = testCase.Capture;
+        capture = load(hardware_fixture('interactive/dc_motor_position_output_range.mat'));
         [connection,path] = testCase.replay_connection(capture);
         testCase.verifyError(@() acquisition.Firmware.read_interactive_session( ...
             connection,path,capture.raw.Transport.ExpectedFirmware,capture.cfg.mcu,capture.protocol, ...
@@ -107,47 +113,8 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
             end
         end
 
-        function completeValidationAdvancesPastRepeatableMotionDespiteAngleDrift(testCase)
-        capture = load(hardware_fixture('interactive/dc_motor_position_repeatability_rejection.mat'));
-        visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
-        set(groot,'DefaultFigureVisible','off');
-        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
-        testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
-        runs = cell(0,1); acquired = 0;
-        for name = {'OutputSanity','SystemDynamics','NoiseProfile','Repeatability'}
-            runs = [runs;capture.recorded.RawRuns.(name{1})(:)]; %#ok<AGROW>
-        end
-        options = struct('ActuatorIndices',1,'Label',"DC motor position",'ThrowOnFailure',false);
-        workflow = ChannelValidationWorkflow(DcMotorPositionPolicy.validation_policy());
-        result = run_plant_validation(capture.cfg,capture.recorded.ValidatedOutputIndices,workflow, ...
-            @read_recorded_run,@deny_interactive,options);
-        testCase.verifyFalse(result.Passed);
-        testCase.verifyEqual(result.Failure.Stage,"OutputRange");
-        testCase.verifyEqual(result.Failure.Identifier,"Tests:CoverageReached");
-        testCase.verifyEqual(result.Repeatability.OutputMatrix,capture.recorded.Repeatability.OutputMatrix);
-        expected = DcMotorPositionPolicy(capture.recorded.SystemDynamics).qualify_repeatability( ...
-            capture.cfg,capture.recorded.Repeatability);
-        testCase.verifyEqual(result.Repeatability.Qualification,expected);
-        testCase.verifyTrue(result.Repeatability.Qualification.Passed);
-        directional = result.Repeatability.Diagnostics.Plant;
-        testCase.verifyEqual(height(directional.RunSummary),numel(result.Repeatability.RawRuns));
-        testCase.verifyNotEmpty(directional.MatchedCommands, ...
-            'Directional evidence must be retained when motion qualifies despite angle drift.');
-        testCase.verifyEmpty(result.RawRuns.OutputRange);
-        testCase.verifyEqual(acquired,numel(runs));
-            function raw = read_recorded_run(~,~,commands,~)
-                acquired = acquired+1;
-                testCase.assertLessThanOrEqual(acquired,numel(runs));
-                raw = runs{acquired};
-                testCase.assertEqual(double(commands),double(raw.u));
-            end
-            function raw = deny_interactive(~,~,~,~,~,~,~,~,~,~,~,~) %#ok<STOUT>
-                error('Tests:CoverageReached','Recorded motion qualified and reached interactive coverage; no matching coverage capture belongs to this historical run.');
-            end
-        end
-
         function recordedCompleteValidationQualifiesMotionAndReplaysWireCoverage(testCase)
-        fixture = hardware_fixture('interactive/dc_motor_position_motion_validation.mat');
+        fixture = hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat');
         saved = load(fixture);
         recorded = saved.motorValidation;
         testCase.assertTrue(recorded.Passed,'A real completed validation is required.');

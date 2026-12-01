@@ -70,7 +70,6 @@ classdef LinearModelFitter
 
         obj.print_screening_summary( ...
             candidateRows, modelSelectionSettings, directFeedthroughTolerance);
-        obj.print_candidate_report(candidateRows);
         obj.print_family_finalists(selection.FamilyFinalists);
         obj.print_selection_assumptions(selection.Assumptions);
         obj.print_model_summary("Selected model", bestCandidate);
@@ -96,8 +95,6 @@ classdef LinearModelFitter
             'CandidateReport',report,'SelectionSettings',settings)));
         if ~any([candidates.screenStatus] == "PASS")
             fprintf('No candidate passed screening. Rejection details retained in modelFit.CandidateReport.\n');
-            disp(report(:,{'Candidate','Screen','ValidationWorstFitPercent', ...
-                'RejectionReasons','FitFailure'}));
         end
         end
 
@@ -400,16 +397,6 @@ classdef LinearModelFitter
         fprintf("  Extrapolation is diagnostic only. Full candidate results are retained in result.Candidates.\n");
         end
 
-        function print_candidate_report(obj, candidates)
-        rejected = candidates([candidates.screenStatus] == "REJECT");
-        if ~isempty(rejected)
-            fprintf("Rejected candidates (complete diagnostics are in result.Candidates):\n");
-            report = obj.build_candidate_report(rejected);
-            disp(report(:, {'Candidate', 'RejectionReasons', ...
-                'MaximumDirectFeedthroughMagnitude', 'EffectiveInputDelaySamples'}));
-        end
-        end
-
         function print_family_finalists(obj, finalists)
         fprintf("\nFamily finalists: practical equivalence, simplicity, then validation loss.\n");
         fprintf("  Mean/worst summarize all validation runs; the compare plot shows one run at a time.\n");
@@ -418,11 +405,6 @@ classdef LinearModelFitter
             'ValidationWorstFitPercent', 'ExtrapolationMeanFitPercent', ...
             'StateOrder', 'FreeParameterCount', 'MaximumResidualAutocorrelation', ...
             'MaximumInputResidualCorrelation', 'TrainingBIC'}));
-        fprintf("Family finalist validation fits by acquired run (%%; same scores as the compare plot):\n");
-        validationFits = [finalists.ValidationFitPercentByExperiment].';
-        runNames = compose("Run%dFitPercent", 1:size(validationFits, 2));
-        disp([report(:, {'FinalRank', 'Candidate'}), ...
-            array2table(validationFits, 'VariableNames', cellstr(runNames))]);
         end
 
         function print_low_order_comparison(~, candidates, selected, margin)

@@ -23,7 +23,15 @@ classdef SystemDynamicsAnalysis
         fprintf('\nFitted plant dynamics (%s):\n', result.ModelName);
         disp(result.Model);
         fprintf('Fit quality:\n');
-        disp(result.FitQuality);
+        quality = result.FitQuality;
+        for name = string(fieldnames(quality)).'
+            value = quality.(name);
+            if isnumeric(value)
+                quality.(name) = string(arrayfun(@reporting.NumberText.format_readably, ...
+                    value,'UniformOutput',false));
+            end
+        end
+        disp(quality);
         obj.plot_fit(result);
         obj.plot_diagnostics(result);
         end

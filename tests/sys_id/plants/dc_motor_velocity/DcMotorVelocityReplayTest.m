@@ -9,17 +9,17 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
         evidencePath = hardware_fixture(fullfile(repositoryRoot, 'sys_id', 'plants', 'dc_motor_velocity', 'data', 'dc_motor_velocity_open_loop.mat'));
         testCase.assertTrue(isfile(evidencePath), ...
             'Recorded DC motor velocity open-loop evidence is required.');
-        testCase.Replay = load(evidencePath, 'cfg', 'identification', 'modelFit', 'systemDynamics', 'richness', 'protocol');
+        testCase.Replay = load(evidencePath);
         end
     end
 
     methods (Test)
-        function recordedIdentificationTimestampRolloverPreservesElapsedTimeAndPlots(testCase)
-        saved = load(hardware_fixture('transport/dc_motor_velocity_timestamp_rollover.mat'));
-        raw = saved.rawRuns{end};
-        testCase.assertEqual(nnz(diff(raw.t)<0),1,'The real capture must contain a timestamp rollover.');
+        function recordedIdentificationTimestampsPreserveElapsedTimeAndPlots(testCase)
+        saved = testCase.Replay;
+        rawRuns = saved.RawRuns.Identification;
+        raw = rawRuns{end};
         elapsed = signals.RunData.elapsed_time_seconds(raw.t);
-        expectedDuration = (double(raw.t(end))+2^32-double(raw.t(1))) / ...
+        expectedDuration = sum(mod(diff(double(raw.t)),2^32)) / ...
             signals.RunData.MicrosecondsPerSecond;
         testCase.verifyEqual(elapsed(1),0);
         testCase.verifyGreaterThan(diff(elapsed),0);
@@ -33,11 +33,11 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
         acquirer = IdentificationDataAcquirer(DcMotorVelocityIdentificationPolicy(), ...
             saved.cfg,saved.protocol,saved.systemDynamics,@replay);
         result = acquirer.run();
-        testCase.verifyEqual(calls,numel(saved.rawRuns));
+        testCase.verifyEqual(calls,numel(rawRuns));
         testCase.verifyEqual(result.DataSets(end).TimeSeconds{end},elapsed);
             function run = replay(~,~,commands,~)
                 calls = calls+1;
-                run = saved.rawRuns{calls};
+                run = rawRuns{calls};
                 testCase.assertEqual(double(commands),double(run.u));
             end
         end

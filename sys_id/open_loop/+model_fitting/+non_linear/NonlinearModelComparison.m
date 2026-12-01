@@ -130,12 +130,6 @@ classdef NonlinearModelComparison
             {'Name', 'Family', 'MinimumValidationFitPercent', 'MeanValidationFitPercent', 'FreeParameters'});
         disp(ranking);
         fprintf('Validation mean/worst summarize all acquired runs; each run uses its worst output-channel fit.\n');
-        fprintf('Family finalist validation fits by acquired run (%%; validation compare scores, not held-out test scores):\n');
-        finalistMetrics = [familyFinalists.Validation];
-        validationFits = [finalistMetrics.FitPercentByExperiment].';
-        runNames = compose("Run%dFitPercent", 1:size(validationFits, 2));
-        disp([table(string({familyFinalists.Name}).', 'VariableNames', {'Candidate'}), ...
-            array2table(validationFits, 'VariableNames', cellstr(runNames))]);
         fprintf('Selected nonlinear model: %s\n', best.Name);
         fprintf('  Validation mean/worst %.3f%% / %.3f%%.\n', ...
             best.Validation.MeanFitPercent, best.Validation.MinimumFitPercent);

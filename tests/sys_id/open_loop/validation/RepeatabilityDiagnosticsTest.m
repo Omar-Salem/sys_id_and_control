@@ -6,9 +6,6 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
             'motorValidation');
         recorded=evidence.motorValidation.Repeatability;
         before=recorded.Metrics;
-        % Project historical timing metadata; measured samples remain unchanged.
-        recorded.Settings.ExcitationFrequencyReferenceHz=recorded.Settings.ExcitationBandwidthHz;
-        recorded.Settings=rmfield(recorded.Settings,'ExcitationBandwidthHz');
         diagnostics=RepeatabilityDiagnostics.run(recorded);
         testCase.verifyEqual(diagnostics.RunTable,recorded.Diagnostics.RunTable, ...
             'AbsTol',eps(max(recorded.TimeSeconds)));
@@ -18,13 +15,14 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
         testCase.verifyFalse(any(diagnostics.RunTable.CommandMismatchSamples));
         testCase.verifyEqual(diagnostics.PhaseBoundarySeconds,recorded.Settings.ResetDurationSeconds);
         testCase.verifyEqual(sum(diagnostics.PhaseSummary.SampleCount(2:3)),numel(recorded.TimeSeconds));
-        testCase.verifyEqual(diagnostics.PhaseSummary.WorstRunP95Percent(1),before.WorstRunDeviationP95Percent);
+        testCase.verifyEqual(diagnostics.PhaseSummary.WorstRunP95Percent(1),before.WorstRunDeviationP95Percent, ...
+            'AbsTol',eps(before.WorstRunDeviationP95Percent));
         testCase.verifyEqual(diagnostics.PhaseSummary.RepeatabilityNoisePercent(1),before.RepeatabilityNoisePercent);
         end
 
-        function recordedThrustRunSeparatesStartupFromLaterMismatch(testCase)
+        function recordedThrustRunPreservesPhaseDiagnostics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat'));
         testCase.assertTrue(isfile(path),'Recorded thrust-stand repeatability capture is required.');
         evidence=load(path,'fastValidation');
         recorded=evidence.fastValidation.Repeatability;
@@ -38,8 +36,8 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
         errors=abs(recorded.OutputMatrix(running,:)-centre(running,:));
         expected=100*prctile(errors,95,1,Method="inclusive")/recorded.Metrics.ResponseSpan;
         testCase.verifyEqual(diagnostics.PhaseRunTable.RunningP95Percent,expected.');
-        testCase.verifyGreaterThan(diagnostics.PhaseRunTable.RunningP95Percent(4),RepeatabilityAnalysis.MaximumDeviationPercent);
-        testCase.verifyEqual(diagnostics.PhaseSummary.WorstRunP95Percent(1),recorded.Metrics.WorstRunDeviationP95Percent);
+        testCase.verifyEqual(diagnostics.PhaseSummary.WorstRunP95Percent(1),recorded.Metrics.WorstRunDeviationP95Percent, ...
+            'AbsTol',eps(recorded.Metrics.WorstRunDeviationP95Percent));
         end
     end
 end

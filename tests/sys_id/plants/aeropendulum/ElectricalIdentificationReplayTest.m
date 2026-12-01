@@ -24,7 +24,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
 
         function recordedEscStartupRequiresCommandAwarePolicy(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat'));
         testCase.assertTrue(isfile(path),'Recorded ESC startup capture is required.');
         saved=load(path,'cfg','fastValidation');
         raw=saved.fastValidation.RawRuns.OutputSanity{1};
@@ -84,7 +84,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
 
         function stagedFastValidationReplaysAcceptedHardwareEvidence(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_validation.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat'));
         testCase.assertTrue(isfile(path),'Recorded staged fast validation is required.');
         saved=load(path,'cfg','fastValidation','supplyProbes');cfg=saved.cfg;
         current=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','thrust_stand','config.json'));
@@ -158,7 +158,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
 
         function slowStageRetainsFixedErrorAndFastEvidence(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_open_loop.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_open_loop.mat'));
         testCase.assertTrue(isfile(path),'Recorded accepted multi-voltage manual calibration is required.');
         saved=load(path);
         ThrustStandCalibrationValidation.require_compatible(saved,saved.cfg);
@@ -193,7 +193,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(plan.CalibrationVoltages([1 end]),cfg.manualThrustMap.voltageRangeVolts(:).');
         testCase.verifyEqual(plan.VerificationVoltages,(plan.CalibrationVoltages(1:end-1)+plan.CalibrationVoltages(2:end))/2);
         testCase.verifyFalse(any(ismember(plan.CalibrationVoltages,plan.VerificationVoltages)));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat'));
         testCase.assertTrue(isfile(path),'Recorded single-supply electrical evidence is required.');
         saved=load(path);
         testCase.verifyError(@()ThrustStandCalibrationValidation.require_fast(saved,cfg),'ThrustStand:VoltageQualificationRequired');
@@ -270,9 +270,9 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
 
         function passiveCertificateStatesItsModelAndDomain(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','aeropendulum','data','aeropendulum_ringdown_results.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','aeropendulum','data','aeropendulum_validation.mat'));
         testCase.assertTrue(isfile(path),'Recorded nonlinear passive-mechanics evidence is required.');
-        saved=load(path,'mechanics');mechanics=saved.mechanics;
+        saved=load(path,'aeropendulumValidation');mechanics=saved.aeropendulumValidation.SystemDynamics.Model.Mechanics;
         testCase.assertTrue(mechanics.Accepted);
         testCase.verifyGreaterThan(mechanics.DampingPerSecond,0);
         testCase.verifyGreaterThan(mechanics.GravityPerSecondSquared,0);
@@ -285,7 +285,7 @@ classdef ElectricalIdentificationReplayTest < matlab.unittest.TestCase
 
         function staticReadingUsesOnlyItsRecordedSettledInterval(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','thrust_stand_open_loop_acquisition.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_open_loop.mat'));
         testCase.assertTrue(isfile(path),'Recorded thrust and electrical calibration is required.');
         saved=load(path,'acquisitionRecords');
         testCase.assertNumElements(saved.acquisitionRecords,ThrustStandCalibrationValidation.CalibrationSupplyCount);

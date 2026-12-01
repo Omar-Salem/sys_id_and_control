@@ -8,14 +8,10 @@ classdef NumberText
                 "Readable number formatting requires a scalar value.");
         end
 
-        if ~isfinite(value) || value == 0 || abs(value) >= 1e-4
-            text = sprintf("%.4g", value);
-            return
+        if isfinite(value) && abs(value) < 1e-4
+            value = 0;
         end
-
-        decimalPlaces = 3 - floor(log10(abs(value)));
-        formatSpec = sprintf("%%.%df", decimalPlaces);
-        text = sprintf(formatSpec, value);
+        text = sprintf("%.4g", value);
         end
     end
 end

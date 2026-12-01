@@ -2,7 +2,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
     methods (Test)
         function recordedEscPoweredPassContinuesAfterDiagnosticFailure(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat'));
+        path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat'));
         testCase.assertTrue(isfile(path),'Recorded full-range ESC validation is required.');
         saved=load(path,'cfg','fastValidation');cfg=saved.cfg;recorded=saved.fastValidation;
         testCase.assertGreaterThan(recorded.Repeatability.Metrics.WorstRunDeviationP95Percent, ...
@@ -79,7 +79,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
         testCase.verifyLessThanOrEqual(metrics.RepeatabilityNoisePercent, ...
             RepeatabilityAnalysis.MaximumDeviationPercent);
         testCase.verifyLessThanOrEqual(metrics.WorstRunDeviationP95Percent, ...
-            RepeatabilityAnalysis.MaximumDeviationPercent);
+            DcMotorVelocityIdentificationPolicy().maximum_deviation_percent());
         testCase.verifyGreaterThan(metrics.PeakDeviationPercent, ...
             RepeatabilityAnalysis.MaximumDeviationPercent);
         end
@@ -91,12 +91,6 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
         validation=evidence.motorValidation;
         recorded=validation.Repeatability;
         cfg=evidence.cfg;
-        current=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
-        testCase.assertEqual(string({cfg.outputs.name}),string({current.outputs.name}));
-        for index=1:numel(current.outputs)
-            cfg.outputs(index).signalType=current.outputs(index).signalType;
-            cfg.outputs(index).signalRole=current.outputs(index).signalRole;
-        end
         cfg.actuators=cfg.actuators(validation.ActuatorIndices);
         cfg.outputs=cfg.outputs(validation.ValidatedOutputIndices);
         protocol=validation.Protocol;
@@ -107,7 +101,7 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
         previousFigures=findall(groot,'Type','figure');
         testCase.addTeardown(@() delete(setdiff(findall(groot,'Type','figure'),previousFigures)));
         calls=0;
-        analysis=RepeatabilityAnalysis(TwoToneRepeatabilityPolicy([],0,[]),cfg,protocol,timing,@replay);
+        analysis=RepeatabilityAnalysis(DcMotorVelocityIdentificationPolicy(),cfg,protocol,timing,@replay);
         result=analysis.run();
         testCase.verifyEqual(calls,numel(recorded.RawRuns));
         testCase.verifyEqual(result.Metrics,recorded.Metrics,'AbsTol',eps(max(recorded.TimeSeconds)));

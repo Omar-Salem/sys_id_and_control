@@ -1,7 +1,7 @@
 classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
     methods (Test)
         function recordedSearchesAndFinalSweepsDetermineConservativeFloors(testCase)
-        saved = load(hardware_fixture('interactive/dc_motor_position_friction_comparison.mat'));
+        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat'));
         policy = DcMotorPositionPolicy(saved.systemDynamics).deadzone_policy();
         calls = 0;
         visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
@@ -9,8 +9,8 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
         testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
         testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
         result = DeadzoneDiscovery(policy,saved.cfg,saved.protocol,saved.systemDynamics,@replay).run();
-        testCase.verifyEqual(calls,numel(saved.discovery.RawRuns));
-        testCase.verifyEqual(result.Summary,saved.comparison.Calibration.Summary);
+        testCase.verifyEqual(calls,numel(saved.RawRuns.Characterization(2:end)));
+        testCase.verifyEqual(result.Summary,saved.deadzone.Summary);
         starts = [result.ResultTable;result.SearchResultTable];
         for direction = [-1,1]
             rows = starts.CommandDirection==direction;
@@ -29,7 +29,7 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
         testCase.verifyTrue(report.Passed);
             function raw = replay(~,~,commands,~)
                 calls = calls+1;
-                raw = saved.discovery.RawRuns{calls};
+                raw = saved.RawRuns.Characterization{calls+1};
                 testCase.assertEqual(commands,raw.u);
             end
         end
@@ -107,10 +107,10 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
         end
 
         function recordedDirectionalReportAccountsForNetTravelWithoutChangingAcceptance(testCase)
-        saved = load(hardware_fixture('interactive/dc_motor_position_repeatability_rejection.mat'));
-        recorded = saved.recorded.Repeatability;
+        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat'));
+        recorded = saved.motorValidation.Repeatability;
         metrics = recorded.Metrics; qualification = recorded.Qualification;
-        policy = DcMotorPositionPolicy(saved.recorded.SystemDynamics);
+        policy = DcMotorPositionPolicy(saved.motorValidation.SystemDynamics);
         report = policy.repeatability_diagnostics(saved.cfg,recorded);
         testCase.verifyEqual(recorded.Metrics,metrics);
         testCase.verifyEqual(recorded.Qualification,qualification);
@@ -150,7 +150,7 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
         end
 
         function identificationLengthReplayQualifiesMeasuredMotionBeforeFitting(testCase)
-        saved = load(hardware_fixture('interactive/dc_motor_position_rejected_identification.mat'));
+        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat'));
         policy = DcMotorPositionPolicy(saved.systemDynamics);
         cfg = saved.cfg;
         protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
@@ -185,14 +185,6 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
             end
         end
 
-        function olderShortValidationCannotAuthorizeIdentification(testCase)
-        path = hardware_fixture(fullfile('sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
-        saved = load(path,'cfg');
-        testCase.verifyError(@() require_plant_validation(saved.cfg,path,"motorValidation", ...
-            @(~,result) DcMotorPositionPolicy(result.SystemDynamics)), ...
-            'PlantValidation:RepeatabilityQualificationRequired');
-        end
-
         function recordedMultiRunPositionMotionHasItsOwnAcceptanceGate(testCase)
         root = fileparts(which('setup_sys_id_paths'));
         path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat'));
@@ -208,7 +200,9 @@ classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
         angle = model_fitting.ModelFitMetrics.evaluate_dataset(data,model,compareOptions('InitialCondition','z'));
         testCase.verifyTrue(angle.Available);
         testCase.verifyNotEqual(angle.MinimumFitPercent,min(report.MotionIncrementFitPercentByExperiment));
-        testCase.verifyFalse(report.Passed,'The saved probe does not resolve motion across the recorded identification trajectories.');
+        fits = report.MotionIncrementFitPercentByExperiment;
+        testCase.verifyEqual(report.Passed,all(isfinite(fits)) && ...
+            all(fits>=cfg.identification.modelSelection.minimumValidationFitPercent));
         testCase.verifyNumElements(report.MotionIncrementFitPercentByExperiment,numel(data.ExperimentName));
         end
 

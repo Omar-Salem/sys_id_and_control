@@ -6,7 +6,7 @@ scriptRoot=fileparts(mfilename('fullpath'));
 plantRoot=fileparts(fileparts(scriptRoot));
 addpath(fileparts(fileparts(fileparts(plantRoot))));
 setup_sys_id_paths;
-path=fullfile(plantRoot,'thrust_stand_open_loop.mat');
+path=fullfile(plantRoot,'data','thrust_stand_open_loop.mat');
 assert(isfile(path),'ThrustMap:MissingArtifact', ...
     'No qualified voltage-aware map exists. Review the acquisition/verification checkpoints and run run_thrust_stand_open_loop.');
 result=load(path);

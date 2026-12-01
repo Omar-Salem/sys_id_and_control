@@ -7,7 +7,9 @@ plantRoot=fileparts(fileparts(scriptRoot));
 addpath(fileparts(fileparts(fileparts(plantRoot))));
 setup_sys_id_paths;
 cfg=config.ProjectConfig.build_cfg(fullfile(plantRoot,'config.json'));
-fastEvidence=load(fullfile(plantRoot,'thrust_stand_validation.mat'));
+dataRoot=fullfile(plantRoot,'data');
+if ~isfolder(dataRoot), mkdir(dataRoot); end
+fastEvidence=load(fullfile(dataRoot,'thrust_stand_validation.mat'));
 ThrustStandCalibrationValidation.require_fast(fastEvidence,cfg);
 supplyPlan=ThrustStandCalibrationValidation.supply_plan(cfg);
 settings=cfg.manualThrustMap;
@@ -75,7 +77,7 @@ thrustMapValidation=struct('Passed',all(structfun(@logical,checks)),'Checks',che
     'RequestedVoltageRangeVolts',settings.voltageRangeVolts, ...
     'Interpretation',"Measured-voltage static PCHIP command curves with voltage interpolation; no voltage extrapolation. Absolute scale accuracy remains unverified.");
 assert(thrustMapValidation.Passed,'ThrustMap:NotQualified','Static command/voltage calibration failed.');
-outputBase=fullfile(plantRoot,'thrust_stand_open_loop');
+outputBase=fullfile(dataRoot,'thrust_stand_open_loop');
 save(outputBase+".mat",'cfg','fastEvidence','acquisitionRecords','verificationRecords', ...
     'mapTable','thrustMap','thrustMapValidation','deadbandUpperCommandUs','supplyPlan','-v7.3');
 writetable(mapTable,outputBase+".csv");

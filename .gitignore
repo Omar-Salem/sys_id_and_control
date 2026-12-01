@@ -81,19 +81,15 @@ firmware/plants/aeropendulum/aeropendulum_common/src/generated_measurement_filte
 *.pyc
 *.csv
 
-# Retain the latest DC motor velocity hardware experiment evidence.
-!sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_validation.mat
-!sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_open_loop.mat
-!sys_id/plants/dc_motor_velocity/data/dc_motor_velocity_closed_loop.mat
+# Retain only each plant's latest validation and open-loop hardware runs.
+!sys_id/plants/*/data/*_validation.mat
+!sys_id/plants/*/data/*_open_loop.mat
+!sys_id/plants/*/data/*_closed_loop.mat
 
-# Position-specific generated code and recorded hardware evidence.
+# Position-specific generated code.
 firmware/plants/dc_motor_position/dc_motor_position_closed_loop/src/generated_controller/
 firmware/plants/dc_motor_position/dc_motor_position_common/src/generated_measurement_filter/
-!sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat
-!sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat
-!sys_id/plants/dc_motor_position/data/dc_motor_position_closed_loop.mat
-
 firmware/plants/dc_motor_position/dc_motor_position_deadzone_parameters.txt
 
-# Immutable recorded hardware regression inputs.
+# Auxiliary hardware test captures; primary run copies are rejected by repository rules.
 !tests/fixtures/**

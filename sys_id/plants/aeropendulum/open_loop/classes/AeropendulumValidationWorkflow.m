@@ -20,7 +20,7 @@ classdef AeropendulumValidationWorkflow < handle
         obj.RestGuard = AeropendulumBaselineGuard( ...
             deg2rad(cfg.validation.movementDiscovery.maximumRestSpanDegrees), ...
             cfg.validation.movementDiscovery.maximumRestWaitSeconds,io.Acquire);
-        thrustMapPath=fullfile(fileparts(obj.PlantRoot),'thrust_stand','thrust_stand_open_loop.mat');
+        thrustMapPath=fullfile(fileparts(obj.PlantRoot),'thrust_stand','data','thrust_stand_open_loop.mat');
         thrustCalibration=load(thrustMapPath,'thrustMapValidation','deadbandUpperCommandUs','thrustMap','mapTable','cfg','fastEvidence','acquisitionRecords','verificationRecords');
         ThrustStandCalibrationValidation.require_compatible(thrustCalibration,cfg);
         aeropendulumValidation.ThrustCalibration=thrustCalibration.thrustMapValidation;

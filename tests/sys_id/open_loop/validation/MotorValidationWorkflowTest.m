@@ -128,7 +128,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function recordedContinuousStaircasePassesMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        saved=load(hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat')),'cfg','fastValidation');
+        saved=load(hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat')),'cfg','fastValidation');
         raw=saved.fastValidation.RawRuns.OutputSanity{1};
         cfg=saved.cfg;current=find(string({cfg.outputs.name})=="currentMilliamps");
         cfg.outputs=cfg.outputs(current);raw.y=raw.y(:,current);
@@ -152,7 +152,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
 
         function recordedStartupWaitsForMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
-        saved=load(hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation_single_supply.mat')),'cfg','fastValidation');
+        saved=load(hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat')),'cfg','fastValidation');
         cfg=saved.cfg;current=find(string({cfg.outputs.name})=="currentMilliamps");
         cfg.outputs=cfg.outputs(current);
         protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
@@ -190,62 +190,50 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             raw,'recorded raw diagnostic',cfg,2),'SYSID:DiagnosticResponse');
         end
 
-        function recordedMotorStagesRequireNewMotorOffNoiseCapture(testCase)
-        root=fileparts(which('setup_sys_id_paths'));
-        evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
-            'cfg','motorValidation');
-        recorded=evidence.motorValidation;
-        testCase.assertTrue(ismember('FirmwareIdentity',fieldnames(recorded)), ...
-            'Fresh hardware validation with a verified firmware identity is required for acquisition replay.');
-        stages={'OutputSanity','SystemDynamics','NoiseProfile','Repeatability'};
-        runs=cell(0,1);
-        for stage=1:numel(stages)
-            runs=[runs;recorded.RawRuns.(stages{stage})(:)]; %#ok<AGROW>
+        function recordedMotorValidationReplaysCurrentCapturesThroughCoverage(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        evidence = load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity', ...
+            'data','dc_motor_velocity_validation.mat')));
+        recorded = evidence.motorValidation;
+        testCase.assertTrue(recorded.Passed,'Completed real motor validation is required.');
+        runs = cell(0,1);
+        for stage = {'OutputSanity','SystemDynamics','NoiseProfile','FilterDesign','Repeatability'}
+            runs = [runs;recorded.RawRuns.(stage{1})(:)]; %#ok<AGROW>
         end
-        visibility=get(groot,'DefaultFigureVisible');
-        figures=findall(groot,'Type','figure');
+        rangeRun = recorded.RawRuns.OutputRange{1};
+        connection = RecordedFirmwareConnection(rangeRun.Transport,evidence.cfg.mcu.timeoutSeconds);
+        folder = tempname; mkdir(folder);
+        testCase.addTeardown(@() rmdir(folder,'s'));
+        path = string(fullfile(folder,'recorded_firmware.log'));
+        visibility = get(groot,'DefaultFigureVisible');
+        figures = findall(groot,'Type','figure');
         set(groot,'DefaultFigureVisible','off');
         testCase.addTeardown(@() set(groot,'DefaultFigureVisible',visibility));
         testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
-        calls=0;
-        cfg=evidence.cfg;
-        current=config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
-        testCase.assertEqual(string({cfg.outputs.name}),string({current.outputs.name}));
-        for index=1:numel(current.outputs)
-            cfg.outputs(index).signalType=current.outputs(index).signalType;
-            cfg.outputs(index).signalRole=current.outputs(index).signalRole;
-        end
-        policies=struct('OutputSanity',OutputSanityAnalysis.validation_policy(@OutputSanityAnalysis.assess_deltas), ...
-            'SamplingReferences',@SampleRateAudit.settling_references, ...
-            'RepeatabilityTiming',@RepeatabilityAnalysis.settling_timing, ...
-    'SystemDynamicsInput',@(cfg,protocol) DcMotorVelocitySystemDynamicsInputPolicy().plan(cfg,protocol), ...
-            'Fitter',@(~,dataset) FopdtStepResponseFitter().run(dataset),'NoiseProfile',NoiseProfileAnalysis.validation_policy(NoiseProfilePolicy()), ...
-            'RepeatabilityRequired',@(~) true, ...
-            'PoweredRepeatability',@(~,~,~) [], ...
-            'Repeatability',@(~,~,~) TwoToneRepeatabilityPolicy([],0,[]),'OutputRange',OutputRangeAnalysis.validation_policy(OutputRangePolicy()), ...
-            'ValidateCapture',@(~,~,~) []);
-        options=struct('ActuatorIndices',recorded.ActuatorIndices,'Label',"",'ThrowOnFailure',false);
-        result=run_plant_validation(cfg,recorded.ValidatedOutputIndices,ChannelValidationWorkflow(policies),@replay,@replay_interactive,options);
-        testCase.verifyFalse(result.Passed);
-        testCase.verifyEqual(result.Failure.Stage,"NoiseProfile");
-        testCase.verifyEqual(result.Failure.Identifier,"SYSID:MotorOffNoiseCaptureRequired");
-        testCase.verifyEqual(calls,3);
-        testCase.verifyNotEmpty(result.RawRuns.SystemDynamics);
-        testCase.verifyEqual(result.OutputSanity.Checks,recorded.OutputSanity.Checks);
-            function raw=replay(cfg,protocol,commands,name)
-                calls=calls+1;
-                testCase.assertLessThanOrEqual(calls,numel(runs));
-                raw=runs{calls};
-                if calls==3
-                    error('SYSID:MotorOffNoiseCaptureRequired', ...
-                        'The historical noise capture lacks the explicit motor-off hold; record the current noise profile.');
-                end
+        acquired = 0; streams = 0;
+        options = struct('ActuatorIndices',recorded.ActuatorIndices,'Label',recorded.Label,'ThrowOnFailure',false);
+        workflow = ChannelValidationWorkflow(DcMotorVelocityIdentificationPolicy.validation_policy());
+        result = run_plant_validation(evidence.cfg,recorded.ValidatedOutputIndices,workflow, ...
+            @read_recorded_run,@read_recorded_stream,options);
+        testCase.verifyTrue(result.Passed,result.Failure.Message);
+        testCase.verifyEqual(result.NoiseProfile.Checks,recorded.NoiseProfile.Checks);
+        testCase.verifyEqual(result.Repeatability.Qualification,recorded.Repeatability.Qualification);
+        testCase.verifyEqual(result.OutputRange.DiscoveredOutputs,recorded.OutputRange.DiscoveredOutputs);
+        testCase.verifyEqual(acquired,numel(runs));
+        testCase.verifyEqual(streams,1);
+        connection.assert_consumed();
+            function raw = read_recorded_run(~,~,commands,~)
+                acquired = acquired+1;
+                testCase.assertLessThanOrEqual(acquired,numel(runs));
+                raw = runs{acquired};
                 testCase.assertEqual(double(commands),double(raw.u));
-                acquisition.RunValidator.validate_acquisition(raw,commands,protocol,cfg.mcu.sampleRateHz,name);
             end
-            function raw=replay_interactive(~,~,~,~,~,~,~,~,~,~,~,~) %#ok<STOUT> Always throws; replay must never access hardware.
-                error('SYSID:UnexpectedRangeAcquisition', ...
-                    'Missing required motor-off noise evidence must stop validation before range acquisition.');
+            function raw = read_recorded_stream(mcu,protocol,initial,maximum,lead,provide,stop,recover,name,progress,optionName,closeOnStop)
+                streams = streams+1;
+                testCase.assertEqual(string(optionName),"CloseOnStop");
+                testCase.assertEqual(protocol,recorded.Protocol);
+                raw = acquisition.Firmware.read_interactive_session(connection,path,rangeRun.Transport.ExpectedFirmware, ...
+                    mcu,protocol,initial,maximum,lead,provide,stop,recover,name,progress,closeOnStop);
             end
         end
     end

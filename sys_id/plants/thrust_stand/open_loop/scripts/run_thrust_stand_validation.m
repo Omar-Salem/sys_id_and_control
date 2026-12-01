@@ -20,7 +20,7 @@ policies=struct('OutputSanity',OutputSanityAnalysis.validation_policy(@EscCurren
     'ValidateCapture',@(raw,runCfg,~) ThrustStandCalibrationValidation.require_electrical_measurements(raw.y,runCfg));
 options=struct('ActuatorIndices',1,'Label',"Thrust stand electrical response",'ThrowOnFailure',false);
 supplyPlan=ThrustStandCalibrationValidation.supply_plan(cfg);
-validationPath=fullfile(plantRoot,'thrust_stand_validation.mat');
+validationPath=fullfile(dataRoot,'thrust_stand_validation.mat');
 fastValidation=struct([]);
 supplyProbes=cell(numel(supplyPlan.TargetsVolts),1);
 protocol=acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
