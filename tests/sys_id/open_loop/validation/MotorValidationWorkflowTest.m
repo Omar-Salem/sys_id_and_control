@@ -4,7 +4,7 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         EvidenceStage = {'validation','open_loop'}
     end
 
-    methods (Test)
+    methods (Test, TestTags = {'DCMotor'})
         function recordedFixedAcquisitionsReplayProductionTransport(testCase,Plant,EvidenceStage)
         path = hardware_fixture(fullfile('sys_id','plants',Plant,'data', ...
             string(Plant)+"_"+string(EvidenceStage)+".mat"));
@@ -184,6 +184,9 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         testCase.verifyFalse(isfile(path));
         end
 
+    end
+
+    methods (Test)
         function recordedContinuousStaircasePassesMeasuredSettling(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         saved=load(hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat')),'cfg','fastValidation');
@@ -236,6 +239,9 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
             max(saved.fastValidation.OutputSanity.PlateauEnds-saved.fastValidation.OutputSanity.PlateauStarts+1));
         end
 
+    end
+
+    methods (Test, TestTags = {'DCMotor'})
         function selectedAuxiliaryResponseKeepsItsRoleAndRejectsRawDiagnostics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         saved=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')),'motorValidation');

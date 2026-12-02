@@ -1,4 +1,4 @@
-classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
+classdef (TestTags = {'DCMotor'}) DcMotorVelocityReplayTest < matlab.unittest.TestCase
     properties (Access = private)
         Replay
     end

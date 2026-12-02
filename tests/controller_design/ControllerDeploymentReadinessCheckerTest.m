@@ -1,4 +1,4 @@
-classdef ControllerDeploymentReadinessCheckerTest < matlab.unittest.TestCase
+classdef (TestTags = {'DCMotor'}) ControllerDeploymentReadinessCheckerTest < matlab.unittest.TestCase
     properties (TestParameter)
         Plant = {'dc_motor_velocity','dc_motor_position'}
     end

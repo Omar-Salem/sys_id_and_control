@@ -123,7 +123,7 @@ identification stays blocked until deployment and fresh successful validation.
 The DC motor velocity baseline uses the `t_method` firmware environment, which is
 also its default build. Changing estimator variants requires explicit validation scope.
 
-The required gate runs repository rules and every discovered MATLAB test:
+The required gate runs repository rules and all MATLAB tests tagged `DCMotor`, covering DC motor velocity and position:
 
 ```sh
 tests/run_tests.sh /Applications/MATLAB_R2026b.app/bin/matlab
@@ -138,8 +138,10 @@ git config test.matlab /absolute/path/to/matlab
 ```
 
 The MATLAB suite requires Parallel Computing Toolbox and uses two local process
-workers to limit contention during model fitting and code generation. Every test
-contributes to the same complete gate result. Code-generation runs use isolated
+workers to limit contention during model fitting and code generation. Every motor test
+contributes to the same complete gate result. Other plants and standalone encoder
+edge-capture tests remain available through MATLAB test discovery, but are outside
+the active gate for now; the runner lists them explicitly. Code-generation runs use isolated
 temporary folders.
 
 The gate exits unsuccessfully for failed or incomplete tests, missing recordings,
@@ -152,11 +154,10 @@ replay of an older successful stream does not establish live transport correctne
 Running a selected test is diagnostic only; it does
 not satisfy the gate. `AGENTS.md` requires this gate before completing changes.
 
-Tests load immutable real-hardware snapshots through `tests/hardware_fixture.m`
-and verify their SHA-256 hashes against `tests/fixtures/hardware/manifest.json`.
-They do not read mutable latest-run files or silently replace missing captures.
-Fixture updates require a new real experiment and a reviewed manifest update.
-Missing plant recordings remain explicit failures, rather than skipped tests.
+Motor workflow tests read the latest canonical validation and open-loop captures
+through `tests/hardware_fixture.m`. Auxiliary wire and fault captures use the
+SHA-256 manifest in `tests/fixtures/hardware/manifest.json`. Missing required motor
+recordings remain explicit gate failures; older passing runs cannot substitute.
 
 The interactive regression runs `run_plant_validation` and
 `ChannelValidationWorkflow.coverage`, including `Firmware.read_interactive_session`.

@@ -1,4 +1,4 @@
-classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
+classdef (TestTags = {'DCMotor'}) InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
     properties (Access=private)
         Capture
     end

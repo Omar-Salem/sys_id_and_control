@@ -1,4 +1,4 @@
-classdef DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
+classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
     methods (Test)
         function recordedSearchesAndFinalSweepsDetermineConservativeFloors(testCase)
         saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat'));

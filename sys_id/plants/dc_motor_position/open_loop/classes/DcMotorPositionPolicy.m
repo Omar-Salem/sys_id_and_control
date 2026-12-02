@@ -1,4 +1,4 @@
-classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
+classdef DcMotorPositionPolicy < IdentificationPolicy
     properties (Access = private)
         Dynamics
     end
@@ -68,6 +68,11 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
             'PhaseSummary',groupsummary(byPhase,'Phase',{'mean','std'},'NetTravelRadians'), ...
             'MotionRecoverySeconds',result.Settings.ResetDurationSeconds, ...
             'Interpretation',"Full-record travel includes powered motion and motor-off recovery; whole-angle and motion-increment repeatability are both required for acceptance.");
+        end
+
+        function bounds = operating_envelope_limits(~,cfg,~)
+        bounds = sort(signals.ActuatorInput.commands_at_fractions( ...
+            cfg.actuators,[0.25,0.85]),2);
         end
 
         function profile = plan(obj, cfg, protocol, dynamics)
@@ -247,7 +252,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function seconds = repeatability_duration_seconds(obj,cfg,~)
-        seconds = repeatability_duration_seconds@DcMotorVelocityIdentificationPolicy( ...
+        seconds = repeatability_duration_seconds@IdentificationPolicy( ...
             obj,cfg,DcMotorPositionPolicy.validation_timing(obj.Dynamics));
         end
 
@@ -261,7 +266,7 @@ classdef DcMotorPositionPolicy < DcMotorVelocityIdentificationPolicy
         end
 
         function input = active_input(obj,cfg,time,~,sampleRateHz)
-        input = active_input@DcMotorVelocityIdentificationPolicy(obj,cfg,time, ...
+        input = active_input@IdentificationPolicy(obj,cfg,time, ...
             DcMotorPositionPolicy.validation_timing(obj.Dynamics),sampleRateHz);
         end
 

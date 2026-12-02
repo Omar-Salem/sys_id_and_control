@@ -1,4 +1,4 @@
-classdef DcMotorPositionReplayTest < matlab.unittest.TestCase
+classdef (TestTags = {'DCMotor'}) DcMotorPositionReplayTest < matlab.unittest.TestCase
     properties (Access = private)
         Evidence
     end
@@ -24,6 +24,10 @@ classdef DcMotorPositionReplayTest < matlab.unittest.TestCase
     methods (Test)
         function recordedSingleDirectionRunReplaysAcquisitionRichnessAndModelSelection(testCase)
         evidence = testCase.Evidence;
+        policy = DcMotorPositionPolicy(evidence.systemDynamics);
+        testCase.verifyInstanceOf(policy,'IdentificationPolicy');
+        testCase.verifyFalse(isa(policy,'DcMotorVelocityIdentificationPolicy'), ...
+            'Position must own its plant policy without inheriting velocity acceptance criteria.');
         workflow = LinearIdentificationWorkflow(DcMotorPositionPolicy.validation_policy(), ...
             @DcMotorPositionPolicy,"motorValidation");
         visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');

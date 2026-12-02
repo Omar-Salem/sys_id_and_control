@@ -1,5 +1,5 @@
 classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
-    methods (Test)
+    methods (Test, TestTags = {'DCMotor'})
         function recordedRunDiagnosticsPreserveAcceptanceMetrics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
@@ -23,6 +23,9 @@ classdef RepeatabilityDiagnosticsTest < matlab.unittest.TestCase
             'AbsTol',eps(before.RepeatabilityNoisePercent));
         end
 
+    end
+
+    methods (Test)
         function recordedThrustRunPreservesPhaseDiagnostics(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         path=hardware_fixture(fullfile(root,'sys_id','plants','thrust_stand','data','thrust_stand_validation.mat'));

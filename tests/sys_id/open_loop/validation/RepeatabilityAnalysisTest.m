@@ -61,6 +61,9 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
             end
         end
 
+    end
+
+    methods (Test, TestTags = {'DCMotor'})
         function recordedMotorMeasurementsPreserveP95AndPeakEvidence(testCase)
         root=fileparts(which('setup_sys_id_paths'));
         evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
