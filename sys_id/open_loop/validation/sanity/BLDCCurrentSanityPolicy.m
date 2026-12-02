@@ -1,4 +1,4 @@
-classdef EscCurrentSanityPolicy
+classdef BLDCCurrentSanityPolicy
     % Bound command-induced startup current by the measured operating envelope.
     methods (Static)
         function required = repeatability_required(profile)
@@ -72,7 +72,7 @@ classdef EscCurrentSanityPolicy
             'ESC current sanity requires exactly one filtered current channel.');
         cfg.outputs = cfg.outputs(current);
         rawRun.y = rawRun.y(:,current);
-        result = OutputSanityAnalysis(cfg).analyze_observed(rawRun, @EscCurrentSanityPolicy.assess);
+        result = OutputSanityAnalysis(cfg).analyze_observed(rawRun, @BLDCCurrentSanityPolicy.assess);
         end
     end
 end

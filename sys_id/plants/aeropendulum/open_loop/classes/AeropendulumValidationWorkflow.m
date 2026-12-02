@@ -56,8 +56,15 @@ classdef AeropendulumValidationWorkflow < handle
         aeropendulumValidation.StepCommandUs = stepCommandUs;
         aeropendulumValidation.SystemDynamics = systemDynamics;
         ThrustStandCalibrationValidation.require_supply_coverage(stepDataset.RawRun,cfg,thrustCalibration.thrustMapValidation);
-        save(dynamicsPath, 'stepDataset', 'systemDynamics', 'stepCommandUs', '-append');
-        io.Save(struct('SystemDynamics',systemDynamics,'StepCommandUs',stepCommandUs, ...
+        currentIndex=find(string({cfg.outputs.name})=="currentMilliamps");
+        assert(isscalar(currentIndex),'Aeropendulum:CurrentChannel', ...
+            'Exactly one BLDC current channel is required for electrical response validation.');
+        electricalDataset=stepDataset;
+        electricalDataset.RawRun.y=stepDataset.RawRun.y(:,currentIndex);
+        electricalDynamics=BLDCCurrentResponseFitter().run(electricalDataset);
+        aeropendulumValidation.ElectricalDynamics=electricalDynamics;
+        save(dynamicsPath, 'stepDataset', 'systemDynamics', 'electricalDynamics', 'stepCommandUs', '-append');
+        io.Save(struct('SystemDynamics',systemDynamics,'ElectricalDynamics',electricalDynamics,'StepCommandUs',stepCommandUs, ...
             'HangingBaselineRadians',obj.RestGuard.BaselineOutput));
 
         % Check the accepted step and settled response across powered command levels.
@@ -81,7 +88,7 @@ classdef AeropendulumValidationWorkflow < handle
         assert(~acquisitionStatus.AngleLimitReached,'OutputSanity:ChecksFailed', ...
             'Output sanity stopped: %s. Evidence saved: %s',acquisitionStatus.Reason,sanityPath);
         acquisition.RunValidator.validate_output_sanity(rawRun,'settled output sanity staircase',cfg,config.SignalConfig.operational_output_indices(cfg));
-        electricalSanity=EscCurrentSanityPolicy.run(rawRun,cfg);
+        electricalSanity=BLDCCurrentSanityPolicy.run(rawRun,cfg);
         equilibriumMap=AeropendulumEquilibriumMap.analyze(cfg,plan,rawRun);
         poweredHolds=equilibriumMap.Holds.Direction=="Ascending" & equilibriumMap.Holds.Stable & ...
             equilibriumMap.Holds.CommandUs>=equilibriumMap.Deadzone.BreakawayCommandUs;
@@ -104,7 +111,7 @@ classdef AeropendulumValidationWorkflow < handle
             obj.ThrustCalibration = thrustCalibration;
             fields = struct('ThrustCalibration',aeropendulumValidation.ThrustCalibration, ...
                 'HangingBaselineRadians',aeropendulumValidation.HangingBaselineRadians,'SystemDynamics',systemDynamics, ...
-                'StepCommandUs',stepCommandUs,'OutputSanity',outputSanity);
+                'ElectricalDynamics',electricalDynamics,'StepCommandUs',stepCommandUs,'OutputSanity',outputSanity);
         end
         function fields = sampling(~,state,io)
         cfg = io.Config;
