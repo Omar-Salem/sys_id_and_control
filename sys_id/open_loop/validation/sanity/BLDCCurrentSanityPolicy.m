@@ -25,7 +25,7 @@ classdef BLDCCurrentSanityPolicy
         upper = commands(end);
         fprintf('Measured powered command range: %.0f to %.0f us; idle-response threshold %.4g mA.\n', ...
             lower,upper,threshold);
-        policy = TwoToneRepeatabilityPolicy(upper,lower,lower);
+        policy = BLDCCurrentRepeatabilityPolicy(upper,lower,lower);
         end
 
         function result = assess(evidence)

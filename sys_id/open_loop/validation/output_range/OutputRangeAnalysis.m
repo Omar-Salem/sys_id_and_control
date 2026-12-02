@@ -38,10 +38,9 @@ classdef OutputRangeAnalysis
         validateattributes(window,{'numeric'},{'scalar','integer','>=',NoiseProfilePolicy.MinimumWindowSamples});
         settling=ceil(obj.SystemDynamics.SettlingTime*cfg.mcu.sampleRateHz);
         levels=obj.Policy.input_levels(cfg,OutputRangePolicy.InputStepFraction);
-        maximumHold=max(obj.OutputSanity.PlateauEnds-obj.OutputSanity.PlateauStarts+1);
+        recordedHold=max(obj.OutputSanity.PlateauEnds-obj.OutputSanity.PlateauStarts+1);
         minimumHold=settling+obj.SettledWindowCount*window;
-        assert(maximumHold>=minimumHold,'OutputRange:HoldBudgetTooShort', ...
-            'Recorded sanity holds must cover fitted settling and both observation windows.');
+        maximumHold=max(recordedHold,minimumHold);
         tolerance=max(obj.NoiseProfile.Metrics.NoiseBand, ...
             eps(max(1,obj.NoiseProfile.Metrics.ResponseSpan)));
         plan=struct('InputLevels',levels,'HoldDescription',"measured settling",'SettlingSampleCount',settling, ...

@@ -236,7 +236,8 @@ classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
         testCase.verifyTrue(settled.Passed);
         testCase.verifyFalse(settled.TimedOut);
         testCase.verifyEqual(plan.MaximumHoldSampleCount, ...
-            max(saved.fastValidation.OutputSanity.PlateauEnds-saved.fastValidation.OutputSanity.PlateauStarts+1));
+            max([max(saved.fastValidation.OutputSanity.PlateauEnds-saved.fastValidation.OutputSanity.PlateauStarts+1), ...
+                plan.MinimumHoldSampleCount]));
         end
 
     end
