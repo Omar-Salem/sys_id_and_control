@@ -1,7 +1,7 @@
-classdef DcMotorPositionDeadzonePolicy < DcMotorVelocityDeadzonePolicy
+classdef DcMotorPositionDeadzonePolicy < DcMotorDeadzonePolicy
     methods
         function seconds = recovery_seconds(obj, dynamics)
-        seconds = max(recovery_seconds@DcMotorVelocityDeadzonePolicy(obj,dynamics), ...
+        seconds = max(recovery_seconds@DcMotorDeadzonePolicy(obj,dynamics), ...
             dynamics.TransientDecaySeconds);
         end
 

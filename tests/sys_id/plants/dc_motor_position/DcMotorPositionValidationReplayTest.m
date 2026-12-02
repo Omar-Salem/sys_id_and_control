@@ -3,6 +3,9 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         function recordedSearchesAndFinalSweepsDetermineConservativeFloors(testCase)
         saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat'));
         policy = DcMotorPositionPolicy(saved.systemDynamics).deadzone_policy();
+        testCase.verifyInstanceOf(policy,'DcMotorDeadzonePolicy');
+        testCase.verifyFalse(isa(policy,'DcMotorVelocityDeadzonePolicy'), ...
+            'Position deadzone must share motor mechanics without inheriting a velocity measurement contract.');
         calls = 0;
         visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
         set(groot,'DefaultFigureVisible','off');
@@ -61,7 +64,7 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
             source,'-outdir',folder,'-output','friction_hardware_replay');
         addpath(folder); testCase.addTeardown(@() rmpath(folder));
         testCase.addTeardown(@() eval('clear friction_hardware_replay'));
-        parameters = DcMotorVelocityDeadzonePolicy().friction_parameters(cfg,comparison.Calibration);
+        parameters = DcMotorPositionDeadzonePolicy().friction_parameters(cfg,comparison.Calibration);
         appliedIndex = find(string({cfg.outputs.name})=="appliedPwm");
         testCase.assertTrue(isscalar(appliedIndex));
         limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
@@ -230,7 +233,7 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         discovery = policy.deadzone_policy().discovery_profile(cfg);
         testCase.verifyEqual(string({discovery.Sweeps.Name}),"reverse");
         testCase.verifyGreaterThanOrEqual(direction*double(discovery.Sweeps.InputLevels),0);
-        noise = NoiseProfileAnalysis(policy,cfg,protocol,dynamics).plan();
+        noise = NoiseProfileAnalysis(DcMotorPositionNoiseProfilePolicy(),cfg,protocol,dynamics).plan();
         testCase.verifyGreaterThanOrEqual(DcMotorPositionPolicy.command_direction(cfg)*double(noise.InputVector),0);
         profile = policy.plan(cfg,protocol,dynamics);
         repeatability = RepeatabilityAnalysis(policy,cfg,protocol, ...
@@ -266,7 +269,7 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         testCase.verifyTrue(any(DcMotorPositionPolicy.command_direction(cfg)*motion>0));
         testCase.verifyEqual(discovery.Sweeps(1).OneStepOutput, ...
             abs(dynamics.VelocityGain)*discovery.Sweeps(1).InputIncrement);
-        noise = NoiseProfileAnalysis(policy,cfg,protocol,dynamics).plan();
+        noise = NoiseProfileAnalysis(DcMotorPositionNoiseProfilePolicy(),cfg,protocol,dynamics).plan();
         testCase.verifyTrue(any(noise.InputVector==0) && any(DcMotorPositionPolicy.command_direction(cfg)*noise.InputVector>0));
         testCase.verifyGreaterThanOrEqual(DcMotorPositionPolicy.command_direction(cfg)*double(noise.InputVector),0);
         profile = policy.plan(cfg,protocol,dynamics);

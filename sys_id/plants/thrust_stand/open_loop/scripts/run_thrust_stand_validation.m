@@ -3,6 +3,8 @@ clear;
 close all;
 
 plantRoot=fileparts(fileparts(fileparts(mfilename("fullpath"))));
+dataRoot=fullfile(plantRoot,'data');
+if ~isfolder(dataRoot), mkdir(dataRoot); end
 cfg=config.ProjectConfig.build_cfg(fullfile(plantRoot,"config.json"));
 currentIndex=find(string({cfg.outputs.name})=="currentMilliamps");
 assert(isscalar(currentIndex),'ThrustStand:CurrentChannel','Exactly one measured current channel is required.');
@@ -40,7 +42,11 @@ for supply=1:numel(supplyPlan.TargetsVolts)
         @acquisition.Firmware.read_interactive_hardware_run,options);
     result=ThrustStandCalibrationValidation.finalize_fast(result,cfg);
     result.TargetVoltageVolts=target;
-    fastValidation(supply)=result;
+    if supply==1
+        fastValidation=result;
+    else
+        fastValidation(supply)=result;
+    end
     validationSavedAt=datetime('now','TimeZone','UTC');
     save(validationPath,'cfg','fastValidation','supplyProbes','supplyPlan','validationSavedAt','-v7.3');
     fprintf('Saved electrical voltage session %.3f V: %s\n',target,validationPath);
