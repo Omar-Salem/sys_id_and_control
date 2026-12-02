@@ -14,6 +14,20 @@ classdef DcMotorVelocityReplayTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function recordedRunsPreserveBaselineVelocityEstimator(testCase)
+        for stage = ["validation","open_loop"]
+            saved = load(hardware_fixture(fullfile('sys_id','plants','dc_motor_velocity','data', ...
+                "dc_motor_velocity_"+stage+".mat")));
+            if stage=="validation"
+                identity = saved.motorValidation.FirmwareIdentity;
+            else
+                identity = saved.FirmwareIdentity;
+            end
+            testCase.verifyEqual(string(identity.Environment),"t_method", ...
+                'The passing velocity baseline uses T-method firmware. Estimator changes require explicit scope and new hardware validation.');
+        end
+        end
+
         function recordedIdentificationTimestampsPreserveElapsedTimeAndPlots(testCase)
         saved = testCase.Replay;
         rawRuns = saved.RawRuns.Identification;

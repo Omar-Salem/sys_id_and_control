@@ -36,9 +36,13 @@ classdef EncoderEdgeReplayTest < matlab.unittest.TestCase
         risingDirections = int8(1-2*double(bitget(capture.States(rising),1)));
         testCase.verifyEqual(counts(rising),cumsum(int64(risingDirections),'native'));
         testCase.verifyEqual(directions(rising),risingDirections);
-        testCase.verifyEqual(periods(rising(2:end)),diff(capture.TimestampsUs(rising)));
+        sameDirection = risingDirections(2:end)==risingDirections(1:end-1);
+        testCase.assertTrue(any(~sameDirection),'Recorded A rising edges must include reversals.');
+        expectedPeriods = diff(capture.TimestampsUs(rising));
+        expectedPeriods(~sameDirection) = 0;
+        testCase.verifyEqual(periods(rising(2:end)),expectedPeriods);
         testCase.verifyFalse(valid(rising(1)));
-        testCase.verifyTrue(all(valid(rising(2:end))));
+        testCase.verifyEqual(valid(rising(2:end)),sameDirection);
         velocityCfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
         testCase.verifyEqual(velocityCfg.outputs(1).encoder.countsPerRevolution, ...
             capture.CountsPerRevolution/4);

@@ -120,6 +120,9 @@ identification stays blocked until deployment and fresh successful validation.
 
 ## Recorded hardware regression tests
 
+The DC motor velocity baseline uses the `t_method` firmware environment, which is
+also its default build. Changing estimator variants requires explicit validation scope.
+
 The required gate runs repository rules and every discovered MATLAB test:
 
 ```sh
@@ -140,7 +143,13 @@ contributes to the same complete gate result. Code-generation runs use isolated
 temporary folders.
 
 The gate exits unsuccessfully for failed or incomplete tests, missing recordings,
-or fixture hash mismatches. Running a selected test is diagnostic only; it does
+fixture hash mismatches, or source files and canonical captures changing during the run. Both motor
+plants require fixed-length TCP replay from their latest validation and open-loop
+captures, in addition to workflow and interactive TCP replay. Older captures without
+the actual wire exchange fail explicitly and must be reacquired on hardware.
+Changes to firmware or the host transport sources require new hardware wire captures;
+replay of an older successful stream does not establish live transport correctness.
+Running a selected test is diagnostic only; it does
 not satisfy the gate. `AGENTS.md` requires this gate before completing changes.
 
 Tests load immutable real-hardware snapshots through `tests/hardware_fixture.m`

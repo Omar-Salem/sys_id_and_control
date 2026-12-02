@@ -38,5 +38,9 @@
   {
     "Path": "interactive/dc_motor_position_output_range.mat",
     "Sha256": "89808bfcc9e845185c03eafe36760c226d799a017b1aa141f6d3f6d3d9cda9fa"
+  },
+  {
+    "Path": "transport/dc_motor_position_fixed_host_delay.mat",
+    "Sha256": "c21fef738a069b0a957ba25638c32fd411a14224b5d3f161302a75823893c776"
   }
 ]

@@ -1,5 +1,63 @@
 classdef MotorValidationWorkflowTest < matlab.unittest.TestCase
+    properties (TestParameter)
+        Plant = {'dc_motor_velocity','dc_motor_position'}
+        EvidenceStage = {'validation','open_loop'}
+    end
+
     methods (Test)
+        function recordedFixedAcquisitionsReplayProductionTransport(testCase,Plant,EvidenceStage)
+        path = hardware_fixture(fullfile('sys_id','plants',Plant,'data', ...
+            string(Plant)+"_"+string(EvidenceStage)+".mat"));
+        saved = load(path);
+        cfg = saved.cfg;
+        if string(EvidenceStage)=="validation"
+            evidence = saved.motorValidation;
+            protocol = evidence.Protocol;
+            stages = setdiff(string(fieldnames(evidence.RawRuns)),"OutputRange",'stable');
+        else
+            evidence = saved;
+            protocol = evidence.protocol;
+            stages = ["Characterization";"Identification"];
+        end
+        testCase.verifyTrue(evidence.Passed,'The latest real hardware run must have passed.');
+        identities = acquisition.FirmwareProtocol.expected_firmware(cfg.mcu);
+        hostFingerprint = acquisition.FirmwareConnection.source_fingerprint();
+        replayed = 0;
+        for stage = stages.'
+            runs = evidence.RawRuns.(stage);
+            for index = 1:numel(runs)
+                recorded = runs{index};
+                assert(all(ismember({'Transport','requestedInput'},fieldnames(recorded))), ...
+                    'Tests:MissingHardwareCapture', ...
+                    '%s %s %s run %d requires a fresh fixed-length hardware TCP capture.', ...
+                    Plant,EvidenceStage,stage,index);
+                assert(ismember('HostFingerprint',fieldnames(recorded.Transport)), ...
+                    'Tests:MissingHardwareCapture', ...
+                    '%s %s requires a hardware TCP capture with host transport provenance.',Plant,EvidenceStage);
+                testCase.assertEqual(recorded.Transport.HostFingerprint,hostFingerprint, ...
+                    'Host transport changed: rerun the real hardware experiment before accepting this gate.');
+                testCase.assertTrue(any(string(recorded.FirmwareIdentity.Fingerprint)== ...
+                    string({identities.Fingerprint})), ...
+                    'Firmware changed: rerun the real hardware experiment before accepting this gate.');
+                connection = RecordedFirmwareConnection(recorded.Transport,cfg.mcu.timeoutSeconds);
+                actual = acquisition.Firmware.read_fixed_session(connection, ...
+                    recorded.Transport.ExpectedFirmware,cfg.mcu,protocol,recorded.requestedInput, ...
+                    string(stage)+" recorded run "+index,@(~,~) []);
+                testCase.verifyEqual(actual.t,recorded.t);
+                testCase.verifyEqual(actual.u,recorded.u);
+                testCase.verifyEqual(actual.y,recorded.y);
+                testCase.verifyEqual(actual.requestedInput,recorded.requestedInput);
+                testCase.verifyEqual(actual.FirmwareIdentity,recorded.FirmwareIdentity);
+                testCase.verifyTrue(connection.Closed);
+                connection.assert_consumed();
+                acquisition.RunValidator.validate_acquisition(actual,recorded.requestedInput, ...
+                    protocol,cfg.mcu.sampleRateHz,string(stage));
+                replayed = replayed+1;
+            end
+        end
+        testCase.verifyGreaterThan(replayed,0,'At least one real fixed-length wire capture is required.');
+        end
+
         function currentFirmwareIdentityMatchesCompiledAcquisitionImages(testCase)
         root = fileparts(which('setup_sys_id_paths'));
         for plant = ["dc_motor_position","dc_motor_velocity"]

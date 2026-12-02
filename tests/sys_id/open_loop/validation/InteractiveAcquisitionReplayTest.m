@@ -95,6 +95,38 @@ classdef InteractiveAcquisitionReplayTest < matlab.unittest.TestCase
         testCase.verifyTrue(connection.Closed);
         end
 
+        function fixedSessionRejectsRecordedWrongSamplingContractBeforeCommands(testCase)
+        capture = load(hardware_fixture('interactive/dc_motor_position_contract_rejection.mat'));
+        connection = RecordedFirmwareConnection(capture.trace,capture.mcu.timeoutSeconds);
+        testCase.verifyError(@() acquisition.Firmware.read_fixed_session(connection, ...
+            capture.trace.ExpectedFirmware,capture.mcu,capture.protocol,0, ...
+            'recorded fixed-session contract rejection',@(~,~) []),char(capture.identifier));
+        testCase.verifyEqual(connection.WrittenByteCount,0);
+        testCase.verifyTrue(connection.Closed);
+        connection.assert_consumed();
+        end
+
+        function fixedSessionRejectsRecordedHostDelayCommandUnderrun(testCase)
+        capture = load(hardware_fixture('transport/dc_motor_position_fixed_host_delay.mat'));
+        testCase.assertEqual(capture.failureIdentifier,"SYSID:TcpMidStreamStall");
+        testCase.assertTrue(contains(capture.firmwareLogText,"reason=command queue underrun"));
+        testCase.assertTrue(contains(capture.firmwareLogText,"last_command[0]=0.000"));
+        connection = RecordedFirmwareConnection(capture.trace,capture.cfg.mcu.timeoutSeconds);
+        paused = false;
+        testCase.verifyError(@() acquisition.Firmware.read_fixed_session(connection, ...
+            capture.trace.ExpectedFirmware,capture.cfg.mcu,capture.protocol,capture.commands, ...
+            'recorded fixed-session host delay',@delay_once),char(capture.failureIdentifier));
+        testCase.verifyTrue(paused);
+        testCase.verifyTrue(connection.Closed);
+        connection.assert_consumed();
+            function delay_once(~,~)
+                if ~paused
+                    paused = true;
+                    pause(capture.hostDelaySeconds);
+                end
+            end
+        end
+
         function observerFailurePropagatesFromTheProductionLoop(testCase)
         capture = testCase.Capture;
         [connection,path] = testCase.replay_connection(capture);

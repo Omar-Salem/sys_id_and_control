@@ -49,15 +49,13 @@ public:
   Snapshot snapshot() const { return value; }
 
   inline __attribute__((always_inline)) void observeRisingA(bool channelBHigh, uint32_t nowUs) {
-    if (value.hasLastPulseTime) {
-      const uint32_t periodUs = nowUs - value.lastPulseTimeUs;
-      if (periodUs > 0) {
-        value.lastPulsePeriodUs = periodUs;
-        value.hasPulsePeriod = true;
-      }
-    }
+    const int8_t direction = channelBHigh ? -1 : 1;
+    const uint32_t periodUs = nowUs - value.lastPulseTimeUs;
+    value.hasPulsePeriod = value.hasLastPulseTime &&
+      direction == value.lastPulseDirection && periodUs > 0;
+    value.lastPulsePeriodUs = value.hasPulsePeriod ? periodUs : 0;
     value.lastPulseTimeUs = nowUs;
-    value.lastPulseDirection = channelBHigh ? -1 : 1;
+    value.lastPulseDirection = direction;
     value.hasLastPulseTime = true;
     value.count += value.lastPulseDirection;
   }

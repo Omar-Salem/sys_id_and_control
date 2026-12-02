@@ -66,6 +66,8 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
         evidence=load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_velocity','data','dc_motor_velocity_validation.mat')), ...
             'motorValidation');
         recorded=evidence.motorValidation.Repeatability;
+        testCase.assertNotEmpty(recorded, ...
+            'The latest velocity validation must complete repeatability before metrics replay.');
         count=numel(recorded.RawRuns);
         outputs=zeros(size(recorded.OutputMatrix));
         active=numel(recorded.ResetInput)+(1:numel(recorded.ActiveInput));
@@ -90,6 +92,8 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
             'cfg','motorValidation');
         validation=evidence.motorValidation;
         recorded=validation.Repeatability;
+        testCase.assertNotEmpty(recorded, ...
+            'The latest velocity validation must complete repeatability before acceptance replay.');
         cfg=evidence.cfg;
         cfg.actuators=cfg.actuators(validation.ActuatorIndices);
         cfg.outputs=cfg.outputs(validation.ValidatedOutputIndices);

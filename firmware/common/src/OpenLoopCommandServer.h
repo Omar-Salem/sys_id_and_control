@@ -69,6 +69,9 @@ private:
   uint32_t writeCallCount = 0;
   uint64_t totalWriteTimeUs = 0;
   uint32_t maxWriteTimeUs = 0;
+  uint32_t blockedWriteCount = 0;
+  uint32_t lastSuccessfulWriteMs = 0;
+  int lastWriteError = 0;
 
   uint32_t maxWriteStartMs = 0;
   uint32_t lastIngressMs = 0;
@@ -98,6 +101,13 @@ private:
       static_cast<unsigned>(experimentRunner->getWritableCommandCount()),
       static_cast<unsigned long>(maxPollGapMs),
       static_cast<unsigned long>(maxPollGapAtMs));
+    FirmwareLog::instance().printf(
+      "[SYSID] result_send uptime_ms=%lu last_success_ms=%lu blocked_writes=%lu last_errno=%d pending_bytes=%u pending_offset=%u\n",
+      static_cast<unsigned long>(millis()),
+      static_cast<unsigned long>(lastSuccessfulWriteMs),
+      static_cast<unsigned long>(blockedWriteCount), lastWriteError,
+      static_cast<unsigned>(pendingResultBytes),
+      static_cast<unsigned>(pendingResultOffset));
   }
 
   bool readExactly(
@@ -307,6 +317,7 @@ private:
     const uint32_t startUs = micros();
     const int written = ::send(client.fd(),pendingResults+pendingResultOffset,
       pendingResultBytes-pendingResultOffset,MSG_DONTWAIT);
+    lastWriteError = written < 0 ? errno : 0;
     const uint32_t durationUs = micros()-startUs;
     ++writeCallCount;
     totalWriteTimeUs += durationUs;
@@ -314,8 +325,14 @@ private:
       maxWriteTimeUs = durationUs;
       maxWriteStartMs = millis();
     }
-    if (written < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+    if (written < 0) {
+      const bool retryable = lastWriteError == EAGAIN ||
+        lastWriteError == EWOULDBLOCK || lastWriteError == EINTR;
+      if (retryable) ++blockedWriteCount;
+      return retryable;
+    }
     if (written == 0) return false;
+    lastSuccessfulWriteMs = millis();
     pendingResultOffset += static_cast<size_t>(written);
     if (pendingResultOffset == pendingResultBytes) {
       sentResultCount += static_cast<uint32_t>(pendingResultCount);
@@ -423,6 +440,9 @@ private:
     writeCallCount = 0;
     totalWriteTimeUs = 0;
     maxWriteTimeUs = 0;
+    blockedWriteCount = 0;
+    lastSuccessfulWriteMs = 0;
+    lastWriteError = 0;
     maxWriteStartMs = 0;
     lastIngressMs = 0;
     ingressedCommandCount = 0;

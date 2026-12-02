@@ -25,8 +25,19 @@ classdef RecordedFirmwareConnection < handle
         count = 0;
         if obj.Index<=numel(obj.Trace.Events)
             event = obj.Trace.Events(obj.Index);
-            if event.Direction=="read" && toc(obj.Clock)>=event.ElapsedSeconds
-                count = numel(event.Bytes);
+            if event.Direction=="read"
+                % The trace records completed I/O, not availability polls.
+                % Deliver its next read in the recorded order and at its
+                % measured time, without allowing a write to overtake it.
+                waitClock = tic;
+                remaining = event.ElapsedSeconds-toc(obj.Clock);
+                while remaining>0 && toc(waitClock)<obj.Timeout
+                    pause(min(remaining,max(0,obj.Timeout-toc(waitClock))));
+                    remaining = event.ElapsedSeconds-toc(obj.Clock);
+                end
+                if remaining<=0
+                    count = numel(event.Bytes);
+                end
             end
         end
         end
@@ -45,11 +56,16 @@ classdef RecordedFirmwareConnection < handle
         payload = typecast(cast(bytes(:),precision),'uint8');
         assert(event.Direction=="write" && isequal(payload(:),event.Bytes), ...
             'Replay:WriteDiverged','The production command stream diverged from the actual recorded commands.');
+        while toc(obj.Clock)<event.ElapsedSeconds
+            pause(max(0,event.ElapsedSeconds-toc(obj.Clock)));
+        end
         obj.WrittenByteCount = obj.WrittenByteCount+numel(payload);
         obj.Index = obj.Index+1;
         end
         function trace = snapshot(obj)
-        trace = struct('Events',obj.Trace.Events(1:obj.Index-1),'DurationSeconds',toc(obj.Clock));
+        trace = obj.Trace;
+        trace.Events = obj.Trace.Events(1:obj.Index-1);
+        trace.DurationSeconds = toc(obj.Clock);
         end
         function close(obj)
         obj.Closed = true;
