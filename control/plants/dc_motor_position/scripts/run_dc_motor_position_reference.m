@@ -47,11 +47,11 @@ grid(ui.axes, "on");
 xlim(ui.axes, [0 30]);
 ylim(ui.axes, [-360 360]);
 xlabel(ui.axes, "Time (s)");
-ylabel(ui.axes, "Angle change from startup (degrees)");
+ylabel(ui.axes, "Angle change from run start (degrees)");
 title(ui.axes, "Closed-loop position response");
 ui.measuredLine = animatedline(ui.axes, ...
     Color=[0 0.4470 0.7410], LineWidth=1.2);
-ui.plotOriginAngleRadians = [];
+setappdata(ui.figure, "measuredLine", ui.measuredLine);
 ui.referenceLine = plot(ui.axes, [0 0], ...
     [initialReferenceDegrees initialReferenceDegrees], ...
     Color=[0.8500 0.3250 0.0980], LineStyle="--", LineWidth=1.0);
@@ -59,11 +59,16 @@ ui.referenceLine.UserData = struct( ...
     "changeTimes", 0, ...
     "changeValues", initialReferenceDegrees, ...
     "latestTime", 0);
+ui.runStartMarker = plot(ui.axes, 0, 0, LineStyle="none", ...
+    Marker="o", MarkerSize=5, ...
+    MarkerFaceColor=[0 0.4470 0.7410], ...
+    MarkerEdgeColor=[0 0.4470 0.7410]);
 ui.legend = legend(ui.axes, ["measured angle", "reference angle"], Location="best");
 ui.legend.AutoUpdate = "off";
 
 setappdata(ui.figure, "stopRequested", false);
 setappdata(ui.figure, "referenceDegrees", initialReferenceDegrees);
+setappdata(ui.figure, "plotOriginAngleRadians", NaN);
 uicontrol(Parent=ui.figure, Style="text", Units="normalized", ...
     Position=[.08 .17 .25 .04], String="Reference angle", ...
     HorizontalAlignment="left");
@@ -94,7 +99,11 @@ if ~isvalid(ui.figure) || ~isvalid(ui.valueLabel)
 end
 
 setappdata(ui.figure, "referenceDegrees", referenceDegrees);
-ui.valueLabel.String = format_angle(referenceDegrees);
+originAngleRadians = getappdata(ui.figure, "plotOriginAngleRadians");
+if isfinite(originAngleRadians)
+    referenceDegrees = referenceDegrees - rad2deg(originAngleRadians);
+end
+ui.valueLabel.String = format_angle(mod(referenceDegrees, 360));
 end
 
 function plottedSampleCount = update_position_plot( ...
@@ -106,26 +115,31 @@ end
 
 newSampleIndices = (plottedSampleCount + 1):receivedSampleCount;
 newTimes = timeSeconds(newSampleIndices);
-if isempty(ui.plotOriginAngleRadians)
-    ui.plotOriginAngleRadians = angleRadians(1);
-    initialReferenceDegrees = rad2deg( ...
-        referenceRadians(1) - ui.plotOriginAngleRadians);
-    trace = ui.referenceLine.UserData;
-    trace.changeValues(1) = initialReferenceDegrees;
-    ui.referenceLine.UserData = trace;
+originAngleRadians = getappdata(ui.figure, "plotOriginAngleRadians");
+if ~isfinite(originAngleRadians)
+    originAngleRadians = angleRadians(1);
+    setappdata(ui.figure, "plotOriginAngleRadians", originAngleRadians);
+    initialReferenceDegrees = rad2deg(referenceRadians(1) - originAngleRadians);
+    referenceTrace = ui.referenceLine.UserData;
+    referenceTrace.changeValues(1) = initialReferenceDegrees;
+    ui.referenceLine.UserData = referenceTrace;
     ui.referenceLine.YData = [initialReferenceDegrees initialReferenceDegrees];
+    selectedReferenceDegrees = getappdata(ui.figure, "referenceDegrees");
+    ui.valueLabel.String = format_angle(mod( ...
+        selectedReferenceDegrees - rad2deg(originAngleRadians), 360));
 end
-measuredDegrees = rad2deg( ...
-    angleRadians(newSampleIndices) - ui.plotOriginAngleRadians);
-ui.measuredValueLabel.String = format_angle(mod(rad2deg(angleRadians(end)), 360));
+measuredDegrees = rad2deg(angleRadians(newSampleIndices) - originAngleRadians);
+ui.measuredValueLabel.String = format_angle(mod( ...
+    rad2deg(angleRadians(end) - originAngleRadians), 360));
+measuredLine = getappdata(ui.figure, "measuredLine");
 for sampleIndex = 1:numel(newSampleIndices)
-    addpoints(ui.measuredLine, newTimes(sampleIndex), measuredDegrees(sampleIndex));
+    addpoints(measuredLine, newTimes(sampleIndex), measuredDegrees(sampleIndex));
 end
 for index = newSampleIndices
     update_reference_trace( ...
         ui.referenceLine, ...
         timeSeconds(index), ...
-        rad2deg(referenceRadians(index) - ui.plotOriginAngleRadians), ...
+        rad2deg(referenceRadians(index) - originAngleRadians), ...
         timeSeconds(index));
 end
 
@@ -173,6 +187,10 @@ plotValues = changeValues(1);
 for changeIndex = 2:numel(changeTimes)
     plotTimes(end + 1, 1) = changeTimes(changeIndex);
     plotValues(end + 1, 1) = changeValues(changeIndex - 1);
+    if abs(changeValues(changeIndex) - changeValues(changeIndex - 1)) > 180
+        plotTimes(end + 1, 1) = NaN;
+        plotValues(end + 1, 1) = NaN;
+    end
     plotTimes(end + 1, 1) = changeTimes(changeIndex);
     plotValues(end + 1, 1) = changeValues(changeIndex);
 end
@@ -263,7 +281,7 @@ ui.summary.String = sprintf([ ...
     'Run duration   %.1f s\n' ...
     'IAE   %.2f deg·s (%.4f rad·s)\n\n' ...
     'Telemetry interval median / max\n%.2f / %.2f ms\n\n' ...
-    'Errors and plot use unwrapped angles.\nThe live readout wraps to 0–360 deg.'], ...
+    'The plot shows signed change from run start.\nLive angle readouts wrap to 0–360 deg.'], ...
     result.NormalizedRmsePercent, result.TrackingRmseDegrees, ...
     deg2rad(result.TrackingRmseDegrees), ...
     result.AbsoluteErrorP95Degrees, deg2rad(result.AbsoluteErrorP95Degrees), ...

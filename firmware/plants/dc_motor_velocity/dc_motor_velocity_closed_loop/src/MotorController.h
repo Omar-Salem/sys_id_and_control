@@ -47,6 +47,10 @@ private:
   SemaphoreHandle_t timerSemaphore = nullptr;
   portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
   Telemetry latestTelemetry;
+#ifdef DC_MOTOR_POSITION_CONTROL
+  float positionOrigin = 0.0f;
+  bool positionOriginInitialized = false;
+#endif
   volatile uint32_t releaseSequence = 0;
   volatile uint32_t releaseTimestampUs = 0;
   uint32_t handledSequence = 0;

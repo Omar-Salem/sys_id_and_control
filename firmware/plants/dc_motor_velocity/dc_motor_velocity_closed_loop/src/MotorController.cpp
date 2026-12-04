@@ -1,5 +1,6 @@
 #include "MotorController.h"
 
+#include <cmath>
 #include "freertos/task.h"
 
 namespace {
@@ -35,6 +36,10 @@ MotorController::MotorController(
 void MotorController::begin() {
   activeController = this;
   measurement.prime(loopPeriodUs);
+#ifdef DC_MOTOR_POSITION_CONTROL
+  latestTelemetry.measurementValue = measurement.read(loopPeriodUs).filtered;
+  latestTelemetry.timestampUs = micros();
+#endif
   timerSemaphore = xSemaphoreCreateBinary();
   xTaskCreate(runTask, "ControlLoop", 4096, this, 10, nullptr);
   const uint16_t timerDivider =
@@ -47,7 +52,20 @@ void MotorController::begin() {
 
 bool MotorController::setReference(float newReference) {
   CriticalSection lock(stateMux);
-  const bool accepted = !latestTelemetry.timingFault && controlState.setReference(newReference);
+  bool accepted = false;
+  if (!latestTelemetry.timingFault) {
+    if (std::isfinite(newReference)) {
+#ifdef DC_MOTOR_POSITION_CONTROL
+      if (!positionOriginInitialized) {
+        positionOrigin = latestTelemetry.measurementValue;
+        positionOriginInitialized = true;
+      }
+#endif
+      accepted = controlState.setReference(newReference);
+    } else {
+      controlState.setReference(newReference);
+    }
+  }
   if (!accepted) actuator.stop();
   return accepted;
 }
@@ -55,6 +73,10 @@ bool MotorController::setReference(float newReference) {
 void MotorController::stop() {
   CriticalSection lock(stateMux);
   controlState.stop();
+#ifdef DC_MOTOR_POSITION_CONTROL
+  positionOrigin = 0.0f;
+  positionOriginInitialized = false;
+#endif
   actuator.stop();
 }
 
@@ -107,6 +129,7 @@ void MotorController::tick() {
   uint32_t timestampUs;
   uint32_t sequence;
   uint32_t releasedUs;
+  float measurementOffset = 0.0f;
   ControlStateSnapshot state;
   {
     CriticalSection lock(stateMux);
@@ -116,6 +139,9 @@ void MotorController::tick() {
     releasedUs = releaseTimestampUs;
     timestampUs = micros();
     state = controlState.snapshot();
+#ifdef DC_MOTOR_POSITION_CONTROL
+    if (positionOriginInitialized) measurementOffset = positionOrigin;
+#endif
     const uint32_t releases = sequence-handledSequence;
     handledSequence = sequence;
     if (state.enabled && releases != 1) {
@@ -124,7 +150,7 @@ void MotorController::tick() {
     }
   }
   const auto sampledMeasurement = measurement.read(loopPeriodUs);
-  const float measurementValue = sampledMeasurement.filtered;
+  const float measurementValue = sampledMeasurement.filtered - measurementOffset;
   const auto tick = runtime.update(state,measurementValue,timestampUs,
     static_cast<float>(loopPeriodUs)*secondsPerMicrosecond);
   if (!tick.valid) { stop(); return; }
