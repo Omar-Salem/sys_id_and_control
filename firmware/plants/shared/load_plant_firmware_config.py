@@ -218,15 +218,18 @@ def read_operating_scale(config_path, actuator_config):
 
 def read_actuator_firmware_config(
         config_path, actuator_config, use_full_scale_input_limits):
-    if "operatingLimitPercent" not in actuator_config:
+    has_operating_limit = "operatingLimitPercent" in actuator_config
+    if not has_operating_limit and not use_full_scale_input_limits:
         raise ValueError(
-            f"{config_path}: actuators[].operatingLimitPercent is required for every actuator")
+            f"{config_path}: actuators[].operatingLimitPercent is required when configured actuator limits are used")
 
     if "lowerLimit" in actuator_config or "upperLimit" in actuator_config:
         raise ValueError(
             f"{config_path}: configure actuator limits only with actuators[].operatingLimitPercent")
 
-    operating_scale = read_operating_scale(config_path, actuator_config)
+    operating_scale = 1.0
+    if has_operating_limit:
+        operating_scale = read_operating_scale(config_path, actuator_config)
     actuator_data_type = canonical_actuator_data_type(
         config_path,
         actuator_config)

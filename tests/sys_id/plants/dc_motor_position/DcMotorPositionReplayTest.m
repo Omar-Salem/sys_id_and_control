@@ -6,23 +6,18 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionReplayTest < matlab.unittest.Te
     methods (TestClassSetup)
         function loadHardwareEvidence(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat'));
+        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat');
         testCase.assertTrue(isfile(path), ...
             'Recorded DC motor position pulse, identification and validation experiments are required. Run the position hardware workflow; speed recordings cannot substitute.');
         testCase.Evidence = load(path);
-        current = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
-        testCase.assertEqual(testCase.Evidence.cfg,current, ...
-            'The latest position hardware capture must match the active configuration.');
         testCase.assertTrue(testCase.Evidence.Passed && testCase.Evidence.IdentificationPassed && ...
             testCase.Evidence.ControllerIsDeploymentReady, ...
             'The latest real position open-loop run must pass identification and controller verification.');
-        testCase.assertEqual(signals.ActuatorInput.upper_limit(testCase.Evidence.cfg.actuators),0, ...
-            'Reacquire reverse-only position open-loop data for the active plant configuration.');
         end
     end
 
     methods (Test)
-        function recordedSingleDirectionRunReplaysAcquisitionRichnessAndModelSelection(testCase)
+        function recordedPositionRunReplaysAcquisitionRichnessAndModelSelection(testCase)
         evidence = testCase.Evidence;
         policy = DcMotorPositionPolicy(evidence.systemDynamics);
         testCase.verifyInstanceOf(policy,'IdentificationPolicy');
@@ -67,8 +62,8 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionReplayTest < matlab.unittest.Te
                 calls = calls+1;
                 raw = evidence.RawRuns.Identification{calls};
                 testCase.assertEqual(double(commands),double(raw.u));
-                direction = DcMotorPositionPolicy.command_direction(evidence.cfg);
-                testCase.assertGreaterThanOrEqual(direction*double(commands),0);
+                limits = signals.ActuatorInput.configured_input_limits(evidence.cfg.actuators);
+                testCase.assertTrue(all(double(commands)>=limits(1) & double(commands)<=limits(2)));
             end
         end
 

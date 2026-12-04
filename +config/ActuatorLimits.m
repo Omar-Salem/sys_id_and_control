@@ -20,16 +20,13 @@ classdef ActuatorLimits
         hasUpperLimit = config.ActuatorLimits.struct_has_member( ...
             actuatorCfg, "upperLimit");
 
-        if ~hasOperatingLimitPercent
-            error("SYSID:MissingActuatorOperatingLimitPercent", ...
-                "actuators[].operatingLimitPercent is required for every actuator.");
-        end
         if hasLowerLimit || hasUpperLimit
             error("SYSID:AmbiguousActuatorLimits", ...
-                "Configure actuator limits only with actuators[].operatingLimitPercent.");
+                "Configure actuator limits with full-scale bounds and an optional operatingLimitPercent.");
         end
         config.ActuatorLimits.validate_full_scale_span(actuatorCfg);
-        operatingScale = config.ActuatorLimits.validated_operating_scale(actuatorCfg);
+        operatingScale = config.ActuatorLimits.operating_scale(actuatorCfg, ...
+            hasOperatingLimitPercent);
         [lowerLimit, upperLimit] = config.ActuatorLimits.calculate_limits( ...
             actuatorCfg.fullScaleLowerLimit, ...
             actuatorCfg.fullScaleUpperLimit, operatingScale);
@@ -55,7 +52,11 @@ classdef ActuatorLimits
         end
         end
 
-        function operatingScale = validated_operating_scale(actuatorCfg)
+        function operatingScale = operating_scale(actuatorCfg,hasOperatingLimitPercent)
+        if ~hasOperatingLimitPercent
+            operatingScale = 1;
+            return
+        end
         operatingLimitPercent = actuatorCfg.operatingLimitPercent;
         if ~isnumeric(operatingLimitPercent) || ...
                 ~isscalar(operatingLimitPercent) || ...

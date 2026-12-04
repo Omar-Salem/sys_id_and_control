@@ -56,17 +56,28 @@ classdef (TestTags = {'DCMotor'}) DcMotorVelocityReplayTest < matlab.unittest.Te
             end
         end
 
-        function repeatabilityReusesRecordedIdentificationChirpAndFitRequirement(testCase)
-        saved = testCase.Replay;
+        function repeatabilityUsesTwoToneAndKeepsFitRequirement(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        saved = load(fullfile(root,'sys_id','plants','dc_motor_velocity','data', ...
+            'dc_motor_velocity_validation.mat'));
         cfg = saved.cfg;
+        validation = saved.motorValidation;
         policy = DcMotorVelocityIdentificationPolicy();
-        timing = RepeatabilityAnalysis.settling_timing(saved.systemDynamics);
-        analysis = RepeatabilityAnalysis(policy,cfg,saved.protocol,timing,@deny_acquisition);
+        timing = RepeatabilityAnalysis.settling_timing(validation.SystemDynamics);
+        analysis = RepeatabilityAnalysis(policy,cfg,validation.Protocol,timing,@deny_acquisition);
         plan = analysis.plan();
-        measured = saved.identification.Validation;
-        testCase.verifyEqual(double(plan.ActiveInput),double(measured.InputData{1}));
-        testCase.verifyGreaterThan(numel(plan.ActiveInput)/cfg.mcu.sampleRateHz,5);
-        outputs = cat(2,measured.OutputData{:});
+        activeTime = (0:1/cfg.mcu.sampleRateHz: ...
+            (TwoToneRepeatabilityPolicy.ActiveDurationSeconds-1/cfg.mcu.sampleRateHz)).';
+        expected = policy.active_input(cfg,activeTime,timing,cfg.mcu.sampleRateHz);
+        testCase.verifyEqual(double(plan.ActiveInput),double(expected));
+        testCase.verifyEqual(numel(plan.ActiveInput)/cfg.mcu.sampleRateHz, ...
+            TwoToneRepeatabilityPolicy.ActiveDurationSeconds,'AbsTol',1/cfg.mcu.sampleRateHz);
+        testCase.verifyEqual(double(plan.InputVector), ...
+            double(validation.Repeatability.AppliedInput));
+        testCase.verifyEqual(double(plan.ActiveInput), ...
+            double(validation.Repeatability.AppliedInput(plan.AnalysisIndices)));
+        measured = validation.Repeatability.OutputMatrix;
+        outputs = measured;
         metrics = RepeatabilityAnalysis.calculate_metrics( ...
             (0:size(outputs,1)-1).'/cfg.mcu.sampleRateHz,outputs);
         qualification = policy.qualify_repeatability(cfg,struct('OutputMatrix',outputs,'Metrics',metrics));
@@ -83,8 +94,9 @@ classdef (TestTags = {'DCMotor'}) DcMotorVelocityReplayTest < matlab.unittest.Te
             all(isfinite([metrics.RepeatabilityNoisePercent,metrics.WorstRunDeviationP95Percent])) && ...
             metrics.RepeatabilityNoisePercent<=RepeatabilityAnalysis.MaximumDeviationPercent && ...
             metrics.WorstRunDeviationP95Percent<=policy.maximum_deviation_percent());
-            function raw = deny_acquisition(~,~,~,~) %#ok<STOUT>
-                error('Tests:UnexpectedHardware','Planning and qualification use recorded hardware data only.');
+            function raw = deny_acquisition(~,~,~,~)
+                error('Tests:UnexpectedAcquisition', ...
+                    'This test qualifies recorded measured outputs without acquiring hardware.');
             end
         end
 

@@ -1,45 +1,284 @@
 clear; clc; close all;
-root = fileparts(which('setup_sys_id_paths'));
-cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
-ui = figure('Name','DC motor position control — radians from startup','NumberTitle','off');
-axesHandle = axes('Parent',ui,'Position',[.12 .30 .82 .62]);
-hold(axesHandle,'on'); grid(axesHandle,'on');
-xlabel(axesHandle,'Time (s)'); ylabel(axesHandle,'Angle from startup (rad)');
-measured = animatedline(axesHandle,'Color',[0 .447 .741]);
-referenceLine = animatedline(axesHandle,'Color',[.85 .325 .098]);
-legend(axesHandle,{'Filtered angle','Applied reference'},'Location','best');
-setappdata(ui,'reference',0); setappdata(ui,'stop',false);
-uicontrol(ui,'Style','text','Units','normalized','Position',[.12 .16 .44 .05], ...
-    'String','Target below measured angle (rad; reverse only)');
-target = uicontrol(ui,'Style','edit','Units','normalized','Position',[.57 .16 .18 .06], ...
-    'String','0','Callback',@(source,~) set_reference(ui,source));
-uicontrol(ui,'Style','pushbutton','Units','normalized','Position',[.76 .16 .18 .06], ...
-    'String','Apply','Callback',@(~,~) set_reference(ui,target));
-uicontrol(ui,'Style','pushbutton','Units','normalized','Position',[.76 .06 .18 .07], ...
-    'String','Stop','Callback',@(~,~) setappdata(ui,'stop',true));
-callbacks = struct('StopRequested',@() ~isvalid(ui) || getappdata(ui,'stop'), ...
-    'ReadReference',@() getappdata(ui,'reference'), ...
-    'Update',@(y,t,r,n) plot_samples(measured,referenceLine,y,t,r,n));
-closedLoopRun = run_motor_reference(cfg,0,callbacks,uint32(hex2dec('434C5032')));
-dataRoot = fullfile(root,'sys_id','plants','dc_motor_position','data');
-if ~isfolder(dataRoot), mkdir(dataRoot); end
-closedLoopSavedAt = datetime('now','TimeZone','UTC');
-save(fullfile(dataRoot,'dc_motor_position_closed_loop.mat'),'cfg','closedLoopRun','closedLoopSavedAt');
-fprintf('Position controller disabled: %s\n',closedLoopRun.StopReason);
 
-function set_reference(ui,control)
-value = str2double(control.String);
-if ~isscalar(value) || ~isfinite(value)
-    control.String = string(getappdata(ui,'reference'));
+scriptRoot = fileparts(mfilename("fullpath"));
+repoRoot = fileparts(fileparts(fileparts(fileparts(scriptRoot))));
+sysIdRoot = fullfile(repoRoot, "sys_id");
+cfg = config.ProjectConfig.build_cfg(fullfile( ...
+    sysIdRoot, "plants", "dc_motor_position", "config.json"));
+
+referenceLimitsDegrees = [-360 360];
+initialReferenceDegrees = 0;
+validate_reference_limits(initialReferenceDegrees, referenceLimitsDegrees);
+
+ui = make_position_reference_ui(referenceLimitsDegrees, initialReferenceDegrees);
+callbacks = struct( ...
+    "StopRequested", @() ~isvalid(ui.figure) || ...
+        getappdata(ui.figure, "stopRequested"), ...
+    "ReadReference", @() deg2rad(getappdata(ui.figure, "referenceDegrees")), ...
+    "Update", @(angleRadians, timeSeconds, referenceRadians, plottedSampleCount) ...
+        update_position_plot(ui, angleRadians, timeSeconds, referenceRadians, plottedSampleCount));
+
+closedLoopRun = run_motor_reference( ...
+    cfg, deg2rad(initialReferenceDegrees), callbacks, uint32(hex2dec("434C5032")));
+
+dataRoot = fullfile(sysIdRoot, "plants", "dc_motor_position", "data");
+if ~isfolder(dataRoot)
+    mkdir(dataRoot);
+end
+closedLoopSavedAt = datetime("now", "TimeZone", "UTC");
+closedLoopPath = fullfile(dataRoot, "dc_motor_position_closed_loop.mat");
+save(closedLoopPath, "cfg", "closedLoopRun", "closedLoopSavedAt");
+performance = analyze_position_performance(cfg, closedLoopRun, referenceLimitsDegrees);
+save(closedLoopPath, "performance", "-append");
+show_position_performance(ui, performance);
+fprintf("Stop reason: %s\nSaved hardware performance evidence: %s\n", ...
+    closedLoopRun.StopReason, closedLoopPath);
+
+function ui = make_position_reference_ui(referenceLimitsDegrees, initialReferenceDegrees)
+ui.figure = figure( ...
+    Name="DC motor position reference", ...
+    NumberTitle="off", Position=[100 100 900 560]);
+ui.axes = axes(Parent=ui.figure, Position=[.08 .29 .55 .61]);
+ui.summary = annotation(ui.figure, "textbox", [.68 .05 .30 .75], ...
+    HorizontalAlignment="left", VerticalAlignment="top", FontSize=11, ...
+    EdgeColor="none", Interpreter="none", String="");
+hold(ui.axes, "on");
+grid(ui.axes, "on");
+xlim(ui.axes, [0 30]);
+xlabel(ui.axes, "Time (s)");
+ylabel(ui.axes, "Angle change from startup (degrees)");
+title(ui.axes, "Closed-loop position response");
+ui.measuredLine = animatedline(ui.axes, ...
+    Color=[0 0.4470 0.7410], LineWidth=1.2);
+ui.plotOriginAngleRadians = [];
+ui.referenceLine = plot(ui.axes, [0 0], ...
+    [initialReferenceDegrees initialReferenceDegrees], ...
+    Color=[0.8500 0.3250 0.0980], LineStyle="--", LineWidth=1.0);
+ui.referenceLine.UserData = struct( ...
+    "changeTimes", 0, ...
+    "changeValues", initialReferenceDegrees, ...
+    "latestTime", 0);
+ui.legend = legend(ui.axes, ["measured angle", "reference angle"], Location="best");
+ui.legend.AutoUpdate = "off";
+
+setappdata(ui.figure, "stopRequested", false);
+setappdata(ui.figure, "referenceDegrees", initialReferenceDegrees);
+uicontrol(Parent=ui.figure, Style="text", Units="normalized", ...
+    Position=[.08 .17 .25 .04], String="Reference angle", ...
+    HorizontalAlignment="left");
+ui.valueLabel = uicontrol(Parent=ui.figure, Style="text", ...
+    Units="normalized", Position=[.34 .17 .29 .04], ...
+    String=format_angle(initialReferenceDegrees), ...
+    HorizontalAlignment="right");
+uicontrol(Parent=ui.figure, Style="text", Units="normalized", ...
+    Position=[.08 .22 .25 .04], String="Measured angle", ...
+    HorizontalAlignment="left");
+ui.measuredValueLabel = uicontrol(Parent=ui.figure, Style="text", ...
+    Units="normalized", Position=[.34 .22 .29 .04], ...
+    String=format_angle(initialReferenceDegrees), HorizontalAlignment="right");
+ui.slider = uicontrol(Parent=ui.figure, Style="slider", Units="normalized", ...
+    Position=[.10 .09 .46 .05], Min=referenceLimitsDegrees(1), ...
+    Max=referenceLimitsDegrees(2), Value=initialReferenceDegrees, ...
+    Callback=@(source, ~) update_reference(ui, source.Value));
+ui.sliderListener = addlistener(ui.slider, "ContinuousValueChange", ...
+    @(source, ~) update_reference(ui, source.Value));
+uicontrol(Parent=ui.figure, Style="pushbutton", Units="normalized", ...
+    Position=[.61 .08 .12 .07], String="Stop", ...
+    Callback=@(~, ~) setappdata(ui.figure, "stopRequested", true));
+end
+
+function update_reference(ui, referenceDegrees)
+if ~isvalid(ui.figure) || ~isvalid(ui.valueLabel)
     return
 end
-setappdata(ui,'reference',value);
+
+setappdata(ui.figure, "referenceDegrees", referenceDegrees);
+ui.valueLabel.String = format_angle(referenceDegrees);
 end
 
-function count=plot_samples(measured,referenceLine,y,t,r,previous)
-indices=previous+1:numel(y);
-addpoints(measured,t(indices),y(indices));
-addpoints(referenceLine,t(indices),r(indices));
-count=numel(y);
+function plottedSampleCount = update_position_plot( ...
+        ui, angleRadians, timeSeconds, referenceRadians, plottedSampleCount)
+receivedSampleCount = numel(angleRadians);
+if receivedSampleCount <= plottedSampleCount
+    return
+end
+
+newSampleIndices = (plottedSampleCount + 1):receivedSampleCount;
+newTimes = timeSeconds(newSampleIndices);
+if isempty(ui.plotOriginAngleRadians)
+    ui.plotOriginAngleRadians = angleRadians(1);
+    initialReferenceDegrees = rad2deg( ...
+        referenceRadians(1) - ui.plotOriginAngleRadians);
+    trace = ui.referenceLine.UserData;
+    trace.changeValues(1) = initialReferenceDegrees;
+    ui.referenceLine.UserData = trace;
+    ui.referenceLine.YData = [initialReferenceDegrees initialReferenceDegrees];
+end
+measuredDegrees = rad2deg( ...
+    angleRadians(newSampleIndices) - ui.plotOriginAngleRadians);
+ui.measuredValueLabel.String = format_angle(mod(rad2deg(angleRadians(end)), 360));
+for sampleIndex = 1:numel(newSampleIndices)
+    addpoints(ui.measuredLine, newTimes(sampleIndex), measuredDegrees(sampleIndex));
+end
+for index = newSampleIndices
+    update_reference_trace( ...
+        ui.referenceLine, ...
+        timeSeconds(index), ...
+        rad2deg(referenceRadians(index) - ui.plotOriginAngleRadians), ...
+        timeSeconds(index));
+end
+
+latestTimeSeconds = timeSeconds(end);
+extend_reference_trace(ui.referenceLine, latestTimeSeconds);
+visibleHistorySeconds = 30;
+if latestTimeSeconds > visibleHistorySeconds
+    xlim(ui.axes, [latestTimeSeconds - visibleHistorySeconds, latestTimeSeconds]);
+end
+
+plottedSampleCount = receivedSampleCount;
 drawnow limitrate;
+end
+
+function update_reference_trace(referenceLine, changeTimeSeconds, referenceDegrees, latestTimeSeconds)
+if ~isvalid(referenceLine)
+    return
+end
+
+trace = referenceLine.UserData;
+changeTimeSeconds = max(changeTimeSeconds, trace.changeTimes(end));
+if referenceDegrees ~= trace.changeValues(end)
+    trace.changeTimes(end + 1, 1) = changeTimeSeconds;
+    trace.changeValues(end + 1, 1) = referenceDegrees;
+end
+trace.latestTime = max([trace.latestTime, latestTimeSeconds, changeTimeSeconds]);
+redraw_reference_trace(referenceLine, trace);
+end
+
+function extend_reference_trace(referenceLine, latestTimeSeconds)
+if ~isvalid(referenceLine)
+    return
+end
+
+trace = referenceLine.UserData;
+trace.latestTime = max(trace.latestTime, latestTimeSeconds);
+redraw_reference_trace(referenceLine, trace);
+end
+
+function redraw_reference_trace(referenceLine, trace)
+changeTimes = trace.changeTimes(:);
+changeValues = trace.changeValues(:);
+plotTimes = changeTimes(1);
+plotValues = changeValues(1);
+for changeIndex = 2:numel(changeTimes)
+    plotTimes(end + 1, 1) = changeTimes(changeIndex);
+    plotValues(end + 1, 1) = changeValues(changeIndex - 1);
+    plotTimes(end + 1, 1) = changeTimes(changeIndex);
+    plotValues(end + 1, 1) = changeValues(changeIndex);
+end
+plotTimes(end + 1, 1) = max(trace.latestTime, changeTimes(end));
+plotValues(end + 1, 1) = changeValues(end);
+referenceLine.XData = plotTimes;
+referenceLine.YData = plotValues;
+referenceLine.UserData = trace;
+end
+
+function validate_reference_limits(initialReferenceDegrees, referenceLimitsDegrees)
+if numel(referenceLimitsDegrees) ~= 2 || ...
+        any(~isfinite(referenceLimitsDegrees)) || ...
+        referenceLimitsDegrees(2) <= referenceLimitsDegrees(1)
+    error("ClosedLoopClient:InvalidReferenceLimits", ...
+        "Reference angle limits must be finite increasing values.");
+end
+
+if ~isscalar(initialReferenceDegrees) || ~isfinite(initialReferenceDegrees) || ...
+        initialReferenceDegrees < referenceLimitsDegrees(1) || ...
+        initialReferenceDegrees > referenceLimitsDegrees(2)
+    error("ClosedLoopClient:InvalidInitialReference", ...
+        "Initial reference angle must be finite and inside the configured limits.");
+end
+end
+
+function result = analyze_position_performance(cfg, run, referenceLimitsDegrees)
+timeSeconds = double(run.TimeSeconds(:));
+angleRadians = double(run.Measurement(:));
+referenceRadians = double(run.Reference(:));
+pwm = double(run.PwmCommand(:));
+validateattributes(timeSeconds, {'double'}, ...
+    {'vector', 'finite', 'increasing', 'numel', numel(angleRadians)});
+validateattributes(angleRadians, {'double'}, ...
+    {'vector', 'finite', 'numel', numel(timeSeconds)});
+validateattributes(referenceRadians, {'double'}, ...
+    {'vector', 'finite', 'numel', numel(timeSeconds)});
+validateattributes(pwm, {'double'}, ...
+    {'vector', 'finite', 'numel', numel(timeSeconds)});
+assert(numel(timeSeconds) >= 2, "ControllerPerformance:InsufficientTelemetry", ...
+    "At least two real MCU telemetry samples are required. The capture was saved.");
+
+trackingErrorDegrees = rad2deg(referenceRadians - angleRadians);
+absoluteErrorDegrees = abs(trackingErrorDegrees);
+durationSeconds = timeSeconds(end) - timeSeconds(1);
+integratedAbsoluteError = trapz(timeSeconds, absoluteErrorDegrees);
+integratedSquaredError = trapz(timeSeconds, trackingErrorDegrees .^ 2);
+intervals = diff(timeSeconds);
+sampleWeights = [intervals(1); intervals(1:end - 1) + intervals(2:end); intervals(end)] / 2;
+[sortedErrors, order] = sort(absoluteErrorDegrees);
+errorP95 = interp1([0; cumsum(sampleWeights(order))] / durationSeconds, ...
+    [sortedErrors(1); sortedErrors], .95);
+actuatorLimits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+saturated = pwm <= actuatorLimits(1) | pwm >= actuatorLimits(2);
+referenceSpanDegrees = diff(referenceLimitsDegrees);
+
+result = struct( ...
+    "SampleCount", numel(timeSeconds), ...
+    "DurationSeconds", durationSeconds, ...
+    "IntegratedAbsoluteErrorDegreeSeconds", integratedAbsoluteError, ...
+    "AverageAbsoluteErrorDegrees", integratedAbsoluteError / durationSeconds, ...
+    "TrackingRmseDegrees", sqrt(integratedSquaredError / durationSeconds), ...
+    "NormalizedRmsePercent", ...
+        100 * sqrt(integratedSquaredError / durationSeconds) / referenceSpanDegrees, ...
+    "AbsoluteErrorP95Degrees", errorP95, ...
+    "MaximumAbsoluteErrorDegrees", max(absoluteErrorDegrees), ...
+    "SaturationPercent", 100 * trapz(timeSeconds, double(saturated)) / durationSeconds, ...
+    "MedianTelemetryIntervalSeconds", median(intervals), ...
+    "MaximumTelemetryIntervalSeconds", max(intervals), ...
+    "ReferenceChanges", nnz(diff(referenceRadians) ~= 0));
+end
+
+function show_position_performance(ui, result)
+if ~isvalid(ui.figure)
+    return
+end
+
+ui.slider.Enable = "off";
+ui.summary.String = sprintf([ ...
+    'POSITION TRACKING\n\n' ...
+    'Normalized RMS error   %.2f%% of command span\n' ...
+    'RMS angle error   %.2f deg (%.4f rad)\n' ...
+    '95%% of error below   %.2f deg (%.4f rad)\n' ...
+    'Maximum angle error   %.2f deg (%.4f rad)\n' ...
+    'Average absolute error   %.2f deg (%.4f rad)\n\n' ...
+    'Actuator at limit   %.1f%% of run\n' ...
+    'Reference changes   %d\n\n' ...
+    'Run duration   %.1f s\n' ...
+    'IAE   %.2f deg·s (%.4f rad·s)\n\n' ...
+    'Telemetry interval median / max\n%.2f / %.2f ms\n\n' ...
+    'Errors and plot use unwrapped angles.\nThe live readout wraps to 0–360 deg.'], ...
+    result.NormalizedRmsePercent, result.TrackingRmseDegrees, ...
+    deg2rad(result.TrackingRmseDegrees), ...
+    result.AbsoluteErrorP95Degrees, deg2rad(result.AbsoluteErrorP95Degrees), ...
+    result.MaximumAbsoluteErrorDegrees, deg2rad(result.MaximumAbsoluteErrorDegrees), ...
+    result.AverageAbsoluteErrorDegrees, deg2rad(result.AverageAbsoluteErrorDegrees), ...
+    result.SaturationPercent, ...
+    result.ReferenceChanges, result.DurationSeconds, ...
+    result.IntegratedAbsoluteErrorDegreeSeconds, ...
+    deg2rad(result.IntegratedAbsoluteErrorDegreeSeconds), ...
+    1000 * result.MedianTelemetryIntervalSeconds, ...
+    1000 * result.MaximumTelemetryIntervalSeconds);
+title(ui.axes, "Recorded closed-loop response");
+xlim(ui.axes, [0 result.DurationSeconds]);
+drawnow;
+end
+
+function label = format_angle(angleDegrees)
+label = sprintf("%.1f° (%.4f rad)", angleDegrees, deg2rad(angleDegrees));
 end

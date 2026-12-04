@@ -24,20 +24,15 @@ classdef ConfigMerger
             return
         end
         baseValue = mergedConfig.(fieldName);
-        tf = isstruct(baseValue) && isstruct(overlayValue) && ...
+        channelLists = ["actuators","outputs"];
+        tf = ~any(string(fieldName)==channelLists) && ...
+            isscalar(baseValue) && isscalar(overlayValue) && ...
+            isstruct(baseValue) && isstruct(overlayValue) && ...
             isequal(size(baseValue), size(overlayValue));
         end
 
         function mergedValue = merge_struct_values(baseValue, overlayValue)
-        if isscalar(baseValue)
-            mergedValue = config.ConfigMerger.merge(baseValue, overlayValue);
-            return
-        end
-        mergedValue = baseValue;
-        for valueIndex = 1:numel(baseValue)
-            mergedValue(valueIndex) = config.ConfigMerger.merge( ...
-                baseValue(valueIndex), overlayValue(valueIndex));
-        end
+        mergedValue = config.ConfigMerger.merge(baseValue, overlayValue);
         end
 
         function tf = struct_has_member(value, fieldName)

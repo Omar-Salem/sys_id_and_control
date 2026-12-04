@@ -52,6 +52,7 @@ classdef OutputRangeAnalysis
         plan=obj.plan();
         check=struct('Passed',false,'TimedOut',false,'MaximumWindowDrift',NaN, ...
             'WindowMeanChange',NaN,'MaximumWindowSpread',NaN);
+        observedSampleCount=numel(values);
         if numel(values)>=plan.MinimumHoldSampleCount
             values=values(end-obj.SettledWindowCount*plan.WindowSampleCount+1:end);
             windows=PlateauAnalysis.summarize(reshape(values,plan.WindowSampleCount,obj.SettledWindowCount));
@@ -61,7 +62,7 @@ classdef OutputRangeAnalysis
             check.Passed=check.MaximumWindowDrift<=plan.Tolerance && ...
                 check.WindowMeanChange<=plan.Tolerance && check.MaximumWindowSpread<=2*plan.Tolerance;
         end
-        check.TimedOut=~check.Passed && numel(values)>=plan.MaximumHoldSampleCount;
+        check.TimedOut=~check.Passed && observedSampleCount>=plan.MaximumHoldSampleCount;
         end
 
         function result = analyze(obj,raw)

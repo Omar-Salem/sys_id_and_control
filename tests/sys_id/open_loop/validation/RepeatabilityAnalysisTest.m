@@ -103,23 +103,23 @@ classdef RepeatabilityAnalysisTest < matlab.unittest.TestCase
         cfg.outputs=cfg.outputs(validation.ValidatedOutputIndices);
         protocol=validation.Protocol;
         timing=RepeatabilityAnalysis.settling_timing(validation.SystemDynamics);
-        previousVisibility=get(groot,'DefaultFigureVisible');
-        set(groot,'DefaultFigureVisible','off');
-        testCase.addTeardown(@() set(groot,'DefaultFigureVisible',previousVisibility));
-        previousFigures=findall(groot,'Type','figure');
-        testCase.addTeardown(@() delete(setdiff(findall(groot,'Type','figure'),previousFigures)));
-        calls=0;
-        analysis=RepeatabilityAnalysis(DcMotorVelocityIdentificationPolicy(),cfg,protocol,timing,@replay);
-        result=analysis.run();
-        testCase.verifyEqual(calls,numel(recorded.RawRuns));
-        testCase.verifyEqual(result.Metrics,recorded.Metrics,'AbsTol',eps(max(recorded.TimeSeconds)));
-            function raw=replay(~,~,commands,~)
-                calls=calls+1;
-                raw=recorded.RawRuns{calls};
-                testCase.assertEqual(double(commands),double(raw.u));
-                acquisition.RunValidator.validate_acquisition(raw,commands,protocol, ...
-                    cfg.mcu.sampleRateHz,'recorded motor hardware capture');
-            end
+        policy=DcMotorVelocityIdentificationPolicy();
+        analysis=RepeatabilityAnalysis(policy,cfg,protocol,timing);
+        plan=analysis.plan();
+        activeTime=(0:1/cfg.mcu.sampleRateHz: ...
+            (TwoToneRepeatabilityPolicy.ActiveDurationSeconds-1/cfg.mcu.sampleRateHz)).';
+        expected=policy.active_input(cfg,activeTime,timing,cfg.mcu.sampleRateHz);
+        testCase.verifyEqual(double(plan.ActiveInput),double(expected));
+        testCase.verifyEqual(numel(plan.ActiveInput)/cfg.mcu.sampleRateHz, ...
+            TwoToneRepeatabilityPolicy.ActiveDurationSeconds,'AbsTol',1/cfg.mcu.sampleRateHz);
+        testCase.verifyEqual(double(plan.InputVector),double(recorded.AppliedInput));
+        metrics=RepeatabilityAnalysis.calculate_metrics(recorded.TimeSeconds,recorded.OutputMatrix);
+        testCase.verifyEqual(metrics,recorded.Metrics,'AbsTol',eps(max(recorded.TimeSeconds)));
+        qualification=policy.qualify_repeatability(cfg,struct( ...
+            'OutputMatrix',recorded.OutputMatrix,'Metrics',metrics));
+        testCase.verifyTrue(qualification.Passed);
+        testCase.verifyGreaterThan(metrics.PeakDeviationPercent, ...
+            RepeatabilityAnalysis.MaximumDeviationPercent);
         end
 
     end

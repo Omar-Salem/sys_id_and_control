@@ -5,14 +5,16 @@ This plant uses the same motor wiring as
 MCU startup, not modulo one revolution. Rebooting establishes a new zero; there
 is no homing procedure or travel-limit claim.
 
-For this isolation experiment, the plant commands reverse motion only: PWM is
-limited to −230–0 (90% of the magnitude of −255). Probes, deadzone discovery,
-noise holds, output-range checks and identification use that same direction and
-use the forward experiment's absolute command ranges. The velocity plant remains
-bidirectional. Upload position open-loop firmware, then run validation and open-loop
-identification with the existing scripts. The latest reverse captures replace the
-forward captures in the same two canonical files; the forward result is not evidence
-that reverse-only motion or reversals pass.
+The position plant enables PWM across its configured full-scale range of
+−255–255. It has no percentage-based operating limit. Validation, probe,
+deadzone discovery, noise holds and
+range checks exercise both directions. Identification training, validation and
+extrapolation datasets alternate fixed-direction runs. Training and validation
+use each direction's 25–85% range; extrapolation extends that direction to
+25–100%. Every run has motor-off recovery before and after motion.
+This keeps a fitted run out of the measured breakaway region while ensuring that
+both directions contribute real data to model selection. The velocity plant
+retains its own independent configuration and behavior.
 
 The position plant explicitly selects the shared reversible quadrature decoder:
 408 decoded transitions/revolution replaces its former 102 channel-A rising counts/revolution.
@@ -42,18 +44,21 @@ run('sys_id/plants/dc_motor_position/open_loop/scripts/run_dc_motor_position_val
 This uses the same `run_plant_validation` runner as the velocity plant. The
 position policy checks filtered-angle direction and resolvable motion, fits the
 finite pulse probe, audits motor-transient sampling, measures repeated motor-off and powered noise
-holds, checks motor-off drift and motion-rate stability, and compares repeated single-direction trajectories relative to each run's first
-recorded angle. These five repeats use the same single-direction chirp, operating bounds,
-duration and recovery samples as identification validation. Each run's motion is
+holds, checks motor-off drift and motion-rate stability, and compares repeated bidirectional trajectories relative to each run's first
+recorded angle. These five repeats use the same five-second bounded two-tone
+stimulus and 25–85% command envelope as the velocity plant, spanning all
+configured directions. Each run's encoder angle is referenced to its first
+measured sample. Identification datasets instead use one direction per powered
+run while retaining both directions across the runs. Each repeat's motion is
 represented by filtered-angle increments over `ceil(Tau/Ts)` samples, using the
 same measured motor-transient interval as position model assessment. Every run
 must match the other four runs at the configured 80% minimum fit for both
 whole angle and motion increments. Both checks include the full recorded
-motor-off recovery before and after excitation, matching the identification
-scoring window. Failure of either check rejects validation. No trend is removed
-from the measured angles. Noise and deviation remain diagnostic for this
-position check; returning to the starting angle is not required. Other plants
-retain their existing trajectory requirements. The identification prerequisite
+motor-off recovery before and after excitation. The full-angle fit, motion
+increment fit, response-span noise and worst-run deviation all gate validation;
+the motor plants share the 80% fit and 10% deviation requirements. Failure of
+any check rejects validation. No trend is removed from the measured angles;
+returning to the starting angle is not required. The identification prerequisite
 re-evaluates saved repeatability with the current plant policy; historical
 verdicts are not upgraded automatically.
 Before qualification, `Repeatability.Diagnostics.Plant` retains full-run travel
@@ -75,7 +80,7 @@ The script saves successful or failed evidence, including retained captures, to
 run('sys_id/plants/dc_motor_position/open_loop/scripts/run_dc_motor_position_open_loop.m')
 ```
 
-The probe applies a finite single-direction pulse followed by motor-off. It
+The probe applies a finite single-direction transient probe followed by motor-off. It
 fits the measured filtered angle with MATLAB's integrating `P1DI` process model.
 It estimates startup dynamics from the stationary baseline and single-direction pulse,
 then checks simulation fit against the entire single-direction pulse and motor-off record.
@@ -84,7 +89,7 @@ excitation reference and velocity-decay segments, not a fictitious position
 settling time or finite position DC gain.
 
 Both motor entry scripts use the same `run_identification` sequence:
-probe, single-direction deadzone/stiction discovery, native friction-kernel verification,
+probe, bidirectional deadzone/stiction discovery, native friction-kernel verification,
 training/validation/extrapolation acquisition, model selection and controller gates.
 Deadzone motion is measured from filtered angle differences over a motor-transient
 window; the finite position itself is never treated as a velocity or DC gain.
@@ -102,11 +107,10 @@ Directional reports group nominal requested PWM; with conditioning enabled, use
 `appliedPwm` to audit the actual driver magnitude.
 
 The shared workflow then acquires training, validation and extrapolation runs.
-Training and validation use the existing narrower motor operating envelope;
-extrapolation uses the wider configured command limits.
-Each single-direction excitation has motor-off recovery before and after it. Runs retain the
-measured startup-relative angle; model datasets subtract each run's first
-filtered angle sample and record those offsets.
+Each dataset alternates forward and reverse runs. Training and validation use
+one direction's 25–85% range per powered run; extrapolation uses 25–100%. Every
+run returns through motor-off recovery before and after motion. Runs retain the measured startup-relative angle; model
+datasets subtract each run's first filtered angle sample and record those offsets.
 
 The existing transfer-function, ARX and state-space families are fitted to angle
 itself. The transfer function fixes its continuous denominator constant at zero;

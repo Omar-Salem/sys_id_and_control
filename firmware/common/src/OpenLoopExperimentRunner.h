@@ -16,7 +16,7 @@ template <
   typename SampleT,
   uint32_t LoopRateHz,
   size_t CommandBufferCapacity = 1024,
-  size_t ResultBufferCapacity = 512>
+  size_t ResultBufferCapacity = 2048>
 class OpenLoopExperimentRunner {
   static constexpr uint32_t timerBaseClockHz = 1000000;
 

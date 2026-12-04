@@ -1,4 +1,8 @@
 classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
+    properties (Constant)
+        ActiveDurationSeconds = 5
+    end
+
     properties (Access=private)
         UpperCommand
         ResetCommand
@@ -6,7 +10,7 @@ classdef TwoToneRepeatabilityPolicy < RepeatabilityPolicy
     end
     methods
         function seconds = repeatability_duration_seconds(~,~,~)
-        seconds = 5;
+        seconds = TwoToneRepeatabilityPolicy.ActiveDurationSeconds;
         end
 
         function qualification = qualify_repeatability(~,~,report)

@@ -16,7 +16,8 @@ bool Ina226Sensor::begin() {
   }
   return sensor.setBusVoltageConversionTime(INA226_1100_us) &&
     sensor.setShuntVoltageConversionTime(INA226_1100_us) &&
-    sensor.setAverage(INA226_16_SAMPLES) && sensor.setModeShuntBusContinuous();
+    // sensor.setAverage(INA226_16_SAMPLES) && 
+    sensor.setModeShuntBusContinuous();
 }
 
 float Ina226Sensor::readBusVoltageVolts() {

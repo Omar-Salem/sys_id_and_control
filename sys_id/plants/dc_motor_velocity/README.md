@@ -27,10 +27,10 @@ The velocity plant counts channel-A rising edges at 102 counts/revolution and
 measures pulse periods between those edges. Full quadrature decoding at 408
 counts/revolution is selected only by the position plant. Upload matching firmware
 and rerun validation; historical captures retain their original units and configuration.
-Repeatability repeats the identification chirp five times with the same operating
-bounds and duration. Each measured run must match the mean of the other runs at
-the configured minimum validation fit, using the shared normalized-error check.
-The existing response-span scatter and worst-run deviation limits also apply.
+Repeatability uses the shared bounded two-tone input for five seconds per run,
+within 25–85% of the configured forward command range. The five measured runs
+must meet the configured normalized fit, response-span noise, and worst-run
+deviation limits.
 Confirm the MCU joined Wi-Fi and the configured host and port are reachable.
 
 ## 3. Identify the motor and generate the controller

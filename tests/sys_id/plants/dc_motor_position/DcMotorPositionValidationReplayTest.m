@@ -1,7 +1,7 @@
 classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.unittest.TestCase
     methods (Test)
         function recordedSearchesAndFinalSweepsDetermineConservativeFloors(testCase)
-        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat'));
+        saved = load(fullfile(fileparts(which('setup_sys_id_paths')),'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat'));
         policy = DcMotorPositionPolicy(saved.systemDynamics).deadzone_policy();
         testCase.verifyInstanceOf(policy,'DcMotorDeadzonePolicy');
         testCase.verifyFalse(isa(policy,'DcMotorVelocityDeadzonePolicy'), ...
@@ -14,19 +14,22 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         result = DeadzoneDiscovery(policy,saved.cfg,saved.protocol,saved.systemDynamics,@replay).run();
         testCase.verifyEqual(calls,numel(saved.RawRuns.Characterization(2:end)));
         testCase.verifyTrue(result.Summary.IsComplete);
-        direction = DcMotorPositionPolicy.command_direction(saved.cfg);
-        testCase.verifyEqual(result.Summary.HasForwardSweep,direction>0);
-        testCase.verifyEqual(result.Summary.HasReverseSweep,direction<0);
+        directions = DcMotorPositionPolicy.command_directions(saved.cfg);
+        testCase.verifyEqual(result.Summary.HasForwardSweep,any(directions>0));
+        testCase.verifyEqual(result.Summary.HasReverseSweep,any(directions<0));
         parameters = policy.friction_parameters(saved.cfg,result);
         testCase.verifyNumElements(parameters,8);
-        if direction>0
+        if all(directions>0)
             testCase.verifyEmpty(result.Summary.ReverseBreakawayCommand);
             testCase.verifyEmpty(result.Summary.ReverseHoldCommand);
             testCase.verifyEqual(parameters([3,4,6]),zeros(1,3,'single'));
-        else
+        elseif all(directions<0)
             testCase.verifyEmpty(result.Summary.ForwardBreakawayCommand);
             testCase.verifyEmpty(result.Summary.ForwardHoldCommand);
             testCase.verifyEqual(parameters([1,2,5]),zeros(1,3,'single'));
+        else
+            testCase.verifyGreaterThan(parameters([1,2,5]),zeros(1,3,'single'));
+            testCase.verifyGreaterThan(parameters([3,4,6]),zeros(1,3,'single'));
         end
         starts = [result.ResultTable;result.SearchResultTable];
         for direction = unique(starts.CommandDirection).'
@@ -128,7 +131,7 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         end
 
         function recordedDirectionalReportAccountsForNetTravelWithoutChangingAcceptance(testCase)
-        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat'));
+        saved = load(fullfile(fileparts(which('setup_sys_id_paths')),'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
         recorded = saved.motorValidation.Repeatability;
         metrics = recorded.Metrics; qualification = recorded.Qualification;
         policy = DcMotorPositionPolicy(saved.motorValidation.SystemDynamics);
@@ -159,17 +162,25 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         testCase.verifyEqual(report.MotionRecoverySeconds,recorded.Settings.ResetDurationSeconds);
         end
 
-        function identificationLengthReplayQualifiesMeasuredMotionBeforeFitting(testCase)
-        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat'));
-        policy = DcMotorPositionPolicy(saved.systemDynamics);
+        function positionRepeatabilityUsesRecordedTwoToneRuns(testCase)
+        root = fileparts(which('setup_sys_id_paths'));
+        saved = load(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
+        validation = saved.motorValidation;
+        policy = DcMotorPositionPolicy(validation.SystemDynamics);
         cfg = saved.cfg;
-        protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
-        analysis = RepeatabilityAnalysis(policy,cfg,protocol, ...
-            DcMotorPositionPolicy.validation_timing(saved.systemDynamics),@replay);
-        profile = policy.plan(cfg,protocol,saved.systemDynamics);
+        timing = DcMotorPositionPolicy.validation_timing(validation.SystemDynamics);
+        analysis = RepeatabilityAnalysis(policy,cfg,validation.Protocol,timing,@replay);
         plan = analysis.plan();
-        testCase.verifyEqual(double(plan.InputVector),double(profile.DataSets(2).InputCommands{1}), ...
-            'Validation must exercise the exact identification chirp, duration, bounds and recovery.');
+        recorded = validation.Repeatability;
+        testCase.verifyEqual(double(plan.InputVector),double(recorded.AppliedInput));
+        testCase.verifyTrue(any(plan.ActiveInput<0) && any(plan.ActiveInput>0));
+        bounds = policy.operating_envelope_limits(cfg,timing);
+        activeTime = (0:1/cfg.mcu.sampleRateHz: ...
+            (TwoToneRepeatabilityPolicy.ActiveDurationSeconds-1/cfg.mcu.sampleRateHz)).';
+        expected = TwoToneRepeatabilityPolicy(bounds(2),0,bounds(1)).active_input( ...
+            cfg,activeTime,timing,cfg.mcu.sampleRateHz);
+        testCase.verifyEqual(double(plan.ActiveInput),double(expected));
+        testCase.verifyEqual(policy.maximum_deviation_percent(),10);
         captured = []; calls = 0;
         visibility = get(groot,'DefaultFigureVisible'); figures = findall(groot,'Type','figure');
         set(groot,'DefaultFigureVisible','off');
@@ -177,17 +188,18 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         testCase.addTeardown(@() close(setdiff(findall(groot,'Type','figure'),figures)));
         result = analysis.run(ResultObserver=@retain);
         testCase.verifyTrue(result.Qualification.Passed);
-        testCase.verifyEqual(calls,numel(saved.identification.Validation.OutputData));
+        testCase.verifyEqual(calls,numel(recorded.RawRuns));
         testCase.assertNotEmpty(captured,'Qualification must retain real captures and metrics.');
         testCase.verifyTrue(captured.Qualification.Passed);
         testCase.verifyEqual(captured.Qualification.Method,"PositionTrajectoryRepeatability");
         testCase.verifyGreaterThanOrEqual(captured.Qualification.MinimumFitPercent, ...
             cfg.identification.modelSelection.minimumValidationFitPercent);
-        testCase.verifyGreaterThan(captured.Settings.ActiveDurationSeconds,5);
+        testCase.verifyEqual(captured.Settings.ActiveDurationSeconds, ...
+            TwoToneRepeatabilityPolicy.ActiveDurationSeconds);
         testCase.verifyNumElements(captured.Qualification.FitPercentByExperiment,calls);
             function raw = replay(~,~,commands,~)
                 calls = calls+1;
-                raw = saved.RawRuns.Identification{numel(saved.identification.Training.OutputData)+calls};
+                raw = recorded.RawRuns{calls};
                 testCase.assertEqual(double(commands),double(raw.u));
             end
             function retain(result)
@@ -197,7 +209,7 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
 
         function recordedMultiRunPositionMotionHasItsOwnAcceptanceGate(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat'));
+        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_open_loop.mat');
         testCase.assertTrue(isfile(path),'A real position identification capture is required.');
         saved = load(path,'systemDynamics','identification');
         policy = DcMotorPositionPolicy(saved.systemDynamics);
@@ -216,62 +228,67 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
         testCase.verifyNumElements(report.MotionIncrementFitPercentByExperiment,numel(data.ExperimentName));
         end
 
-        function positionPlansUseOnlyConfiguredDirection(testCase)
+        function positionPlansExerciseBothConfiguredDirections(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        saved = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_validation.mat'));
+        saved = load(fullfile(fileparts(which('setup_sys_id_paths')),'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
         cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
-        velocity = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
-        testCase.verifyEqual(signals.ActuatorInput.upper_limit(cfg.actuators),0);
-        testCase.verifyLessThan(signals.ActuatorInput.lower_limit(cfg.actuators),0);
-        direction = DcMotorPositionPolicy.command_direction(cfg);
-        testCase.verifyLessThan(signals.ActuatorInput.lower_limit(velocity.actuators),0);
+        directions = DcMotorPositionPolicy.command_directions(cfg);
+        testCase.verifyEqual(directions,[-1,1]);
         dynamics = saved.motorValidation.SystemDynamics;
         policy = DcMotorPositionPolicy(dynamics);
         protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
         probe = policy.probe_plan(cfg,[]);
-        testCase.verifyGreaterThanOrEqual(direction*double(probe.Candidates.InputVector),0);
+        probeCommands = double(probe.Candidates.InputVector);
+        testCase.verifyEqual(unique(sign(probeCommands(probeCommands~=0))),1);
         discovery = policy.deadzone_policy().discovery_profile(cfg);
-        testCase.verifyEqual(string({discovery.Sweeps.Name}),"reverse");
-        testCase.verifyGreaterThanOrEqual(direction*double(discovery.Sweeps.InputLevels),0);
+        testCase.verifyEqual(string({discovery.Sweeps.Name}),["forward","reverse"]);
         noise = NoiseProfileAnalysis(DcMotorPositionNoiseProfilePolicy(),cfg,protocol,dynamics).plan();
-        testCase.verifyGreaterThanOrEqual(DcMotorPositionPolicy.command_direction(cfg)*double(noise.InputVector),0);
+        testCase.verifyTrue(any(noise.InputVector<0) && any(noise.InputVector>0));
         profile = policy.plan(cfg,protocol,dynamics);
-        repeatability = RepeatabilityAnalysis(policy,cfg,protocol, ...
-            policy.validation_timing(dynamics),@acquisition.RunAcquisition.acquire_raw_run).plan();
-        testCase.verifyEqual(double(repeatability.InputVector),double(profile.DataSets(2).InputCommands{1}));
+        testCase.verifyTrue(any(profile.OperatingInputBounds(:)<0) && any(profile.OperatingInputBounds(:)>0));
+        testCase.verifyTrue(all(profile.OperatingInputBounds(:,1)>profile.ExtrapolationInputBounds(:,1)));
+        testCase.verifyTrue(all(profile.OperatingInputBounds(:,2)<profile.ExtrapolationInputBounds(:,2)));
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        testCase.verifyEqual(limits, ...
+            [cfg.actuators.fullScaleLowerLimit,cfg.actuators.fullScaleUpperLimit]);
         for group = profile.DataSets'
-            for run = group.InputCommands'
-                testCase.verifyGreaterThanOrEqual(DcMotorPositionPolicy.command_direction(cfg)*double(run{1}),0);
-                testCase.verifyTrue(any(direction*double(run{1})>0));
-                testCase.verifyEqual(run{1}([1,end]),zeros(2,1,'like',run{1}));
+            runDirections = zeros(numel(group.InputCommands),1);
+            maximumFraction = 0.85;
+            if group.Role == "extrapolation", maximumFraction = 1; end
+            for runIndex = 1:numel(group.InputCommands)
+                run = double(group.InputCommands{runIndex});
+                powered = run(run~=0);
+                runSigns = unique(sign(powered));
+                testCase.verifyNumElements(runSigns,1);
+                runDirections(runIndex) = runSigns(1);
+                testCase.verifyGreaterThanOrEqual(min(abs(powered)),0.25*max(abs(limits))-1);
+                testCase.verifyLessThanOrEqual(max(abs(powered)),maximumFraction*max(abs(limits))+1);
+                testCase.verifyEqual(numel(run)*profile.SampleTimeSeconds,profile.PhaseDurationSeconds);
             end
+            testCase.verifyEqual(unique(runDirections),directions(:));
         end
-        characterization = load(hardware_fixture('sys_id/plants/dc_motor_position/data/dc_motor_position_open_loop.mat'),'deadzone');
-        parameters = policy.deadzone_policy().friction_parameters(cfg,characterization.deadzone);
-        testCase.verifyEqual(parameters([1,2,5]),zeros(1,3,'single'));
         end
 
         function recordedProbeDrivesSharedDiscoveryAndNoisePlans(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        saved = load(hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat')));
+        saved = load(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
         cfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_position','config.json'));
         probe = DcMotorPositionPolicy.probe_plan(cfg,[]);
         dataset = probe.Candidates(1);
         testCase.assertNotEmpty(saved.motorValidation.RawRuns.SystemDynamics);
         dataset.RawRun = saved.motorValidation.RawRuns.SystemDynamics{1};
-        dynamics = DcMotorPositionPolicy.fit_probe(cfg,dataset);
+        dynamics = DcMotorPositionPolicy.fit_probe(saved.cfg,dataset);
         policy = DcMotorPositionPolicy(dynamics);
         protocol = acquisition.Firmware.build_firmware_protocol_contract(cfg.actuators,cfg.outputs);
         discovery = DeadzonePlanner(policy.deadzone_policy(),cfg,dynamics).run();
         testCase.verifyGreaterThanOrEqual(discovery.Timing.SettleSampleCount/cfg.mcu.sampleRateHz, ...
             dynamics.TransientDecaySeconds);
         motion = policy.deadzone_policy().motion_output(dataset.RawRun,discovery.Timing.MeasureSampleCount);
-        testCase.verifyTrue(any(DcMotorPositionPolicy.command_direction(cfg)*motion>0));
+        testCase.verifyTrue(any(motion~=0));
         testCase.verifyEqual(discovery.Sweeps(1).OneStepOutput, ...
             abs(dynamics.VelocityGain)*discovery.Sweeps(1).InputIncrement);
         noise = NoiseProfileAnalysis(DcMotorPositionNoiseProfilePolicy(),cfg,protocol,dynamics).plan();
-        testCase.verifyTrue(any(noise.InputVector==0) && any(DcMotorPositionPolicy.command_direction(cfg)*noise.InputVector>0));
-        testCase.verifyGreaterThanOrEqual(DcMotorPositionPolicy.command_direction(cfg)*double(noise.InputVector),0);
+        testCase.verifyTrue(any(noise.InputVector==0) && any(noise.InputVector>0) && any(noise.InputVector<0));
         profile = policy.plan(cfg,protocol,dynamics);
         testCase.verifyGreaterThan(profile.ExcitationStartSample,discovery.Timing.MeasureSampleCount+1);
         testCase.verifyGreaterThanOrEqual(dynamics.TransientDecaySeconds, ...
@@ -282,17 +299,29 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
             dynamics.RecoveryAssessment.EncoderQuantumRadians);
         testCase.verifyTrue(all(profile.OperatingInputBounds(:,1)>profile.ExtrapolationInputBounds(:,1)));
         testCase.verifyTrue(all(profile.OperatingInputBounds(:,2)<profile.ExtrapolationInputBounds(:,2)));
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        directions = DcMotorPositionPolicy.command_directions(cfg);
         for group = profile.DataSets'
-            for run = group.InputCommands'
-                testCase.verifyGreaterThanOrEqual(DcMotorPositionPolicy.command_direction(cfg)*double(run{1}),0);
-                testCase.verifyEqual(numel(run{1})*profile.SampleTimeSeconds,profile.PhaseDurationSeconds);
+            runDirections = zeros(numel(group.InputCommands),1);
+            maximumFraction = 0.85;
+            if group.Role == "extrapolation", maximumFraction = 1; end
+            for runIndex = 1:numel(group.InputCommands)
+                run = double(group.InputCommands{runIndex});
+                powered = run(run~=0);
+                runSigns = unique(sign(powered));
+                testCase.verifyNumElements(runSigns,1);
+                runDirections(runIndex) = runSigns(1);
+                testCase.verifyGreaterThanOrEqual(min(abs(powered)),0.25*max(abs(limits))-1);
+                testCase.verifyLessThanOrEqual(max(abs(powered)),maximumFraction*max(abs(limits))+1);
+                testCase.verifyEqual(numel(run)*profile.SampleTimeSeconds,profile.PhaseDurationSeconds);
             end
+            testCase.verifyEqual(unique(runDirections),directions(:));
         end
         end
 
         function recordedProbeResolvesStartupBeforeFullRecordValidation(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
+        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat');
         testCase.assertTrue(isfile(path),'A real position validation capture is required.');
         saved = load(path,'cfg','motorValidation');
         plan = DcMotorPositionPolicy.probe_plan(saved.cfg,[]);
@@ -312,13 +341,13 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionValidationReplayTest < matlab.u
 
         function recordedPositionStagesRetainTheirPhysicalMeaning(testCase)
         root = fileparts(which('setup_sys_id_paths'));
-        path = hardware_fixture(fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat'));
+        path = fullfile(root,'sys_id','plants','dc_motor_position','data','dc_motor_position_validation.mat');
         testCase.assertTrue(isfile(path), ...
             'A real position validation capture is required. Run run_dc_motor_position_validation; velocity captures cannot substitute.');
         saved = load(path,'cfg','motorValidation');
         result = saved.motorValidation;
-        testCase.assertEqual(signals.ActuatorInput.upper_limit(saved.cfg.actuators),0, ...
-            'Reacquire reverse-only position validation after uploading the updated position firmware.');
+        testCase.verifyLessThan(signals.ActuatorInput.lower_limit(saved.cfg.actuators),0);
+        testCase.verifyGreaterThan(signals.ActuatorInput.upper_limit(saved.cfg.actuators),0);
         testCase.assertTrue(result.Passed,result.Failure.Message);
         testCase.verifyFalse(ismember('SettlingTime',fieldnames(result.SystemDynamics)));
         testCase.verifyEqual(result.OutputRange.Mode,"UnrestrictedRotation");

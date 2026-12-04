@@ -1,7 +1,29 @@
 classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
+    properties (Constant, Access=private)
+        RepeatabilityCommandFractions = [0.25,0.85]
+    end
+
     methods
         function percent = maximum_deviation_percent(~)
         percent = 10;
+        end
+
+        function seconds = repeatability_duration_seconds(~,~,~)
+        seconds = TwoToneRepeatabilityPolicy.ActiveDurationSeconds;
+        end
+
+        function input = active_input(obj,cfg,time,timing,sampleRateHz)
+        bounds = DcMotorVelocityIdentificationPolicy.repeatability_envelope_limits(cfg);
+        policy = TwoToneRepeatabilityPolicy(bounds(2),0,bounds(1));
+        input = policy.active_input(cfg,time,timing,sampleRateHz);
+        end
+
+        function name = profile_name(~)
+        name = "MOTOR TWO-TONE REPEATABILITY";
+        end
+
+        function description = profile_description(~)
+        description = "Five-second bounded two-tone input at 25–85% of each configured command direction.";
         end
 
         function command = reset_command(~,~)
@@ -72,7 +94,7 @@ classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
 
         function operatingInputBounds = operating_envelope_limits(~, cfg, ~)
         operatingInputBounds = sort(signals.ActuatorInput.commands_at_fractions( ...
-            cfg.actuators,[0.25,0.85]),2);
+            cfg.actuators,DcMotorVelocityIdentificationPolicy.RepeatabilityCommandFractions),2);
         end
     end
     methods (Static)
@@ -86,6 +108,20 @@ classdef DcMotorVelocityIdentificationPolicy < IdentificationPolicy
             'PoweredRepeatability',@(~,~,~) [], ...
             'Repeatability',@(~,~,~) DcMotorVelocityIdentificationPolicy(),'OutputRange',OutputRangeAnalysis.validation_policy(OutputRangePolicy()), ...
             'ValidateCapture',@(~,~,~) []);
+        end
+    end
+
+    methods (Static, Access=private)
+        function bounds = repeatability_envelope_limits(cfg)
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        baseline = signals.ActuatorInput.baseline_command(limits);
+        endpoints = signals.ActuatorInput.active_endpoints(cfg.actuators);
+        directionalBounds = zeros(numel(endpoints),2);
+        for index = 1:numel(endpoints)
+            directionalBounds(index,:) = sort(baseline+(endpoints(index)-baseline)* ...
+                DcMotorVelocityIdentificationPolicy.RepeatabilityCommandFractions);
+        end
+        bounds = [min(directionalBounds(:,1)),max(directionalBounds(:,2))];
         end
     end
 end

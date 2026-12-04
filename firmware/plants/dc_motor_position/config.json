@@ -33,8 +33,7 @@
       "units": "pwm",
       "dataType": "int16",
       "fullScaleLowerLimit": -255,
-      "fullScaleUpperLimit": 0,
-      "operatingLimitPercent": 90
+      "fullScaleUpperLimit": 255
     }
   ]
 }

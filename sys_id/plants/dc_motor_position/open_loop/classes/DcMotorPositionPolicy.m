@@ -1,4 +1,9 @@
 classdef DcMotorPositionPolicy < IdentificationPolicy
+    properties (Constant, Access=private)
+        IdentificationCommandFractions = [0.25,0.85]
+        ExtrapolationCommandFractions = [0.25,1.0]
+    end
+
     properties (Access = private)
         Dynamics
     end
@@ -40,19 +45,27 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         wholeAngle = RepeatabilityPolicy.qualify_fit(outputs,minimumFit);
         [increments,lag] = obj.motion_increments(outputs,1/cfg.mcu.sampleRateHz);
         motion = RepeatabilityPolicy.qualify_fit(increments,minimumFit);
+        metrics = report.Metrics;
+        deviations = [metrics.RepeatabilityNoisePercent,metrics.WorstRunDeviationP95Percent];
+        limits = [RepeatabilityAnalysis.MaximumDeviationPercent,obj.maximum_deviation_percent()];
         qualification = wholeAngle;
         qualification.Method = "PositionTrajectoryRepeatability";
         qualification.WholeAngleQualification = wholeAngle;
         qualification.MotionIncrementQualification = motion;
         qualification.FitPercentByExperiment = min(wholeAngle.FitPercentByExperiment,motion.FitPercentByExperiment);
         qualification.MinimumFitPercent = min(qualification.FitPercentByExperiment);
-        qualification.Passed = wholeAngle.Passed && motion.Passed;
+        qualification.Passed = wholeAngle.Passed && motion.Passed && ...
+            all(isfinite(deviations)) && all(deviations<=limits);
         qualification.IncrementLagSamples = lag;
         qualification.IncrementIntervalSeconds = lag/cfg.mcu.sampleRateHz;
         qualification.Message = "Full-record position angle: " + wholeAngle.Message + ...
             " Motion increments: " + motion.Message + string(sprintf( ...
-            ' Interval %.4f s (%d samples); motor-off recovery is included.', ...
-            qualification.IncrementIntervalSeconds,lag));
+            ' Interval %.4f s (%d samples); motor-off recovery is included. Trajectory noise %.2f%% and worst deviation %.2f%% (limit %.2f%%).', ...
+            qualification.IncrementIntervalSeconds,lag,deviations,limits(2)));
+        end
+
+        function percent = maximum_deviation_percent(~)
+        percent = 10;
         end
 
         function diagnostics = repeatability_diagnostics(~,cfg,result)
@@ -71,8 +84,13 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         end
 
         function bounds = operating_envelope_limits(~,cfg,~)
-        bounds = sort(signals.ActuatorInput.commands_at_fractions( ...
-            cfg.actuators,[0.25,0.85]),2);
+        directions = DcMotorPositionPolicy.command_directions(cfg);
+        directionalBounds = zeros(numel(directions),2);
+        for index = 1:numel(directions)
+            directionalBounds(index,:) = ...
+                DcMotorPositionPolicy.directional_bounds(cfg,directions(index));
+        end
+        bounds = [min(directionalBounds(:,1)),max(directionalBounds(:,2))];
         end
 
         function profile = plan(obj, cfg, protocol, dynamics)
@@ -85,17 +103,38 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
             bounds, signals.ActuatorInput.configured_input_limits(cfg.actuators));
         % A full motion window needs both endpoints, even with fast electrical braking.
         recoveryCount = round(obj.repeatability_recovery_seconds(cfg,[]) / profile.SampleTimeSeconds);
+        sourceBounds = profile.OperatingInputBounds;
+        directions = DcMotorPositionPolicy.command_directions(cfg);
+        directionalBounds = zeros(numel(directions),2);
+        for directionIndex = 1:numel(directions)
+            directionalBounds(directionIndex,:) = ...
+                DcMotorPositionPolicy.directional_bounds(cfg,directions(directionIndex));
+        end
         for dataset = 1:numel(profile.DataSets)
             inputs = profile.DataSets(dataset).InputCommands;
+            sourceBounds = profile.OperatingInputBounds;
+            targetBoundsByDirection = directionalBounds;
+            if profile.DataSets(dataset).Role == "extrapolation"
+                sourceBounds = profile.ExtrapolationInputBounds;
+                for directionIndex = 1:numel(directions)
+                    targetBoundsByDirection(directionIndex,:) = ...
+                        DcMotorPositionPolicy.directional_extrapolation_bounds( ...
+                        cfg,directions(directionIndex));
+                end
+            end
             for run = 1:numel(inputs)
                 pulse = inputs{run};
+                directionIndex = mod(run + dataset - 2,numel(directions)) + 1;
+                pulse = DcMotorPositionPolicy.map_to_direction(cfg,pulse,sourceBounds, ...
+                    targetBoundsByDirection(directionIndex,:));
                 inputs{run} = [zeros(recoveryCount,1,'like',pulse); pulse; ...
                     zeros(recoveryCount,1,'like',pulse)];
             end
             profile.DataSets(dataset).InputCommands = inputs;
             profile.DataSets(dataset).PlotTitle = profile.DataSets(dataset).Name + ...
-                ": single-direction position excitation";
+                ": bidirectional position excitation (one direction per run)";
         end
+        profile.OperatingInputBounds = [min(directionalBounds(:,1)),max(directionalBounds(:,2))];
         profile.ExcitationStartSample = recoveryCount+1;
         profile.PhaseDurationSeconds = size(inputs{1},1) * profile.SampleTimeSeconds;
         profile.Design.DurationSeconds = profile.PhaseDurationSeconds;
@@ -244,16 +283,15 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         end
 
         function name = profile_name(~)
-        name = "POSITION SINGLE-DIRECTION MOTION";
+        name = "MOTOR TWO-TONE REPEATABILITY";
         end
 
         function description = profile_description(~)
-        description = "Identification-duration single-direction chirp within identification operating bounds; filtered angles relative to each run's first active sample.";
+        description = "Five-second bounded two-tone input at 25–85% of each configured command direction; angle output is relative to each run's first encoder sample.";
         end
 
-        function seconds = repeatability_duration_seconds(obj,cfg,~)
-        seconds = repeatability_duration_seconds@IdentificationPolicy( ...
-            obj,cfg,DcMotorPositionPolicy.validation_timing(obj.Dynamics));
+        function seconds = repeatability_duration_seconds(~,~,~)
+        seconds = TwoToneRepeatabilityPolicy.ActiveDurationSeconds;
         end
 
         function seconds = repeatability_recovery_seconds(obj,cfg,~)
@@ -266,8 +304,10 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         end
 
         function input = active_input(obj,cfg,time,~,sampleRateHz)
-        input = active_input@IdentificationPolicy(obj,cfg,time, ...
-            DcMotorPositionPolicy.validation_timing(obj.Dynamics),sampleRateHz);
+        bounds = obj.operating_envelope_limits(cfg,obj.Dynamics);
+        timing = DcMotorPositionPolicy.validation_timing(obj.Dynamics);
+        policy = TwoToneRepeatabilityPolicy(bounds(2),0,bounds(1));
+        input = policy.active_input(cfg,time,timing,sampleRateHz);
         end
 
         function target = controller_target(~, dynamics, tuning)
@@ -288,6 +328,33 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
     end
 
     methods (Static, Access=private)
+        function bounds = directional_bounds(cfg,direction)
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        baseline = signals.ActuatorInput.baseline_command(limits);
+        endpoints = signals.ActuatorInput.active_endpoints(cfg.actuators);
+        endpoint = endpoints(sign(endpoints-baseline)==direction);
+        bounds = sort(baseline+(endpoint-baseline)* ...
+            DcMotorPositionPolicy.IdentificationCommandFractions);
+        end
+
+        function bounds = directional_extrapolation_bounds(cfg,direction)
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
+        baseline = signals.ActuatorInput.baseline_command(limits);
+        endpoints = signals.ActuatorInput.active_endpoints(cfg.actuators);
+        endpoint = endpoints(sign(endpoints-baseline)==direction);
+        bounds = sort(baseline+(endpoint-baseline)* ...
+            DcMotorPositionPolicy.ExtrapolationCommandFractions);
+        end
+
+        function commands = map_to_direction(cfg,commands,sourceBounds,targetBounds)
+        if all(targetBounds==sourceBounds)
+            return
+        end
+        relativeCommand = (double(commands)-sourceBounds(1))/diff(sourceBounds);
+        commands = signals.ActuatorInput.cast_actuator_input_values(cfg.actuators, ...
+            targetBounds(1)+relativeCommand*diff(targetBounds));
+        end
+
         function [summary,byPhase] = directional_run(raw,run,recoverySeconds,quantum)
         angle = double(signals.RunData.primary_output(raw));
         time = signals.RunData.elapsed_time_seconds(raw.t);
@@ -322,13 +389,11 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
     end
 
     methods (Static)
-        function direction = command_direction(cfg)
+        function directions = command_directions(cfg)
         endpoints = signals.ActuatorInput.active_endpoints(cfg.actuators);
-        assert(numel(endpoints)==1,'Position:SingleDirectionRequired', ...
-            'Position experiments require one nonzero command direction with a motor-off endpoint.');
         baseline = signals.ActuatorInput.baseline_command( ...
             signals.ActuatorInput.configured_input_limits(cfg.actuators));
-        direction = sign(endpoints-baseline);
+        directions = unique(sign(endpoints-baseline),'stable');
         end
 
         function policies = validation_policy()
@@ -355,13 +420,22 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         u = double(raw.u(:));
         increments = diff(y);
         quantum = 2*pi/cfg.outputs(1).encoder.countsPerRevolution;
-        direction = DcMotorPositionPolicy.command_direction(cfg);
-        motion = direction*sum(increments(u(2:end)~=0));
+        commanded = u(2:end);
+        commandDirections = unique(sign(commanded(commanded~=0)),'stable');
+        directionalMotion = zeros(size(commandDirections));
+        for index = 1:numel(commandDirections)
+            selected = sign(commanded)==commandDirections(index);
+            directionalMotion(index) = commandDirections(index)*sum(increments(selected));
+        end
+        limits = signals.ActuatorInput.configured_input_limits(cfg.actuators);
         checks = struct('OutputFinite',all(isfinite(y)), ...
-            'MotionResolved',range(y)>=quantum,'CommandedDirectionMotion',motion>=quantum, ...
-            'ConfiguredDirectionOnly',all(direction*u>=0));
+            'MotionResolved',range(y)>=quantum, ...
+            'CommandedDirectionsResolved',~isempty(commandDirections) && ...
+            all(directionalMotion>=quantum), ...
+            'CommandsWithinConfiguredLimits',all(u>=limits(1) & u<=limits(2)));
         result = struct('Passed',all(structfun(@(value) value,checks)), 'Checks',checks, ...
-            'Metrics',struct('ResponseSpan',range(y),'DirectedMotionRadians',motion, ...
+            'Metrics',struct('ResponseSpan',range(y),'DirectedMotionRadians',sum(directionalMotion), ...
+            'DirectionalMotionRadians',directionalMotion, ...
             'EncoderQuantumRadians',quantum), ...
             'RawRun',raw);
         end
@@ -408,9 +482,11 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         sampleTime = dataset.SampleTimeSeconds;
         data = iddata(y-y(1), double(raw.u), sampleTime);
         data.InterSample = 'zoh';
-        direction = DcMotorPositionPolicy.command_direction(cfg);
-        assert(all(direction*double(raw.u)>=0),'PositionProbe:WrongCommandDirection', ...
-            'Position characterization requires a new hardware capture in the configured command direction.');
+        commandedDirections = unique(sign(double(raw.u(double(raw.u)~=0))),'stable');
+        assert(isscalar(commandedDirections) && ...
+            ismember(commandedDirections,DcMotorPositionPolicy.command_directions(cfg)), ...
+            'PositionProbe:InvalidCommandDirection', ...
+            'Each transient probe must contain one configured direction; the system dynamics planner probes both directions separately.');
         motorOffStart = find(double(raw.u)~=0,1,'last')+1;
         assert(~isempty(motorOffStart) && motorOffStart<=numel(y), 'PositionProbe:UnresolvedRecovery', ...
             'The probe must contain a motor-off tail after powered motion.');
@@ -469,7 +545,7 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
             poweredDecay,motorOffRecovery);
         result = struct('ModelName',"Integrating motor position (P1DI)",'Model',model, ...
             'EstimationWindow',"Stationary baseline and single-direction pulse", ...
-            'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Full single-direction pulse and motor-off record supplies the simulation-fit gate.", ...
+            'ConfidenceInterpretation',"Local native parameter intervals; zero-delay fits condition on fixed zero delay. Each direction is probed separately; the full pulse and motor-off record supplies its simulation-fit gate.", ...
             'FrequencyUpperConfidenceHz',1/(2*pi*lower(2)), ...
             'VelocityGain',model.Kp,'Tau',model.Tp1,'InputDelay',model.Td, ...
             'InputDelayLowerConfidence',max(0,lower(3)), ...
