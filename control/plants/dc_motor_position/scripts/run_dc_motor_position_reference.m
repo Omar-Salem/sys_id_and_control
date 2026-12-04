@@ -45,6 +45,7 @@ ui.summary = annotation(ui.figure, "textbox", [.68 .05 .30 .75], ...
 hold(ui.axes, "on");
 grid(ui.axes, "on");
 xlim(ui.axes, [0 30]);
+ylim(ui.axes, [-360 360]);
 xlabel(ui.axes, "Time (s)");
 ylabel(ui.axes, "Angle change from startup (degrees)");
 title(ui.axes, "Closed-loop position response");
