@@ -49,9 +49,14 @@ classdef LinearControllerTuner
         title("Controller Open-Loop Bode Margin");
 
         figure(Name="Controller Open-Loop Nyquist Plot", NumberTitle="off");
-        nyquist(loopStateSpace);
+        nyquistChart = nyquistplot(loopStateSpace);
+        criticalPoint = -1;
+        viewRadius = 2 * abs(criticalPoint);
+        nyquistChart.XLimits = criticalPoint + [-viewRadius,viewRadius];
+        nyquistChart.YLimits = [-viewRadius,viewRadius];
         grid on;
-        title("Controller Open-Loop Nyquist Plot");
+        nyquistChart.Title.String = "Controller Open-Loop Nyquist Plot" + newline + ...
+            "Close-up around critical point (-1, 0)";
 
         figure(Name="Closed-Loop Step Response", NumberTitle="off");
         step(closedLoop);

@@ -520,7 +520,7 @@ classdef LinearModelFitter
         sgtitle("Residuals (MATLAB nominal white-noise bounds; descriptive for chirps)");
 
         figure(Name="Selected Plant Bode Plot", NumberTitle="off");
-        bodeplot(plantModel);
+        bodeChart = bodeplot(plantModel);
         grid on;
         supportedBandMaximumRadPerSecond = 2 * pi * maximumExcitationHz;
         bodeAxes = findall(gcf, "Type", "axes");
@@ -532,12 +532,16 @@ classdef LinearModelFitter
                 "HandleVisibility", ...
                 "off");
         end
-        sgtitle(sprintf( ...
-            "Selected Plant Bode Plot (identified through %.3g Hz; higher frequencies extrapolate)", ...
-            maximumExcitationHz));
+        bodeChart.Title.String = "Selected Plant Bode Plot" + newline + sprintf( ...
+            "Identified through %.3g Hz; higher frequencies extrapolate", ...
+            maximumExcitationHz);
 
         figure(Name="Selected Plant Pole-Zero Map", NumberTitle="off");
-        pzmap(plantModel);
+        poleZeroChart = pzplot(plantModel);
+        if isdt(plantModel)
+            poleZeroChart.XLabel.String = "Real Axis (dimensionless)";
+            poleZeroChart.YLabel.String = "Imaginary Axis (dimensionless)";
+        end
         grid on;
         title("Selected Plant Pole-Zero Map");
 
