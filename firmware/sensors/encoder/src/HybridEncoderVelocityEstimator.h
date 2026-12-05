@@ -64,9 +64,10 @@ private:
     float periodVelocityRadPerSec,
     float countVelocityRadPerSec,
     uint32_t pulsePeriodUs,
+    uint8_t pulseIntervalCounts,
     uint32_t samplePeriodUs,
     float* tMethodWeight,
     float* mMethodWeight) const;
   float calculateCountVelocityUncertainty(uint32_t samplePeriodUs) const;
-  float calculatePeriodVelocityUncertainty(uint32_t pulsePeriodUs) const;
+  float calculatePeriodVelocityUncertainty(uint32_t pulsePeriodUs, uint8_t pulseIntervalCounts) const;
 };

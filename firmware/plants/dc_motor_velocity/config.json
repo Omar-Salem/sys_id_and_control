@@ -30,7 +30,7 @@
       "signalType": "differentiated",
       "signalRole": "operational",
       "encoder": {
-        "countsPerRevolution": 102
+        "countsPerRevolution": 408
       }
     },
     {

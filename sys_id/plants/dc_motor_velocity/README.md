@@ -23,10 +23,13 @@ run('sys_id/plants/dc_motor_velocity/open_loop/scripts/run_dc_motor_velocity_val
 
 This uses the shared `run_plant_validation` workflow with velocity policies and
 retains real captures and failure details before reporting a failed validation.
-The velocity plant counts channel-A rising edges at 102 counts/revolution and
-measures pulse periods between those edges. Full quadrature decoding at 408
-counts/revolution is selected only by the position plant. Upload matching firmware
-and rerun validation; historical captures retain their original units and configuration.
+Both motor plants use full quadrature decoding at 408 counts/revolution.
+Velocity estimators use that scale for count differences. Period-based estimation
+times a complete four-transition cycle between matching A/B phases, avoiding
+speed ripple from unequal edge spacing; reversals invalidate the period until a
+new complete cycle is observed. Upload matching firmware and rerun validation and
+identification; historical 102-count captures retain their original units and
+configuration and cannot qualify this decoding change.
 Repeatability uses the shared bounded two-tone input for five seconds per run,
 within 25–85% of the configured forward command range. The five measured runs
 must meet the configured normalized fit, response-span noise, and worst-run

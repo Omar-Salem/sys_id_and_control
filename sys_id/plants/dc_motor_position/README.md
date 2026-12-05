@@ -16,10 +16,9 @@ This keeps a fitted run out of the measured breakaway region while ensuring that
 both directions contribute real data to model selection. The velocity plant
 retains its own independent configuration and behavior.
 
-The position plant explicitly selects the shared reversible quadrature decoder:
-408 decoded transitions/revolution replaces its former 102 channel-A rising counts/revolution.
-Position configuration, angle conversion and controller motion resolution use
-decoded-transition counts; the velocity plant retains channel-A rising-edge decoding.
+Both motor plants select the shared reversible quadrature decoder at
+408 decoded transitions/revolution. Position configuration, angle conversion
+and controller motion resolution use decoded-transition counts.
 Upload the corrected firmware and
 rerun validation before identification; older captures remain unchanged.
 
@@ -111,6 +110,8 @@ Each dataset alternates forward and reverse runs. Training and validation use
 one direction's 25–85% range per powered run; extrapolation uses 25–100%. Every
 run returns through motor-off recovery before and after motion. Runs retain the measured startup-relative angle; model
 datasets subtract each run's first filtered angle sample and record those offsets.
+Transfer-function and state-space fitting use zero initial states, matching the
+verified motor-off start and the zero-state validation contract.
 
 The existing transfer-function, ARX and state-space families are fitted to angle
 itself. The transfer function fixes its continuous denominator constant at zero;

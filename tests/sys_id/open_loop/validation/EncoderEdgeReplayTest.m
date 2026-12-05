@@ -29,6 +29,17 @@ classdef EncoderEdgeReplayTest < matlab.unittest.TestCase
         testCase.verifyFalse(any(valid(reversed)));
         testCase.verifyEqual(periods(reversed),zeros(size(reversed),'uint32'));
         testCase.verifyEqual(directions(edges),int8(steps));
+        transitionsPerCycle = 4;
+        for edgeIndex = transitionsPerCycle+1:numel(edges)
+            current = edges(edgeIndex);
+            if ~valid(current), continue; end
+            previous = edges(edgeIndex-transitionsPerCycle);
+            testCase.verifyEqual(capture.States(current),capture.States(previous));
+            testCase.verifyEqual(periods(current), ...
+                capture.TimestampsUs(current)-capture.TimestampsUs(previous));
+            testCase.verifyEqual(steps(edgeIndex-transitionsPerCycle:edgeIndex), ...
+                repmat(steps(edgeIndex),transitionsPerCycle+1,1));
+        end
 
         [counts,periods,valid,directions] = encoder_edge_replay(capture.States,capture.TimestampsUs,false);
         rising = find(diff(bitget(capture.States,2))==1)+1;
@@ -45,7 +56,7 @@ classdef EncoderEdgeReplayTest < matlab.unittest.TestCase
         testCase.verifyEqual(valid(rising(2:end)),sameDirection);
         velocityCfg = config.ProjectConfig.build_cfg(fullfile(root,'sys_id','plants','dc_motor_velocity','config.json'));
         testCase.verifyEqual(velocityCfg.outputs(1).encoder.countsPerRevolution, ...
-            capture.CountsPerRevolution/4);
+            capture.CountsPerRevolution);
         end
     end
 end

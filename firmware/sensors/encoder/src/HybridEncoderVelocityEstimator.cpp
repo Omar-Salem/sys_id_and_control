@@ -96,6 +96,7 @@ float HybridEncoderVelocityEstimator::estimateFromSnapshot(
     periodEstimate.velocityRadPerSec,
     countVelocityRadPerSec,
     periodEstimate.pulsePeriodUs,
+    snapshot.pulseIntervalCounts,
     samplePeriodUs,
     diagnostic == nullptr ? nullptr : &tMethodWeight,
     diagnostic == nullptr ? nullptr : &mMethodWeight);
@@ -120,11 +121,12 @@ float HybridEncoderVelocityEstimator::blendVelocity(
     float periodVelocityRadPerSec,
     float countVelocityRadPerSec,
     uint32_t pulsePeriodUs,
+    uint8_t pulseIntervalCounts,
     uint32_t samplePeriodUs,
     float* tMethodWeight,
     float* mMethodWeight) const {
   const float periodUncertainty =
-    calculatePeriodVelocityUncertainty(pulsePeriodUs);
+    calculatePeriodVelocityUncertainty(pulsePeriodUs, pulseIntervalCounts);
   const float countUncertainty =
     calculateCountVelocityUncertainty(samplePeriodUs);
   const float periodVariance = periodUncertainty * periodUncertainty;
@@ -151,10 +153,10 @@ float HybridEncoderVelocityEstimator::calculateCountVelocityUncertainty(
 }
 
 float HybridEncoderVelocityEstimator::calculatePeriodVelocityUncertainty(
-    uint32_t pulsePeriodUs) const {
+    uint32_t pulsePeriodUs, uint8_t pulseIntervalCounts) const {
   const float pulsePeriod = static_cast<float>(pulsePeriodUs);
 
-  return pulsePeriodQuantizationUncertaintyUs * radiansPerCount *
+  return pulsePeriodQuantizationUncertaintyUs * radiansPerCount * pulseIntervalCounts *
     microsecondsPerSecond / (pulsePeriod * pulsePeriod);
 }
 

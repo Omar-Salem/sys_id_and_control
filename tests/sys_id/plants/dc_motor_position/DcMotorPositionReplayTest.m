@@ -50,6 +50,9 @@ classdef (TestTags = {'DCMotor'}) DcMotorPositionReplayTest < matlab.unittest.Te
         state.richness = richness.richness;
         fitted = workflow.fit(state,io);
         result = fitted.modelFit;
+        uncertainty = model_fitting.linear.LinearModelUncertaintyEstimator().run( ...
+            result,state.identification,evidence.cfg.identification.uncertaintyShapingFilterOrder);
+        testCase.verifyNotEmpty(uncertainty.UncertaintyWeight);
         testCase.verifyEqual(result.BestCandidate.name,evidence.modelFit.BestCandidate.name);
         baseline = evidence.modelFit.BestCandidate.ValidationFitPercentByExperiment;
         tolerance = sqrt(eps)*max(1,max(abs(baseline)));

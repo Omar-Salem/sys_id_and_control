@@ -39,7 +39,7 @@ TMethodEncoderVelocityEstimator::estimateFromSnapshot(
   }
 
   estimate.velocityRadPerSec =
-    static_cast<float>(snapshot.lastPulseDirection) * radiansPerCount *
+    static_cast<float>(snapshot.lastPulseDirection) * radiansPerCount * snapshot.pulseIntervalCounts *
     microsecondsPerSecond / static_cast<float>(snapshot.lastPulsePeriodUs);
   estimate.pulsePeriodUs = snapshot.lastPulsePeriodUs;
   estimate.valid = true;

@@ -69,7 +69,9 @@ classdef DcMotorPositionRangeAnalysis
             result.MeasuredExcursionRadians);
         figure('Name','Position output excursion','NumberTitle','off');
         plot(signals.RunData.elapsed_time_seconds(raw.t),output);
-        xlabel('Time (s)'); ylabel('Filtered angle from startup (rad)'); grid on;
+        xlabel('Time (s)'); ylabel('Accumulated filtered angle (rad)'); grid on;
+        ticks = yticks;
+        yticklabels(compose('%.1f\\pi',ticks/pi));
         end
     end
 end

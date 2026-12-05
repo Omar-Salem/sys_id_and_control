@@ -200,7 +200,7 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         initial.Structure.Denominator.Free = [false, true(1,poleCount-1), false];
         initial.Structure.IODelay.Free = false;
         fitted = tfest(training, initial, tfestOptions('Display','off', ...
-            'EnforceStability',false,'InitialCondition','estimate'));
+            'EnforceStability',false,'InitialCondition','zero'));
         independentCount = nparams(fitted, 'free');
         bic = model_fitting.ModelFitMetrics.information_criterion(fitted, "BIC");
         model = c2d(fitted, training.Ts{1}, 'zoh');
@@ -260,7 +260,7 @@ classdef DcMotorPositionPolicy < IdentificationPolicy
         initial.Structure.D.Free = false;
         initial.Structure.K.Free = false(modelOrder,1);
         model = ssest(training,initial,ssestOptions('Display','off', ...
-            'EnforceStability',false,'InitialState','estimate'));
+            'EnforceStability',false,'InitialState','zero'));
         model.UserData = struct('IndependentParameterCount', nparams(model,'free'), ...
             'TrainingBIC', model_fitting.ModelFitMetrics.information_criterion(model,"BIC"));
         end

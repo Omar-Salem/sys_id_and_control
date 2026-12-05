@@ -9,6 +9,7 @@ public:
     int64_t count = 0;
     uint32_t lastPulseTimeUs = 0;
     uint32_t lastPulsePeriodUs = 0;
+    uint8_t pulseIntervalCounts = 1;
     int8_t lastPulseDirection = 1;
     bool hasLastPulseTime = false;
     bool hasPulsePeriod = false;
@@ -17,6 +18,7 @@ public:
   void reset(uint8_t state) {
     lastState = state;
     value = Snapshot{};
+    consecutiveTransitions = 0;
   }
 
   inline __attribute__((always_inline)) void observe(uint8_t state, uint32_t nowUs) {
@@ -30,15 +32,24 @@ public:
       value.hasLastPulseTime = false;
       value.hasPulsePeriod = false;
       value.lastPulsePeriodUs = 0;
+      consecutiveTransitions = 0;
       return;
     }
 
     // For adjacent states, previous A XOR current B determines direction.
     const int8_t direction = (((lastState >> 1) ^ state) & 0x01) ? -1 : 1;
     lastState = state;
-    const uint32_t periodUs = nowUs - value.lastPulseTimeUs;
-    value.hasPulsePeriod = value.hasLastPulseTime &&
-      direction == value.lastPulseDirection && periodUs > 0;
+    if (!value.hasLastPulseTime || direction != value.lastPulseDirection) {
+      consecutiveTransitions = 0;
+    }
+    // Match the same A/B phase one full cycle apart to reject unequal edge spacing.
+    const uint32_t periodUs = nowUs - phaseTimesUs[state];
+    value.hasPulsePeriod = consecutiveTransitions == transitionsPerCycle && periodUs > 0;
+    phaseTimesUs[state] = nowUs;
+    if (consecutiveTransitions < transitionsPerCycle) {
+      ++consecutiveTransitions;
+    }
+    value.pulseIntervalCounts = transitionsPerCycle;
     value.lastPulsePeriodUs = value.hasPulsePeriod ? periodUs : 0;
     value.lastPulseTimeUs = nowUs;
     value.lastPulseDirection = direction;
@@ -61,6 +72,9 @@ public:
   }
 
 private:
+  static constexpr uint8_t transitionsPerCycle = 4;
+  uint32_t phaseTimesUs[transitionsPerCycle]{};
+  uint8_t consecutiveTransitions = 0;
   uint8_t lastState = 0;
   Snapshot value;
 };
