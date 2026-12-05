@@ -51,7 +51,7 @@ classdef SystemDynamicsAnalysis
         measured = plot(result.TimeSeconds, result.Output, 'r', 'LineWidth', 0.8);
         hold on;
         fitted = plot(result.TimeSeconds, result.FittedOutput, '--', ...
-            'Color', measured.Color, 'LineWidth', 2);
+            'Color', 'cyan', 'LineWidth', 2);
         set(gca,'YColor',measured.Color);
         ylabel(sprintf('%s (%s)', config.SignalConfig.primary_output_name(cfg), ...
             config.SignalConfig.primary_output_units(cfg)));
