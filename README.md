@@ -51,10 +51,7 @@ Follow these steps once, then use the guide for the plant you want to run.
 
    - **DC motor velocity:** the [DC motor velocity guide](sys_id/plants/dc_motor_velocity/README.md) covers validation, identification, controller generation, firmware upload, and the velocity reference UI.
    - **DC motor position:** the [position guide](sys_id/plants/dc_motor_position/README.md) covers validation, unwrapped startup-relative angle, pulse identification, position firmware and the angle reference client.
-   - **Aeropendulum:** the [aeropendulum guide](sys_id/plants/aeropendulum/README.md) covers validation, nonlinear identification, and control workflows.
-   - **Self-balancing motors:** the [self-balancing guide](sys_id/plants/self_balancing/README.md) covers simultaneous motor validation. Use [run_self_balancing_validation_sequence.m](sys_id/plants/self_balancing/open_loop/scripts/run_self_balancing_validation_sequence.m) to complete one motor's validation before starting the other, with the inactive motor held at zero.
-   - **Thrust stand:** the [thrust stand guide](sys_id/plants/thrust_stand/README.md) covers MATLAB prompted thrust readings and static map fitting.
-   - **Quadrature encoder:** the [quadrature encoder guide](sys_id/plants/quadrature_encoder/README.md) covers upload and MATLAB monitoring.
+    - **Quadrature encoder:** the [quadrature encoder guide](sys_id/plants/quadrature_encoder/README.md) covers upload and MATLAB monitoring.
 
 Firmware and shared hardware configurations are under `firmware/plants/`; MATLAB workflows and plant guides are under `sys_id/plants/`.
 
