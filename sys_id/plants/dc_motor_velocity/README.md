@@ -1,13 +1,13 @@
 # DC motor velocity control
 
-Complete the [shared project setup](../../../../README.md) first. Run shell commands from the repository root and use MATLAB Desktop.
+Complete the [shared project setup](../../../README.md) first. Run shell commands from the repository root and use MATLAB Desktop.
 
 ## 1. Upload open-loop firmware
 
 Connect the ESP32 over USB and run:
 
 ```sh
-firmware/plants/dc_motor_velocity/dc_motor_velocity_open_loop/upload.sh usb hybrid
+firmware/plants/dc_motor_velocity/dc_motor_velocity_open_loop/upload.sh usb t_method
 ```
 
 Wait for the serial monitor to open, then exit it with **Ctrl+C**.

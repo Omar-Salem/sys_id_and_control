@@ -1,6 +1,6 @@
 # Quadrature encoder counter
 
-Complete the [shared project setup](../../../README.md) first. The firmware counts one rising edge per channel A pulse, so configure `encoder.countsPerRevolution` to the same 1× count convention used by both DC motor plants.
+Complete the [shared project setup](../../../README.md) first. The firmware counts every valid A/B quadrature transition. Both DC motor plants use 408 decoded transitions per revolution; use this same counting convention when interpreting the monitor's measured counts per revolution.
 
 Upload the ESP32 firmware over USB:
 

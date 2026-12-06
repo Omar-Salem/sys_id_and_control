@@ -9,13 +9,13 @@ firmware/plants/quadrature_encoder/upload.sh
 The counter uses the shared `Encoder` implementation and counts every valid A/B
 quadrature transition. Retracing a transition subtracts the count it added. The
 firmware streams one signed transition count per line over TCP at the configured
-sample rate. The DC motor position plant uses 408 transition counts per revolution. The
-velocity plant retains 102 channel-A rising edges per revolution and measures
-pulse periods between those rising edges. Self-balancing encoders also retain
-their channel-A rising-edge calibrations.
+sample rate. Both DC motor plants use 408 transition counts per revolution.
+Velocity period estimation measures a complete four-transition cycle between
+matching A/B phases. Self-balancing encoders retain their channel-A rising-edge
+calibrations.
 Two-bit state jumps cannot resolve the skipped displacement and are not counted;
-they invalidate pulse timing. Direction changes also invalidate timing until two
-consecutive same-direction transitions establish another period.
+they invalidate pulse timing. Direction changes also invalidate timing until a
+new complete same-direction cycle establishes another period.
 
 Read the count stream from a terminal with:
 

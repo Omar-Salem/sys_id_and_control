@@ -22,7 +22,7 @@ and controller motion resolution use decoded-transition counts.
 Upload the corrected firmware and
 rerun validation before identification; older captures remain unchanged.
 
-Complete the [shared project setup](../../../../README.md) first. Run shell commands from the repository root and run `setup_sys_id_paths` before MATLAB commands.
+Complete the [shared project setup](../../../README.md) first. Run shell commands from the repository root and run `setup_sys_id_paths` before MATLAB commands.
 
 ## 1. Upload position open-loop firmware
 

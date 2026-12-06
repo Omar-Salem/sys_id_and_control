@@ -1,6 +1,6 @@
 # Thrust stand validation and static map
 
-Complete the [shared project setup](../../../../README.md) first. Run shell commands from the repository root and use MATLAB Desktop.
+Complete the [shared project setup](../../../README.md) first. Run shell commands from the repository root and use MATLAB Desktop.
 
 ## 1. Configure the plant
 

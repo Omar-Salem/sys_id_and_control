@@ -52,7 +52,7 @@ BMI160 sensing is currently disabled with `SELF_BALANCING_ENABLE_BMI160=0` in
 the self-balancing firmware's `platformio.ini`. Initialization and pitch reads
 are skipped, and the third output contains a **zero placeholder**, not a pitch
 measurement. Set the flag to `1`, rebuild, and flash to restore pitch sensing.
-The two-input, three-output wire format stays the same in either mode.
+The two-input, five-output wire format stays the same in either mode.
 
 Self-balancing regression tests require recorded measurements from both motors.
 The current repository replay suite uses recorded single DC motor velocity experiments;
